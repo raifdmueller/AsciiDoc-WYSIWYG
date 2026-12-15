@@ -1,0 +1,282 @@
+= PRD: AsciiDoc WYSIWYG Editor
+:toc: left
+:toclevels: 2
+:sectnums:
+:icons: font
+
+[NOTE]
+====
+Status:: Draft for review
+Scope of this document:: Problem, goals, personas, success criteria, scope.
+Follow-ups:: Use cases (spec), arc42 architecture, ADRs.
+====
+
+== AsciiDoc locks out non-technical writers
+
+Docs-as-Code teams keep their documentation as AsciiDoc in Git, next to the code.
+Developers like that: plain text, diffs, reviews, automated builds with docToolchain.
+Writers coming from MS Word or Confluence do not.
+They face markup, a text editor, and Git commands before they can fix a single sentence.
+
+The result: writers send changes by mail, developers copy them in, and the documentation lags behind.
+Teams either give up Docs-as-Code for a wiki or give up contributions from non-developers.
+
+Existing AsciiDoc editors show a live preview next to the source.
+The writer still edits markup.
+WYSIWYG editors that do hide the markup convert HTML back to AsciiDoc and rewrite the whole file on save.
+Developers then face huge, noisy diffs and reject the tool.
+
+== The editor lets writers edit like in Word while developers keep clean diffs
+
+=== Goals
+
+[cols="1,4"]
+|===
+|ID |Goal
+
+|G-1
+|A non-technical writer edits AsciiDoc documents visually, without ever seeing markup.
+
+|G-2
+|Developers and writers edit the same files. Saving changes only what the writer changed.
+
+|G-3
+|Writers save and publish without knowing Git. Git terms never appear in Wiki mode.
+
+|G-4
+|The editor ships as part of docToolchain and also runs browser-only against GitHub, GitLab and Forgejo.
+
+|G-5
+|The editor grows step by step into a full-featured AsciiDoc editor.
+|===
+
+=== Non-goals
+
+* Real-time co-editing of the same document by several people (Google Docs style).
+* Replacing docToolchain's build and publishing pipeline.
+* Editing other markup languages (Markdown, reStructuredText).
+
+== Three personas share one repository
+
+=== Writer (primary)
+
+A non-technical author who used MS Word or Confluence before.
+Writes and maintains documentation: manuals, guides, architecture text.
+
+* Expects a toolbar, keyboard shortcuts as in Word, and a "Save" button.
+* Does not know AsciiDoc and does not want to learn it.
+* Does not know Git. Branches, commits and merge conflicts confuse and scare them.
+* Must see the whole document, including content pulled in from other files.
+
+=== Developer (secondary)
+
+Edits the same `.adoc` files in a text editor or IDE and reviews changes in pull requests.
+
+* Rejects any tool that reformats files or produces noisy diffs.
+* Uses AsciiDoc features the editor may not support visually yet (conditionals, attributes, macros).
+* Expects the editor to leave those constructs untouched.
+
+=== Integrator (secondary)
+
+A docToolchain maintainer or project admin.
+
+* Starts the local backend through docToolchain.
+* Configures the Git host and the editing mode (Wiki or Git) for a project.
+
+== Two editing modes hide or expose Git
+
+[cols="1,2,2"]
+|===
+| |Wiki mode |Git mode
+
+|Target user
+|Writer
+|Writer who accepts a review step, or a developer
+
+|"Save"
+|Commits and pushes silently
+|Stores a draft
+
+|"Publish"
+|-- (Save already publishes)
+|Commits the drafts with a message
+
+|Git terms in the UI
+|None
+|Allowed
+|===
+
+== The editor resolves conflicts in plain language
+
+A developer may push a change to the same file while a writer edits it.
+On save, the editor:
+
+. Merges changes in different paragraphs automatically.
+. If both changed the same paragraph, shows both versions side by side and lets the writer choose. No Git terms appear.
+. If the writer cannot decide, stores the writer's version on a separate branch and notifies a developer.
+
+== Includes stay visible but read-only
+
+The writer edits one file at a time.
+Content from `include::[]` directives appears inline, visually marked as read-only, with an "Open this file" action.
+The writer sees the whole document without accidentally editing another file.
+
+== The editor reaches the repository in two ways
+
+Local backend (first):: docToolchain starts a local backend that works on a real Git clone.
+Browser-only (later):: The browser talks directly to the GitHub, GitLab and Forgejo web APIs. Users sign in with their Git host.
+
+Both go through the same storage interface in the editor.
+Most features run in the browser.
+The backend handles what a browser cannot do: Git operations on a local clone, file access, and possibly diagram rendering.
+
+== Success criteria are measurable
+
+[NOTE]
+Target numbers are proposals for review, not agreed values.
+
+[cols="1,3,2"]
+|===
+|ID |Criterion |Measure (proposed)
+
+|SC-1
+|Opening and saving a file without edits changes nothing.
+|Zero-byte diff on 100 % of the test corpus (docToolchain docs, arc42 template, Asciidoctor user manual).
+
+|SC-2
+|Editing one paragraph changes only that paragraph.
+|Diff touches only the lines of the edited block, on 100 % of round-trip tests.
+
+|SC-3
+|Constructs without visual support survive editing.
+|Unsupported constructs remain byte-identical after any edit elsewhere in the file.
+
+|SC-4
+|A Word user edits and saves without help.
+|In a usability test, 4 of 5 first-time users fix a typo, add a list and save within 5 minutes.
+
+|SC-5
+|Wiki mode never shows Git terms.
+|UI text audit finds no "commit", "push", "branch", "merge" in Wiki mode.
+|===
+
+== Impact Map links deliverables to goals
+
+[plantuml, impact-map, svg]
+----
+@startmindmap
+* Writers contribute to Docs-as-Code without markup or Git
+** Writer
+*** edits documents visually
+**** WYSIWYG editing of AsciiDoc blocks
+**** Word-like toolbar and shortcuts
+*** saves without Git knowledge
+**** Wiki mode: silent commit and push
+**** Plain-language conflict resolution
+*** understands the whole document
+**** Inline read-only include preview
+**** Diagram and image preview
+** Developer
+*** accepts writer changes
+**** Source-preserving save (minimal diffs)
+**** Untouched unsupported constructs
+*** reviews before publishing
+**** Git mode: drafts and publish
+** Integrator
+*** rolls out the editor
+**** docToolchain task starts local backend
+**** Browser-only mode via Git host APIs
+@endmindmap
+----
+
+== User Story Map shows the delivery slices
+
+The backbone follows the writer's journey from left to right.
+Each release is a thin vertical slice through all layers.
+
+[cols="1,2,2,2,2,2"]
+|===
+| |Open document |Read document |Edit content |Save and publish |Handle conflicts
+
+|*R0 Walking skeleton*
+|Open one `.adoc` file from the local backend
+|Show headings and paragraphs
+|Edit paragraph text
+|Wiki mode: Save commits and pushes
+|--
+
+|*R1 Core writing*
+|File browser for the project
+|Inline formatting, links, lists
+|Bold, italic, monospace, links, lists, undo/redo
+|Source-preserving save for all supported blocks
+|Auto-merge of non-overlapping changes
+
+|*R2 Rich structure*
+|--
+|Tables, images, admonitions, code blocks
+|Edit tables, insert images, admonitions, code blocks
+|--
+|Side-by-side choice for overlapping changes
+
+|*R3 Git mode*
+|Mode switch per project
+|--
+|--
+|Drafts and Publish with message
+|Fallback branch and developer notification
+
+|*R4 Multi-file documents*
+|Open included file
+|Inline read-only include preview, xrefs, attributes
+|Insert xrefs, edit document attributes
+|--
+|--
+
+|*R5 Diagrams*
+|--
+|PlantUML and other diagram previews
+|Edit diagram source with live preview
+|--
+|--
+
+|*R6 Browser-only*
+|Sign in with GitHub, GitLab, Forgejo
+|--
+|--
+|Save via Git host API
+|Conflict handling via Git host API
+|===
+
+== Scope by release
+
+In scope for R0:: Everything in the R0 row of the story map.
+Later:: R1 to R6 in the order above; the order is negotiable after R0.
+Out of scope:: The non-goals listed above.
+
+== Technical risks need spikes before R0
+
+[cols="1,3,2"]
+|===
+|ID |Risk |Spike
+
+|S-1
+|No existing AsciiDoc parser keeps exact source positions for blocks and inline elements. Asciidoctor.js offers block line numbers only.
+|Compare Asciidoctor.js sourcemap, tree-sitter AsciiDoc grammars and a custom parser against SC-1 and SC-2.
+
+|S-2
+|The editor framework must map a source-preserving model to editable views.
+|Prototype the R0 slice with ProseMirror/Tiptap and with Lexical.
+
+|S-3
+|Browser-only Git access may need isomorphic-git or Git host APIs, each with limits.
+|Evaluate in R6, not before.
+|===
+
+== Open questions
+
+* Git mode: does "Publish" push to the current branch or open a pull request?
+* Where do drafts live: browser storage or the local clone's working tree?
+* Which languages does the UI need (English, German)?
+* Which browsers must be supported?
+* License of the project?
