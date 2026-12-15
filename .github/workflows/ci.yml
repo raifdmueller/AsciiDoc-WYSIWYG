@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DENO_VERSION: v2.9.9
+  PLAYWRIGHT_VERSION: 1.63.0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - run: deno fmt --check
+      - run: deno lint
+      - run: deno task check
+      - run: deno task test
+      - run: deno task traceability
+      - run: npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium
+      - run: deno task test:e2e
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - run: deno task compile
+      - name: End-to-end tests against the release binary
+        run: |
+          npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium
+          AW_BINARY="$(ls "$PWD"/dist/asciidoc-wysiwyg_*_linux_amd64)" deno test --allow-all e2e/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            binary: windows_amd64.exe
+          - os: macos-latest
+            binary: darwin_arm64
+          - os: ubuntu-24.04-arm
+            binary: linux_arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist
+      - name: Smoke test
+        shell: bash
+        run: |
+          bin="$(ls dist/asciidoc-wysiwyg_*_${{ matrix.binary }})"
+          chmod +x "$bin"
+          scripts/smoke.sh "$bin"

@@ -2,11 +2,28 @@
 
 An HTML-based WYSIWYG editor for AsciiDoc.
 
-Status: requirements phase.
+Status: R0 walking skeleton in progress. The backend starts and serves an empty editor shell.
 
 * link:src/docs/prd.adoc[Product Requirements Document]
 * link:src/docs/spec/r0/index.adoc[Specification R0: Walking Skeleton]
 * link:src/docs/architecture/architecture.adoc[Architecture (arc42)]: C4 views from one Bausteinsicht model, ADRs, spike reports
+
+== Run and test the editor
+
+Needs https://deno.com[Deno] 2.9 and `git`.
+
+[source,shell]
+----
+deno task build:web                           # bundle the browser code into web/dist/
+deno task serve --project /path/to/docs       # prints the editor URL
+deno task test                                # unit and integration tests
+deno task test:e2e                            # end-to-end tests, needs Chromium for Playwright 1.63
+deno task traceability                        # every feature scenario has a test
+deno task compile                             # release binaries and SHA256SUMS in dist/
+----
+
+`--project` must be the top-level directory of a Git working copy whose branch tracks a remote branch.
+Without `--port`, the backend uses a stable port per project, so unsaved drafts survive a restart.
 
 == Build the documentation
 
