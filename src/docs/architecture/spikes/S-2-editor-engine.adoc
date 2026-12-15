@@ -1,0 +1,66 @@
+= Spike S-2: Editor engine for the R0 editing rules
+:toc: left
+:icons: font
+
+[horizontal]
+Status:: Done (2026-12-15)
+Question:: Can an editor engine restrict editing to the text of existing paragraphs, robustly enough for R0, without fighting the engine?
+Timebox:: One working session. Prototype thrown away; this report keeps the lessons.
+Feeds:: ADR-004 (editor engine), spec REQ-004, REQ-005 and new paste rules
+
+== One transaction guard enforces all R0 rules in ProseMirror
+
+=== Setup
+
+* ProseMirror (model 1.25, state 1.4, view 1.44, all MIT), bundled with esbuild, driven by Playwright in Chromium.
+* Schema: `paragraph` with `content: 'text*'` and no marks; `heading` and `readonly` as atom nodes; every block carries the `id` of its source block.
+* Enforcement in one place: a `filterTransaction` plugin rejects every transaction that changes the sequence of top-level blocks or touches a non-paragraph block.
+* Lexical was not prototyped; see ADR-004 for the comparison.
+
+=== Results
+
+[cols="4,1"]
+|===
+|Interaction |Result
+
+|Typing at the end of a paragraph |pass
+|kbd:[Enter] does not split the paragraph; hint M-06 |pass
+|Typing over a selection that spans several blocks is blocked |pass
+|kbd:[Backspace] at the start of a paragraph does not merge it with the previous one |pass
+|kbd:[Delete] at the end of a paragraph does not merge it with the next one |pass
+|A multi-line rich-text paste arrives as plain text in one paragraph |pass
+|Deleting all text keeps an empty paragraph (BR-09 removes it on save) |pass
+|Undo restores the text |pass
+|Typing after clicking a read-only block changes nothing |pass (after fix 2)
+|Select all, then typing, is blocked |pass
+|Replacing a word inside a paragraph |pass
+|===
+
+Bundle size of the prototype (ProseMirror plus prototype code): 213 KB minified, 67 KB gzip.
+
+=== Pitfalls
+
+. Every node type in a required content position needs default values for its attributes. Otherwise ProseMirror cannot create the document (`Only non-generatable nodes … in a required position`).
+. *Read-only blocks must be selectable as a whole.* With `selectable: false`, a click on a read-only block puts the cursor at the end of the paragraph before it; typed text silently lands there. With node selection, typing tries to replace the block, the guard rejects it, and hint M-05 appears.
+
+== The spike found gaps in the specification
+
+[cols="1,3"]
+|===
+|Gap |Proposal
+
+|Paste is not specified
+|REQ-008 (new): When the writer pastes into a paragraph, the editor shall insert the clipboard's plain text and replace each line break with a space.
+
+|Drag and drop is not specified
+|REQ-009 (new): The editor shall ignore content dropped onto the document.
+
+|Typing over a selection that spans several blocks
+|Extend REQ-004: If the writer types, deletes or pastes over a selection that is not inside a single paragraph, then the editor shall leave the document unchanged and show hint M-05.
+|===
+
+== Lessons
+
+* A single transaction guard is the right enforcement point: new input paths (keyboard, paste, drop, IME, browser extensions) cannot bypass it, because every change is a transaction.
+* Block identity through node attributes maps cleanly to the source blocks of SUC-05.
+* *Not tested:* IME composition (Chinese, Japanese input), mobile browsers, screen readers. These remain risks for the walking skeleton (arc42 chapter 11).
