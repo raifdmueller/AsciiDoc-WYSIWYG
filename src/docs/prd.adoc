@@ -8,7 +8,8 @@
 ====
 Status:: Draft for review
 Scope of this document:: Problem, goals, personas, success criteria, scope.
-Follow-ups:: Use cases (spec), arc42 architecture, ADRs.
+Specification:: link:spec/r0/index.adoc[R0: Walking Skeleton]
+Follow-ups:: arc42 architecture, ADRs.
 ====
 
 == AsciiDoc locks out non-technical writers
@@ -208,7 +209,7 @@ Each release is a thin vertical slice through all layers.
 |*R1 Core writing*
 |File browser for the project
 |Inline formatting, links, lists
-|Bold, italic, monospace, links, lists, undo/redo
+|Split and merge paragraphs; bold, italic, monospace, links, lists, undo/redo
 |Source-preserving save for all supported blocks
 |Auto-merge of non-overlapping changes
 

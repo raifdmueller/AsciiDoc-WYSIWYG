@@ -1,0 +1,282 @@
+= Persona use cases describe the goals of writer and integrator
+
+[[UC-01]]
+== UC-01: Update a document in Wiki mode
+
+[horizontal]
+Primary actor:: Writer
+Scope:: AsciiDoc WYSIWYG Editor (browser editor and local backend)
+Level:: User goal
+Trigger:: The writer opens the editor URL of a document.
+
+Stakeholders and interests::
+* *Writer:* changes text without seeing markup or Git; never loses typed text.
+* *Developer:* receives minimal diffs; constructs the editor does not support stay untouched.
+* *Integrator:* no support calls caused by broken files or a broken working copy.
+
+Preconditions::
+* The backend runs for the project in Wiki mode (<<UC-02>>).
+* The writer has the editor URL, including the access token.
+
+Minimal guarantees::
+* The file on disk and the working copy are never left half-changed (BR-08).
+* The writer's unsaved text stays in the editor until the writer discards it or leaves the page.
+
+Success guarantees (postconditions)::
+* The file contains the writer's changes; all other bytes are unchanged (BR-02, BR-03).
+* The remote branch contains exactly one new commit per successful save, touching only this file (BR-07).
+* The editor shows the document as saved.
+
+=== Main success scenario
+
+. The writer opens the editor URL of a document.
+. The editor loads the document from the backend (<<SUC-03>>).
+. The editor displays the document: title, headings and paragraphs as formatted text; everything else read-only and marked as "not editable yet" (<<SUC-05>>).
+. The writer changes text in one or more editable paragraphs.
+. The editor marks the document as having unsaved changes.
+. The writer selects *Save* (button, kbd:[Ctrl+S] or kbd:[Cmd+S]).
+. The editor sends the updated document to the backend (<<SUC-04>>).
+. The backend verifies that nobody else changed the file, records the change and shares it with the remote repository.
+. The editor shows "Saved" and marks the document as unchanged.
+
+The writer repeats steps 4 to 9 until done.
+
+=== Extensions
+
+2a. The backend is not reachable:::
+. The editor shows M-01. The use case ends.
+
+2b. The document does not exist or the path is not allowed:::
+. The editor shows M-02. The use case ends.
+
+2c. The access token is missing or wrong:::
+. The editor shows M-03. The use case ends.
+
+2d. The document is not UTF-8 encoded or exceeds the size limit:::
+. The editor shows M-11. The use case ends.
+
+3a. The document contains no editable paragraph:::
+. The editor displays the document read-only and shows hint M-04.
+
+4a. The writer types characters that mean markup in AsciiDoc (for example `*`, `_`, or `==` at the start of a line):::
+. The editor treats them as plain text (BR-04). The use case continues.
+
+4b. The writer tries to type into a read-only part:::
+. The editor ignores the input and shows hint M-05.
+
+4c. The writer deletes all text of a paragraph:::
+. The editor removes the paragraph on save (BR-09).
+
+4d. The writer presses kbd:[Enter] inside a paragraph:::
+. The editor does not create a new paragraph and shows hint M-06.
+
+4e. The writer reverts all changes by typing:::
+. The editor marks the document as unchanged (REQ-012).
+
+4f. The writer tries to leave the page with unsaved changes:::
+. The browser asks for confirmation (REQ-013).
+
+6a. The document has no unsaved changes:::
+. *Save* is disabled.
+
+7a. The connection to the backend breaks during the save:::
+. The editor shows M-08 and keeps the writer's text.
+. The writer retries at step 6. A save that already went through counts as success (BR-12).
+
+8a. The file changed on disk or in the remote repository since it was loaded:::
+. The backend changes nothing and reports the conflict.
+. The editor shows M-07 with the actions "Keep a copy of my text" and "Load the latest version".
+.. The writer selects "Keep a copy of my text": the editor downloads the writer's version as a file. The writer stays at step 8a2.
+.. The writer selects "Load the latest version" and confirms: the editor discards the writer's changes. The use case resumes at step 2.
+
+8b. The remote repository is not reachable:::
+. The backend changes nothing.
+. The editor shows M-08 and keeps the writer's text. The writer may retry at step 6.
+
+8c. The remote repository refuses the change (after one automatic retry, or for lack of permission):::
+. The backend restores the working copy to its state before the save.
+. The editor shows M-09 and keeps the writer's text.
+
+8d. The working copy is not ready (unshared commits or uncommitted changes in the document; BR-11):::
+. The backend changes nothing.
+. The editor shows M-10 and keeps the writer's text.
+
+8e. Any other backend failure:::
+. The backend restores the working copy, logs the details and reports a generic error.
+. The editor shows M-09 and keeps the writer's text.
+
+Business rules:: BR-01 to BR-13
+Frequency:: Several times a day per writer.
+Open issues:: Supported browsers; UI languages beyond English.
+
+=== Activity diagram
+
+[plantuml, ad-01-update-document, svg]
+----
+@startuml
+title AD-01: Update a document in Wiki mode (UC-01)
+|Writer|
+start
+:Open editor URL;
+|Editor|
+:Load document (SUC-03);
+if (Load succeeded?) then (no)
+  :Show M-01, M-02, M-03 or M-11;
+  stop
+else (yes)
+endif
+:Display title, headings, paragraphs;
+:Mark other parts "not editable yet";
+if (Editable paragraph present?) then (no)
+  :Show hint M-04;
+  stop
+else (yes)
+endif
+repeat
+  |Writer|
+  :Edit paragraph text;
+  |Editor|
+  if (Text differs from loaded version?) then (yes)
+    :Mark document as unsaved;
+  else (no)
+    :Mark document as unchanged;
+  endif
+  |Writer|
+  :Select Save;
+  |Editor|
+  :Make text read-only;
+  :Send document (SUC-04);
+  |Backend|
+  :Process save (AD-03);
+  |Editor|
+  switch (Result?)
+  case (saved)
+    :Show "Saved";
+    :Mark document as unchanged;
+  case (conflict)
+    :Show M-07;
+    |Writer|
+    if (Choice?) then (keep a copy)
+      |Editor|
+      :Download writer's version;
+    else (load latest)
+      |Editor|
+      :Discard changes after confirmation;
+      :Reload document;
+    endif
+  case (remote unreachable / connection lost)
+    |Editor|
+    :Show M-08;
+  case (working copy not ready)
+    :Show M-10;
+  case (refused / failure)
+    :Show M-09;
+  endswitch
+  :Make text editable again;
+repeat while (Writer continues?) is (yes)
+->no;
+|Writer|
+stop
+@enduml
+----
+
+[[UC-02]]
+== UC-02: Start the editor for a project
+
+[horizontal]
+Primary actor:: Integrator
+Scope:: AsciiDoc WYSIWYG Editor (local backend)
+Level:: User goal
+Trigger:: The integrator wants a writer to edit documents of a project.
+
+Stakeholders and interests::
+* *Integrator:* starts the editor with one command; clear errors when the project is not ready.
+* *Writer:* gets a link that just works.
+* *Developer:* the backend never publishes their unshared work.
+
+Preconditions::
+* The project directory is a Git working copy.
+* Pushing works without interactive input (credential helper or SSH agent).
+
+Minimal guarantees::
+* The backend never starts on a network interface other than loopback (BR-14).
+
+Success guarantees (postconditions)::
+* The backend listens on `127.0.0.1` and serves the editor and the API.
+* The console shows the editor URL with access token.
+
+=== Main success scenario
+
+. The integrator runs the start command with the project directory and, optionally, a document path (<<SUC-01>>).
+. The backend verifies that the project directory is a Git working copy whose current branch tracks a remote branch.
+. The backend verifies that the current branch has no commits missing on the remote branch.
+. The backend generates a new access token.
+. The backend starts listening on the loopback interface.
+. The backend prints the editor URL, including token and document path.
+. The integrator opens the URL or hands it to the writer on the same computer.
+
+=== Extensions
+
+1a. The arguments are invalid:::
+. The backend prints usage help and exits with code 1.
+
+1b. The given document path is not an allowed AsciiDoc file inside the project (BR-15):::
+. The backend prints the reason and exits with code 1.
+
+2a. The directory is not a Git working copy, or the current branch tracks no remote branch:::
+. The backend prints the reason and exits with code 2.
+
+3a. The current branch has commits missing on the remote branch:::
+. The backend prints "Share or remove local commits first" and exits with code 2.
+
+5a. The requested port is not available:::
+. The backend prints the reason and exits with code 3.
+
+7a. The integrator stops the backend (kbd:[Ctrl+C] or SIGTERM):::
+. The backend finishes a running save, then exits with code 0.
+
+Business rules:: BR-11, BR-14, BR-15
+Frequency:: Once per editing session.
+
+=== Activity diagram
+
+[plantuml, ad-02-start-backend, svg]
+----
+@startuml
+title AD-02: Start the editor for a project (UC-02, SUC-01)
+|Integrator|
+start
+:Run start command;
+|Backend|
+if (Arguments valid?) then (no)
+  :Print usage;
+  stop
+endif
+if (Document path given and not allowed?) then (yes)
+  :Print reason, exit 1;
+  stop
+endif
+if (Git working copy with upstream?) then (no)
+  :Print reason, exit 2;
+  stop
+endif
+if (Local commits missing on remote?) then (yes)
+  :Print "Share or remove local commits first", exit 2;
+  stop
+endif
+:Generate access token;
+if (Port available?) then (no)
+  :Print reason, exit 3;
+  stop
+endif
+:Listen on 127.0.0.1;
+:Print editor URL;
+|Integrator|
+:Open URL or hand it to writer;
+|Backend|
+:Serve requests until stopped;
+:Finish running save;
+:Exit 0;
+stop
+@enduml
+----

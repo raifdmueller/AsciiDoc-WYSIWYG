@@ -1,0 +1,41 @@
+= Acceptance criteria are executable Gherkin features
+
+The features live as separate `.feature` files so that the test suite can run them directly.
+Tags link each scenario to use cases (`@UC-nn`, `@SUC-nn`), business rules (`@BR-nn`) and requirements (`@REQ-nnn`).
+
+The round-trip scenarios run against a test corpus: the docToolchain documentation, the arc42 template and the Asciidoctor user manual (PRD, SC-1).
+
+== Open a document
+
+[source,gherkin]
+----
+include::features/open-document.feature[]
+----
+
+== Round trip preserves the source
+
+[source,gherkin]
+----
+include::features/round-trip.feature[]
+----
+
+== Save in Wiki mode
+
+[source,gherkin]
+----
+include::features/save-wiki-mode.feature[]
+----
+
+== Start the editor for a project
+
+[source,gherkin]
+----
+include::features/start-backend.feature[]
+----
+
+== The API accepts only local, authorised requests
+
+[source,gherkin]
+----
+include::features/api-security.feature[]
+----

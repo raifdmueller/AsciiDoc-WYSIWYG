@@ -1,0 +1,55 @@
+= R0 wires all layers together and does little else
+
+R0 is a walking skeleton.
+It proves the riskiest promise of the product end to end: a writer edits a paragraph visually, saves, and the file in Git changes only where the writer typed.
+
+== In scope
+
+* Start a local backend for one Git working copy (Wiki mode only).
+* Open one AsciiDoc document from that backend in the browser.
+* Display the document title, section headings and paragraphs as formatted text.
+* Display everything else read-only, marked as "not editable yet".
+* Edit the text of plain paragraphs.
+* Save: commit and push the document silently.
+* Detect conflicting changes and keep the writer's text safe.
+
+== Out of scope (later releases)
+
+[cols="3,1"]
+|===
+|Feature |Release
+
+|Splitting and merging paragraphs (Enter, Backspace at a paragraph boundary)
+|R1
+
+|Inline formatting (bold, italic, links), lists
+|R1
+
+|File browser for the project
+|R1
+
+|Automatic merge of non-overlapping changes; side-by-side choice
+|R1, R2
+
+|Tables, images, admonitions, code blocks
+|R2
+
+|Git mode (drafts, publish)
+|R3
+
+|Include preview, cross references, attributes
+|R4
+
+|docToolchain task that starts the backend
+|R1 (proposed)
+
+|Browser-only mode via Git host APIs
+|R6
+|===
+
+== Assumptions
+
+* Writer and backend run on the same computer. The backend listens on the loopback interface only.
+* The working copy has push access configured non-interactively (credential helper or SSH agent).
+* Documents are UTF-8 encoded.
+* The user interface is English in R0.

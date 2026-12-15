@@ -1,0 +1,264 @@
+= Supplementary specifications
+
+[[entity-model]]
+== Entity model separates the document model from transfer objects
+
+The editor works on a document model of blocks with exact source ranges.
+The API transfers plain DTOs; neither side exposes its internal model (layer boundaries).
+
+[plantuml, em-01-entity-model, svg]
+----
+@startuml
+!pragma layout smetana
+title EM-01: Entity model R0
+hide empty methods
+
+package "Editor domain" {
+  class EditorSession {
+    path : String
+    baseRevision : Revision
+    state : SessionState
+  }
+  class DocumentModel {
+    source : String
+    lineEnding : LF | CRLF
+    hasBom : Boolean
+    endsWithNewline : Boolean
+    writeBack() : String
+  }
+  abstract class Block {
+    id : String
+    range : SourceRange
+  }
+  class HeaderBlock {
+    title : String [0..1]
+  }
+  class HeadingBlock {
+    level : 0..5
+    text : String
+  }
+  class ParagraphBlock {
+    lines : String [1..*]
+    plain : Boolean
+    displayText() : String
+  }
+  class UnsupportedBlock {
+    rule : C-01 | C-03 | C-08
+  }
+  class HiddenBlock
+  class SourceRange {
+    startOffset : Integer
+    endOffset : Integer
+    startLine : Integer
+    endLine : Integer
+  }
+  class ParagraphEdit {
+    newText : String
+  }
+}
+
+package "API transfer objects" {
+  class DocumentDto {
+    path : String
+    content : String
+    revision : String
+  }
+  class SaveRequestDto {
+    baseRevision : String
+    content : String
+  }
+  class SaveResultDto {
+    revision : String
+    unchanged : Boolean
+  }
+  class ErrorDto {
+    code : ErrorCode
+    message : String
+  }
+  class StatusDto {
+    version : String
+    mode : "wiki"
+    projectName : String
+  }
+}
+
+package "Backend domain" {
+  class Project {
+    root : Path
+    name : String
+    mode : Mode
+  }
+  class Document {
+    path : RelativePath
+    content : Bytes
+    revision : Revision
+  }
+  class SaveCommand {
+    path : RelativePath
+    baseRevision : Revision
+    content : Bytes
+  }
+}
+
+EditorSession "1" *-- "1" DocumentModel
+DocumentModel "1" *-- "1..*" Block
+Block <|-- HeaderBlock
+Block <|-- HeadingBlock
+Block <|-- ParagraphBlock
+Block <|-- UnsupportedBlock
+Block <|-- HiddenBlock
+Block "1" *-- "1" SourceRange
+ParagraphBlock "1" o-- "0..1" ParagraphEdit
+Project "1" o-- "*" Document
+
+DocumentDto ..> DocumentModel : mapped to
+SaveRequestDto ..> SaveCommand : mapped to
+Document ..> DocumentDto : mapped to
+@enduml
+----
+
+[[state-machine]]
+== The editor session follows one state machine
+
+[plantuml, sm-01-editor-session, svg]
+----
+@startuml
+!pragma layout smetana
+title SM-01: Editor session (UC-01)
+[*] --> Loading : open editor URL
+Loading --> LoadFailed : error\n/ show M-01, M-02, M-03, M-11
+Loading --> Clean : document loaded
+LoadFailed --> [*]
+Clean --> Dirty : edit changes source
+Dirty --> Clean : edit restores loaded source
+Dirty --> Saving : Save / Ctrl+S
+Saving --> Clean : 200\n/ show "Saved", update base revision
+Saving --> Conflict : 409 CHANGED_ON_DISK,\nCHANGED_BY_OTHERS\n/ show M-07
+Saving --> Dirty : 409 WORKING_COPY_NOT_READY, 5xx,\nconnection lost\n/ show M-08, M-09, M-10
+Conflict --> Conflict : keep a copy\n/ download
+Conflict --> Loading : load latest\n[confirmed]
+Clean : Save disabled
+Dirty : Save enabled\n"Unsaved changes"
+Saving : text read-only\n"Saving…"
+Conflict : text read-only
+@enduml
+----
+
+[[validation-rules]]
+== Validation rules
+
+[cols="1,2,4"]
+|===
+|ID |Subject |Rule
+
+|VR-01
+|Path syntax
+|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no NUL, no leading `/` or drive letter; at most 1024 characters.
+
+|VR-02
+|Path extension
+|Ends with `.adoc`, `.asciidoc` or `.asc` (case-insensitive).
+
+|VR-03
+|Git internals
+|No path segment equals `.git` (case-insensitive).
+
+|VR-04
+|Real path
+|After resolving symbolic links, the path names a regular file inside the project root. Otherwise the result is `404 NOT_FOUND` (REQ-033).
+
+|VR-05
+|Size limit
+|File size and UTF-8 size of `content` at most 10 MiB _(proposed)_.
+
+|VR-06
+|Revision
+|Matches `^sha256:[0-9a-f]{64}$`.
+
+|VR-07
+|Token
+|Compared in constant time against the token of the current run.
+
+|VR-08
+|Host header
+|Equals `127.0.0.1:<port>` or `localhost:<port>`.
+
+|VR-09
+|Origin header
+|Absent, or equal to `http://127.0.0.1:<port>` or `http://localhost:<port>`.
+
+|VR-10
+|Inline markup (C-09)
+|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Characters inside escape forms of VR-11 do not count.
+
+|VR-11
+|Escape forms
+|*[OPEN]* The serializer escapes markup characters in edited paragraphs. The concrete forms are decided by spike S-1 and recorded in an ADR. They must render literally (BR-04), be recognised as plain by C-09 (REQ-007), and stay readable for developers.
+|===
+
+[[message-catalogue]]
+== Message catalogue
+
+All texts comply with BR-06.
+
+[cols="1,4,2"]
+|===
+|ID |Text |Shown for
+
+|M-01
+|The editor cannot reach the document server. Please ask your administrator to start it.
+|Load: backend not reachable
+
+|M-02
+|This document cannot be found.
+|`400 INVALID_PATH`, `404 NOT_FOUND`
+
+|M-03
+|This link is no longer valid. Please ask your administrator for a new link.
+|`401 UNAUTHORIZED`, `403 FORBIDDEN_*`
+
+|M-04
+|This document contains nothing you can edit yet.
+|No editable paragraph
+
+|M-05
+|This part cannot be edited yet.
+|Typing into a read-only part
+
+|M-06
+|New paragraphs will be possible in a later version.
+|kbd:[Enter] inside a paragraph
+
+|M-07
+|Someone else changed this document while you were editing. Your changes are not saved yet. +
+Actions: "Keep a copy of my text", "Load the latest version". +
+Confirmation: "Your changes will be lost. Load the latest version?"
+|`409 CHANGED_ON_DISK`, `409 CHANGED_BY_OTHERS`
+
+|M-08
+|Your changes could not be saved because the connection failed. Your text is still here. Please try again.
+|`503 REMOTE_UNREACHABLE`, connection lost during save
+
+|M-09
+|Your changes could not be saved. Your text is still here. Please try again later or ask your administrator.
+|`502 REMOTE_REJECTED`, `500 INTERNAL`, any unknown error
+
+|M-10
+|Your changes cannot be saved right now because of a setup problem. Your text is still here. Please ask your administrator.
+|`409 WORKING_COPY_NOT_READY`
+
+|M-11
+|The editor cannot open this document.
+|`413 TOO_LARGE`, `422 UNSUPPORTED_ENCODING`
+|===
+
+.Fixed labels
+`Save`, `Saved`, `Saving…`, `Unsaved changes`, `not editable yet`, `Keep a copy of my text`, `Load the latest version`.
+
+[[openapi]]
+== Interface contract: OpenAPI
+
+[source,yaml]
+----
+include::api/openapi.yaml[]
+----
