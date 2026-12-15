@@ -20,7 +20,7 @@ async function withFixture(
   }
 }
 
-Deno.test("start-backend.feature: a ready working copy is accepted", () =>
+Deno.test("SUC-01: a ready working copy is accepted", () =>
   withFixture(async (f, git) => {
     const r = await new GitWorkingCopy(git, f.clone).readiness();
     assertEquals(r, { ready: true, root: f.clone, name: "docs" });
