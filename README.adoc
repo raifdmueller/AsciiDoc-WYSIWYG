@@ -2,4 +2,4 @@
 
 An HTML-based WYSIWYG editor for AsciiDoc.
 
-Status: project setup.
+Status: requirements phase. See link:src/docs/prd.adoc[PRD].
