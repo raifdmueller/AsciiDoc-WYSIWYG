@@ -15,7 +15,7 @@ Rel(writer, editor, "edits documents visually")
 Rel(integrator, editor, "starts (serve command)")
 integrator ..> doctoolchain : "runs task (R1)"
 doctoolchain ..> editor : "starts (R1)"
-Rel(editor, working_copy, "reads, writes, commits", "git")
+Rel(editor, working_copy, "reads, writes, commits", "file system, git")
 Rel(editor, git_host, "fetches and pushes", "git over HTTPS/SSH")
 Rel(developer, git_host, "pushes changes, reviews commits")
 @enduml

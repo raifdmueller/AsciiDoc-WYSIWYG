@@ -31,6 +31,8 @@ Every finding was reproduced on `main` unless marked otherwise.
 | [BS-07](https://github.com/docToolchain/Bausteinsicht/issues/871) | `--version` prints `dev` after `go install` | bug | low | affected | affected |
 | [BS-08](https://github.com/docToolchain/Bausteinsicht/issues/872) | Generated documentation files get mode 0600 | enhancement | low | affected | affected |
 | [BS-09](https://github.com/docToolchain/Bausteinsicht/issues/873) | `filestore` in a context view renders as `Container` | enhancement | low | affected | affected |
+| BS-10 | Sync truncates an element's description and clears its technology in the model after the element becomes a boundary | bug | high | not tested | affected |
+| BS-11 | Missing `<kind>_boundary` template only warns; the boundary falls back to an unstyled box | docs, enhancement | low | not tested | affected |
 | DT-01 | docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML (fixed in v4) | docToolchain | low | — | — |
 | [DT-02](https://github.com/docToolchain/docToolchain/issues/1757) | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other | docToolchain | medium | — | — |
 
@@ -290,6 +292,81 @@ Container(files, "Files", "")
 * document the `c4` override with this case as the example. The README only names `"c4": "Person"`.
 
 ---
+
+## BS-10: Sync truncates an element's description and clears its technology in the model after the element becomes a boundary
+
+Labels: `bug`
+Severity: high (silent data loss in the model, the source of truth)
+Found with: `main` 65b5d75
+
+### Summary
+
+When one sync both changes a field of an element (here: adds `technology`) and creates a view in which that element is the scope boundary, the next syncs write a truncated description (59 characters plus `…`) and an empty technology back into the JSONC model. Nothing asks for confirmation; the model is damaged after three ordinary `sync` runs.
+
+### Steps to reproduce
+
+```jsonc
+// architecture.jsonc, step 1
+{
+  "specification": { "elements": {
+    "system":    { "notation": "Software System", "container": true },
+    "container": { "notation": "Container", "container": true },
+    "component": { "notation": "Component" } } },
+  "model": { "s": { "kind": "system", "title": "S", "children": {
+    "c": { "kind": "container", "title": "C",
+           "description": "A description that is clearly longer than sixty characters in total" } } } },
+  "views": { "containers": { "title": "Containers", "scope": "s", "include": ["s.*"] } }
+}
+```
+
+1. `bausteinsicht sync` (creates the draw.io file).
+2. In one edit: add `"technology": "Go"` to `c`, give `c` a child `"x": { "kind": "component", "title": "X" }`, and add the view `"components": { "title": "Components", "scope": "s.c", "include": ["s.c.*"] }`.
+3. Run `bausteinsicht sync` three times.
+
+### Expected
+
+The model keeps `"technology": "Go"` and the full description.
+
+### Actual
+
+```
+Forward (model → draw.io): 1 added, 2 updated, 0 deleted
+Reverse (draw.io → model): 0 added, 1 updated, 0 deleted
+Reverse (draw.io → model): 0 added, 1 updated, 0 deleted
+```
+
+```jsonc
+"c": { "kind": "container", "title": "C", "technology": "",
+       "description": "A description that is clearly longer than sixty characters …",
+```
+
+### Evidence
+
+* `internal/sync/forward.go:1188` (`resolveElementFields`): for a change with `Field` set, it reads the current values with `ReadElementFields`. A boundary cell has no sub-cells, so this falls back to `ParseLabel` on the HTML label, whose description is truncated to `maxLabelDescLen` (60, `internal/drawio/label.go:27`). The tooltip is used only if that description is empty. The truncated text is then written to the boundary's `tooltip`.
+* `internal/sync/diff.go:315` (`snapshotOfElementCell`) reads the description from the `tooltip` first. On the next sync the truncated tooltip differs from the last-synced state and counts as a user edit in draw.io; reverse sync writes it into the model. The technology is lost the same way, because the boundary label carries no technology line.
+* Workaround used in this project: restore the model, delete the `.drawio` file and the sync state, run `sync` again.
+
+### Suggestion
+
+* In `resolveElementFields`, read the description from the `tooltip` first, as `snapshotOfElementCell` does, and the technology from the `technology` attribute.
+* Never accept a description that ends in `…` and equals a truncation of the last-synced value as a draw.io edit.
+* Add an e2e test: change a field of an element and give it its own scoped view in the same sync; three further syncs must leave the model unchanged.
+
+## BS-11: Missing `<kind>_boundary` template only warns; the boundary falls back to an unstyled box
+
+Labels: `documentation`, `enhancement`
+Severity: low
+Found with: `main` 65b5d75
+
+### Summary
+
+A kind with `"container": true` needs a `<kind>_boundary` template when it becomes the scope of a view. The template created by `init` has `system_boundary` and `container_boundary`, but not `ui_boundary`, although it has a `ui` template. Giving a `ui` element children and a scoped view prints `WARNING: no boundary template for kind: ui_boundary` and draws an unstyled 400 × 300 box (`internal/sync/forward.go:711-716`).
+
+### Suggestion
+
+* Fall back to `container_boundary` (or to the style of `<kind>`) instead of an unstyled box.
+* `validate` reports kinds with `"container": true` that lack a boundary template.
+* Document the `<kind>_boundary` naming rule in the user manual.
 
 ## DT-01 (docToolchain): docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML
 

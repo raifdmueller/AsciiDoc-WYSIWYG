@@ -10,10 +10,10 @@
             <mxGeometry x="40" y="40" width="110" height="130" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--developer-title" value="Developer" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--developer">
+        <mxCell id="context--developer-title" value="Developer" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--developer">
           <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
         </mxCell>
-        <mxCell id="context--developer-desc" value="Edits the same AsciiDoc files in a text editor and reviews changes" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--developer">
+        <mxCell id="context--developer-desc" value="Edits the same AsciiDoc files in a text editor and reviews changes" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--developer">
           <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
         </mxCell>
         <object id="context--doctoolchain" bausteinsicht_id="doctoolchain" bausteinsicht_kind="external_system" tooltip="Docs-as-Code build tool; starts the backend from R1 on">
@@ -21,32 +21,32 @@
             <mxGeometry x="55" y="410" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--doctoolchain-title" value="docToolchain" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--doctoolchain">
+        <mxCell id="context--doctoolchain-title" value="docToolchain" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--doctoolchain">
           <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="context--doctoolchain-desc" value="Docs-as-Code build tool; starts the backend from R1 on" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--doctoolchain">
+        <mxCell id="context--doctoolchain-desc" value="Docs-as-Code build tool; starts the backend from R1 on" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--doctoolchain">
           <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
         </mxCell>
         <object id="context--editor" bausteinsicht_id="editor" bausteinsicht_kind="system" tooltip="Lets writers edit AsciiDoc visually while developers keep clean diffs" link="data:page/id,view-containers">
           <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1168BD;fontColor=#ffffff;strokeColor=#0B4884;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="1">
-            <mxGeometry x="175" y="230" width="180" height="120" as="geometry"/>
+            <mxGeometry x="175" y="230" width="180" height="127.6" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--editor-title" value="AsciiDoc WYSIWYG Editor" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--editor">
-          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        <mxCell id="context--editor-title" value="AsciiDoc WYSIWYG Editor" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--editor">
+          <mxGeometry x="0" y="0" width="180" height="37.6" as="geometry"/>
         </mxCell>
-        <mxCell id="context--editor-desc" value="Lets writers edit AsciiDoc visually while developers keep clean diffs" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--editor">
-          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        <mxCell id="context--editor-desc" value="Lets writers edit AsciiDoc visually while developers keep clean diffs" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--editor">
+          <mxGeometry x="0" y="57.6" width="180" height="70" as="geometry"/>
         </mxCell>
         <object id="context--git-host" bausteinsicht_id="git-host" bausteinsicht_kind="external_system" tooltip="GitHub, GitLab or Forgejo; holds the remote branch">
           <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#999999;fontColor=#ffffff;strokeColor=#8A8A8A;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;movable=1;resizable=1;rotatable=1;deletable=1;editable=1;locked=0;connectable=1;" vertex="1" parent="1">
             <mxGeometry x="295" y="410" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--git-host-title" value="Git Host" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--git-host">
+        <mxCell id="context--git-host-title" value="Git Host" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--git-host">
           <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="context--git-host-desc" value="GitHub, GitLab or Forgejo; holds the remote branch" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--git-host">
+        <mxCell id="context--git-host-desc" value="GitHub, GitLab or Forgejo; holds the remote branch" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--git-host">
           <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
         </mxCell>
         <object id="context--integrator" bausteinsicht_id="integrator" bausteinsicht_kind="actor" tooltip="docToolchain maintainer or project admin who starts the backend">
@@ -54,10 +54,10 @@
             <mxGeometry x="210" y="40" width="110" height="130" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--integrator-title" value="Integrator" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--integrator">
+        <mxCell id="context--integrator-title" value="Integrator" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--integrator">
           <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
         </mxCell>
-        <mxCell id="context--integrator-desc" value="docToolchain maintainer or project admin who starts the backend" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--integrator">
+        <mxCell id="context--integrator-desc" value="docToolchain maintainer or project admin who starts the backend" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--integrator">
           <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
         </mxCell>
         <object id="context--working-copy" bausteinsicht_id="working-copy" bausteinsicht_kind="filestore" tooltip="Clone of the documentation repository on the writer&apos;s computer">
@@ -65,10 +65,10 @@
             <mxGeometry x="175" y="590" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--working-copy-title" value="Git Working Copy" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--working-copy">
+        <mxCell id="context--working-copy-title" value="Git Working Copy" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--working-copy">
           <mxGeometry x="0" y="15" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="context--working-copy-desc" value="Clone of the documentation repository on the writer&apos;s computer" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--working-copy">
+        <mxCell id="context--working-copy-desc" value="Clone of the documentation repository on the writer&apos;s computer" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--working-copy">
           <mxGeometry x="0" y="65" width="180" height="55" as="geometry"/>
         </mxCell>
         <object id="context--writer" bausteinsicht_id="writer" bausteinsicht_kind="actor" tooltip="Non-technical author, used MS Word or Confluence before">
@@ -76,34 +76,44 @@
             <mxGeometry x="380" y="40" width="110" height="130" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="context--writer-title" value="Writer" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--writer">
+        <mxCell id="context--writer-title" value="Writer" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="context--writer">
           <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
         </mxCell>
-        <mxCell id="context--writer-desc" value="Non-technical author, used MS Word or Confluence before" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="context--writer">
+        <mxCell id="context--writer-desc" value="Non-technical author, used MS Word or Confluence before" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="context--writer">
           <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--developer-context--git-host-7" value="pushes changes, reviews commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;dashed=0;html=1;" edge="1" source="context--developer" target="context--git-host" parent="1">
+        <mxCell id="rel-context--developer-context--git-host-13" value="pushes changes, reviews commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="context--developer" target="context--git-host" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--integrator-context--doctoolchain-2" value="runs task (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="context--integrator" target="context--doctoolchain" parent="1">
+        <mxCell id="rel-context--integrator-context--doctoolchain-2" value="runs task (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;dashed=1;html=1;" edge="1" source="context--integrator" target="context--doctoolchain" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--editor-context--git-host-6" value="fetches and pushes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="context--editor" target="context--git-host" parent="1">
+        <mxCell id="rel-context--doctoolchain-context--editor-3" value="starts (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;dashed=1;html=1;" edge="1" source="context--doctoolchain" target="context--editor" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--integrator-context--editor-1" value="starts (serve command)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="context--integrator" target="context--editor" parent="1">
+        <mxCell id="rel-context--editor-context--git-host-12" value="fetches and pushes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="context--editor" target="context--git-host" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--doctoolchain-context--editor-3" value="starts (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="context--doctoolchain" target="context--editor" parent="1">
+        <mxCell id="rel-context--editor-context--working-copy-11" value="reads, writes, commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="context--editor" target="context--working-copy" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--writer-context--editor-0" value="edits documents visually" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="context--writer" target="context--editor" parent="1">
+        <mxCell id="rel-context--writer-context--editor-0" value="edits documents visually" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="context--writer" target="context--editor" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-context--editor-context--working-copy-5" value="reads, writes, commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="context--editor" target="context--working-copy" parent="1">
+        <mxCell id="rel-context--integrator-context--editor-1" value="starts (serve command)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="context--integrator" target="context--editor" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <object label="&lt;b&gt;System Context&lt;/b&gt;&lt;br&gt;arc42 chapter 3: the editor and its neighbours&lt;br&gt;&lt;br&gt;&lt;font point-size=&quot;9&quot;&gt;Source: architecture.jsonc&lt;br&gt;Last synced: 2026-12-15 08:23&lt;br&gt;Generated by Bausteinsicht&lt;/font&gt;" id="metadata-context">
+        <mxCell id="rel-context--editor-context--git-host-12-tech" value="[git over HTTPS/SSH]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-context--editor-context--git-host-12">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel-context--editor-context--working-copy-11-tech" value="[file system, git]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-context--editor-context--working-copy-11">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <object label="&lt;b&gt;System Context&lt;/b&gt;&lt;br&gt;arc42 chapter 3: the editor and its neighbours&lt;br&gt;&lt;br&gt;&lt;font point-size=&quot;9&quot;&gt;Source: architecture.jsonc&lt;br&gt;Last synced: 2026-12-15 12:08&lt;br&gt;Generated by Bausteinsicht&lt;/font&gt;" id="metadata-context">
           <mxCell style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=none;fontColor=#333333;fontSize=10;align=left;verticalAlign=top;" vertex="1" parent="1">
             <mxGeometry x="40" y="790" width="360" height="120" as="geometry"/>
           </mxCell>
@@ -113,16 +123,6 @@
             <mxGeometry x="460" y="790" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="rel-context--editor-context--git-host-6-tech" value="[git over HTTPS/SSH]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-context--editor-context--git-host-6">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="14" as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="rel-context--editor-context--working-copy-5-tech" value="[git]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-context--editor-context--working-copy-5">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="14" as="offset"/>
-          </mxGeometry>
-        </mxCell>
         <object id="doclink-context--developer-doc-0" label="👤" link="../../prd.adoc#_developer_secondary" tooltip="PRD: Developer">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="context--developer">
             <mxGeometry x="90" y="2" width="18" height="18" as="geometry"/>
@@ -146,6 +146,332 @@
       </root>
     </mxGraphModel>
   </diagram>
+  <diagram id="view-backend-components" name="Building Blocks Level 2: Local Backend">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" page="1" pageWidth="1169" pageHeight="827" background="#ffffff">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <object label="&lt;b&gt;Local Backend&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#CCCCCC&quot;&gt;&lt;i&gt;[Go, single binary]&lt;/i&gt;&lt;/font&gt;&lt;br&gt;&lt;font color=&quot;#BBBBBB&quot; style=&quot;font-size:11px&quot;&gt;Serves the editor, loads and saves documents, commits and p…&lt;/font&gt;" id="backend-components--editor.local-backend" bausteinsicht_id="editor.local-backend" bausteinsicht_kind="container_boundary" technology="Go, single binary" tooltip="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)" link="data:page/id,view-backend-components">
+          <mxCell style="swimlane;startSize=60;fillColor=#F0F4FA;strokeColor=#3C7FC0;fontColor=#3C7FC0;fontStyle=1;rounded=1;arcSize=5;whiteSpace=wrap;html=1;container=1;collapsible=0;fontSize=14;" vertex="1" parent="1">
+            <mxGeometry x="40" y="230" width="780" height="810" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="backend-components--editor.browser-editor" bausteinsicht_id="editor.browser-editor" bausteinsicht_kind="ui" technology="TypeScript, ProseMirror" tooltip="Displays and edits the document model; writes source back with minimal diffs (SUC-05)" link="data:page/id,view-browser-editor-components">
+          <mxCell style="shape=mxgraph.c4.webBrowserContainer2;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#ffffff;strokeColor=#3C7FC0;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;movable=1;resizable=1;rotatable=1;deletable=1;editable=1;locked=0;connectable=1;" vertex="1" parent="1">
+            <mxGeometry x="340" y="1280" width="180" height="140" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--editor.browser-editor-title" value="Browser Editor" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.browser-editor">
+          <mxGeometry x="0" y="25" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.browser-editor-tech" value="[TypeScript, ProseMirror]" style="text;fontSize=11;fontStyle=2;fontColor=#CCCCCC;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.browser-editor">
+          <mxGeometry x="0" y="55" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.browser-editor-desc" value="Displays and edits the document model; writes source back with minimal diffs (SUC-05)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--editor.browser-editor">
+          <mxGeometry x="0" y="75" width="180" height="60" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--editor.local-backend.cli" bausteinsicht_id="editor.local-backend.cli" bausteinsicht_kind="component" technology="Go" tooltip="Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="backend-components--editor.local-backend">
+            <mxGeometry x="60" y="90" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--editor.local-backend.cli-title" value="CLI" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.cli">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.cli-tech" value="[Go]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.cli">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.cli-desc" value="Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.cli">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--editor.local-backend.document-service" bausteinsicht_id="editor.local-backend.document-service" bausteinsicht_kind="component" technology="Go" tooltip="Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="backend-components--editor.local-backend">
+            <mxGeometry x="60" y="450" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--editor.local-backend.document-service-title" value="Document Service" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.document-service">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.document-service-tech" value="[Go]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.document-service">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.document-service-desc" value="Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.document-service">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--editor.local-backend.http-api" bausteinsicht_id="editor.local-backend.http-api" bausteinsicht_kind="component" technology="Go net/http" tooltip="Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="backend-components--editor.local-backend">
+            <mxGeometry x="60" y="270" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--editor.local-backend.http-api-title" value="HTTP API" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.http-api">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.http-api-tech" value="[Go net/http]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.http-api">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.http-api-desc" value="Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.http-api">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--editor.local-backend.working-copy-adapter" bausteinsicht_id="editor.local-backend.working-copy-adapter" bausteinsicht_kind="component" technology="Go, git CLI" tooltip="Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="backend-components--editor.local-backend">
+            <mxGeometry x="60" y="630" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--editor.local-backend.working-copy-adapter-title" value="Working Copy Adapter" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.working-copy-adapter">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.working-copy-adapter-tech" value="[Go, git CLI]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.working-copy-adapter">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--editor.local-backend.working-copy-adapter-desc" value="Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, re…" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--editor.local-backend.working-copy-adapter">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--git-host" bausteinsicht_id="git-host" bausteinsicht_kind="external_system" tooltip="GitHub, GitLab or Forgejo; holds the remote branch">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#999999;fontColor=#ffffff;strokeColor=#8A8A8A;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;movable=1;resizable=1;rotatable=1;deletable=1;editable=1;locked=0;connectable=1;" vertex="1" parent="1">
+            <mxGeometry x="340" y="1100" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--git-host-title" value="Git Host" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--git-host">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--git-host-desc" value="GitHub, GitLab or Forgejo; holds the remote branch" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--git-host">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--integrator" bausteinsicht_id="integrator" bausteinsicht_kind="actor" tooltip="docToolchain maintainer or project admin who starts the backend">
+          <mxCell style="shape=mxgraph.c4.person2;whiteSpace=wrap;html=1;align=center;verticalAlign=top;verticalLabelPosition=bottom;fillColor=#08427B;fontColor=#ffffff;strokeColor=#073B6F;fontSize=13;spacing=2;container=1;" vertex="1" parent="1">
+            <mxGeometry x="375" y="40" width="110" height="130" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--integrator-title" value="Integrator" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--integrator">
+          <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--integrator-desc" value="docToolchain maintainer or project admin who starts the backend" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--integrator">
+          <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
+        </mxCell>
+        <object id="backend-components--working-copy" bausteinsicht_id="working-copy" bausteinsicht_kind="filestore" tooltip="Clone of the documentation repository on the writer&apos;s computer">
+          <mxCell style="shape=note;whiteSpace=wrap;html=1;size=15;fillColor=#438DD5;fontColor=#ffffff;strokeColor=#3C7FC0;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;movable=1;resizable=1;rotatable=1;deletable=1;editable=1;locked=0;connectable=1;" vertex="1" parent="1">
+            <mxGeometry x="340" y="1480" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="backend-components--working-copy-title" value="Git Working Copy" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="backend-components--working-copy">
+          <mxGeometry x="0" y="15" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="backend-components--working-copy-desc" value="Clone of the documentation repository on the writer&apos;s computer" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="backend-components--working-copy">
+          <mxGeometry x="0" y="65" width="180" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.http-api-backend-components--editor.local-backend.document-service-9" value="load, save (DTOs)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--editor.local-backend.http-api" target="backend-components--editor.local-backend.document-service" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.cli-backend-components--editor.local-backend.http-api-8" value="starts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--editor.local-backend.cli" target="backend-components--editor.local-backend.http-api" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.document-service-backend-components--editor.local-backend.working-copy-adapter-10" value="read, write, fetch, commit, push, restore" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--editor.local-backend.document-service" target="backend-components--editor.local-backend.working-copy-adapter" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.working-copy-adapter-backend-components--git-host-12" value="fetches and pushes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--editor.local-backend.working-copy-adapter" target="backend-components--git-host" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.working-copy-adapter-backend-components--working-copy-11" value="reads, writes, commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--editor.local-backend.working-copy-adapter" target="backend-components--working-copy" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--integrator-backend-components--editor.local-backend.cli-1" value="starts (serve command)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--integrator" target="backend-components--editor.local-backend.cli" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.browser-editor-backend-components--editor.local-backend.http-api-7" value="loads and saves documents" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="backend-components--editor.browser-editor" target="backend-components--editor.local-backend.http-api" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.browser-editor-backend-components--editor.local-backend.http-api-7-tech" value="[HTTP/JSON /api/v1]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-backend-components--editor.browser-editor-backend-components--editor.local-backend.http-api-7">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.working-copy-adapter-backend-components--git-host-12-tech" value="[git over HTTPS/SSH]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-backend-components--editor.local-backend.working-copy-adapter-backend-components--git-host-12">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel-backend-components--editor.local-backend.working-copy-adapter-backend-components--working-copy-11-tech" value="[file system, git]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-backend-components--editor.local-backend.working-copy-adapter-backend-components--working-copy-11">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <object label="&amp;larr; Building Blocks Level 2: Browser Editor" id="nav-back-backend-components" link="data:page/id,view-browser-editor-components">
+          <mxCell style="rounded=1;fillColor=#f8cecc;strokeColor=#b85450;html=1;fontSize=10;" vertex="1" parent="1">
+            <mxGeometry x="20" y="20" width="140" height="30" as="geometry"/>
+          </mxCell>
+        </object>
+        <object label="&lt;b&gt;Building Blocks Level 2: Local Backend&lt;/b&gt;&lt;br&gt;arc42 chapter 5.2&lt;br&gt;&lt;br&gt;&lt;font point-size=&quot;9&quot;&gt;Source: architecture.jsonc&lt;br&gt;Last synced: 2026-12-15 12:08&lt;br&gt;Generated by Bausteinsicht&lt;/font&gt;" id="metadata-backend-components">
+          <mxCell style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=none;fontColor=#333333;fontSize=10;align=left;verticalAlign=top;" vertex="1" parent="1">
+            <mxGeometry x="40" y="1680" width="492" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <object label="&lt;b&gt;Legend&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#08427B&quot;&gt;■&lt;/font&gt; Actor&lt;br&gt;&lt;font color=&quot;#85BBF0&quot;&gt;■&lt;/font&gt; Component&lt;br&gt;&lt;font color=&quot;#438DD5&quot;&gt;■&lt;/font&gt; Container&lt;br&gt;&lt;font color=&quot;#999999&quot;&gt;■&lt;/font&gt; External System&lt;br&gt;&lt;font color=&quot;#438DD5&quot;&gt;■&lt;/font&gt; File Store&lt;br&gt;&lt;font color=&quot;#438DD5&quot;&gt;■&lt;/font&gt; UI" id="legend-backend-components">
+          <mxCell style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=none;fontColor=#333333;fontSize=10;align=left;verticalAlign=top;" vertex="1" parent="1">
+            <mxGeometry x="614" y="1680" width="246" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="doclink-backend-components--editor.local-backend-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-04" tooltip="SUC-04">
+          <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="backend-components--editor.local-backend">
+            <mxGeometry x="760" y="2" width="18" height="18" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="doclink-backend-components--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-05" tooltip="SUC-05">
+          <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="backend-components--editor.browser-editor">
+            <mxGeometry x="160" y="2" width="18" height="18" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="doclink-backend-components--integrator-doc-0" label="👤" link="../../prd.adoc#_integrator_secondary" tooltip="PRD: Integrator">
+          <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="backend-components--integrator">
+            <mxGeometry x="90" y="2" width="18" height="18" as="geometry"/>
+          </mxCell>
+        </object>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="view-browser-editor-components" name="Building Blocks Level 2: Browser Editor">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" page="1" pageWidth="1169" pageHeight="827" background="#ffffff">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <object label="&lt;b&gt;Browser Editor&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#CCCCCC&quot;&gt;&lt;i&gt;[TypeScript, ProseMirror]&lt;/i&gt;&lt;/font&gt;&lt;br&gt;&lt;font color=&quot;#BBBBBB&quot; style=&quot;font-size:11px&quot;&gt;Displays and edits the document model; writes source back w…&lt;/font&gt;" id="browser-editor-components--editor.browser-editor" bausteinsicht_id="editor.browser-editor" bausteinsicht_kind="ui_boundary" technology="TypeScript, ProseMirror" tooltip="Displays and edits the document model; writes source back with minimal diffs (SUC-05)" link="data:page/id,view-browser-editor-components">
+          <mxCell style="swimlane;startSize=60;fillColor=#F0F4FA;strokeColor=#3C7FC0;fontColor=#3C7FC0;fontStyle=1;rounded=1;arcSize=5;whiteSpace=wrap;html=1;container=1;collapsible=0;fontSize=14;" vertex="1" parent="1">
+            <mxGeometry x="40" y="230" width="780" height="630" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="browser-editor-components--editor.browser-editor.api-client" bausteinsicht_id="editor.browser-editor.api-client" bausteinsicht_kind="component" technology="fetch" tooltip="Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="browser-editor-components--editor.browser-editor">
+            <mxGeometry x="60" y="270" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="browser-editor-components--editor.browser-editor.api-client-title" value="API Client" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.api-client">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.api-client-tech" value="[fetch]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.api-client">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.api-client-desc" value="Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.api-client">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="browser-editor-components--editor.browser-editor.document-model" bausteinsicht_id="editor.browser-editor.document-model" bausteinsicht_kind="component" technology="TypeScript" tooltip="Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="browser-editor-components--editor.browser-editor">
+            <mxGeometry x="300" y="270" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="browser-editor-components--editor.browser-editor.document-model-title" value="Document Model" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.document-model">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.document-model-tech" value="[TypeScript]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.document-model">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.document-model-desc" value="Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.document-model">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="browser-editor-components--editor.browser-editor.editor-view" bausteinsicht_id="editor.browser-editor.editor-view" bausteinsicht_kind="component" technology="ProseMirror" tooltip="Shows blocks, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="browser-editor-components--editor.browser-editor">
+            <mxGeometry x="60" y="90" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="browser-editor-components--editor.browser-editor.editor-view-title" value="Editor View" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.editor-view">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.editor-view-tech" value="[ProseMirror]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.editor-view">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.editor-view-desc" value="Shows blocks, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.editor-view">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="browser-editor-components--editor.browser-editor.serializer" bausteinsicht_id="editor.browser-editor.serializer" bausteinsicht_kind="component" technology="TypeScript" tooltip="Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#85BBF0;fontColor=#000000;strokeColor=#78A8D8;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="browser-editor-components--editor.browser-editor">
+            <mxGeometry x="60" y="450" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="browser-editor-components--editor.browser-editor.serializer-title" value="Serializer" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.serializer">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.serializer-tech" value="[TypeScript]" style="text;fontSize=11;fontStyle=2;fontColor=#666666;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.serializer">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.browser-editor.serializer-desc" value="Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#555555;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="browser-editor-components--editor.browser-editor.serializer">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="browser-editor-components--editor.local-backend" bausteinsicht_id="editor.local-backend" bausteinsicht_kind="container" technology="Go, single binary" tooltip="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)" link="data:page/id,view-backend-components">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#ffffff;strokeColor=#3C7FC0;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="1">
+            <mxGeometry x="340" y="920" width="180" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="browser-editor-components--editor.local-backend-title" value="Local Backend" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.local-backend">
+          <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.local-backend-tech" value="[Go, single binary]" style="text;fontSize=11;fontStyle=2;fontColor=#CCCCCC;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--editor.local-backend">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--editor.local-backend-desc" value="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="browser-editor-components--editor.local-backend">
+          <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <object id="browser-editor-components--writer" bausteinsicht_id="writer" bausteinsicht_kind="actor" tooltip="Non-technical author, used MS Word or Confluence before">
+          <mxCell style="shape=mxgraph.c4.person2;whiteSpace=wrap;html=1;align=center;verticalAlign=top;verticalLabelPosition=bottom;fillColor=#08427B;fontColor=#ffffff;strokeColor=#073B6F;fontSize=13;spacing=2;container=1;" vertex="1" parent="1">
+            <mxGeometry x="375" y="40" width="110" height="130" as="geometry"/>
+          </mxCell>
+        </object>
+        <mxCell id="browser-editor-components--writer-title" value="Writer" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="browser-editor-components--writer">
+          <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-editor-components--writer-desc" value="Non-technical author, used MS Word or Confluence before" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="browser-editor-components--writer">
+          <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-browser-editor-components--editor.browser-editor.editor-view-browser-editor-components--editor.browser-editor.document-model-4" value="reads blocks, applies text edits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="browser-editor-components--editor.browser-editor.editor-view" target="browser-editor-components--editor.browser-editor.document-model" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-browser-editor-components--editor.browser-editor.editor-view-browser-editor-components--editor.browser-editor.api-client-5" value="load, save" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="browser-editor-components--editor.browser-editor.editor-view" target="browser-editor-components--editor.browser-editor.api-client" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-browser-editor-components--editor.browser-editor.document-model-browser-editor-components--editor.browser-editor.serializer-6" value="writes back edited paragraphs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="browser-editor-components--editor.browser-editor.document-model" target="browser-editor-components--editor.browser-editor.serializer" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-browser-editor-components--writer-browser-editor-components--editor.browser-editor.editor-view-0" value="edits documents visually" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="browser-editor-components--writer" target="browser-editor-components--editor.browser-editor.editor-view" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-browser-editor-components--editor.browser-editor.api-client-browser-editor-components--editor.local-backend-7" value="loads and saves documents" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="browser-editor-components--editor.browser-editor.api-client" target="browser-editor-components--editor.local-backend" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-browser-editor-components--editor.browser-editor.api-client-browser-editor-components--editor.local-backend-7-tech" value="[HTTP/JSON /api/v1]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-browser-editor-components--editor.browser-editor.api-client-browser-editor-components--editor.local-backend-7">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <object label="&amp;larr; Building Blocks Level 2: Local Backend" id="nav-back-browser-editor-components" link="data:page/id,view-backend-components">
+          <mxCell style="rounded=1;fillColor=#f8cecc;strokeColor=#b85450;html=1;fontSize=10;" vertex="1" parent="1">
+            <mxGeometry x="20" y="20" width="140" height="30" as="geometry"/>
+          </mxCell>
+        </object>
+        <object label="&lt;b&gt;Building Blocks Level 2: Browser Editor&lt;/b&gt;&lt;br&gt;arc42 chapter 5.2&lt;br&gt;&lt;br&gt;&lt;font point-size=&quot;9&quot;&gt;Source: architecture.jsonc&lt;br&gt;Last synced: 2026-12-15 12:08&lt;br&gt;Generated by Bausteinsicht&lt;/font&gt;" id="metadata-browser-editor-components">
+          <mxCell style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=none;fontColor=#333333;fontSize=10;align=left;verticalAlign=top;" vertex="1" parent="1">
+            <mxGeometry x="40" y="1120" width="492" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <object label="&lt;b&gt;Legend&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#08427B&quot;&gt;■&lt;/font&gt; Actor&lt;br&gt;&lt;font color=&quot;#85BBF0&quot;&gt;■&lt;/font&gt; Component&lt;br&gt;&lt;font color=&quot;#438DD5&quot;&gt;■&lt;/font&gt; Container&lt;br&gt;&lt;font color=&quot;#438DD5&quot;&gt;■&lt;/font&gt; UI" id="legend-browser-editor-components">
+          <mxCell style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=none;fontColor=#333333;fontSize=10;align=left;verticalAlign=top;" vertex="1" parent="1">
+            <mxGeometry x="614" y="1120" width="246" height="120" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="doclink-browser-editor-components--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-05" tooltip="SUC-05">
+          <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="browser-editor-components--editor.browser-editor">
+            <mxGeometry x="760" y="2" width="18" height="18" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="doclink-browser-editor-components--editor.local-backend-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-04" tooltip="SUC-04">
+          <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="browser-editor-components--editor.local-backend">
+            <mxGeometry x="160" y="2" width="18" height="18" as="geometry"/>
+          </mxCell>
+        </object>
+        <object id="doclink-browser-editor-components--writer-doc-0" label="👤" link="../../prd.adoc#_writer_primary" tooltip="PRD: Writer">
+          <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="browser-editor-components--writer">
+            <mxGeometry x="90" y="2" width="18" height="18" as="geometry"/>
+          </mxCell>
+        </object>
+      </root>
+    </mxGraphModel>
+  </diagram>
   <diagram id="view-containers" name="Building Blocks Level 1">
     <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" page="1" pageWidth="1169" pageHeight="827" background="#ffffff">
       <root>
@@ -161,32 +487,38 @@
             <mxGeometry x="100" y="590" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--doctoolchain-title" value="docToolchain" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--doctoolchain">
+        <mxCell id="containers--doctoolchain-title" value="docToolchain" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--doctoolchain">
           <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--doctoolchain-desc" value="Docs-as-Code build tool; starts the backend from R1 on" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--doctoolchain">
+        <mxCell id="containers--doctoolchain-desc" value="Docs-as-Code build tool; starts the backend from R1 on" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--doctoolchain">
           <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
         </mxCell>
-        <object id="containers--editor.browser-editor" bausteinsicht_id="editor.browser-editor" bausteinsicht_kind="ui" tooltip="Displays and edits the document model; writes source back with minimal diffs (SUC-05)">
+        <object id="containers--editor.browser-editor" bausteinsicht_id="editor.browser-editor" bausteinsicht_kind="ui" technology="TypeScript, ProseMirror" tooltip="Displays and edits the document model; writes source back with minimal diffs (SUC-05)" link="data:page/id,view-browser-editor-components">
           <mxCell style="shape=mxgraph.c4.webBrowserContainer2;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#ffffff;strokeColor=#3C7FC0;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;movable=1;resizable=1;rotatable=1;deletable=1;editable=1;locked=0;connectable=1;" vertex="1" parent="containers--editor">
             <mxGeometry x="60" y="90" width="180" height="140" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--editor.browser-editor-title" value="Browser Editor" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--editor.browser-editor">
+        <mxCell id="containers--editor.browser-editor-title" value="Browser Editor" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--editor.browser-editor">
           <mxGeometry x="0" y="25" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--editor.browser-editor-desc" value="Displays and edits the document model; writes source back with minimal diffs (SUC-05)" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--editor.browser-editor">
+        <mxCell id="containers--editor.browser-editor-tech" value="[TypeScript, ProseMirror]" style="text;fontSize=11;fontStyle=2;fontColor=#CCCCCC;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--editor.browser-editor">
+          <mxGeometry x="0" y="55" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="containers--editor.browser-editor-desc" value="Displays and edits the document model; writes source back with minimal diffs (SUC-05)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--editor.browser-editor">
           <mxGeometry x="0" y="75" width="180" height="60" as="geometry"/>
         </mxCell>
-        <object id="containers--editor.local-backend" bausteinsicht_id="editor.local-backend" bausteinsicht_kind="container" tooltip="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)">
+        <object id="containers--editor.local-backend" bausteinsicht_id="editor.local-backend" bausteinsicht_kind="container" technology="Go, single binary" tooltip="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)" link="data:page/id,view-backend-components">
           <mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#ffffff;strokeColor=#3C7FC0;arcSize=5;fontSize=13;align=center;verticalAlign=middle;spacing=4;container=1;" vertex="1" parent="containers--editor">
             <mxGeometry x="300" y="90" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--editor.local-backend-title" value="Local Backend" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--editor.local-backend">
+        <mxCell id="containers--editor.local-backend-title" value="Local Backend" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--editor.local-backend">
           <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--editor.local-backend-desc" value="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--editor.local-backend">
+        <mxCell id="containers--editor.local-backend-tech" value="[Go, single binary]" style="text;fontSize=11;fontStyle=2;fontColor=#CCCCCC;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--editor.local-backend">
+          <mxGeometry x="0" y="30" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="containers--editor.local-backend-desc" value="Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--editor.local-backend">
           <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
         </mxCell>
         <object id="containers--git-host" bausteinsicht_id="git-host" bausteinsicht_kind="external_system" tooltip="GitHub, GitLab or Forgejo; holds the remote branch">
@@ -194,10 +526,10 @@
             <mxGeometry x="340" y="590" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--git-host-title" value="Git Host" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--git-host">
+        <mxCell id="containers--git-host-title" value="Git Host" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--git-host">
           <mxGeometry x="0" y="0" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--git-host-desc" value="GitHub, GitLab or Forgejo; holds the remote branch" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--git-host">
+        <mxCell id="containers--git-host-desc" value="GitHub, GitLab or Forgejo; holds the remote branch" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--git-host">
           <mxGeometry x="0" y="50" width="180" height="70" as="geometry"/>
         </mxCell>
         <object id="containers--integrator" bausteinsicht_id="integrator" bausteinsicht_kind="actor" tooltip="docToolchain maintainer or project admin who starts the backend">
@@ -205,10 +537,10 @@
             <mxGeometry x="170" y="40" width="110" height="130" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--integrator-title" value="Integrator" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--integrator">
+        <mxCell id="containers--integrator-title" value="Integrator" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--integrator">
           <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--integrator-desc" value="docToolchain maintainer or project admin who starts the backend" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--integrator">
+        <mxCell id="containers--integrator-desc" value="docToolchain maintainer or project admin who starts the backend" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--integrator">
           <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
         </mxCell>
         <object id="containers--working-copy" bausteinsicht_id="working-copy" bausteinsicht_kind="filestore" tooltip="Clone of the documentation repository on the writer&apos;s computer">
@@ -216,10 +548,10 @@
             <mxGeometry x="220" y="770" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--working-copy-title" value="Git Working Copy" style="text;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--working-copy">
+        <mxCell id="containers--working-copy-title" value="Git Working Copy" style="text;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--working-copy">
           <mxGeometry x="0" y="15" width="180" height="30" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--working-copy-desc" value="Clone of the documentation repository on the writer&apos;s computer" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--working-copy">
+        <mxCell id="containers--working-copy-desc" value="Clone of the documentation repository on the writer&apos;s computer" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--working-copy">
           <mxGeometry x="0" y="65" width="180" height="55" as="geometry"/>
         </mxCell>
         <object id="containers--writer" bausteinsicht_id="writer" bausteinsicht_kind="actor" tooltip="Non-technical author, used MS Word or Confluence before">
@@ -227,39 +559,54 @@
             <mxGeometry x="340" y="40" width="110" height="130" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="containers--writer-title" value="Writer" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--writer">
+        <mxCell id="containers--writer-title" value="Writer" style="text;fontSize=13;fontStyle=1;fontColor=#ffffff;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;whiteSpace=wrap;" vertex="1" connectable="0" parent="containers--writer">
           <mxGeometry x="0" y="55" width="110" height="20" as="geometry"/>
         </mxCell>
-        <mxCell id="containers--writer-desc" value="Non-technical author, used MS Word or Confluence before" style="text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;" vertex="1" connectable="0" parent="containers--writer">
+        <mxCell id="containers--writer-desc" value="Non-technical author, used MS Word or Confluence before" style="text;whiteSpace=wrap;fontSize=10;fontColor=#BBBBBB;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;movable=1;resizable=1;deletable=1;editable=1;rotatable=1;locked=0;connectable=1;container=0;pointerEvents=0;overflow=hidden;html=1;" vertex="1" connectable="0" parent="containers--writer">
           <mxGeometry x="0" y="75" width="110" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--editor.local-backend-containers--git-host-6" value="fetches and pushes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--editor.local-backend" target="containers--git-host" parent="1">
+        <mxCell id="rel-containers--integrator-containers--doctoolchain-2" value="runs task (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;dashed=1;html=1;" edge="1" source="containers--integrator" target="containers--doctoolchain" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--integrator-containers--editor.local-backend-1" value="starts (serve command)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--integrator" target="containers--editor.local-backend" parent="1">
+        <mxCell id="rel-containers--doctoolchain-containers--editor.local-backend-3" value="starts (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;dashed=1;html=1;" edge="1" source="containers--doctoolchain" target="containers--editor.local-backend" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--doctoolchain-containers--editor.local-backend-3" value="starts (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--doctoolchain" target="containers--editor.local-backend" parent="1">
+        <mxCell id="rel-containers--editor.browser-editor-containers--editor.local-backend-7" value="loads and saves documents" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="containers--editor.browser-editor" target="containers--editor.local-backend" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--editor.browser-editor-containers--editor.local-backend-4" value="loads and saves documents" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--editor.browser-editor" target="containers--editor.local-backend" parent="1">
+        <mxCell id="rel-containers--editor.local-backend-containers--git-host-12" value="fetches and pushes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="containers--editor.local-backend" target="containers--git-host" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--writer-containers--editor.browser-editor-0" value="edits documents visually" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--writer" target="containers--editor.browser-editor" parent="1">
+        <mxCell id="rel-containers--editor.local-backend-containers--working-copy-11" value="reads, writes, commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="containers--editor.local-backend" target="containers--working-copy" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--integrator-containers--doctoolchain-2" value="runs task (R1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--integrator" target="containers--doctoolchain" parent="1">
+        <mxCell id="rel-containers--writer-containers--editor.browser-editor-0" value="edits documents visually" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="containers--writer" target="containers--editor.browser-editor" parent="1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="rel-containers--editor.local-backend-containers--working-copy-5" value="reads, writes, commits" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;" edge="1" source="containers--editor.local-backend" target="containers--working-copy" parent="1">
+        <mxCell id="rel-containers--integrator-containers--editor.local-backend-1" value="starts (serve command)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;strokeColor=#707070;fontColor=#707070;fontSize=11;strokeWidth=1.5;html=1;" edge="1" source="containers--integrator" target="containers--editor.local-backend" parent="1">
           <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rel-containers--editor.browser-editor-containers--editor.local-backend-7-tech" value="[HTTP/JSON /api/v1]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-containers--editor.browser-editor-containers--editor.local-backend-7">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel-containers--editor.local-backend-containers--git-host-12-tech" value="[git over HTTPS/SSH]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-containers--editor.local-backend-containers--git-host-12">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel-containers--editor.local-backend-containers--working-copy-11-tech" value="[file system, git]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-containers--editor.local-backend-containers--working-copy-11">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="14" as="offset"/>
+          </mxGeometry>
         </mxCell>
         <object label="&amp;larr; System Context" id="nav-back-containers" link="data:page/id,view-context">
           <mxCell style="rounded=1;fillColor=#f8cecc;strokeColor=#b85450;html=1;fontSize=10;" vertex="1" parent="1">
             <mxGeometry x="20" y="20" width="140" height="30" as="geometry"/>
           </mxCell>
         </object>
-        <object label="&lt;b&gt;Building Blocks Level 1&lt;/b&gt;&lt;br&gt;arc42 chapter 5: the editor&amp;#39;s containers&lt;br&gt;&lt;br&gt;&lt;font point-size=&quot;9&quot;&gt;Source: architecture.jsonc&lt;br&gt;Last synced: 2026-12-15 08:23&lt;br&gt;Generated by Bausteinsicht&lt;/font&gt;" id="metadata-containers">
+        <object label="&lt;b&gt;Building Blocks Level 1&lt;/b&gt;&lt;br&gt;arc42 chapter 5: the editor&amp;#39;s containers&lt;br&gt;&lt;br&gt;&lt;font point-size=&quot;9&quot;&gt;Source: architecture.jsonc&lt;br&gt;Last synced: 2026-12-15 12:08&lt;br&gt;Generated by Bausteinsicht&lt;/font&gt;" id="metadata-containers">
           <mxCell style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=none;fontColor=#333333;fontSize=10;align=left;verticalAlign=top;" vertex="1" parent="1">
             <mxGeometry x="40" y="970" width="360" height="120" as="geometry"/>
           </mxCell>
@@ -269,21 +616,6 @@
             <mxGeometry x="460" y="970" width="180" height="120" as="geometry"/>
           </mxCell>
         </object>
-        <mxCell id="rel-containers--editor.browser-editor-containers--editor.local-backend-4-tech" value="[HTTP/JSON /api/v1]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-containers--editor.browser-editor-containers--editor.local-backend-4">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="14" as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="rel-containers--editor.local-backend-containers--git-host-6-tech" value="[git over HTTPS/SSH]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-containers--editor.local-backend-containers--git-host-6">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="14" as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="rel-containers--editor.local-backend-containers--working-copy-5-tech" value="[git]" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontStyle=2;labelBackgroundColor=none;" vertex="1" connectable="0" parent="rel-containers--editor.local-backend-containers--working-copy-5">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="14" as="offset"/>
-          </mxGeometry>
-        </mxCell>
         <object id="doclink-containers--editor-doc-0" label="📋" link="../../prd.adoc" tooltip="PRD">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="containers--editor">
             <mxGeometry x="520" y="2" width="18" height="18" as="geometry"/>
