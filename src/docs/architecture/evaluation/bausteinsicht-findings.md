@@ -32,7 +32,7 @@ Every finding was reproduced on `main` unless marked otherwise.
 | BS-08 | Generated documentation files get mode 0600 | enhancement | low | affected | affected |
 | BS-09 | `filestore` in a context view renders as `Container` | enhancement | low | affected | affected |
 | DT-01 | docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML (fixed in v4) | docToolchain | low | — | — |
-| DT-02 | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other | docToolchain | medium | — | — |
+| DT-02 | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other ([#1757](https://github.com/docToolchain/docToolchain/issues/1757)) | docToolchain | medium | — | — |
 
 Already fixed on `main`, no issue needed:
 
@@ -314,6 +314,7 @@ Update the bundled PlantUML, or document Graphviz as a requirement for C4 diagra
 ## DT-02 (docToolchain v4): `generateHTML` flattens the output; documents with the same file name overwrite each other
 
 **Repository:** `docToolchain/docToolchain` (branch `main-4.x`)
+**Issue:** [docToolchain/docToolchain#1757](https://github.com/docToolchain/docToolchain/issues/1757)
 **Labels:** `bug`
 
 ### Summary
