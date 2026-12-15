@@ -2,4 +2,18 @@
 
 An HTML-based WYSIWYG editor for AsciiDoc.
 
-Status: requirements phase. See link:src/docs/prd.adoc[PRD].
+Status: requirements phase.
+
+* link:src/docs/prd.adoc[Product Requirements Document]
+* link:src/docs/spec/r0/index.adoc[Specification R0: Walking Skeleton]
+
+== Build the documentation
+
+[source,shell]
+----
+./dtcw local install doctoolchain  # once
+./dtcw local install java         # once, if Java 17 is missing
+./dtcw local generateHTML
+----
+
+The HTML ends up in `build/html5/`.
