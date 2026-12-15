@@ -12,7 +12,8 @@ Each finding is written so that it can become a GitHub issue in `docToolchain/Ba
 | Main tested | commit `65b5d75` (2026-12-13), built with `go build ./cmd/bausteinsicht` |
 | Go | 1.26.12 |
 | OS | Linux x86_64 |
-| PlantUML | docToolchain 3.5.0 (bundled) and standalone 1.2026.10 |
+| docToolchain | 3.5.0 (`dtcw`) and v4 from branch `main-4.x` at `522be60` (`dtcw4`) |
+| PlantUML | bundled with docToolchain 3.5.0, bundled with v4 (1.2025.2), standalone 1.2026.10 |
 | Model | [`model/architecture.jsonc`](../model/architecture.jsonc): 9 elements, 8 relationships, 2 views, 1 dynamic view |
 
 Every finding was reproduced on `main` unless marked otherwise.
@@ -30,7 +31,8 @@ Every finding was reproduced on `main` unless marked otherwise.
 | BS-07 | `--version` prints `dev` after `go install` | bug | low | affected | affected |
 | BS-08 | Generated documentation files get mode 0600 | enhancement | low | affected | affected |
 | BS-09 | `filestore` in a context view renders as `Container` | enhancement | low | affected | affected |
-| DT-01 | docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML | docToolchain | low | — | — |
+| DT-01 | docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML (fixed in v4) | docToolchain | low | — | — |
+| DT-02 | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other | docToolchain | medium | — | — |
 
 Already fixed on `main`, no issue needed:
 
@@ -282,6 +284,8 @@ Container(files, "Files", "")
 
 ## DT-01 (docToolchain): docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML
 
+**Status:** fixed in v4. `./dtcw4 local generateHTML` renders the same files without Graphviz. No issue needed unless 3.x gets another release.
+
 **Repository:** `docToolchain/docToolchain`
 **Labels:** `plantuml`
 
@@ -304,6 +308,55 @@ Wrap the generated file and switch to the Smetana layout:
 ### Suggestion
 
 Update the bundled PlantUML, or document Graphviz as a requirement for C4 diagrams together with the Smetana workaround.
+
+---
+
+## DT-02 (docToolchain v4): `generateHTML` flattens the output; documents with the same file name overwrite each other
+
+**Repository:** `docToolchain/docToolchain` (branch `main-4.x`)
+**Labels:** `bug`
+
+### Summary
+
+docToolchain v4 writes every entry of `inputFiles` directly into `build/html5/`, without the subdirectory of the source. Two documents with the same file name in different directories produce the same output file; the second silently overwrites the first. docToolchain 3.5.0 kept the subdirectories (`build/html5/spec/r0/index.html`).
+
+### Steps to reproduce
+
+```groovy
+inputFiles = [
+    [file: 'spec/r0/index.adoc',      formats: ['html']],
+    [file: 'architecture/index.adoc', formats: ['html']],
+]
+```
+
+```
+./dtcw4 local generateHTML
+Processing: spec/r0/index.adoc
+  -> …/build/html5/index.html (179.5 KB)
+Processing: architecture/index.adoc
+  -> …/build/html5/index.html (35.4 KB)
+HTML generation completed successfully.
+```
+
+### Expected
+
+`build/html5/spec/r0/index.html` and `build/html5/architecture/index.html`, as in v3; or at least an error when two inputs map to the same output file.
+
+### Actual
+
+One `build/html5/index.html`, containing only the architecture page. The build reports success.
+
+### Evidence
+
+`scripts/generateHTML.groovy` (main-4.x, `522be60`) passes the same `toDir(htmlOutputDir)` for every input file and builds the output name from `sourceFile.name` only. All images also land in one shared `build/html5/images/`, so diagram targets must be unique across documents.
+
+### Suggestion
+
+Use `toDir(new File(htmlOutputDir, <relative directory of entry.file>))`, as v3 did, and keep `imagesdir` relative to that directory. Fail the build when two inputs resolve to the same output file.
+
+### Workaround
+
+Give entry documents unique file names (here: `architecture/architecture.adoc`).
 
 ---
 
