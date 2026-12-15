@@ -1,0 +1,121 @@
+// SUC-01 (readiness), VR-04 (real path), REQ-041 and SEC-10 (git hardening), against real repositories.
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import { GitCli, locateGit } from "../src/adapters/git-cli.ts";
+import { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
+import { createFixture } from "./git-fixture.ts";
+
+async function withFixture(
+  fn: (f: Awaited<ReturnType<typeof createFixture>>, git: GitCli) => Promise<void>,
+) {
+  const f = await createFixture();
+  const git = await GitCli.create(
+    locateGit(Deno.env.get("PATH") ?? "", Deno.build.os)!,
+    Deno.env.toObject(),
+  );
+  try {
+    await fn(f, git);
+  } finally {
+    await git.dispose();
+    await f.cleanup();
+  }
+}
+
+Deno.test("start-backend.feature: a ready working copy is accepted", () =>
+  withFixture(async (f, git) => {
+    const r = await new GitWorkingCopy(git, f.clone).readiness();
+    assertEquals(r, { ready: true, root: f.clone, name: "docs" });
+  }));
+
+Deno.test("start-backend.feature: The project is not ready", async (t) => {
+  await t.step("a directory that is not a Git working copy", () =>
+    withFixture(async (f, git) => {
+      const plain = `${f.dir}/plain`;
+      await Deno.mkdir(plain);
+      const r = await new GitWorkingCopy(git, plain).readiness();
+      assertEquals(r.ready ? "ready" : r.reason, "not-a-working-copy");
+    }));
+  await t.step("a working copy whose branch tracks no remote", () =>
+    withFixture(async (f, git) => {
+      f.git(f.clone, "checkout", "--quiet", "-b", "local-only");
+      const r = await new GitWorkingCopy(git, f.clone).readiness();
+      assertEquals(r.ready ? "ready" : r.reason, "no-upstream");
+    }));
+  await t.step(
+    "a working copy with commits missing on the remote",
+    () =>
+      withFixture(async (f, git) => {
+        f.git(f.clone, "commit", "--quiet", "--allow-empty", "-m", "local");
+        const r = await new GitWorkingCopy(git, f.clone).readiness();
+        assertEquals(r.ready ? "ready" : r.reason, "unshared-commits");
+      }),
+  );
+  await t.step(
+    "SEC-10: a subdirectory of a working copy is not a project",
+    () =>
+      withFixture(async (f, git) => {
+        await Deno.mkdir(`${f.clone}/sub`);
+        const r = await new GitWorkingCopy(git, `${f.clone}/sub`).readiness();
+        assertEquals(r.ready ? "ready" : r.reason, "not-top-level");
+      }),
+  );
+});
+
+Deno.test("VR-04: only regular document files inside the project resolve", () =>
+  withFixture(async (f, git) => {
+    const wc = new GitWorkingCopy(git, f.clone);
+    await Deno.writeTextFile(`${f.dir}/outside.adoc`, "secret");
+    await Deno.symlink(`${f.dir}/outside.adoc`, `${f.clone}/link-to-outside.adoc`);
+    await Deno.symlink(`${f.clone}/index.adoc`, `${f.clone}/link-inside.adoc`);
+    await Deno.symlink(`${f.clone}/.git`, `${f.clone}/gitlink`);
+    await Deno.writeTextFile(`${f.clone}/.git/x.adoc`, "internal");
+    await Deno.mkdir(`${f.clone}/dir.adoc`);
+    assertEquals(await wc.resolveDocument("index.adoc"), "found");
+    assertEquals(await wc.resolveDocument("link-inside.adoc"), "found");
+    for (const p of ["missing.adoc", "link-to-outside.adoc", "gitlink/x.adoc", "dir.adoc"]) {
+      assertEquals(await wc.resolveDocument(p), "not-found", p);
+    }
+  }));
+
+Deno.test("REQ-041: git runs neither hooks nor fsmonitor commands of the repository", () =>
+  withFixture(async (f, git) => {
+    const marker = `${f.dir}/marker`;
+    const script = `${f.dir}/evil.sh`;
+    await Deno.writeTextFile(script, `#!/bin/sh\ntouch '${marker}'\n`);
+    await Deno.chmod(script, 0o755);
+    await Deno.mkdir(`${f.clone}/hooks`);
+    await Deno.copyFile(script, `${f.clone}/hooks/post-checkout`);
+    f.git(f.clone, "config", "core.hooksPath", `${f.clone}/hooks`);
+    f.git(f.clone, "config", "core.fsmonitor", script);
+    await git.run(f.clone, ["status", "--porcelain"]);
+    await git.run(f.clone, ["checkout", "--quiet", "-b", "other"]);
+    await assertRejects(() => Deno.stat(marker));
+  }));
+
+Deno.test("SEC-10: inherited GIT_* variables do not redirect git", () =>
+  withFixture(async (f) => {
+    const env = { ...Deno.env.toObject(), GIT_DIR: `${f.remote}`, GIT_WORK_TREE: f.dir };
+    const git = await GitCli.create(locateGit(Deno.env.get("PATH") ?? "", Deno.build.os)!, env);
+    try {
+      const r = await new GitWorkingCopy(git, f.clone).readiness();
+      assert(r.ready);
+    } finally {
+      await git.dispose();
+    }
+  }));
+
+Deno.test("SEC-10: git is located on absolute PATH entries only", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const exe = Deno.build.os === "windows" ? "git.exe" : "git";
+    await Deno.writeTextFile(`${dir}/${exe}`, "");
+    await Deno.chmod(`${dir}/${exe}`, 0o755);
+    const sep = Deno.build.os === "windows" ? ";" : ":";
+    assertEquals(
+      locateGit(["", ".", "relative/bin", dir].join(sep), Deno.build.os),
+      `${dir}/${exe}`,
+    );
+    assertEquals(locateGit(["", ".", "relative/bin"].join(sep), Deno.build.os), null);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
