@@ -1,0 +1,62 @@
+= ADR-006: Access Git through the `git` command line behind a Working Copy port
+
+[horizontal]
+Status:: Proposed
+Date:: 2026-12-15
+Evidence:: Spike S-4 (process start and argument passing), review 2026-12-15 (ARCH-04, SEC-01, SEC-05, SEC-10)
+Risks:: R-04 (arc42 chapter 11), threat T-013
+
+== Context
+
+The local backend reads the working copy's status, fetches, fast-forwards, commits one file, pushes and restores (SUC-04).
+It must use the writer's existing Git setup: remote, credentials (credential helper or SSH agent), identity (BR-07).
+R6 removes the backend and talks to the Git host from the browser; ADR-005 embedded the choice of the `git` command line without alternatives.
+
+Candidates:
+
+A. The `git` command line, called without a shell (baseline).
+B. isomorphic-git, a Git implementation in JavaScript, in the backend.
+C. The Git host's REST API (GitHub, GitLab, Forgejo) from the backend.
+D. libgit2 through a native binding.
+
+== Pugh matrix
+
+[cols="4,1,1,1,1"]
+|===
+|Criterion |A: git CLI |B: isomorphic-git |C: host API |D: libgit2
+
+|Uses the writer's existing credentials and SSH setup without asking
+|0 |-1 |-1 |0
+
+|Behaves exactly like the developer's own Git (merge rules, line endings, `.gitattributes`)
+|0 |-1 |-1 |-1
+
+|Runs the same code in the browser later (R6)
+|0 |+1 |+1 |-1
+
+|No code from the repository runs during Git operations (T-013)
+|0 |+1 |+1 |0
+
+|Fits a single Deno binary (ADR-005)
+|0 |+1 |+1 |-1
+
+|*Sum*
+|*0* |*+1* |*+1* |*-3*
+|===
+
+== Decision
+
+The backend uses the `git` command line (A) in R0 to R5, behind a `WorkingCopy` port owned by the Document Service.
+The Working Copy Adapter is the only component that starts `git`; it passes fixed argument lists, `--literal-pathspecs`, paths after `--`, disables hooks and `core.fsmonitor` and prompts (REQ-039, REQ-041), resolves `git` to an absolute path at start and removes inherited `GIT_*` variables.
+
+B and C score higher in the matrix but fail the first two criteria, which decide whether the writer's save behaves like the developer's commit.
+A writer whose push fails because the editor cannot use the SSH agent or applies line endings differently gets no useful explanation.
+
+The R6 seam is not this port but a browser-side `DocumentStore` port (load, save with base revision): in R0 the API Client implements it against the backend, in R6 a Git host adapter implements it against the host API.
+
+== Consequences
+
+* Good: saves behave like the developer's own commits; no credential handling in the editor.
+* Bad: `git` must be installed (checked at start, SUC-01); its version and the user's global configuration influence behaviour. Integration tests run against real `git`.
+* Bad: R6 needs its own adapter (C or B); spike S-3 should run before R3 to confirm the `DocumentStore` port suffices.
+* The `WorkingCopy` port lets unit tests replace Git with an in-memory fake (arc42 8.3).

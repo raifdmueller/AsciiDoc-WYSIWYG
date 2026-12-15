@@ -47,7 +47,7 @@ Spike S-4 built B, D and E with identical behaviour and cross-compiled each for 
 |Download size and memory (S-4: 2.2–2.4 MB / 7–11 MB for B, 39–52 MB / 46–60 MB for D, 29–34 MB / 52–64 MB for E)
 |0 |+1 |0 |-1 |-1
 
-|Second line of defence: the runtime restricts network, subprocesses and environment (S-4)
+|Second line of defence: the runtime restricts outgoing network and which program the backend starts directly (S-4; review 2026-12-15: does not confine `git` itself, see Consequences)
 |0 |0 |0 |0 |+1
 
 |*Sum*
@@ -60,23 +60,25 @@ Baseline A needs an installed Node.js (about 30 MB) but ships a small applicatio
 
 The local backend is written in TypeScript and compiled with `deno compile` into one binary per platform (Linux, macOS, Windows on amd64 and arm64). The binary embeds the browser editor.
 
-* Permissions are compiled in: `--allow-net=127.0.0.1 --allow-run=git --allow-read --allow-write --allow-env`. Every further permission needs a reason in this ADR.
+* Permissions are compiled in: `--allow-net=127.0.0.1 --allow-run=git --allow-read --allow-write --allow-env`. Every further permission needs a reason in this ADR. Narrowing read, write and env to the project at start needs a spike (#8, SEC-03).
+* `git` runs with hooks and `core.fsmonitor` disabled and without prompts (REQ-041), because the runtime cannot confine what `git` itself starts.
 * The backend core uses only Web standards (`Request`, `Response`) and `node:` modules. Only a small entry file depends on Deno, so Bun (D) stays a fallback with a few lines of change.
 * A docToolchain v4 task (R1) installs the binary the way `installBausteinsicht` does and starts it.
 * The backend calls the `git` command line for all Git operations, without a shell and with paths after `--` (REQ-039).
 
 Why E over B, at equal scores:
 
-. *Security is a top quality goal (QG-4); download size is none.* Compiled permissions limit the damage of injection bugs (T-004, T-005).
-. *One language.* Document Model, Serializer and DTO types can be shared between browser and backend; contributors need only TypeScript.
+. *Security is a top quality goal (QG-4); download size is none.* Compiled permissions stop a bug from opening outgoing connections or starting programs other than `git` directly. They do not confine file access or `git` itself (T-004, T-005, T-013).
+. *One language.* DTO types generated from the OpenAPI contract are shared between browser and backend; contributors need only TypeScript. The backend does not classify documents in R0.
 . *Reversible.* Moving from Deno to Bun changes an entry file; moving from Go to TypeScript, or back, would mean a rewrite.
 
 == Consequences
 
 * Good: one download, no runtime besides `git`; the same binary serves docToolchain users and everyone else.
 * Good: one language and one test stack (Vitest) for browser and backend; the OpenAPI contract (SUC-02 to SUC-04) types both sides.
-* Good: the runtime refuses network access beyond `127.0.0.1` and subprocesses other than `git`.
+* Good: the runtime refuses network access beyond `127.0.0.1` and refuses to start programs other than `git`.
+* Limit: `git` starts helpers, credential helpers, SSH and, unless disabled, hooks with the backend's full rights. REQ-041 disables hooks and `core.fsmonitor`; credential helpers and `core.sshCommand` from the user's own configuration remain trusted (T-013).
 * Bad: binaries are 29 to 34 MB compressed and use about 50 MB RAM (S-4).
 * Bad: Deno handles only SIGINT on Windows; shutdown needs a Windows-specific test.
-* Bad: read and write access cannot be narrowed to the project directory at compile time, because it is only known at start.
+* Bad: read, write and env access are not narrowed: the project directory is only known at start. Path rules (BR-15, VR-01 to VR-04) are the only protection of files outside the project until the scoping spike succeeds (SEC-03).
 * Open: code signing and notarisation on macOS and Windows were not tested; docToolchain v4 is installed from a branch, not a release (R-05).

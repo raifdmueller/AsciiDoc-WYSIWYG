@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:de2e27eb24c9b75e6a225011dbdac44d248330e8feeee008430dbfc6e862ebc4",
-  "timestamp": "2026-12-15T13:21:58Z",
+  "checksum": "sha256:d0771e5eb0c87b91838c51dd87806a5f8b99a5f02539a067dfd123dd2d668933",
+  "timestamp": "2026-12-15T15:11:49Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:705a71319080d940f9d74202f0656ae7153e2344b68409029ba675583ba0ddbe",
-  "drawio_hash": "sha256:fdf62076e36247c51f5d41393b5082a9157fd7281c1e7b4f1451ef46e0fc111f",
+  "model_hash": "sha256:b93472b109160c460b70a0595c02c7ed43e3339b6355ef9bb59e71dc664c96be",
+  "drawio_hash": "sha256:4dbbb755adec058d44f0fa90c4a5b98f29e63c0140e238554486c6301d7ee596",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -28,7 +28,7 @@
     },
     "editor.browser-editor.api-client": {
       "title": "API Client",
-      "description": "Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11",
+      "description": "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes",
       "technology": "fetch",
       "kind": "component"
     },
@@ -38,15 +38,27 @@
       "technology": "TypeScript",
       "kind": "component"
     },
+    "editor.browser-editor.draft-store": {
+      "title": "Draft Store",
+      "description": "Keeps unsaved text per project, path and base revision (REQ-021 to REQ-024)",
+      "technology": "localStorage",
+      "kind": "component"
+    },
     "editor.browser-editor.editor-view": {
       "title": "Editor View",
-      "description": "Shows blocks, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)",
+      "description": "Shows blocks and messages, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)",
       "technology": "ProseMirror",
       "kind": "component"
     },
     "editor.browser-editor.serializer": {
       "title": "Serializer",
       "description": "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.browser-editor.session": {
+      "title": "Session",
+      "description": "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port",
       "technology": "TypeScript",
       "kind": "component"
     },
@@ -132,71 +144,99 @@
     },
     {
       "from": "editor.browser-editor.editor-view",
-      "to": "editor.browser-editor.document-model",
+      "to": "editor.browser-editor.session",
       "index": 4,
-      "label": "reads blocks, applies text edits",
+      "label": "open, text edits, save",
       "kind": "uses"
     },
     {
-      "from": "editor.browser-editor.editor-view",
-      "to": "editor.browser-editor.api-client",
+      "from": "editor.browser-editor.session",
+      "to": "editor.browser-editor.document-model",
       "index": 5,
-      "label": "load, save",
+      "label": "parses source, applies text edits",
       "kind": "uses"
     },
     {
-      "from": "editor.browser-editor.document-model",
+      "from": "editor.browser-editor.session",
       "to": "editor.browser-editor.serializer",
       "index": 6,
-      "label": "writes back edited paragraphs",
+      "label": "writes source back",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.serializer",
+      "to": "editor.browser-editor.document-model",
+      "index": 7,
+      "label": "reads blocks and source ranges",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.session",
+      "to": "editor.browser-editor.draft-store",
+      "index": 8,
+      "label": "keeps, restores, deletes drafts",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.session",
+      "to": "editor.browser-editor.api-client",
+      "index": 9,
+      "label": "load, save (DocumentStore port)",
       "kind": "uses"
     },
     {
       "from": "editor.browser-editor.api-client",
       "to": "editor.local-backend.http-api",
-      "index": 7,
+      "index": 10,
       "label": "loads and saves documents",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.cli",
       "to": "editor.local-backend.http-api",
-      "index": 8,
+      "index": 11,
       "label": "starts",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.cli",
+      "to": "editor.local-backend.working-copy-adapter",
+      "index": 12,
+      "label": "creates, checks project and git",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.http-api",
       "to": "editor.local-backend.document-service",
-      "index": 9,
-      "label": "load, save (DTOs)",
+      "index": 13,
+      "label": "load, save (commands)",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.document-service",
       "to": "editor.local-backend.working-copy-adapter",
-      "index": 10,
+      "index": 14,
       "label": "read, write, fetch, commit, push, restore",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.working-copy-adapter",
       "to": "working-copy",
-      "index": 11,
+      "index": 15,
       "label": "reads, writes, commits",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.working-copy-adapter",
       "to": "git-host",
-      "index": 12,
+      "index": 16,
       "label": "fetches and pushes",
       "kind": "uses"
     },
     {
       "from": "developer",
       "to": "git-host",
-      "index": 13,
+      "index": 17,
       "label": "pushes changes, reviews commits",
       "kind": "uses"
     }
@@ -208,8 +248,10 @@
     "editor.browser-editor": true,
     "editor.browser-editor.api-client": true,
     "editor.browser-editor.document-model": true,
+    "editor.browser-editor.draft-store": true,
     "editor.browser-editor.editor-view": true,
     "editor.browser-editor.serializer": true,
+    "editor.browser-editor.session": true,
     "editor.local-backend": true,
     "editor.local-backend.cli": true,
     "editor.local-backend.document-service": true,

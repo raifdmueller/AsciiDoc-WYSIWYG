@@ -20,7 +20,13 @@ The same terms appear in specification, code and tests.
 |The rules C-01 to C-09 (SUC-05) that decide the kind of each block and whether a paragraph is plain.
 
 |Corpus
-|The set of real AsciiDoc files every build round-trips (spike S-1: 561 files).
+|The set of real AsciiDoc files every build round-trips (spike S-1: 561 files; spike S-5: 580 files).
+
+|Document store
+|The port through which the Session loads and saves documents (`DocumentStore`). The API Client implements it with the local backend; in R6 a Git host adapter implements it in the browser (ADR-006).
+
+|Draft
+|Unsaved text the editor keeps in the browser's local storage, keyed by project, path and base revision, until a save succeeds (REQ-021 to REQ-024). Not to be confused with a saved but unpublished change in Git mode (R3).
 
 |Escape form
 |The source text the serializer writes for typed markup characters: `pass:[++…++]` around a word, `+{plus}+` for `pass:[+]`, `+{empty}+` at a line start (ADR-003).
@@ -32,7 +38,10 @@ The same terms appear in specification, code and tests.
 |A paragraph without inline markup and without block attributes; the only block type editable in R0.
 
 |Read-only block
-|A block the editor shows but cannot edit yet, marked "not editable yet".
+|A block the editor shows as its unchanged source text in a box but cannot edit yet, marked "not editable yet" (REQ-002).
+
+|Reader
+|The part of the Document Model that turns source into blocks with source ranges. R0 uses the classifier; R1 may use another reader behind the same interface (ADR-002, ADR-004).
 
 |Remote branch
 |The branch on the Git host the working copy tracks; the target of every push.
@@ -43,11 +52,17 @@ The same terms appear in specification, code and tests.
 |Save
 |In Wiki mode: write the document, commit only this file and push, as one all-or-nothing step.
 
+|Session
+|The browser's application core: editor states (SM-01), open, save, draft restore and the choice of messages.
+
 |Source range
 |Start and end offset and line of a block in the original source.
 
 |Transaction guard
 |The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004).
+
+|Stable port
+|The port the backend uses without `--port`, derived from the project path, so that drafts stay reachable across restarts (REQ-042).
 
 |Walking skeleton
 |The first release: a thin slice through all layers that does almost nothing else (R0).

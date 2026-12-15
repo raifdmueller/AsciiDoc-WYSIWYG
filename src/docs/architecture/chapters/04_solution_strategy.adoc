@@ -24,8 +24,8 @@
 |ADR-004
 
 |QG-2 No lost work
-|The backend saves as one all-or-nothing workflow: check revision, fetch, commit only this file, push, restore on any failure. The browser keeps the writer's text until a save succeeds and offers a download as last resort.
-|SUC-04, BR-08, REQ-018
+|The backend saves as one all-or-nothing workflow: check revision, fetch, commit only this file, push, restore on any failure. The browser keeps the writer's text until a save succeeds, stores it as a draft in local storage within one second of each change, and offers a download as last resort.
+|SUC-04, BR-08, REQ-018, REQ-021
 
 |QG-3 Usable without Git
 |Wiki mode maps every Git outcome to a plain-language message from a fixed catalogue; Git terms are forbidden in visible texts.
@@ -36,7 +36,7 @@
 |BR-14, BR-15, chapter 8.2
 
 |TC-4, TC-5, G-4
-|The backend is one Deno binary per platform that embeds the editor; compiled permissions allow only loopback network and `git`. docToolchain installs and starts it like Bausteinsicht.
+|The backend is one Deno binary per platform that embeds the editor; compiled permissions allow the backend's own code only loopback network and `git`; `git` itself runs with repository hooks disabled. docToolchain installs and starts it like Bausteinsicht.
 |ADR-005
 |===
 

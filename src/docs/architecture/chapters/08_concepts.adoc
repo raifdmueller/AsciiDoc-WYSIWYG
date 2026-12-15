@@ -71,7 +71,29 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |D
 |Huge requests or files exhaust memory; parallel saves corrupt the working copy.
 |HTTP API, Document Service
+
+|T-013
+|E
+|`git` runs code the repository controls: hooks (`.git/hooks`, `core.hooksPath`), `core.fsmonitor`, filters and credential helpers from `.git/config`. A repository from an untrusted source executes arbitrary programs when the backend commits or pushes.
+|Working Copy Adapter
+
+|T-014
+|T
+|A tampered release binary or dependency reaches writers through the download (supply chain).
+|Build and release
+
+|T-015
+|I, E
+|Rendered islands (R2 and later) insert Asciidoctor HTML into the editor; a crafted document injects script.
+|Browser Editor (from R2)
+
+|T-016
+|I
+|Hosted mode (R6) keeps a Git host token in the browser, where injected script or extensions can read it.
+|Browser Editor (from R6)
 |===
+
+T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from a known threat.
 
 [[security]]
 == Security: every request passes three checks before any file access
@@ -108,9 +130,9 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T-004
 |BR-15, VR-01 to VR-04
 
-|Answer every rejected path with the same `404 NOT_FOUND`.
+|Answer syntax errors (`..`, absolute path, wrong extension, `.git`) with `400 INVALID_PATH`; these reveal nothing about the file system. Answer every path that does not resolve to a regular file inside the project with the same `404 NOT_FOUND`.
 |T-010
-|REQ-033
+|REQ-033, SUC-03
 
 |Run `git` without a shell, with a fixed argument list, and pass every path after `--`.
 |T-005
@@ -124,7 +146,7 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T-008
 |BR-07, REQ-036
 
-|Render document text only as text nodes (ProseMirror), never as HTML. Serve the editor with `Content-Security-Policy: default-src 'self'`.
+|Render document text only as text nodes (ProseMirror), never as HTML. Serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`.
 |T-007
 |REQ-040
 
@@ -132,8 +154,16 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T-012
 |VR-05, REQ-031
 
-|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. A bug that slips past the checks above still cannot start another program or connect elsewhere.
-|T-005, T-011 (second line of defence)
+|Run every `git` command with hooks disabled (`core.hooksPath` set to an empty directory), `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`; resolve `git` to an absolute path at start-up and remove inherited `GIT_*` variables.
+|T-013
+|REQ-041
+
+|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. This stops the backend's own code from connecting elsewhere or starting other programs. It does not confine `git`: credential helpers, filters and remote helpers run as children of `git` with the writer's rights. File access is not narrowed in R0 (`--allow-read`, `--allow-write`).
+|T-005, T-011 (second line of defence); not T-004, T-013
+|ADR-005
+
+|Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
+|T-014
 |ADR-005
 |===
 

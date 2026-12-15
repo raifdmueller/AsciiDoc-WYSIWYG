@@ -39,7 +39,7 @@ These four goals drive the architecture. Chapter 10 refines them into scenarios.
 
 |QG-2
 |*No lost work* (reliability)
-|A writer who loses text once stops trusting the tool. A save either succeeds completely or leaves file and branch untouched, and the writer's text stays in the editor (BR-08, BR-10).
+|A writer who loses text once stops trusting the tool. A save either succeeds completely or leaves file and branch untouched. Until a save succeeds, the writer's text stays in the editor and in a draft in the browser, which survives a reload or a backend restart (BR-08, BR-10, REQ-021).
 |QS-05 to QS-07
 
 |QG-3
