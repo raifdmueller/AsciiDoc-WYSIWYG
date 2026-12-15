@@ -20,7 +20,7 @@ Preconditions::
 
 Minimal guarantees::
 * The file on disk and the working copy are never left half-changed (BR-08).
-* The writer's unsaved text stays in the editor until the writer discards it or leaves the page.
+* The writer's unsaved text survives reloading the page, a restart of the backend and a crash of browser or backend: the editor keeps it as a draft in the browser until a save succeeds or the writer discards it (REQ-021 to REQ-024).
 
 Success guarantees (postconditions)::
 * The file contains the writer's changes; all other bytes are unchanged (BR-02, BR-03).
@@ -31,17 +31,21 @@ Success guarantees (postconditions)::
 
 . The writer opens the editor URL of a document.
 . The editor loads the document from the backend (<<SUC-03>>).
-. The editor displays the document: title, headings and paragraphs as formatted text; everything else read-only and marked as "not editable yet" (<<SUC-05>>).
+. The editor displays the document: title, headings and paragraphs as formatted text; everything else read-only, as its source text in a box marked "not editable yet" (<<SUC-05>>, REQ-002).
 . The writer changes text in one or more editable paragraphs.
 . The editor marks the document as having unsaved changes.
 . The writer selects *Save* (button, kbd:[Ctrl+S] or kbd:[Cmd+S]).
 . The editor sends the updated document to the backend (<<SUC-04>>).
 . The backend verifies that nobody else changed the file, records the change and shares it with the remote repository.
-. The editor shows "Saved" and marks the document as unchanged.
+. The editor shows "Saved", marks the document as unchanged and deletes the draft.
 
 The writer repeats steps 4 to 9 until done.
 
 === Extensions
+
+1a. The editor URL names no document:::
+. The editor asks "Which document do you want to open?" with a path field (REQ-025).
+. The writer enters the path of a document in the project. The use case continues at step 2.
 
 2a. The backend is not reachable:::
 . The editor shows M-01. The use case ends.
@@ -54,6 +58,11 @@ The writer repeats steps 4 to 9 until done.
 
 2d. The document is not UTF-8 encoded or exceeds the size limit:::
 . The editor shows M-11. The use case ends.
+
+2e. A draft with unsaved changes exists for this document (REQ-022):::
+. The editor offers "Restore unsaved changes" and "Discard".
+.. The writer restores: the editor applies the draft and marks the document as having unsaved changes. If the document changed since the draft was made, the editor shows M-07 and offers "Keep a copy of my text" instead (BR-10).
+.. The writer discards: the editor deletes the draft.
 
 3a. The document contains no editable paragraph:::
 . The editor displays the document read-only and shows hint M-04.

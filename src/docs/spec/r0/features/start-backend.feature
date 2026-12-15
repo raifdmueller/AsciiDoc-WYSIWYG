@@ -41,6 +41,18 @@ Feature: Start the editor for a project
     When the integrator runs "asciidoc-wysiwyg serve --port 8080"
     Then the command exits with code 3
 
+  @REQ-042
+  Scenario: The same project gets the same port
+    When the integrator starts the backend for the same project twice without "--port"
+    Then both editor URLs use the same port between 49152 and 65535
+
+  @REQ-042
+  Scenario: The stable port is taken
+    Given the project's stable port is in use
+    When the integrator runs "asciidoc-wysiwyg serve --project ."
+    Then the backend listens on another free port
+    And the console says that unsaved drafts of earlier sessions are not available
+
   @REQ-038
   Scenario: Stopping waits for a running save
     Given a save is running

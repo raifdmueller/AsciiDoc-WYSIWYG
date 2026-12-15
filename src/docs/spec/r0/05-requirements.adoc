@@ -13,7 +13,7 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |UC-01 step 3, SUC-05
 
 |REQ-002
-|The editor shall display unsupported blocks and non-plain paragraphs read-only and visually marked with the label "not editable yet".
+|The editor shall display unsupported blocks and non-plain paragraphs read-only, as their unchanged source text in a monospace box labelled "not editable yet".
 |UC-01 step 3, BR-03
 
 |REQ-003
@@ -87,6 +87,26 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-020
 |While the editor runs in Wiki mode, it shall show only texts from the message catalogue and fixed labels that comply with BR-06.
 |BR-06
+
+|REQ-021
+|While the document has unsaved changes, the editor shall store the written-back source as a draft in the browser's local storage, keyed by project, path and base revision, at most one second after the last change.
+|UC-01 minimal guarantees; decision ARCH-01 (2026-12-15)
+
+|REQ-022
+|When the editor opens a document for which a draft exists, it shall offer "Restore unsaved changes" and "Discard" before the writer can edit.
+|UC-01 2e
+
+|REQ-023
+|If the writer restores a draft whose base revision differs from the loaded revision, then the editor shall not apply the draft, show M-07 and offer "Keep a copy of my text".
+|UC-01 2e, BR-10
+
+|REQ-024
+|When a save succeeds, or the writer discards the draft or loads the latest version, the editor shall delete the draft.
+|UC-01 step 9, 2e, 8a
+
+|REQ-025
+|When the editor URL names no document, the editor shall ask "Which document do you want to open?" with a path field and open the entered path as in UC-01 step 2.
+|UC-01 1a; decision SPEC-06 (2026-12-15)
 |===
 
 == Backend
@@ -132,10 +152,18 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |UC-02 7a
 
 |REQ-039
-|The backend shall run `git` without a shell, with a fixed argument list, and pass every path after the `--` separator.
+|The backend shall run `git` without a shell, with a fixed argument list and `--literal-pathspecs`, and pass every path after the `--` separator.
 |BR-15; threat T-005 (arc42 8.1)
 
 |REQ-040
-|The editor shall insert document content into the page only as text, never as HTML. The backend shall serve every response with `Content-Security-Policy: default-src 'self'` and `Referrer-Policy: no-referrer`.
+|The editor shall insert document content into the page only as text, never as HTML. The backend shall serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
 |BR-14; threats T-007, T-009 (arc42 8.1)
+
+|REQ-041
+|The backend shall run every `git` command with repository hooks disabled (`-c core.hooksPath=<empty directory>`), `-c core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`.
+|Threat T-013 (arc42 8.1); decision SEC-01 (2026-12-15)
+
+|REQ-042
+|When `--port` is not given, the backend shall listen on a port derived from the absolute, symlink-free project path: `49152 + (first 4 bytes of SHA-256(path) as unsigned integer mod 16384)`.
+|REQ-021; browser drafts are bound to the origin, which includes the port
 |===

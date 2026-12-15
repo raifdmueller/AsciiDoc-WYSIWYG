@@ -259,7 +259,7 @@ Confirmation: "Your changes will be lost. Load the latest version?"
 |===
 
 .Fixed labels
-`Save`, `Saved`, `Saving…`, `Unsaved changes`, `not editable yet`, `Keep a copy of my text`, `Load the latest version`.
+`Save`, `Saved`, `Saving…`, `Unsaved changes`, `not editable yet`, `Keep a copy of my text`, `Load the latest version`, `Which document do you want to open?`, `Open`, `Restore unsaved changes`, `Discard`.
 
 [[openapi]]
 == Interface contract: OpenAPI

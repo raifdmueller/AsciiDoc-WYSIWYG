@@ -37,8 +37,8 @@ NOTE: `asciidoc-wysiwyg` is a working name. The docToolchain task (R1) will call
 |Must exist and be a directory.
 
 |`--port`
-|`0` (any free port)
-|Integer 0 to 65535.
+|stable per project (REQ-042)
+|Integer 0 to 65535; `0` means any free port.
 
 |`--doc`
 |none
@@ -57,6 +57,7 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 . Verify that `--project` is a Git working copy and that its current branch tracks a remote branch.
 . Verify that the current branch has no commits missing on the remote branch (BR-11).
 . Generate an access token with at least 128 bits of entropy from a cryptographically secure source.
+. Choose the port: the value of `--port`; without the option, the project's stable port (REQ-042). If the stable port is taken, use any free port and print that unsaved drafts of earlier sessions are not available on it.
 . Listen on `127.0.0.1:<port>`; serve the editor application at `/` and the API at `/api/v1`.
 . Print the editor URL: `+http://127.0.0.1:<port>/#token=<token>[&doc=<path>]+`. The token is in the fragment, so the browser never sends it in a URL or `Referer` header (T-009 in the architecture).
 . On SIGINT or SIGTERM: stop accepting requests, finish a running save, exit.
@@ -70,7 +71,7 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 |0 |Stopped normally.
 |1 |Invalid arguments or document path.
 |2 |Project is not a ready Git working copy (no repository, no upstream, unshared commits).
-|3 |Port not available.
+|3 |Port given with `--port` not available.
 |===
 
 Errors go to standard error, in plain English, one line each.
