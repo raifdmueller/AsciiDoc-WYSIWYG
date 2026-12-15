@@ -26,28 +26,14 @@ bausteinsicht export-sequence --model model/architecture.jsonc --output generate
 
 Never edit files in `generated/` by hand.
 
-The diagrams below include the generated files with `!pragma layout smetana`, so they render without Graphviz.
-
 == System context
 
-[plantuml, bs-context, svg]
-----
-!pragma layout smetana
-!include generated/context.puml
-----
+plantuml::generated/context.puml[target=bs-context,format=svg]
 
 == Building blocks level 1
 
-[plantuml, bs-containers, svg]
-----
-!pragma layout smetana
-!include generated/containers.puml
-----
+plantuml::generated/containers.puml[target=bs-containers,format=svg]
 
 == Runtime: save in Wiki mode
 
-[plantuml, bs-save-wiki-mode, svg]
-----
-!pragma layout smetana
-!include generated/sequence-save-wiki-mode.puml
-----
+plantuml::generated/sequence-save-wiki-mode.puml[target=bs-save-wiki-mode,format=svg]
