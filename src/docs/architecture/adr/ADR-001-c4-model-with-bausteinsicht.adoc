@@ -25,6 +25,8 @@ An evaluation with this project's model (context, containers, one dynamic view) 
 * Arrows merged by relationship lifting turn dashed if any merged relationship is dashed (#518). A "planned" kind therefore distorts views that lift a planned and a current relationship onto the same pair.
 * Release and documentation diverge: the documentation describes unreleased features without marking them.
 
+All findings, written as issue drafts: link:../evaluation/bausteinsicht-findings.md[Bausteinsicht findings].
+
 == Pugh matrix
 
 Scores against baseline A: `+1` better, `0` same, `-1` worse.
