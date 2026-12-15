@@ -12,6 +12,13 @@ The round-trip scenarios run against a test corpus: the docToolchain documentati
 include::features/open-document.feature[]
 ----
 
+== Edit the text of a paragraph
+
+[source,gherkin]
+----
+include::features/edit-paragraph.feature[]
+----
+
 == Round trip preserves the source
 
 [source,gherkin]

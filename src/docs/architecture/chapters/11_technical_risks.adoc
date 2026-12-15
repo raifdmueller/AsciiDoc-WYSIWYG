@@ -44,18 +44,12 @@
 |Product owner sets values before R0 ends; until then, the walking skeleton uses a configurable timeout.
 
 |R-07
-|The specification puts the access token in the URL query (SUC-01). Query strings end up in browser history and `Referer` headers (T-009).
-|medium
-|medium
-|Spec change proposed: token in the URL fragment, `Referrer-Policy: no-referrer`.
-
-|R-08
 |A crash between file write and push leaves the change in the working copy. BR-11 then blocks every further save until someone repairs the working copy.
 |low
 |medium
 |Message M-10 sends the writer to the administrator; R1 adds recovery (offer to push or restore the pending change).
 
-|R-09
+|R-08
 |A Bausteinsicht `sync` can silently truncate descriptions and clear technologies in the model (BS-10).
 |medium
 |low

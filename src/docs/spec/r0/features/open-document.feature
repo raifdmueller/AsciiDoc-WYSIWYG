@@ -56,6 +56,39 @@ Feature: Open a document
       | See <<intro>>.                     |
       | A footnote.footnote:[Details]      |
 
+  @REQ-001
+  Scenario: Two-line section titles are shown as headings
+    Given the document "index.adoc" contains:
+      """
+      Getting started
+      ---------------
+
+      Install the tool first.
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows a heading "Getting started"
+    And the editor shows an editable paragraph "Install the tool first."
+
+  @REQ-002
+  Scenario: A single-line conditional is read-only
+    Given the document "index.adoc" contains the paragraph "ifdef::backend-html5[Only in HTML.]"
+    When the writer opens "index.adoc"
+    Then the editor shows no editable paragraph
+
+  @REQ-002
+  Scenario: A man page is read-only as a whole
+    Given the document "index.adoc" contains:
+      """
+      = tool(1)
+      :doctype: manpage
+
+      == NAME
+
+      tool - does things
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows no editable paragraph
+
   @REQ-003
   Scenario: Comments and attribute entries are hidden
     Given the document "index.adoc" contains:

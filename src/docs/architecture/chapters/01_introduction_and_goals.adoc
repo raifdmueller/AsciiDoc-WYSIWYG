@@ -21,7 +21,7 @@ R0 is a walking skeleton: a writer edits the text of a paragraph, saves, and the
 |G-5 |The editor grows step by step into a full-featured AsciiDoc editor.
 |===
 
-The R0 behaviour is specified in link:../spec/r0/index.adoc[Specification R0]: use cases UC-01 and UC-02, system use cases SUC-01 to SUC-05, business rules BR-01 to BR-15 and requirements REQ-001 to REQ-038.
+The R0 behaviour is specified in link:../spec/r0/index.adoc[Specification R0]: use cases UC-01 and UC-02, system use cases SUC-01 to SUC-05, business rules BR-01 to BR-15 and requirements REQ-001 to REQ-040.
 
 [[quality-goals]]
 == Quality goals: fidelity first, then safety, usability and security
