@@ -53,7 +53,7 @@
 |A Bausteinsicht `sync` can silently truncate descriptions and clear technologies in the model (BS-10).
 |medium
 |low
-|Review `git diff model/architecture.jsonc` after every sync; issue to be filed with Bausteinsicht.
+|Review `git diff model/architecture.jsonc` after every sync; reported as docToolchain/Bausteinsicht#874.
 |===
 
 == Technical debt

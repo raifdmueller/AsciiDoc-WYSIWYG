@@ -31,10 +31,11 @@ Every finding was reproduced on `main` unless marked otherwise.
 | [BS-07](https://github.com/docToolchain/Bausteinsicht/issues/871) | `--version` prints `dev` after `go install` | bug | low | affected | affected |
 | [BS-08](https://github.com/docToolchain/Bausteinsicht/issues/872) | Generated documentation files get mode 0600 | enhancement | low | affected | affected |
 | [BS-09](https://github.com/docToolchain/Bausteinsicht/issues/873) | `filestore` in a context view renders as `Container` | enhancement | low | affected | affected |
-| BS-10 | Sync truncates an element's description and clears its technology in the model after the element becomes a boundary | bug | high | not tested | affected |
-| BS-11 | Missing `<kind>_boundary` template only warns; the boundary falls back to an unstyled box | docs, enhancement | low | not tested | affected |
+| [BS-10](https://github.com/docToolchain/Bausteinsicht/issues/874) | Sync truncates an element's description and clears its technology in the model after the element becomes a boundary | bug | high | not tested | affected |
+| [BS-11](https://github.com/docToolchain/Bausteinsicht/issues/875) | Missing `<kind>_boundary` template only warns; the boundary falls back to an unstyled box | docs, enhancement | low | not tested | affected |
 | DT-01 | docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML (fixed in v4) | docToolchain | low | — | — |
 | [DT-02](https://github.com/docToolchain/docToolchain/issues/1757) | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other | docToolchain | medium | — | — |
+| [DT-03](https://github.com/docToolchain/docToolchain/issues/1758) | docToolchain v4 ADR-15 claims Bausteinsicht has no PlantUML exporter | docToolchain | low | — | — |
 
 Already fixed on `main`, no issue needed:
 
@@ -295,6 +296,8 @@ Container(files, "Files", "")
 
 ## BS-10: Sync truncates an element's description and clears its technology in the model after the element becomes a boundary
 
+Issue: [docToolchain/Bausteinsicht#874](https://github.com/docToolchain/Bausteinsicht/issues/874)
+
 Labels: `bug`
 Severity: high (silent data loss in the model, the source of truth)
 Found with: `main` 65b5d75
@@ -353,6 +356,8 @@ Reverse (draw.io → model): 0 added, 1 updated, 0 deleted
 * Add an e2e test: change a field of an element and give it its own scoped view in the same sync; three further syncs must leave the model unchanged.
 
 ## BS-11: Missing `<kind>_boundary` template only warns; the boundary falls back to an unstyled box
+
+Issue: [docToolchain/Bausteinsicht#875](https://github.com/docToolchain/Bausteinsicht/issues/875)
 
 Labels: `documentation`, `enhancement`
 Severity: low
@@ -446,6 +451,12 @@ Use `toDir(new File(htmlOutputDir, <relative directory of entry.file>))`, as v3 
 Give entry documents unique file names (here: `architecture/architecture.adoc`).
 
 ---
+
+## DT-03 (docToolchain v4): ADR-15 claims Bausteinsicht has no PlantUML exporter
+
+Issue: [docToolchain/docToolchain#1758](https://github.com/docToolchain/docToolchain/issues/1758)
+
+ADR-15 and the related technical-debt item state that Bausteinsicht cannot export PlantUML, so docToolchain keeps its Level-1 view by hand in two places. `bausteinsicht export-diagram` exports C4-PlantUML already in v1.2.1; it validates and exports docToolchain's own `level1-container.jsonc` without changes.
 
 ## What worked well
 
