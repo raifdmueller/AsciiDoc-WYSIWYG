@@ -266,7 +266,7 @@ Two requirements decide: saving keeps the source byte for byte outside edited pa
 
 |https://github.com/huber-and/tiptap-asciidoc[tiptap-asciidoc] (npm 0.1.0, 2026-11-30)
 |MIT
-|Visual editing on Tiptap/ProseMirror. Splits the file with the Asciidoctor sourcemap; unchanged blocks keep their bytes, edited blocks are regenerated, unsupported blocks are source "islands". The author reports byte-identical round trips on 259 arc42 files. Very young; claims not independently checked.
+|Visual editing on Tiptap/ProseMirror. Splits the file with the Asciidoctor sourcemap; unchanged blocks keep their bytes, edited blocks are regenerated, unsupported blocks are source "islands". Spike S-5 confirmed byte-identical round trips on 580 files and high coverage, but found that typed markup is not escaped, edited paragraphs are rewrapped and hard line breaks get lost.
 |none
 
 |https://github.com/AlexanderThaller/asciidoc-editor[asciidoc-editor] (npm 0.2.0, 2026-11-24)
@@ -295,7 +295,7 @@ Two requirements decide: saving keeps the source byte for byte outside edited pa
 |none
 |===
 
-Conclusion:: Nothing mature exists. tiptap-asciidoc follows the same principle as this project (keep unchanged source, edit blocks, islands for the rest) on the same stack (ProseMirror, ADR-004). It is worth evaluating as a building block before R0 code starts (spike S-5). The Git layer (Wiki mode, conflict handling, docToolchain integration) does not exist anywhere and remains this project's own work.
+Conclusion:: Nothing mature exists. tiptap-asciidoc follows the same principle as this project (keep unchanged source, edit blocks, islands for the rest) on the same stack (ProseMirror, ADR-004). Spike S-5 showed that its reader is stronger than ours, its writer weaker; R0 keeps its own classifier, and the question returns with R1 (ADR-002). The Git layer (Wiki mode, conflict handling, docToolchain integration) does not exist anywhere and remains this project's own work.
 Note:: The Asciidoctor project lead has argued that full WYSIWYG goes against AsciiDoc's philosophy and suggested editing blocks in the preview with changes reflected in the source (https://discuss.asciidoctor.org/Creating-an-in-place-editor-wiki-app-using-Asciidoctor-tp6350.html[forum thread]). This project's read-only blocks and block-wise editing follow that idea.
 
 == Technical risks need spikes before R0
@@ -322,7 +322,7 @@ Note:: The Asciidoctor project lead has argued that full WYSIWYG goes against As
 
 |S-5
 |An existing open-source editor core could replace parts of our own (prior art).
-|Run tiptap-asciidoc against the S-1 corpus and the R0 rules (proposed).
+|Run tiptap-asciidoc against the S-1 corpus and the R0 rules (done, ADR-002).
 |===
 
 == Open questions

@@ -1,0 +1,101 @@
+= Spike S-5: tiptap-asciidoc reads more than our classifier, but its writing breaks three R0 rules
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can https://github.com/huber-and/tiptap-asciidoc[tiptap-asciidoc] 0.1.0 (MIT, 2026-11-30) replace our own classifier and serializer (ADR-002, ADR-003)?
+Timebox:: One working session. Harness thrown away; this report keeps the lessons.
+Feeds:: ADR-002, ADR-003, PRD (prior art)
+Date:: 2026-12-15
+
+== Setup
+
+* `tiptap-asciidoc` 0.1.0 from npm with its peer dependency Asciidoctor.js 2.2.9, installed without install scripts. Source read in full (about 880 lines).
+* The S-1 corpus roots: arc42 template, Asciidoctor documentation, docToolchain v4 docs, this repository's docs. It now has 580 files, because this repository's documentation has grown since S-1.
+* The package's own functions `parse` and `serialize` on ProseMirror JSON, without a browser. Edits are simulated by changing text nodes, as an editor would.
+* The fuzz inputs and checks of S-1 for typed text.
+
+== How it works
+
+The package cuts the source into segments along the block structure Asciidoctor reports (`sourcemap`).
+A segment becomes an editable node only if Asciidoctor's lines for the block equal the source lines and regenerating the inline content gives back the source.
+Everything else is a verbatim "island".
+On save, unchanged nodes emit their original bytes; a changed node regenerates its body and wraps it to the block's original width.
+
+== Results
+
+=== Reading is excellent: byte-identical and far more coverage
+
+[cols="3,1,1"]
+|===
+|Measure |tiptap-asciidoc |Our classifier (S-1 rules)
+
+|Files byte-identical after a round trip without edits
+|580 of 580
+|by construction (S-1: 561 of 561)
+
+|Editable paragraphs
+|2,560
+|1,017 plain (of 2,810)
+
+|Further editable blocks
+|306 bulleted and 34 numbered lists, 141 tables, 124 admonitions, 38 description lists, 2,104 headings
+|none in R0
+|===
+
+The single-line conditional that breaks the Asciidoctor.js 4.x sourcemap (S-1) is cut correctly with 2.2.9.
+Conditional regions become islands.
+The check "Asciidoctor's lines equal the source lines" makes a wrong sourcemap fall back to an island instead of a wrong edit.
+
+=== Writing breaks BR-04: typed markup becomes markup
+
+The serializer writes typed text unescaped (`escapeText` returns its input).
+
+[cols="3,1"]
+|===
+|Typed text, 5,028 inputs (S-1 fixed cases and fuzz) |Result
+
+|Renders literally
+|3,918 (78 %)
+
+|Is still an editable paragraph after reopening
+|4,280 (85 %)
+|===
+
+Our escape form S3 reached 100 % on both (ADR-003). Examples of failures:
+
+* `+Use *stars*+` becomes bold.
+* `+* Not a list+` and `+== Not a heading+` turn the paragraph into a list or a section title.
+* `+include::other.adoc[]+` becomes an include directive: a writer's typing makes the file include another file.
+
+=== Writing breaks BR-05: one changed word rewraps the paragraph
+
+Over 211 one-word edits in paragraphs of three or more lines, the diff changed 1 line twice, 2–3 lines in 157 cases and 4–9 lines in 52 cases.
+BR-05 allows exactly one changed line.
+The README lists line-stable writing as the next step.
+
+=== Writing breaks BR-02 in one case: a hard line break is lost
+
+A paragraph with a hard line break (`+ +` at a line end) is editable.
+After any edit, the rewrap joins the lines.
+The `+` then appears as a literal character, and the break disappears.
+The corpus contains 6 such paragraphs.
+
+=== Reading shows markup to the writer in 8 % of editable paragraphs
+
+202 of 2,560 editable paragraphs show AsciiDoc syntax as text: 179 attribute references (`+{revnumber}+`), 15 macros (`+kbd:[Ctrl+S]+`), 6 hard breaks, 2 index terms.
+The source survives, but the writer sees markup (G-1) and can delete parts of it.
+
+=== Dependencies
+
+* Asciidoctor.js 2.x is required (peer dependency `>=2.2 <3`), two major versions behind the current 4.x. Its browser build is 765 KB minified, 193 KB gzip.
+* Tiptap 3 sits on top of ProseMirror; ADR-004 uses ProseMirror directly.
+* Version 0.1.0, the first release, published on 2026-11-30.
+
+== Lessons
+
+* *The reading strategy is better than ours for later releases.* Segmenting along Asciidoctor's structure and accepting a block only if it regenerates exactly covers lists, tables and formatted text, which our line rules would have to rebuild one by one.
+* *The writing strategy is not safe enough for our writer.* Without escaping, a writer can change a document's structure by typing. Rewrapping produces larger diffs than developers accept (G-2). Both are fixable, and our S-1 results (escape form S3, line rules of BR-05) are exactly the fixes.
+* *R0 keeps its own classifier* (ADR-002): R0 edits plain paragraphs only, ships no Asciidoctor in the browser and has a 0-defect oracle test.
+* *From R1 the question returns.* Formatted text, lists and tables, plus rendered islands (R2), need Asciidoctor in the browser anyway. Then the payload argument of ADR-002 falls, and an Asciidoctor-driven reader like this one becomes the better choice.
+* *Cooperation beats a parallel implementation.* Contributing S3 escaping, line-stable writing and the hard-break fix upstream would close the package's gaps and give this project a shared reader for R1.
