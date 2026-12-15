@@ -1,0 +1,450 @@
+= System use cases define every technical interface of R0
+
+R0 has three interfaces: a command line to start the backend, an HTTP API between editor and backend, and the AsciiDoc file format.
+The HTTP API is specified formally in <<openapi>>; this chapter describes behaviour.
+
+.Common rules for all API requests
+* Base path: `/api/v1`. Payloads are JSON (`application/json; charset=utf-8`).
+* Every request must pass the access checks of BR-14 *before* any other processing:
+** `Host` header is `127.0.0.1:<port>` or `localhost:<port>`; otherwise `403 FORBIDDEN_HOST`.
+** If an `Origin` header is present, it equals the backend's own origin; otherwise `403 FORBIDDEN_ORIGIN`.
+** `Authorization: Bearer <token>` matches the token of this backend run; otherwise `401 UNAUTHORIZED`.
+* Error responses use the body `{"code": "<CODE>", "message": "<technical text>"}`.
+  The editor maps `code` to a message of the message catalogue (<<message-catalogue>>) and never shows `message` to the writer (BR-06).
+
+[[SUC-01]]
+== SUC-01: Start command
+
+[horizontal]
+Interface:: Command line
+Used by:: <<UC-02>>
+
+=== Input
+
+[source,shell]
+----
+asciidoc-wysiwyg serve [--project <dir>] [--port <n>] [--doc <path>] [--mode wiki]
+----
+
+NOTE: `asciidoc-wysiwyg` is a working name. The docToolchain task (R1) will call this command.
+
+[cols="1,1,3"]
+|===
+|Option |Default |Validation
+
+|`--project`
+|current directory
+|Must exist and be a directory.
+
+|`--port`
+|`0` (any free port)
+|Integer 0 to 65535.
+
+|`--doc`
+|none
+|Relative path; must satisfy BR-15.
+
+|`--mode`
+|`wiki`
+|Only `wiki` in R0.
+|===
+
+The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-14).
+
+=== Processing
+
+. Validate options.
+. Verify that `--project` is a Git working copy and that its current branch tracks a remote branch.
+. Verify that the current branch has no commits missing on the remote branch (BR-11).
+. Generate an access token with at least 128 bits of entropy from a cryptographically secure source.
+. Listen on `127.0.0.1:<port>`; serve the editor application at `/` and the API at `/api/v1`.
+. Print the editor URL: `+http://127.0.0.1:<port>/?token=<token>[&doc=<path>]+`.
+. On SIGINT or SIGTERM: stop accepting requests, finish a running save, exit.
+
+=== Output
+
+[cols="1,3"]
+|===
+|Exit code |Meaning
+
+|0 |Stopped normally.
+|1 |Invalid arguments or document path.
+|2 |Project is not a ready Git working copy (no repository, no upstream, unshared commits).
+|3 |Port not available.
+|===
+
+Errors go to standard error, in plain English, one line each.
+
+[[SUC-02]]
+== SUC-02: GET /api/v1/status
+
+[horizontal]
+Purpose:: The editor checks that the backend runs and learns the mode.
+Used by:: <<UC-01>> step 2
+
+=== Input
+
+No parameters.
+
+=== Processing
+
+Return backend version, mode and project name (name of the project directory).
+
+=== Output
+
+`200 OK`:
+
+[source,json]
+----
+{ "version": "0.1.0", "mode": "wiki", "project": { "name": "my-docs" } }
+----
+
+=== Errors
+
+`401 UNAUTHORIZED`, `403 FORBIDDEN_HOST`, `403 FORBIDDEN_ORIGIN`.
+
+[[SUC-03]]
+== SUC-03: GET /api/v1/document?path=<path>
+
+[horizontal]
+Purpose:: Load a document for editing.
+Used by:: <<UC-01>> step 2
+
+=== Input
+
+[cols="1,3"]
+|===
+|Parameter |Validation
+
+|`path` (query, required)
+|Relative path, `/` as separator. Must satisfy BR-15. Maximum length 1024 characters.
+|===
+
+=== Processing
+
+. Validate `path` (BR-15).
+. Read the file. Reject files larger than the size limit (VR-05) or not valid UTF-8.
+. Compute the revision: `sha256:` followed by the lowercase hex SHA-256 of the file bytes.
+
+=== Output
+
+`200 OK`:
+
+[source,json]
+----
+{
+  "path": "src/docs/index.adoc",
+  "content": "= My Document\n\nFirst paragraph.\n",
+  "revision": "sha256:5f0c..."
+}
+----
+
+`content` is the exact file content. A UTF-8 byte order mark is represented as `﻿` at the start; line endings are delivered unchanged (BR-13).
+
+=== Errors
+
+[cols="1,1,3"]
+|===
+|Status |Code |When
+
+|400 |`INVALID_PATH` |`path` missing, absolute, contains `..` segments, wrong extension, or points into `.git`.
+|401 |`UNAUTHORIZED` |Token missing or wrong.
+|403 |`FORBIDDEN_HOST`, `FORBIDDEN_ORIGIN` |Access checks failed.
+|404 |`NOT_FOUND` |No such file, or the resolved real path lies outside the project.
+|413 |`TOO_LARGE` |File exceeds the size limit.
+|422 |`UNSUPPORTED_ENCODING` |File is not valid UTF-8.
+|===
+
+[[SUC-04]]
+== SUC-04: PUT /api/v1/document?path=<path>
+
+[horizontal]
+Purpose:: Save a document in Wiki mode: write, commit, push.
+Used by:: <<UC-01>> steps 7 and 8
+
+=== Input
+
+Query parameter `path` as in <<SUC-03>>. Body:
+
+[source,json]
+----
+{ "baseRevision": "sha256:5f0c...", "content": "= My Document\n\nChanged paragraph.\n" }
+----
+
+[cols="1,3"]
+|===
+|Field |Validation
+
+|`baseRevision` (required)
+|Pattern `^sha256:[0-9a-f]{64}$`. The revision the editor loaded.
+
+|`content` (required)
+|String; UTF-8 encoded size within the size limit (VR-05).
+|===
+
+=== Processing
+
+The backend processes at most one save at a time; further saves wait (REQ-031).
+
+. Run access checks and validate input.
+. *Idempotency (BR-12):* if the file on disk already equals `content`, the file has no uncommitted changes and the branch has no unshared commits, return `200` with `"unchanged": true`.
+. *Disk check (BR-10):* if the revision of the file on disk differs from `baseRevision`, return `409 CHANGED_ON_DISK`.
+. *Working copy check (BR-11):* if the file has uncommitted changes, or the branch has commits missing on the remote branch, return `409 WORKING_COPY_NOT_READY`.
+. Fetch the remote branch. On failure return `503 REMOTE_UNREACHABLE`.
+. If the remote branch has new commits:
+.. If any of them changes the document, return `409 CHANGED_BY_OTHERS` (BR-10).
+.. Otherwise fast-forward the branch. On failure return `409 WORKING_COPY_NOT_READY`.
+. If `content` equals the current file content, return `200` with `"unchanged": true` (BR-01).
+. Write `content` to the file and create one commit containing only this file (BR-07).
+. Push the branch.
+.. On success, return `200` with the new revision.
+.. If the remote rejects the push because it has newer commits, and this is the first attempt: restore (see below) and continue at step 5.
+.. If the remote rejects the push otherwise, or again: restore and return `502 REMOTE_REJECTED`.
+.. If the remote is unreachable: restore and return `503 REMOTE_UNREACHABLE`.
+. Any unexpected failure in steps 8 and 9: restore, log the details, return `500 INTERNAL`.
+
+*Restore* resets the branch and the document file to their state right before step 8 (BR-08).
+
+NOTE: If the connection breaks after the remote accepted the push but before the backend saw the answer, the backend restores although the commit reached the remote.
+The next save then reports `CHANGED_BY_OTHERS`; loading the latest version shows the writer's own change.
+R0 accepts this rare case.
+
+=== Output
+
+`200 OK`:
+
+[source,json]
+----
+{ "revision": "sha256:9a1b...", "unchanged": false }
+----
+
+=== Errors
+
+[cols="1,1,3"]
+|===
+|Status |Code |When
+
+|400 |`INVALID_PATH`, `INVALID_REQUEST` |Path or body fails validation.
+|401 |`UNAUTHORIZED` |Token missing or wrong.
+|403 |`FORBIDDEN_HOST`, `FORBIDDEN_ORIGIN` |Access checks failed.
+|404 |`NOT_FOUND` |No such file. R0 does not create files.
+|409 |`CHANGED_ON_DISK` |File on disk differs from `baseRevision`.
+|409 |`CHANGED_BY_OTHERS` |Remote branch has new commits that change the document.
+|409 |`WORKING_COPY_NOT_READY` |Uncommitted changes in the document, unshared commits, or fast-forward impossible.
+|413 |`TOO_LARGE` |`content` exceeds the size limit.
+|500 |`INTERNAL` |Unexpected failure; working copy restored.
+|502 |`REMOTE_REJECTED` |Push refused (permission, protected branch, repeated race).
+|503 |`REMOTE_UNREACHABLE` |Fetch or push failed for network or authentication reasons.
+|===
+
+=== Activity diagram
+
+[plantuml, ad-03-save, svg]
+----
+@startuml
+title AD-03: Save in Wiki mode (SUC-04)
+start
+if (Access checks pass?) then (no)
+  :401 / 403;
+  stop
+endif
+if (Input valid?) then (no)
+  :400 / 404 / 413;
+  stop
+endif
+:Acquire save lock;
+if (Disk equals content, committed and shared?) then (yes)
+  :200 unchanged;
+  stop
+endif
+if (Disk revision = baseRevision?) then (no)
+  :409 CHANGED_ON_DISK;
+  stop
+endif
+if (Working copy ready?) then (no)
+  :409 WORKING_COPY_NOT_READY;
+  stop
+endif
+repeat :Fetch remote branch;
+  if (Fetch succeeded?) then (no)
+    :503 REMOTE_UNREACHABLE;
+    stop
+  endif
+  if (Remote has new commits?) then (yes)
+    if (They change the document?) then (yes)
+      :409 CHANGED_BY_OTHERS;
+      stop
+    endif
+    if (Fast-forward succeeded?) then (no)
+      :409 WORKING_COPY_NOT_READY;
+      stop
+    endif
+  endif
+  if (Content equals file?) then (yes)
+    :200 unchanged;
+    stop
+  endif
+  :Write file;
+  :Commit only this file;
+  :Push;
+  if (Push result?) then (accepted)
+    :200 new revision;
+    stop
+  endif
+  :Restore branch and file;
+repeat while (Rejected as outdated and first attempt?) is (yes)
+->no;
+if (Remote unreachable?) then (yes)
+  :503 REMOTE_UNREACHABLE;
+else (no)
+  :502 REMOTE_REJECTED;
+endif
+stop
+@enduml
+----
+
+[[SUC-05]]
+== SUC-05: Read and write AsciiDoc (R0 subset)
+
+[horizontal]
+Interface:: AsciiDoc file format
+Used by:: <<UC-01>> steps 3 and 7
+
+The editor splits the source into blocks, classifies each block, displays it accordingly and writes the source back.
+R0 classifies conservatively: when in doubt, a block is read-only.
+A wrong "read-only" costs convenience; a wrong "editable" breaks files.
+
+=== Input
+
+The document content as a string (<<SUC-03>>).
+
+=== Processing: classification
+
+The editor scans the source line by line and applies the first matching rule.
+Each block keeps its exact source range.
+
+[cols="1,3,1,1"]
+|===
+|Rule |Source pattern |Block kind |Display
+
+|C-01
+|Preprocessor region: from a line matching `P-PREPROC` to its matching `endif::` line (nesting counted); or a single line matching `P-INCLUDE`.
+|Unsupported
+|Read-only
+
+|C-02
+|Comment: a line starting with `//` that does not match `P-DELIM`, or a comment block delimited by `////`.
+|Hidden
+|Not shown
+
+|C-03
+|Delimited block: from a line matching `P-DELIM` to the next line with the same delimiter. An unclosed block extends to the end of the document.
+|Unsupported
+|Read-only
+
+|C-04
+|Document header: the first non-comment line matches `P-TITLE`; the header extends to the first blank line. Leading attribute entries (`P-ATTR`) without title also form a header.
+|Header
+|Title as document title, read-only; other header lines not shown
+
+|C-05
+|Attribute entry outside the header: a line matching `P-ATTR`.
+|Hidden
+|Not shown
+
+|C-06
+|Block metadata: a line matching `P-META`. Metadata belongs to the next block.
+|(part of next block)
+|Not shown
+
+|C-07
+|Section title: a line matching `P-SECTION`. Level = number of `=` minus one.
+|Heading
+|Formatted heading, read-only
+
+|C-08
+|Group: consecutive non-blank lines. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT` or `P-SECTION`; if its first line starts with whitespace; or if metadata (C-06) precedes it.
+|Unsupported
+|Read-only
+
+|C-09
+|Any other group, which is a paragraph. It is *plain* if no line matches `P-INLINE` (VR-10) or `P-HARDBREAK`.
+|Paragraph
+|Plain: editable. Otherwise: read-only.
+|===
+
+Blank lines between blocks belong to no block and are kept as they are.
+
+.Patterns (regular expressions, applied per line)
+[source,text]
+----
+P-PREPROC    ^(ifdef|ifndef|ifeval)::
+P-INCLUDE    ^include::
+P-DELIM      ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]===)$
+P-TITLE      ^=\s+\S
+P-ATTR       ^:!?[A-Za-z0-9_][A-Za-z0-9_-]*!?:(\s.*)?$
+P-META       ^(\[.*\]|\.[^\s.].*)$
+P-SECTION    ^(={1,6})\s+\S
+P-LIST       ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.)\s
+P-DLIST      (::|:::|::::|;;)(\s|$)
+P-ADMONITION ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
+P-MACRO      ^[a-z][a-z0-9_-]*::\S*\[.*\]$
+P-BREAK      ^('{3}|-{3}|\*{3}|<{3})$
+P-CONT       ^\+$
+P-HARDBREAK  \s\+$
+P-INLINE     [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):
+----
+
+=== Processing: display text of a paragraph
+
+The display text joins the source lines with a single space, after removing trailing whitespace of each line.
+R0 shows the text as stored; it does not apply typographic replacements in the editor.
+
+=== Processing: writing back
+
+. Blocks the writer did not edit are written as their original source slice, byte for byte (BR-01, BR-02, BR-03).
+. An edited paragraph is written according to BR-05, using the escape forms of VR-11 for characters that would otherwise form markup (BR-04).
+. A paragraph whose text the writer deleted completely is removed together with one adjacent blank line (BR-09).
+. Line endings, a byte order mark and the presence of a final newline are preserved (BR-13).
+
+=== Output
+
+The new document content as a string, sent with <<SUC-04>>.
+
+=== Activity diagram
+
+[plantuml, ad-04-classify, svg]
+----
+@startuml
+title AD-04: Classify source lines (SUC-05)
+start
+while (Lines left?) is (yes)
+  if (Preprocessor directive? (C-01)) then (yes)
+    :Unsupported block up to matching endif\nor single include line;
+  elseif (Comment? (C-02)) then (yes)
+    :Hidden block;
+  elseif (Block delimiter? (C-03)) then (yes)
+    :Unsupported block up to closing delimiter;
+  elseif (Document header? (C-04)) then (yes)
+    :Header block;
+  elseif (Attribute entry? (C-05)) then (yes)
+    :Hidden block;
+  elseif (Block metadata? (C-06)) then (yes)
+    :Attach to next block;
+  elseif (Section title? (C-07)) then (yes)
+    :Heading block;
+  elseif (Blank line?) then (yes)
+    :Keep as separator;
+  else (group of lines)
+    if (Matches any C-08 pattern\nor has metadata?) then (yes)
+      :Unsupported block;
+    elseif (Inline markup or hard break? (C-09)) then (yes)
+      :Read-only paragraph;
+    else (no)
+      :Editable paragraph;
+    endif
+  endif
+endwhile (no)
+stop
+@enduml
+----

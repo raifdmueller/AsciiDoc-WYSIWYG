@@ -1,0 +1,94 @@
+@UC-01 @SUC-03 @SUC-05
+Feature: Open a document
+  As a writer
+  I want to open a document and see it formatted
+  So that I can edit it without seeing markup
+
+  Background:
+    Given the backend runs in Wiki mode for a project
+
+  Scenario: Title, headings and plain paragraphs are shown formatted
+    Given the document "index.adoc" contains:
+      """
+      = User Guide
+
+      == Getting started
+
+      Install the tool first.
+      Then start it.
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows the document title "User Guide"
+    And the editor shows a heading "Getting started" of level 1
+    And the editor shows an editable paragraph "Install the tool first. Then start it."
+
+  @REQ-002
+  Scenario: Unsupported blocks are shown read-only
+    Given the document "index.adoc" contains:
+      """
+      Intro text.
+
+      * first item
+      * second item
+
+      [source,java]
+      ----
+      class A {}
+      ----
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows an editable paragraph "Intro text."
+    And the editor shows 2 read-only blocks labelled "not editable yet"
+
+  @REQ-002
+  Scenario Outline: Paragraphs with inline markup are read-only
+    Given the document "index.adoc" contains the paragraph "<paragraph>"
+    When the writer opens "index.adoc"
+    Then the paragraph is shown read-only
+
+    Examples:
+      | paragraph                          |
+      | This is *important*.               |
+      | Use the `run` command.             |
+      | See https://example.org for more.  |
+      | Mail me at writer@example.org.     |
+      | The value is {version}.            |
+      | See <<intro>>.                     |
+      | A footnote.footnote:[Details]      |
+
+  @REQ-003
+  Scenario: Comments and attribute entries are hidden
+    Given the document "index.adoc" contains:
+      """
+      // internal note
+      :experimental:
+
+      Visible text.
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows only the paragraph "Visible text."
+
+  @REQ-006
+  Scenario: A document without plain paragraphs is read-only
+    Given the document "index.adoc" contains only a table
+    When the writer opens "index.adoc"
+    Then the editor shows the hint M-04
+
+  Scenario: The backend is not reachable
+    Given the backend is stopped
+    When the writer opens the editor URL
+    Then the editor shows the message M-01
+
+  Scenario: The document does not exist
+    When the writer opens "missing.adoc"
+    Then the editor shows the message M-02
+
+  Scenario: The access token is wrong
+    When the writer opens "index.adoc" with a wrong token
+    Then the editor shows the message M-03
+
+  @BR-13
+  Scenario: A document that is not UTF-8 cannot be opened
+    Given the document "latin1.adoc" is encoded in ISO-8859-1 and contains "Größe"
+    When the writer opens "latin1.adoc"
+    Then the editor shows the message M-11

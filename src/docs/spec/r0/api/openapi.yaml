@@ -1,0 +1,206 @@
+openapi: 3.1.0
+info:
+  title: AsciiDoc WYSIWYG local backend API
+  version: 0.1.0
+  description: >
+    API between the browser editor and the local backend (R0, Wiki mode).
+    See SUC-02 to SUC-04 of the R0 specification.
+servers:
+  - url: http://127.0.0.1:{port}/api/v1
+    variables:
+      port:
+        default: "8080"
+        description: Port chosen at start (SUC-01).
+security:
+  - bearerToken: []
+paths:
+  /status:
+    get:
+      operationId: getStatus
+      summary: Backend status and mode (SUC-02)
+      responses:
+        "200":
+          description: Backend is running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /document:
+    parameters:
+      - $ref: "#/components/parameters/DocumentPath"
+    get:
+      operationId: getDocument
+      summary: Load a document (SUC-03)
+      responses:
+        "200":
+          description: Document content and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400": { $ref: "#/components/responses/InvalidPath" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422":
+          description: File is not valid UTF-8.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { code: UNSUPPORTED_ENCODING, message: "invalid UTF-8 at byte 1234" }
+    put:
+      operationId: saveDocument
+      summary: Save a document in Wiki mode (SUC-04)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveRequest" }
+      responses:
+        "200":
+          description: Saved and shared, or nothing to do.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaveResult" }
+        "400":
+          description: Path or body invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: >
+            CHANGED_ON_DISK, CHANGED_BY_OTHERS or WORKING_COPY_NOT_READY.
+            Nothing was changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "500":
+          description: Unexpected failure; working copy restored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Remote refused the push; working copy restored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Remote not reachable; working copy unchanged or restored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: Access token printed at start (SUC-01). At least 128 bits of entropy.
+  parameters:
+    DocumentPath:
+      name: path
+      in: query
+      required: true
+      description: Relative path of the document inside the project (BR-15, VR-01 to VR-04).
+      schema:
+        type: string
+        maxLength: 1024
+        pattern: '^(?!/)(?!.*(^|/)\.\.?(/|$))(?!.*\\).*\.(adoc|asciidoc|asc)$'
+      example: src/docs/index.adoc
+  schemas:
+    Revision:
+      type: string
+      pattern: '^sha256:[0-9a-f]{64}$'
+    Status:
+      type: object
+      required: [version, mode, project]
+      properties:
+        version: { type: string, example: 0.1.0 }
+        mode: { type: string, enum: [wiki] }
+        project:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string, example: my-docs }
+    Document:
+      type: object
+      required: [path, content, revision]
+      properties:
+        path: { type: string }
+        content:
+          type: string
+          description: Exact file content; a byte order mark appears as U+FEFF.
+        revision: { $ref: "#/components/schemas/Revision" }
+    SaveRequest:
+      type: object
+      required: [baseRevision, content]
+      additionalProperties: false
+      properties:
+        baseRevision: { $ref: "#/components/schemas/Revision" }
+        content:
+          type: string
+          description: Complete new file content, at most 10 MiB as UTF-8 (VR-05).
+    SaveResult:
+      type: object
+      required: [revision, unchanged]
+      properties:
+        revision: { $ref: "#/components/schemas/Revision" }
+        unchanged:
+          type: boolean
+          description: True if no commit was needed (BR-01, BR-12).
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_PATH
+            - INVALID_REQUEST
+            - UNAUTHORIZED
+            - FORBIDDEN_HOST
+            - FORBIDDEN_ORIGIN
+            - NOT_FOUND
+            - TOO_LARGE
+            - UNSUPPORTED_ENCODING
+            - CHANGED_ON_DISK
+            - CHANGED_BY_OTHERS
+            - WORKING_COPY_NOT_READY
+            - REMOTE_REJECTED
+            - REMOTE_UNREACHABLE
+            - INTERNAL
+        message:
+          type: string
+          description: Technical detail for logs. Never shown to the writer (BR-06).
+  responses:
+    Unauthorized:
+      description: Token missing or wrong.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: UNAUTHORIZED, message: "missing or invalid token" }
+    Forbidden:
+      description: Host or Origin header not allowed (FORBIDDEN_HOST, FORBIDDEN_ORIGIN).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidPath:
+      description: Path fails VR-01 to VR-03.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: INVALID_PATH, message: "path must be relative" }
+    NotFound:
+      description: No such file, or real path outside the project.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooLarge:
+      description: File or content exceeds 10 MiB.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

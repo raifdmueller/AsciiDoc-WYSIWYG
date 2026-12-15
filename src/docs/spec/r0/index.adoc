@@ -1,0 +1,29 @@
+= Specification R0: Walking Skeleton
+:toc: left
+:toclevels: 3
+:sectnums:
+:sectanchors:
+:icons: font
+:imagesdir: images
+
+[NOTE]
+====
+Status:: Draft for review
+Release:: R0 (walking skeleton) as defined in the link:../../prd.adoc[PRD]
+Traceability:: Persona use cases (UC-nn), system use cases (SUC-nn), business rules (BR-nn), requirements (REQ-nnn), messages (M-nn).
+Gherkin scenarios carry tags with the IDs they verify.
+====
+
+include::01-scope.adoc[leveloffset=+1]
+
+include::02-persona-use-cases.adoc[leveloffset=+1]
+
+include::03-system-use-cases.adoc[leveloffset=+1]
+
+include::04-business-rules.adoc[leveloffset=+1]
+
+include::05-requirements.adoc[leveloffset=+1]
+
+include::06-acceptance-criteria.adoc[leveloffset=+1]
+
+include::07-supplementary.adoc[leveloffset=+1]

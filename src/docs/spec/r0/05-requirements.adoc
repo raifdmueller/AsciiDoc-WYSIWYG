@@ -1,0 +1,125 @@
+= Requirements in EARS syntax make behaviour testable
+
+EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _State-driven_ (While …), _Unwanted behaviour_ (If … then …), _Optional feature_ (Where …).
+
+== Editor
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-001
+|The editor shall display the document title, section headings and plain paragraphs as formatted text.
+|UC-01 step 3, SUC-05
+
+|REQ-002
+|The editor shall display unsupported blocks and non-plain paragraphs read-only and visually marked with the label "not editable yet".
+|UC-01 step 3, BR-03
+
+|REQ-003
+|The editor shall not display hidden blocks.
+|SUC-05 C-02, C-05
+
+|REQ-004
+|When the writer types into a read-only part, the editor shall ignore the input and show hint M-05.
+|UC-01 4b
+
+|REQ-005
+|When the writer presses kbd:[Enter] inside a paragraph, the editor shall leave the text unchanged and show hint M-06.
+|UC-01 4d
+
+|REQ-006
+|When the document contains no editable paragraph, the editor shall show hint M-04.
+|UC-01 3a
+
+|REQ-007
+|When the editor writes a document back, it shall produce source that it classifies as plain paragraphs again when reopened, for every paragraph it edited.
+|BR-04, SUC-05
+
+|REQ-010
+|While the document has unsaved changes, the editor shall enable *Save* and show the indicator "Unsaved changes".
+|UC-01 step 5
+
+|REQ-011
+|While the document has no unsaved changes, the editor shall disable *Save*.
+|UC-01 6a
+
+|REQ-012
+|When the written-back source equals the loaded source, the editor shall treat the document as having no unsaved changes.
+|UC-01 4e, BR-01
+
+|REQ-013
+|If the writer tries to leave the page while the document has unsaved changes, then the editor shall ask the browser to request confirmation.
+|UC-01 4f
+
+|REQ-014
+|When the writer presses kbd:[Ctrl+S] or kbd:[Cmd+S], the editor shall start a save if the document has unsaved changes and suppress the browser's own save dialog in any case.
+|UC-01 step 6
+
+|REQ-015
+|While a save is running, the editor shall keep the text read-only and show the indicator "Saving…".
+|UC-01 step 7
+
+|REQ-016
+|When a save succeeds, the editor shall show "Saved", store the returned revision as base revision and treat the document as having no unsaved changes.
+|UC-01 step 9
+
+|REQ-017
+|If a save fails, then the editor shall keep the writer's text, show the message mapped from the error code and make the text editable again.
+|UC-01 7a, 8a–8e
+
+|REQ-018
+|When the writer selects "Keep a copy of my text", the editor shall download the written-back source as a file named like the document.
+|UC-01 8a
+
+|REQ-019
+|When the writer selects "Load the latest version", the editor shall ask for confirmation, then discard the writer's changes and load the document again.
+|UC-01 8a
+
+|REQ-020
+|While the editor runs in Wiki mode, it shall show only texts from the message catalogue and fixed labels that comply with BR-06.
+|BR-06
+|===
+
+== Backend
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-030
+|The backend shall listen on `127.0.0.1` only.
+|BR-14
+
+|REQ-031
+|The backend shall process at most one save at a time and queue further saves in arrival order.
+|SUC-04
+
+|REQ-032
+|If a request fails the host, origin or token check, then the backend shall reject it before reading or writing any file.
+|BR-14
+
+|REQ-033
+|If a requested path fails BR-15, then the backend shall reject the request without revealing whether a file exists outside the project.
+|BR-15
+
+|REQ-034
+|When a push is rejected because the remote branch has newer commits, the backend shall restore the working copy and retry the save once from the fetch step.
+|SUC-04 step 9
+
+|REQ-035
+|If a save fails after the backend wrote the file, then the backend shall restore the document file and the branch to their state before writing.
+|BR-08
+
+|REQ-036
+|The backend shall log every save attempt with path, result code and duration, and every failure with its technical details, to standard error.
+|SUC-04
+
+|REQ-037
+|The backend shall never log the access token or file contents.
+|BR-14
+
+|REQ-038
+|When the backend receives SIGINT or SIGTERM, it shall stop accepting requests, finish a running save and exit with code 0.
+|UC-02 7a
+|===

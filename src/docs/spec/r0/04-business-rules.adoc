@@ -1,0 +1,81 @@
+= Business rules protect the source and the working copy
+
+[cols="1,2,4,1"]
+|===
+|ID |Name |Rule |Verified by
+
+|[[BR-01]]BR-01
+|Identity round trip
+|Opening a document and saving it without changes writes nothing and creates no commit. Writing back an unedited document model reproduces the source byte for byte.
+|round-trip.feature
+
+|[[BR-02]]BR-02
+|Minimal diff
+|Saving changes only the source lines of paragraphs the writer edited. All bytes outside these lines stay identical.
+|round-trip.feature
+
+|[[BR-03]]BR-03
+|Untouchable content
+|Unsupported and hidden blocks, headings, the header and blank lines between blocks are never changed by the editor.
+|round-trip.feature
+
+|[[BR-04]]BR-04
+|Literal text
+|Text the writer types appears literally in the rendered document. It never creates markup. Exception: the typographic replacements Asciidoctor applies (apostrophes, dashes, ellipsis, `(C)`, `(R)`, `(TM)`, arrows).
+|round-trip.feature
+
+|[[BR-05]]BR-05
+|Stable line breaks
+|Within an edited paragraph, a source line whose words are all unchanged stays byte-identical. Text inserted at the boundary between two lines goes to the end of the earlier line. A line whose words are all deleted is removed. A changed line keeps its leading whitespace.
+|round-trip.feature
+
+|[[BR-06]]BR-06
+|No Git words
+|In Wiki mode, no text visible to the writer contains the words "Git", "commit", "push", "pull", "branch", "merge", "rebase", "checkout", "clone", "repository" or "HEAD" (case-insensitive, whole words).
+|save-wiki-mode.feature
+
+|[[BR-07]]BR-07
+|One save, one commit
+|A successful save that changes the file creates exactly one commit. It contains only the document, has the message `Update <path>`, and uses the Git identity configured in the working copy as author and committer.
+|save-wiki-mode.feature
+
+|[[BR-08]]BR-08
+|All or nothing
+|A save either ends with the change committed and accepted by the remote branch, or leaves the document file and the branch as they were before the save.
+|save-wiki-mode.feature
+
+|[[BR-09]]BR-09
+|Empty paragraph
+|A paragraph whose text the writer deleted completely is removed on save, together with the blank line after it (or before it, if it is the last block).
+|round-trip.feature
+
+|[[BR-10]]BR-10
+|No silent overwrite
+|A save succeeds only if the file on disk still has the revision the editor loaded, and no new commit on the remote branch changed the document. New remote commits that change other files are taken over silently.
+|save-wiki-mode.feature
+
+|[[BR-11]]BR-11
+|Share only the writer's change
+|A save never publishes anything but the writer's change. The backend refuses to save while the document has uncommitted changes or the branch has commits missing on the remote branch.
+|save-wiki-mode.feature, start-backend.feature
+
+|[[BR-12]]BR-12
+|Repeatable save
+|Repeating a save whose content is already committed and shared reports success without a new commit.
+|save-wiki-mode.feature
+
+|[[BR-13]]BR-13
+|File conventions
+|The editor keeps the file's line ending convention (LF or CRLF) in changed lines, a UTF-8 byte order mark, and the presence or absence of a final newline. Only UTF-8 files can be opened.
+|round-trip.feature, open-document.feature
+
+|[[BR-14]]BR-14
+|Local access only
+|The backend listens on `127.0.0.1` only. The API accepts a request only with the access token of the current run, a `Host` header naming the loopback address, and no foreign `Origin` header.
+|api-security.feature
+
+|[[BR-15]]BR-15
+|Allowed documents
+|The editor opens and saves only regular files with the extension `.adoc`, `.asciidoc` or `.asc` whose real path lies inside the project directory and outside `.git`.
+|api-security.feature, start-backend.feature
+|===
