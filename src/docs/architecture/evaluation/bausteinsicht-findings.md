@@ -1,7 +1,7 @@
 # Bausteinsicht: findings from the AsciiDoc-WYSIWYG evaluation
 
 This report collects what we found while modelling this project with [Bausteinsicht](https://github.com/docToolchain/Bausteinsicht) (see [ADR-001](../adr/ADR-001-c4-model-with-bausteinsicht.adoc)).
-Each finding is written so that it can become a GitHub issue in `docToolchain/Bausteinsicht` as it stands: title, labels, then the issue body.
+Each finding was filed as a GitHub issue (linked below): title, labels, then the issue body.
 
 ## Test setup
 
@@ -22,17 +22,17 @@ Every finding was reproduced on `main` unless marked otherwise.
 
 | ID | Title | Type | Severity | v1.2.1 | main |
 |---|---|---|---|---|---|
-| BS-01 | Documentation describes unreleased features without version markers | docs, release | medium | affected | — |
-| BS-02 | Renaming a view does not rename its existing draw.io page | bug | medium | affected | affected |
-| BS-03 | Merged arrows take the label of one relationship and the line style of another | bug, design | medium | affected | affected |
-| BS-04 | `--output` path check blocks relative `..` paths but lets every absolute path through | bug | medium | affected | affected |
-| BS-05 | Lock file stays after every command and shows up as untracked in Git | docs, enhancement | low | affected | affected |
-| BS-06 | `asIs`/`toBe` has no example and no reference in the user manual | docs | low | affected | affected |
-| BS-07 | `--version` prints `dev` after `go install` | bug | low | affected | affected |
-| BS-08 | Generated documentation files get mode 0600 | enhancement | low | affected | affected |
-| BS-09 | `filestore` in a context view renders as `Container` | enhancement | low | affected | affected |
+| [BS-01](https://github.com/docToolchain/Bausteinsicht/issues/865) | Documentation describes unreleased features without version markers | docs, release | medium | affected | — |
+| [BS-02](https://github.com/docToolchain/Bausteinsicht/issues/866) | Renaming a view does not rename its existing draw.io page | bug | medium | affected | affected |
+| [BS-03](https://github.com/docToolchain/Bausteinsicht/issues/867) | Merged arrows take the label of one relationship and the line style of another | bug, design | medium | affected | affected |
+| [BS-04](https://github.com/docToolchain/Bausteinsicht/issues/868) | `--output` path check blocks relative `..` paths but lets every absolute path through | bug | medium | affected | affected |
+| [BS-05](https://github.com/docToolchain/Bausteinsicht/issues/869) | Lock file stays after every command and shows up as untracked in Git | docs, enhancement | low | affected | affected |
+| [BS-06](https://github.com/docToolchain/Bausteinsicht/issues/870) | `asIs`/`toBe` has no example and no reference in the user manual | docs | low | affected | affected |
+| [BS-07](https://github.com/docToolchain/Bausteinsicht/issues/871) | `--version` prints `dev` after `go install` | bug | low | affected | affected |
+| [BS-08](https://github.com/docToolchain/Bausteinsicht/issues/872) | Generated documentation files get mode 0600 | enhancement | low | affected | affected |
+| [BS-09](https://github.com/docToolchain/Bausteinsicht/issues/873) | `filestore` in a context view renders as `Container` | enhancement | low | affected | affected |
 | DT-01 | docToolchain 3.5.0 needs Graphviz for exported C4-PlantUML (fixed in v4) | docToolchain | low | — | — |
-| DT-02 | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other ([#1757](https://github.com/docToolchain/docToolchain/issues/1757)) | docToolchain | medium | — | — |
+| [DT-02](https://github.com/docToolchain/docToolchain/issues/1757) | docToolchain v4 `generateHTML` flattens the output; documents with the same file name overwrite each other | docToolchain | medium | — | — |
 
 Already fixed on `main`, no issue needed:
 
@@ -45,6 +45,7 @@ Already fixed on `main`, no issue needed:
 ## BS-01: Documentation describes unreleased features without version markers
 
 **Labels:** `documentation`, `release`
+**Issue:** [docToolchain/Bausteinsicht#865](https://github.com/docToolchain/Bausteinsicht/issues/865)
 
 ### Summary
 
@@ -74,6 +75,7 @@ v1.2.1 emits `Rel(a, b, "label")` without technology, no `title` and no `LAYOUT_
 ## BS-02: Renaming a view does not rename its existing draw.io page
 
 **Labels:** `bug`, `sync`
+**Issue:** [docToolchain/Bausteinsicht#866](https://github.com/docToolchain/Bausteinsicht/issues/866)
 
 ### Summary
 
@@ -115,6 +117,7 @@ During forward sync, set the `name` attribute of an existing view page to the vi
 ## BS-03: Merged arrows take the label of one relationship and the line style of another
 
 **Labels:** `bug`, `export`, `design`
+**Issue:** [docToolchain/Bausteinsicht#867](https://github.com/docToolchain/Bausteinsicht/issues/867)
 
 ### Summary
 
@@ -166,6 +169,7 @@ The existing, solid relationship is drawn as planned (dashed).
 ## BS-04: `--output` path check blocks relative `..` paths but lets every absolute path through
 
 **Labels:** `bug`, `cli`, `security`
+**Issue:** [docToolchain/Bausteinsicht#868](https://github.com/docToolchain/Bausteinsicht/issues/868)
 
 ### Summary
 
@@ -197,6 +201,7 @@ Decide what the check should guarantee (SEC-001, SEC-016):
 ## BS-05: Lock file stays after every command and shows up as untracked in Git
 
 **Labels:** `documentation`, `enhancement`
+**Issue:** [docToolchain/Bausteinsicht#869](https://github.com/docToolchain/Bausteinsicht/issues/869)
 
 ### Summary
 
@@ -219,6 +224,7 @@ bausteinsicht init && bausteinsicht sync && git status --short
 ## BS-06: `asIs`/`toBe` has no example and no reference in the user manual
 
 **Labels:** `documentation`
+**Issue:** [docToolchain/Bausteinsicht#870](https://github.com/docToolchain/Bausteinsicht/issues/870)
 
 ### Summary
 
@@ -233,6 +239,7 @@ Add a manual section with a small example: a current model, a `toBe` with one ad
 ## BS-07: `--version` prints `dev` after `go install`
 
 **Labels:** `bug`, `cli`
+**Issue:** [docToolchain/Bausteinsicht#871](https://github.com/docToolchain/Bausteinsicht/issues/871)
 
 ### Summary
 
@@ -247,6 +254,7 @@ When `version == "dev"`, fall back to `runtime/debug.ReadBuildInfo()`: `Main.Ver
 ## BS-08: Generated documentation files get mode 0600
 
 **Labels:** `enhancement`
+**Issue:** [docToolchain/Bausteinsicht#872](https://github.com/docToolchain/Bausteinsicht/issues/872)
 
 ### Summary
 
@@ -261,6 +269,7 @@ Write model, template, diagrams and exports with 0644 (and let the umask apply).
 ## BS-09: `filestore` in a context view renders as `Container`
 
 **Labels:** `enhancement`, `export`
+**Issue:** [docToolchain/Bausteinsicht#873](https://github.com/docToolchain/Bausteinsicht/issues/873)
 
 ### Summary
 
