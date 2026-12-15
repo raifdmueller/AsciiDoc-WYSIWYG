@@ -10,7 +10,7 @@ SystemDb_Ext(working_copy, "Git Working Copy", "Clone of the documentation repos
 Person(writer, "Writer", "Non-technical author, used MS Word or Confluence before")
 System_Boundary(editor, "AsciiDoc WYSIWYG Editor") {
   Container(editor_browser_editor, "Browser Editor", "TypeScript, ProseMirror", "Displays and edits the document model; writes source back with minimal diffs (SUC-05)")
-  Container(editor_local_backend, "Local Backend", "Go, single binary", "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)")
+  Container(editor_local_backend, "Local Backend", "TypeScript, Deno binary", "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)")
 }
 
 Rel(writer, editor_browser_editor, "edits documents visually")

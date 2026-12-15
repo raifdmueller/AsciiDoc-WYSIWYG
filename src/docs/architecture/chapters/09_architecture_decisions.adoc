@@ -28,7 +28,7 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 |Spike S-2
 
 |link:adr/ADR-005-backend-single-binary.adoc[ADR-005]
-|Ship the local backend as one binary per platform that embeds the editor; language open between Go and TypeScript on Deno. Until decided, the other chapters describe the Go variant.
-|Proposed, open
+|Ship the local backend as a Deno binary per platform that embeds the editor.
+|Accepted
 |Spike S-4, docToolchain v4 task `installBausteinsicht`
 |===

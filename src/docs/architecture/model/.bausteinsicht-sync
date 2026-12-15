@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:34e79dcb7d903a51049db04eea28c5eabe1f5e63bf17f32ff9252d59be26041b",
-  "timestamp": "2026-12-15T12:09:48Z",
+  "checksum": "sha256:de2e27eb24c9b75e6a225011dbdac44d248330e8feeee008430dbfc6e862ebc4",
+  "timestamp": "2026-12-15T13:21:58Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:e65f7aaf1b16f6bbb7fa440d064809e21ab76db2b53ed291481ed7e97b213199",
-  "drawio_hash": "sha256:147e289ca4199761f967f95afddb07af083c7525f00b0f2de36263626f07aa11",
+  "model_hash": "sha256:705a71319080d940f9d74202f0656ae7153e2344b68409029ba675583ba0ddbe",
+  "drawio_hash": "sha256:fdf62076e36247c51f5d41393b5082a9157fd7281c1e7b4f1451ef46e0fc111f",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -53,31 +53,31 @@
     "editor.local-backend": {
       "title": "Local Backend",
       "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
-      "technology": "Go, single binary",
+      "technology": "TypeScript, Deno binary",
       "kind": "container"
     },
     "editor.local-backend.cli": {
       "title": "CLI",
       "description": "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)",
-      "technology": "Go",
+      "technology": "Deno",
       "kind": "component"
     },
     "editor.local-backend.document-service": {
       "title": "Document Service",
       "description": "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)",
-      "technology": "Go",
+      "technology": "TypeScript",
       "kind": "component"
     },
     "editor.local-backend.http-api": {
       "title": "HTTP API",
       "description": "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)",
-      "technology": "Go net/http",
+      "technology": "Deno.serve",
       "kind": "component"
     },
     "editor.local-backend.working-copy-adapter": {
       "title": "Working Copy Adapter",
       "description": "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore",
-      "technology": "Go, git CLI",
+      "technology": "TypeScript, git CLI",
       "kind": "component"
     },
     "git-host": {

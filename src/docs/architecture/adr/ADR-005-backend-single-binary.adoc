@@ -1,7 +1,7 @@
-= ADR-005: Ship the local backend as one binary per platform that embeds the editor
+= ADR-005: Ship the local backend as a Deno binary per platform that embeds the editor
 
 [horizontal]
-Status:: Proposed. *Open between B (Go) and E (Deno)*; the matrix ties them, the weighting is a team decision.
+Status:: Accepted (2026-12-15). The matrix tied B (Go) and E (Deno); the product owner chose E.
 Date:: 2026-12-15
 Evidence:: link:../spikes/S-4-backend-single-binary.adoc[Spike S-4]
 Risks:: R-04, R-05 (arc42 chapter 11)
@@ -56,22 +56,27 @@ Spike S-4 built B, D and E with identical behaviour and cross-compiled each for 
 
 Baseline A needs an installed Node.js (about 30 MB) but ships a small application; C reuses the JVM docToolchain users already have.
 
-== Decision (proposed)
+== Decision
 
-The local backend ships as one binary per platform (Linux, macOS, Windows on amd64 and arm64) that embeds the browser editor.
-A docToolchain v4 task (R1) installs it the way `installBausteinsicht` does and starts it.
-The backend calls the `git` command line for all Git operations, without a shell and with paths after `--` (REQ-039).
+The local backend is written in TypeScript and compiled with `deno compile` into one binary per platform (Linux, macOS, Windows on amd64 and arm64). The binary embeds the browser editor.
 
-The implementation language is either
+* Permissions are compiled in: `--allow-net=127.0.0.1 --allow-run=git --allow-read --allow-write --allow-env`. Every further permission needs a reason in this ADR.
+* The backend core uses only Web standards (`Request`, `Response`) and `node:` modules. Only a small entry file depends on Deno, so Bun (D) stays a fallback with a few lines of change.
+* A docToolchain v4 task (R1) installs the binary the way `installBausteinsicht` does and starts it.
+* The backend calls the `git` command line for all Git operations, without a shell and with paths after `--` (REQ-039).
 
-* *B, Go*, if small downloads, low memory and a mature toolchain weigh more; or
-* *E, TypeScript on Deno*, if one language across the product and the compiled permission sandbox weigh more.
+Why E over B, at equal scores:
 
-D (Bun) behaves like E but is larger and has no permission model; it stays the fallback if Deno's Node compatibility causes problems.
+. *Security is a top quality goal (QG-4); download size is none.* Compiled permissions limit the damage of injection bugs (T-004, T-005).
+. *One language.* Document Model, Serializer and DTO types can be shared between browser and backend; contributors need only TypeScript.
+. *Reversible.* Moving from Deno to Bun changes an entry file; moving from Go to TypeScript, or back, would mean a rewrite.
 
 == Consequences
 
-Both:: One download, no runtime besides `git`; the same binary serves docToolchain users and everyone else. The OpenAPI contract (SUC-02 to SUC-04) is the only coupling between browser and backend.
-If B (Go):: Two languages in the repository; DTOs are checked against the OpenAPI contract on both sides. The browser-only mode (R6) cannot reuse backend code.
-If E (Deno):: One language; Document Model, Serializer and DTO types can be shared between browser and backend (for example, a save-time check that the written source still classifies as expected). Binaries are about 30 MB compressed and use about 50 MB RAM. Permissions (`--allow-net=127.0.0.1 --allow-run=git --allow-read --allow-env`) limit the damage of injection bugs (T-004, T-005). Deno only handles SIGINT on Windows.
-Either way:: docToolchain v4 is installed from a branch, not a release (R-05); the integration task waits for R1. Code signing on macOS and Windows was not tested.
+* Good: one download, no runtime besides `git`; the same binary serves docToolchain users and everyone else.
+* Good: one language and one test stack (Vitest) for browser and backend; the OpenAPI contract (SUC-02 to SUC-04) types both sides.
+* Good: the runtime refuses network access beyond `127.0.0.1` and subprocesses other than `git`.
+* Bad: binaries are 29 to 34 MB compressed and use about 50 MB RAM (S-4).
+* Bad: Deno handles only SIGINT on Windows; shutdown needs a Windows-specific test.
+* Bad: read and write access cannot be narrowed to the project directory at compile time, because it is only known at start.
+* Open: code signing and notarisation on macOS and Windows were not tested; docToolchain v4 is installed from a branch, not a release (R-05).

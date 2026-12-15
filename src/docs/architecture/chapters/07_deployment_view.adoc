@@ -15,7 +15,7 @@ Deployment_Node(pc, "Writer's computer", "Windows, macOS or Linux") {
     Container(editor, "Browser Editor", "TypeScript, ProseMirror", "Loaded from the backend")
   }
   Deployment_Node(proc, "Backend process", "asciidoc-wysiwyg serve, 127.0.0.1:<port>") {
-    Container(backend, "Local Backend", "Go, single binary", "Embeds the editor bundle")
+    Container(backend, "Local Backend", "TypeScript, Deno binary", "Embeds the editor bundle")
   }
   Deployment_Node(fs, "File system", "project directory") {
     ContainerDb(wc, "Git Working Copy", "git", "Documentation repository clone")
@@ -50,7 +50,7 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 
 == The release is one binary per platform
 
-* The build produces `asciidoc-wysiwyg` for Linux, macOS and Windows on amd64 and arm64. Each binary embeds the minified editor bundle (`go:embed`).
+* The build produces `asciidoc-wysiwyg` for Linux, macOS and Windows on amd64 and arm64. Each binary is built with `deno compile`, embeds the minified editor bundle and carries its permissions: network only `127.0.0.1`, subprocesses only `git` (ADR-005).
 * Releases are GitHub release assets with checksums, named like Bausteinsicht's (`<name>_<version>_<os>_<arch>.<ext>`), so the docToolchain installer pattern applies unchanged (ADR-005).
 * From R1, a docToolchain v4 task installs the binary into `~/.doctoolchain/bin` (version pinned by an environment variable) and starts it for the project.
 * Runtime prerequisite: `git` on the path (checked at start, exit code 2).

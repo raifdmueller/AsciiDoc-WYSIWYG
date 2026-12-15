@@ -175,6 +175,6 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Release
 |Windows, macOS, Linux on amd64 or arm64
 |One download, no runtime besides `git`
-|6 platform binaries per release (ADR-005, _proposed_)
+|6 platform binaries per release, each at most 35 MB compressed (ADR-005, S-4: 29–34 MB)
 |derived
 |===

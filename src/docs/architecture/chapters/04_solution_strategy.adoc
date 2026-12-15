@@ -36,7 +36,7 @@
 |BR-14, BR-15, chapter 8.2
 
 |TC-4, TC-5, G-4
-|The backend is one Go binary that embeds the editor; docToolchain installs and starts it like Bausteinsicht.
+|The backend is one Deno binary per platform that embeds the editor; compiled permissions allow only loopback network and `git`. docToolchain installs and starts it like Bausteinsicht.
 |ADR-005
 |===
 

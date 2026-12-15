@@ -3,7 +3,7 @@
 
   // Building blocks of the AsciiDoc WYSIWYG Editor.
   // Source: PRD (src/docs/prd.adoc) and R0 spec (src/docs/spec/r0).
-  // Technologies follow the proposed ADR-004 (ProseMirror) and ADR-005 (Go).
+  // Technologies follow the proposed ADR-004 (ProseMirror) and ADR-005 (Deno).
   // Browser-only mode (R6) is not modelled yet: a "planned" arrow from the
   // browser editor to the Git host would be merged with the R0 arrow from the
   // backend in the context view and turn it dashed (Bausteinsicht #518).
@@ -81,24 +81,24 @@
           "kind": "container",
           "title": "Local Backend",
           "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
-          "technology": "Go, single binary",
+          "technology": "TypeScript, Deno binary",
           "status": "design",
           "docLinks": [{ "type": "spec", "href": "../../spec/r0/index.adoc#SUC-04", "title": "SUC-04" }],
           "children": {
             "cli": {
-              "kind": "component", "title": "CLI", "technology": "Go",
+              "kind": "component", "title": "CLI", "technology": "Deno",
               "description": "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)"
             },
             "http-api": {
-              "kind": "component", "title": "HTTP API", "technology": "Go net/http",
+              "kind": "component", "title": "HTTP API", "technology": "Deno.serve",
               "description": "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)"
             },
             "document-service": {
-              "kind": "component", "title": "Document Service", "technology": "Go",
+              "kind": "component", "title": "Document Service", "technology": "TypeScript",
               "description": "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)"
             },
             "working-copy-adapter": {
-              "kind": "component", "title": "Working Copy Adapter", "technology": "Go, git CLI",
+              "kind": "component", "title": "Working Copy Adapter", "technology": "TypeScript, git CLI",
               "description": "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore"
             }
           }

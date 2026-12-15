@@ -33,7 +33,7 @@ Motivation:: The browser renders and edits; the backend holds everything that ne
 
 |Local Backend
 |Checks the working copy at start, serves the editor and the API, guards access, reads documents, runs the save workflow.
-|Provides `serve` (SUC-01) and `/api/v1`. Uses the file system and `git`. Planned source: `cmd/`, `internal/`.
+|Provides `serve` (SUC-01) and `/api/v1`. Uses the file system and `git`. Planned source: `backend/`.
 |===
 
 == Level 2: Browser Editor
@@ -80,3 +80,4 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the Working Copy Adapter implements an interface owned by the Document Service.
 Tests replace the adapter with an in-memory fake (chapter 8.3).
+Browser and backend share TypeScript code only through `shared/`: DTO types generated from the OpenAPI contract and, where useful, the Document Model.

@@ -131,6 +131,10 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |Limit file and request size to 10 MiB (proposed); process one save at a time.
 |T-012
 |VR-05, REQ-031
+
+|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. A bug that slips past the checks above still cannot start another program or connect elsewhere.
+|T-005, T-011 (second line of defence)
+|ADR-005
 |===
 
 Accepted risk:: Any process running as the writer's own user can read the working copy and the Git credentials anyway. The backend does not try to protect against it.
@@ -161,7 +165,7 @@ corpus -[hidden]down- unit
 
 |Unit
 |Classifier rules C-01 to C-09, serializer line rules, escape forms; path and revision rules; save workflow with a fake `WorkingCopy` (Chicago style, few mocks).
-|Vitest; `go test`
+|Vitest
 
 |Corpus and fuzz
 |Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003).
@@ -169,7 +173,7 @@ corpus -[hidden]down- unit
 
 |Integration
 |The backend against a real `git` with a working copy and a bare remote in a temporary directory: concurrent remote commits, rejected pushes, restore after failure.
-|`go test`
+|Vitest
 
 |Acceptance
 |The feature files of the specification run against the release binary in Chromium.
@@ -193,7 +197,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Signal |Concept
 
 |Logs
-|Structured lines on standard error (Go `log/slog`, text format, `--log-format json` optional): one line per save attempt with path, result code and duration; one line per failure with the technical details, including `git` exit code and output (REQ-036). Never the token or file contents (REQ-037).
+|Structured lines on standard error (key=value text, `--log-format json` optional): one line per save attempt with path, result code and duration; one line per failure with the technical details, including `git` exit code and output (REQ-036). Never the token or file contents (REQ-037).
 
 |Request log
 |Method, path without query, status and duration for every API call, at debug level.

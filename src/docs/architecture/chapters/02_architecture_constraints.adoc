@@ -56,5 +56,5 @@
 
 * Specification: use cases in Cockburn format, business rules (BR), EARS requirements (REQ), Gherkin acceptance criteria tagged with use case and rule IDs.
 * Architecture: arc42, C4 diagrams generated from one Bausteinsicht model (ADR-001), Nygard ADRs with a Pugh matrix.
-* Code: TypeScript in the browser, Go in the backend (ADR-004, ADR-005); Conventional Commits.
+* Code: TypeScript in browser and backend; the backend runs on Deno (ADR-004, ADR-005); Conventional Commits.
 * Ubiquitous language: the terms of chapter 12 appear unchanged in code, tests and specification.

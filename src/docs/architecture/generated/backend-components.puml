@@ -8,10 +8,10 @@ System_Ext(git_host, "Git Host", "GitHub, GitLab or Forgejo; holds the remote br
 Person(integrator, "Integrator", "docToolchain maintainer or project admin who starts the backend")
 SystemDb_Ext(working_copy, "Git Working Copy", "Clone of the documentation repository on the writer's computer")
 Container_Boundary(editor_local_backend, "Local Backend") {
-  Component(editor_local_backend_cli, "CLI", "Go", "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)")
-  Component(editor_local_backend_document_service, "Document Service", "Go", "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)")
-  Component(editor_local_backend_http_api, "HTTP API", "Go net/http", "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)")
-  Component(editor_local_backend_working_copy_adapter, "Working Copy Adapter", "Go, git CLI", "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore")
+  Component(editor_local_backend_cli, "CLI", "Deno", "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)")
+  Component(editor_local_backend_document_service, "Document Service", "TypeScript", "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)")
+  Component(editor_local_backend_http_api, "HTTP API", "Deno.serve", "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)")
+  Component(editor_local_backend_working_copy_adapter, "Working Copy Adapter", "TypeScript, git CLI", "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore")
 }
 
 Rel(integrator, editor_local_backend_cli, "starts (serve command)")

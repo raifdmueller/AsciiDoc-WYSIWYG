@@ -3,7 +3,7 @@
 title Building Blocks Level 2: Browser Editor
 LAYOUT_WITH_LEGEND()
 
-Container(editor_local_backend, "Local Backend", "Go, single binary", "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)")
+Container(editor_local_backend, "Local Backend", "TypeScript, Deno binary", "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)")
 Person(writer, "Writer", "Non-technical author, used MS Word or Confluence before")
 Container_Boundary(editor_browser_editor, "Browser Editor") {
   Component(editor_browser_editor_api_client, "API Client", "fetch", "Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11")
