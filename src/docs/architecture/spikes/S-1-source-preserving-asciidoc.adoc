@@ -1,0 +1,147 @@
+= Spike S-1: Source-preserving AsciiDoc handling
+:toc: left
+:icons: font
+
+[horizontal]
+Status:: Done (2026-12-15)
+Question:: Can the editor classify AsciiDoc blocks with exact source positions, and escape typed text so that it renders literally and stays editable?
+Timebox:: One working session. The spike code was thrown away; this report keeps the lessons.
+Feeds:: ADR-002 (parsing), ADR-003 (escape forms), spec SUC-05 and VR-10/VR-11
+
+== The line-based classifier is safe; Asciidoctor's sourcemap is not
+
+=== Setup
+
+* *Classifier A:* the rules C-01 to C-09 of SUC-05, implemented literally as a line scanner in JavaScript.
+* *Reference B:* Asciidoctor.js 4.4.0 with `sourcemap: true`. A paragraph that A calls editable must exist in B as a top-level paragraph (parent `document`, `preamble` or `section`) with identical source lines, and its rendered text must equal the source text.
+* *Corpus:* 561 files: arc42 template (242, all languages), Asciidoctor repository including its documentation (176), docToolchain v4 documentation (132), this project (11).
+
+=== Results
+
+[cols="3,1"]
+|===
+|Measure |Result
+
+|Files whose block slices reproduce the source byte for byte (SC-1)
+|561 of 561
+
+|Paragraphs found by A
+|2,758
+
+|Editable (plain) paragraphs
+|987 (36 %)
+
+|False positives: A editable, Asciidoctor disagrees (after the fixes below)
+|*0*
+
+|Editable paragraphs whose rendered text differs from the source text
+|*0*
+
+|Additional paragraphs that become editable with bold, italic and monospace (R1)
+|643 (coverage 59 %)
+|===
+
+=== Fixes found on the way (spec deltas for SUC-05)
+
+The first run produced 309 apparent false positives. Each traced back to one of these causes:
+
+[cols="1,3,3"]
+|===
+|# |Cause |Fix
+
+|1
+|*Asciidoctor.js sourcemap drifts.* After a single-line conditional whose condition is true (`+ifndef::x[:x: y]+`), every following line number is one too high. Multi-line conditionals are counted correctly.
+|Do not rely on Asciidoctor for source positions. A computes them itself (ADR-002). Matching in the cross-check uses content within the possible drift window.
+
+|2
+|*CRLF files.* `\r` at the end of a line defeats every pattern anchored with `$`; delimiters and attribute entries went unrecognised.
+|Classify normalised lines (no BOM, no trailing `\r`); slice the raw source. Keeps BR-13.
+
+|3
+|*Two-line (setext) section titles* (`Document Title` underlined with `===`).
+|New rule C-07b: a line starting with a word character followed by an underline of `=`, `-`, `~`, `^` or `+` with a length difference of at most one is a heading.
+
+|4
+|*Man pages.* With `:doctype: manpage`, the NAME section's paragraph becomes `manname`/`manpurpose`, not a paragraph.
+|Documents with `:doctype: manpage` are read-only in R0.
+
+|5
+|Groups that contain comment lines, attribute entries or block metadata in the middle.
+|C-08 also marks a group unsupported if any line is a comment, an attribute entry or block metadata. A group ends before a delimiter, preprocessor or include line.
+|===
+
+== Passthrough per word is the escape form that survives everything
+
+=== Why character attributes fail
+
+Asciidoctor applies substitutions in a fixed order: special characters, quotes, *attributes*, replacements, *macros*, post-replacements.
+Attribute references are replaced before macros run. Therefore:
+
+* `+{lt}b{gt}+` inserts a raw `<b>` into the HTML: a typed tag becomes markup.
+* `+link:x{startsb}y{endsb}+` becomes `+link:x[y]+` and is turned into a link.
+* `_`, `#`, `@`, `{` and `}` have no character attribute at all.
+
+Inline passthroughs (`pass:[++…++]`) are extracted first and restored last, with only special characters escaped.
+That makes them the safe container.
+
+=== Strategies measured
+
+[cols="2,1,1,1"]
+|===
+|Strategy |Render failures |Classifier failures |Decode failures
+
+|S1: character attributes, `pass:[++c++]` where none exists
+|249 |2,962 |2,945
+
+|S2: every special character as `pass:[++c++]`
+|0 |99 |0
+
+|S3: passthrough per word (below)
+|*0* |*0* |*0*
+|===
+
+Inputs: the 33 examples of `round-trip.feature` plus random strings over letters, spaces and all markup characters.
+S3 was run three times with 10,000 random strings each (30,099 inputs in total).
+
+=== The chosen form (S3)
+
+. Split the line into words at whitespace.
+. A word without markup characters stays as it is. Plain text is never changed.
+. In a word with markup characters, every `pass:[+]` becomes `+{plus}+`; each remaining part that contains markup characters is wrapped in `pass:[++…++]`.
+. If the resulting line would start a block construct (section title, list, admonition, comment, preprocessor directive, attribute entry, block metadata, delimiter, break, indentation), prefix it with `+{empty}+`.
+
+.Typed text and the source the editor writes
+[source,text]
+----
+Typed                          Written to the source
+Use *stars* and _underscores_. Use ++*stars*++ and ++_underscores_.++
+Visit https://example.org now. Visit ++https://example.org++ now.
+C++ and a+b                    C{plus}{plus} and a{plus}b
+== Not a heading               {empty}== Not a heading
+include::other.adoc[]          {empty}++include::other.adoc[]++
+----
+
+Decoding for display reverses the forms: strip a leading `+{empty}+`, unwrap `pass:[++…++]`, replace `+{plus}+` with `pass:[+]`.
+
+When the classifier checks a line for inline markup (VR-10), it replaces each escape form with a neutral placeholder character.
+Deleting the forms instead created false markup: `+({plus}(+` became `+((+`, an index term.
+
+== Lessons
+
+* A line-based classifier with conservative rules reaches zero false positives on a broad corpus. The remaining work is coverage, not safety.
+* Asciidoctor.js stays useful as an *oracle* in tests: it decides what a block really is and how text really renders. It is not suitable as the position source.
+* Escaping must respect Asciidoctor's substitution order. Any future escape form needs the same fuzz test before it ships.
+* The cross-check and the fuzz test belong in the regular test suite of the walking skeleton (SC-1 to SC-3, BR-04).
+
+== Upstream finding
+
+Asciidoctor.js 4.4.0, `sourcemap: true`: a single-line conditional with a true condition shifts the line numbers of all following blocks by one.
+Asciidoctor.js 3.0.4 and Asciidoctor (Ruby) 2.0.26 report the correct lines, so this is a regression in Asciidoctor.js 4.x.
+
+[source,javascript]
+----
+await load('ifndef::x[:x: y]\n\n== A\n\npara\n', { sourcemap: true })
+// section reported at line 4 (actual 3), paragraph at line 6 (actual 5)
+----
+
+Not yet reported to asciidoctor/asciidoctor.js.
