@@ -1,0 +1,5 @@
+= AsciiDoc WYSIWYG
+
+An HTML-based WYSIWYG editor for AsciiDoc.
+
+Status: project setup.
