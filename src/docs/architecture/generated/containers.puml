@@ -1,0 +1,23 @@
+@startuml
+!include <C4/C4_Container>
+title Building Blocks Level 1
+LAYOUT_WITH_LEGEND()
+
+System_Ext(doctoolchain, "docToolchain", "Docs-as-Code build tool; starts the backend from R1 on")
+System_Ext(git_host, "Git Host", "GitHub, GitLab or Forgejo; holds the remote branch")
+Person(integrator, "Integrator", "docToolchain maintainer or project admin who starts the backend")
+SystemDb_Ext(working_copy, "Git Working Copy", "Clone of the documentation repository on the writer's computer")
+Person(writer, "Writer", "Non-technical author, used MS Word or Confluence before")
+System_Boundary(editor, "AsciiDoc WYSIWYG Editor") {
+  Container(editor_browser_editor, "Browser Editor", "", "Displays and edits the document model; writes source back with minimal diffs (SUC-05)")
+  Container(editor_local_backend, "Local Backend", "", "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)")
+}
+
+Rel(writer, editor_browser_editor, "edits documents visually")
+Rel(integrator, editor_local_backend, "starts (serve command)")
+integrator ..> doctoolchain : "runs task (R1)"
+doctoolchain ..> editor_local_backend : "starts (R1)"
+Rel(editor_browser_editor, editor_local_backend, "loads and saves documents", "HTTP/JSON /api/v1")
+Rel(editor_local_backend, working_copy, "reads, writes, commits", "git")
+Rel(editor_local_backend, git_host, "fetches and pushes", "git over HTTPS/SSH")
+@enduml

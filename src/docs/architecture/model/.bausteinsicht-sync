@@ -1,0 +1,123 @@
+{
+  "checksum": "sha256:4caf01b54659d837ca5798e49aa6b50f147c6351e04702b80509def5ac2fe80f",
+  "timestamp": "2026-12-15T08:23:25Z",
+  "model_file": "architecture.jsonc",
+  "model_hash": "sha256:63dd2b139a4d75671a4b0262c621b13db8ff3b5f576faae918a97bb66bd6799d",
+  "drawio_hash": "sha256:051b43b5f8d1c1cc32a5a7ab91a8cd4eeba76a38151627c9e2b3f14fed308f7a",
+  "elements": {
+    "developer": {
+      "title": "Developer",
+      "description": "Edits the same AsciiDoc files in a text editor and reviews changes",
+      "kind": "actor"
+    },
+    "doctoolchain": {
+      "title": "docToolchain",
+      "description": "Docs-as-Code build tool; starts the backend from R1 on",
+      "kind": "external_system"
+    },
+    "editor": {
+      "title": "AsciiDoc WYSIWYG Editor",
+      "description": "Lets writers edit AsciiDoc visually while developers keep clean diffs",
+      "kind": "system"
+    },
+    "editor.browser-editor": {
+      "title": "Browser Editor",
+      "description": "Displays and edits the document model; writes source back with minimal diffs (SUC-05)",
+      "kind": "ui"
+    },
+    "editor.local-backend": {
+      "title": "Local Backend",
+      "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
+      "kind": "container"
+    },
+    "git-host": {
+      "title": "Git Host",
+      "description": "GitHub, GitLab or Forgejo; holds the remote branch",
+      "kind": "external_system"
+    },
+    "integrator": {
+      "title": "Integrator",
+      "description": "docToolchain maintainer or project admin who starts the backend",
+      "kind": "actor"
+    },
+    "working-copy": {
+      "title": "Git Working Copy",
+      "description": "Clone of the documentation repository on the writer's computer",
+      "kind": "filestore"
+    },
+    "writer": {
+      "title": "Writer",
+      "description": "Non-technical author, used MS Word or Confluence before",
+      "kind": "actor"
+    }
+  },
+  "relationships": [
+    {
+      "from": "writer",
+      "to": "editor.browser-editor",
+      "index": 0,
+      "label": "edits documents visually",
+      "kind": "uses"
+    },
+    {
+      "from": "integrator",
+      "to": "editor.local-backend",
+      "index": 1,
+      "label": "starts (serve command)",
+      "kind": "uses"
+    },
+    {
+      "from": "integrator",
+      "to": "doctoolchain",
+      "index": 2,
+      "label": "runs task (R1)",
+      "kind": "planned"
+    },
+    {
+      "from": "doctoolchain",
+      "to": "editor.local-backend",
+      "index": 3,
+      "label": "starts (R1)",
+      "kind": "planned"
+    },
+    {
+      "from": "editor.browser-editor",
+      "to": "editor.local-backend",
+      "index": 4,
+      "label": "loads and saves documents",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend",
+      "to": "working-copy",
+      "index": 5,
+      "label": "reads, writes, commits",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend",
+      "to": "git-host",
+      "index": 6,
+      "label": "fetches and pushes",
+      "kind": "uses"
+    },
+    {
+      "from": "developer",
+      "to": "git-host",
+      "index": 7,
+      "label": "pushes changes, reviews commits",
+      "kind": "uses"
+    }
+  ],
+  "rendered_elements": {
+    "developer": true,
+    "doctoolchain": true,
+    "editor": true,
+    "editor.browser-editor": true,
+    "editor.local-backend": true,
+    "git-host": true,
+    "integrator": true,
+    "working-copy": true,
+    "writer": true
+  }
+}

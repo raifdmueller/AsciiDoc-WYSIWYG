@@ -1,0 +1,53 @@
+= Architecture Model
+:toc: left
+:icons: font
+
+[NOTE]
+====
+Status:: Preview. These views feed arc42 chapters 3 (context) and 5 (building blocks) once the arc42 documentation starts.
+Decision:: link:adr/ADR-001-c4-model-with-bausteinsicht.adoc[ADR-001] (proposed)
+====
+
+== One model feeds all views
+
+The source of truth is `model/architecture.jsonc`, maintained with https://github.com/docToolchain/Bausteinsicht[Bausteinsicht].
+`model/architecture.drawio` shows the same model in draw.io and syncs back in both directions.
+The C4-PlantUML files in `generated/` are exported from the model and committed, so the documentation build needs no extra tool.
+
+.Regenerate after changing the model
+[source,shell]
+----
+cd src/docs/architecture
+bausteinsicht validate --model model/architecture.jsonc
+bausteinsicht export-diagram  --model model/architecture.jsonc --output generated
+bausteinsicht export-sequence --model model/architecture.jsonc --output generated
+(cd model && bausteinsicht sync)
+----
+
+Never edit files in `generated/` by hand.
+
+The diagrams below include the generated files with `!pragma layout smetana`, so they render without Graphviz.
+
+== System context
+
+[plantuml, bs-context, svg]
+----
+!pragma layout smetana
+!include generated/context.puml
+----
+
+== Building blocks level 1
+
+[plantuml, bs-containers, svg]
+----
+!pragma layout smetana
+!include generated/containers.puml
+----
+
+== Runtime: save in Wiki mode
+
+[plantuml, bs-save-wiki-mode, svg]
+----
+!pragma layout smetana
+!include generated/sequence-save-wiki-mode.puml
+----
