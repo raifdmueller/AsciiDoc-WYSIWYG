@@ -1,0 +1,63 @@
+[[section-glossary]]
+= Glossary
+
+The same terms appear in specification, code and tests.
+
+[cols="1,4"]
+|===
+|Term |Definition
+
+|Access token
+|Random secret of at least 128 bits, new for each backend run. Every API request must carry it.
+
+|Base revision
+|The revision of the document the editor loaded; a save succeeds only if the file still has it (BR-10).
+
+|Block
+|A part of the document source with an exact source range: header, heading, paragraph, unsupported block or hidden block.
+
+|Classifier
+|The rules C-01 to C-09 (SUC-05) that decide the kind of each block and whether a paragraph is plain.
+
+|Corpus
+|The set of real AsciiDoc files every build round-trips (spike S-1: 561 files).
+
+|Escape form
+|The source text the serializer writes for typed markup characters: `pass:[++…++]` around a word, `+{plus}+` for `pass:[+]`, `+{empty}+` at a line start (ADR-003).
+
+|Hidden block
+|A block that produces no visible output, such as a comment; not shown, never changed.
+
+|Plain paragraph
+|A paragraph without inline markup and without block attributes; the only block type editable in R0.
+
+|Read-only block
+|A block the editor shows but cannot edit yet, marked "not editable yet".
+
+|Remote branch
+|The branch on the Git host the working copy tracks; the target of every push.
+
+|Revision
+|`sha256:` followed by the SHA-256 of the file's bytes.
+
+|Save
+|In Wiki mode: write the document, commit only this file and push, as one all-or-nothing step.
+
+|Source range
+|Start and end offset and line of a block in the original source.
+
+|Transaction guard
+|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004).
+
+|Walking skeleton
+|The first release: a thin slice through all layers that does almost nothing else (R0).
+
+|Wiki mode
+|The mode in which *Save* commits and pushes silently and no Git term appears. Its counterpart, Git mode with drafts and *Publish*, follows in R3.
+
+|Working copy
+|The clone of the documentation repository on the writer's computer.
+
+|Working Copy port
+|The interface the Document Service owns for all file and Git access; implemented by the Working Copy Adapter.
+|===

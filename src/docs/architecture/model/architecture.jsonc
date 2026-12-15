@@ -1,0 +1,203 @@
+{
+  "$schema": "https://raw.githubusercontent.com/docToolchain/Bausteinsicht/main/schemas/bausteinsicht.schema.json",
+
+  // Building blocks of the AsciiDoc WYSIWYG Editor.
+  // Source: PRD (src/docs/prd.adoc) and R0 spec (src/docs/spec/r0).
+  // Technologies follow the proposed ADR-004 (ProseMirror) and ADR-005 (Deno).
+  // Browser-only mode (R6) is not modelled yet: a "planned" arrow from the
+  // browser editor to the Git host would be merged with the R0 arrow from the
+  // backend in the context view and turn it dashed (Bausteinsicht #518).
+  "specification": {
+    "elements": {
+      "actor":           { "notation": "Actor", "description": "A person or role that interacts with the system" },
+      "system":          { "notation": "Software System", "description": "A top-level software system", "container": true },
+      "external_system": { "notation": "External System", "description": "A system outside our control" },
+      "ui":              { "notation": "UI", "description": "Code that runs in the browser", "container": true },
+      "container":       { "notation": "Container", "description": "A deployable unit (application, service)", "container": true },
+      "component":       { "notation": "Component", "description": "A building block inside a container" },
+      "filestore":       { "notation": "File Store", "description": "Files on disk, outside the editor", "c4": "SystemDb_Ext" }
+    },
+    "relationships": {
+      "uses":    { "notation": "uses" },
+      "planned": { "notation": "planned", "dashed": true }
+    }
+  },
+
+  "model": {
+    // Personas (PRD, chapter "Three personas share one repository")
+    "writer": {
+      "kind": "actor",
+      "title": "Writer",
+      "description": "Non-technical author, used MS Word or Confluence before",
+      "docLinks": [{ "type": "persona", "href": "../../prd.adoc#_writer_primary", "title": "PRD: Writer" }]
+    },
+    "developer": {
+      "kind": "actor",
+      "title": "Developer",
+      "description": "Edits the same AsciiDoc files in a text editor and reviews changes",
+      "docLinks": [{ "type": "persona", "href": "../../prd.adoc#_developer_secondary", "title": "PRD: Developer" }]
+    },
+    "integrator": {
+      "kind": "actor",
+      "title": "Integrator",
+      "description": "docToolchain maintainer or project admin who starts the backend",
+      "docLinks": [{ "type": "persona", "href": "../../prd.adoc#_integrator_secondary", "title": "PRD: Integrator" }]
+    },
+
+    // The system
+    "editor": {
+      "kind": "system",
+      "title": "AsciiDoc WYSIWYG Editor",
+      "description": "Lets writers edit AsciiDoc visually while developers keep clean diffs",
+      "docLinks": [{ "type": "prd", "href": "../../prd.adoc", "title": "PRD" }],
+      "children": {
+        "browser-editor": {
+          "kind": "ui",
+          "title": "Browser Editor",
+          "description": "Displays and edits the document model; writes source back with minimal diffs (SUC-05)",
+          "technology": "TypeScript, ProseMirror",
+          "status": "design",
+          "docLinks": [{ "type": "spec", "href": "../../spec/r0/index.adoc#SUC-05", "title": "SUC-05" }],
+          "children": {
+            "editor-view": {
+              "kind": "component", "title": "Editor View", "technology": "ProseMirror",
+              "description": "Shows blocks, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)"
+            },
+            "document-model": {
+              "kind": "component", "title": "Document Model", "technology": "TypeScript",
+              "description": "Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)"
+            },
+            "serializer": {
+              "kind": "component", "title": "Serializer", "technology": "TypeScript",
+              "description": "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)"
+            },
+            "api-client": {
+              "kind": "component", "title": "API Client", "technology": "fetch",
+              "description": "Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11"
+            }
+          }
+        },
+        "local-backend": {
+          "kind": "container",
+          "title": "Local Backend",
+          "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
+          "technology": "TypeScript, Deno binary",
+          "status": "design",
+          "docLinks": [{ "type": "spec", "href": "../../spec/r0/index.adoc#SUC-04", "title": "SUC-04" }],
+          "children": {
+            "cli": {
+              "kind": "component", "title": "CLI", "technology": "Deno",
+              "description": "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)"
+            },
+            "http-api": {
+              "kind": "component", "title": "HTTP API", "technology": "Deno.serve",
+              "description": "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)"
+            },
+            "document-service": {
+              "kind": "component", "title": "Document Service", "technology": "TypeScript",
+              "description": "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)"
+            },
+            "working-copy-adapter": {
+              "kind": "component", "title": "Working Copy Adapter", "technology": "TypeScript, git CLI",
+              "description": "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore"
+            }
+          }
+        }
+      }
+    },
+
+    // Neighbours
+    "working-copy": {
+      "kind": "filestore",
+      "title": "Git Working Copy",
+      "description": "Clone of the documentation repository on the writer's computer"
+    },
+    "git-host": {
+      "kind": "external_system",
+      "title": "Git Host",
+      "description": "GitHub, GitLab or Forgejo; holds the remote branch"
+    },
+    "doctoolchain": {
+      "kind": "external_system",
+      "title": "docToolchain",
+      "description": "Docs-as-Code build tool; starts the backend from R1 on"
+    }
+  },
+
+  "relationships": [
+    { "from": "writer",     "to": "editor.browser-editor.editor-view", "label": "edits documents visually", "kind": "uses" },
+    { "from": "integrator", "to": "editor.local-backend.cli",  "label": "starts (serve command)",   "kind": "uses" },
+    { "from": "integrator", "to": "doctoolchain",          "label": "runs task (R1)",           "kind": "planned" },
+    { "from": "doctoolchain", "to": "editor.local-backend.cli", "label": "starts (R1)",         "kind": "planned" },
+    { "from": "editor.browser-editor.editor-view",    "to": "editor.browser-editor.document-model", "label": "reads blocks, applies text edits", "kind": "uses" },
+    { "from": "editor.browser-editor.editor-view",    "to": "editor.browser-editor.api-client",     "label": "load, save", "kind": "uses" },
+    { "from": "editor.browser-editor.document-model", "to": "editor.browser-editor.serializer",     "label": "writes back edited paragraphs", "kind": "uses" },
+    { "from": "editor.browser-editor.api-client", "to": "editor.local-backend.http-api", "label": "loads and saves documents", "technology": "HTTP/JSON /api/v1", "kind": "uses" },
+    { "from": "editor.local-backend.cli",         "to": "editor.local-backend.http-api", "label": "starts", "kind": "uses" },
+    { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "load, save (DTOs)", "kind": "uses" },
+    // One component touches the working copy: lifted arrows take the first label (Bausteinsicht #867).
+    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "read, write, fetch, commit, push, restore", "kind": "uses" },
+    { "from": "editor.local-backend.working-copy-adapter", "to": "working-copy", "label": "reads, writes, commits", "technology": "file system, git", "kind": "uses" },
+    { "from": "editor.local-backend.working-copy-adapter", "to": "git-host",     "label": "fetches and pushes",     "technology": "git over HTTPS/SSH", "kind": "uses" },
+    { "from": "developer",  "to": "git-host", "label": "pushes changes, reviews commits", "kind": "uses" }
+  ],
+
+  "views": {
+    "context": {
+      "title": "System Context",
+      "description": "arc42 chapter 3: the editor and its neighbours",
+      "include": ["writer", "developer", "integrator", "editor", "working-copy", "git-host", "doctoolchain"]
+    },
+    "containers": {
+      "title": "Building Blocks Level 1",
+      "description": "arc42 chapter 5: the editor's containers",
+      "scope": "editor",
+      "include": ["writer", "integrator", "editor.*", "working-copy", "git-host", "doctoolchain"]
+    },
+    "browser-editor-components": {
+      "title": "Building Blocks Level 2: Browser Editor",
+      "description": "arc42 chapter 5.2",
+      "scope": "editor.browser-editor",
+      "include": ["writer", "editor.browser-editor.*", "editor.local-backend"]
+    },
+    "backend-components": {
+      "title": "Building Blocks Level 2: Local Backend",
+      "description": "arc42 chapter 5.2",
+      "scope": "editor.local-backend",
+      "include": ["integrator", "editor.browser-editor", "editor.local-backend.*", "working-copy", "git-host"]
+    }
+  },
+
+  "dynamicViews": [
+    {
+      "key": "start-and-open",
+      "title": "Start the backend and open a document (UC-02, SUC-01 to SUC-03)",
+      "description": "Happy path; failures see AD-02 in the R0 spec",
+      "steps": [
+        { "index": 1, "from": "integrator",            "to": "editor.local-backend",  "label": "serve --project <dir>",              "type": "sync" },
+        { "index": 2, "from": "editor.local-backend",  "to": "working-copy",          "label": "check: Git working copy, git found", "type": "sync" },
+        { "index": 3, "from": "editor.local-backend",  "to": "integrator",            "label": "editor URL with access token",       "type": "return" },
+        { "index": 4, "from": "writer",                "to": "editor.browser-editor", "label": "open editor URL",                    "type": "sync" },
+        { "index": 5, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "GET /status, GET /document?path=",   "type": "sync" },
+        { "index": 6, "from": "editor.local-backend",  "to": "working-copy",          "label": "check path, read file",              "type": "sync" },
+        { "index": 7, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 content, revision",              "type": "return" },
+        { "index": 8, "from": "editor.browser-editor", "to": "writer",                "label": "blocks; editable paragraphs marked", "type": "return" }
+      ]
+    },
+    {
+      "key": "save-wiki-mode",
+      "title": "Save in Wiki mode (UC-01, SUC-04)",
+      "description": "Happy path of a save; conflicts and errors see AD-03 in the R0 spec",
+      "steps": [
+        { "index": 1,  "from": "writer",                "to": "editor.browser-editor", "label": "Save",                          "type": "sync" },
+        { "index": 2,  "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (baseRevision, content)", "type": "sync" },
+        { "index": 3,  "from": "editor.local-backend",  "to": "working-copy",          "label": "check revision and readiness",  "type": "sync" },
+        { "index": 4,  "from": "editor.local-backend",  "to": "git-host",              "label": "fetch",                         "type": "sync" },
+        { "index": 5,  "from": "editor.local-backend",  "to": "working-copy",          "label": "write file, commit only this file", "type": "sync" },
+        { "index": 6,  "from": "editor.local-backend",  "to": "git-host",              "label": "push",                          "type": "sync" },
+        { "index": 7,  "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision",                  "type": "return" },
+        { "index": 8,  "from": "editor.browser-editor", "to": "writer",                "label": "\"Saved\"",                     "type": "return" }
+      ]
+    }
+  ]
+}

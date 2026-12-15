@@ -1,0 +1,69 @@
+= ADR-002: Classify AsciiDoc with an own line-based classifier; use Asciidoctor as test oracle
+
+[horizontal]
+Status:: Proposed
+Date:: 2026-12-15
+Evidence:: link:../spikes/S-1-source-preserving-asciidoc.adoc[Spike S-1], link:../spikes/S-5-tiptap-asciidoc.adoc[Spike S-5]
+Revisit:: When R1 adds formatted text or lists, or R2 renders read-only blocks; both need Asciidoctor in the browser.
+Risks:: R-02, R-03 (arc42 chapter 11)
+
+== Context
+
+The editor must know the exact source range of every block (SUC-05) so that saving rewrites only edited paragraphs (BR-01 to BR-03).
+It must never treat a block as an editable paragraph when Asciidoctor sees something else, because an edit would then break the file.
+
+Candidates:
+
+A. Asciidoctor.js AST with `sourcemap: true` (baseline).
+B. Own line-based classifier implementing SUC-05, running in the browser.
+C. A tree-sitter grammar for AsciiDoc, compiled to WebAssembly.
+D. https://github.com/huber-and/tiptap-asciidoc[tiptap-asciidoc] 0.1.0: segments along the Asciidoctor.js 2.x sourcemap; a block is editable only if it regenerates to its exact source.
+
+Spike S-1 measured A and B on 561 corpus files.
+Asciidoctor.js 4.4.0 reports wrong line numbers after single-line conditionals (3.0.4 and the Ruby implementation are correct).
+Classifier B reached zero false positives and zero render mismatches on 987 editable paragraphs after five rule fixes.
+C was not evaluated.
+Spike S-5 measured D on 580 files: byte-identical round trips, 2,560 editable paragraphs plus lists and tables. Its writing, however, breaks BR-04 (22 % of typed inputs become markup), BR-05 (one changed word rewraps 2 to 9 lines) and BR-02 (hard line breaks are lost).
+
+== Pugh matrix
+
+[cols="3,1,1,1,1"]
+|===
+|Criterion |A: Asciidoctor.js AST |B: own classifier |C: tree-sitter |D: tiptap-asciidoc
+
+|Exact source positions for every block
+|0 |+1 |+1 |+1
+
+|Agreement with Asciidoctor's block recognition
+|0 |-1 |-1 |0
+
+|Browser payload (Asciidoctor.js 3.x: 732 KB minified)
+|0 |+1 |0 |0
+
+|Measured evidence on the corpus
+|0 |+1 |-1 |+1
+
+|Code we have to maintain
+|0 |-1 |-1 |0
+
+|Writing that meets BR-02, BR-04 and BR-05 (S-1, S-5)
+|0 |+1 |0 |-1
+
+|*Sum*
+|*0* |*+2* |*-2* |*+1*
+|===
+
+== Decision
+
+The editor uses its own line-based classifier (B) for block boundaries, source ranges and the plain-paragraph test.
+Asciidoctor is not shipped to the browser in R0; read-only blocks show their source text.
+Asciidoctor.js 3.x serves as *test oracle*: a test runs the classifier over the corpus and fails on any paragraph that the classifier calls editable and Asciidoctor does not see as an identical top-level paragraph.
+
+== Consequences
+
+* Good: positions are exact by construction; the round trip is byte-identical (561 of 561 files).
+* Good: the browser bundle stays small in R0.
+* Bad: the classifier can diverge from Asciidoctor on constructs the corpus lacks (R-02). The oracle test limits this to constructs outside the corpus; the corpus grows with every bug report.
+* Bad: the oracle depends on Asciidoctor.js; version 4.x currently reports wrong line numbers (R-03). Pin 3.x for the oracle until the regression is fixed.
+* D is the candidate when this ADR is revisited: its reader covers what R1 needs. Its writer would need our escape form (ADR-003), line-stable writing (BR-05) and the hard-break fix; contributing them upstream is preferred to a parallel implementation.
+* The spec deltas from S-1 (CRLF and BOM normalisation, setext titles, man pages, stricter groups) go into SUC-05.

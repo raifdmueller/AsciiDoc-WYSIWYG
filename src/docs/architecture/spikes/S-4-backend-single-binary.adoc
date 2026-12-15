@@ -1,0 +1,144 @@
+= Spike S-4: TypeScript single binaries cost 30 to 50 MB more than Go, but behave the same
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can the local backend be written in TypeScript and shipped as one binary per platform, like a Go binary (ADR-005)? What does it cost?
+Timebox:: One working session. Code thrown away; this report keeps the lessons.
+Feeds:: ADR-005 (options D and E)
+Date:: 2026-12-15
+
+== Setup: the same minimal backend three times
+
+Each variant implements the security-relevant core of SUC-01 to SUC-03 and nothing else:
+
+* listen on `127.0.0.1`, free port, print the URL with a 128-bit token in the fragment;
+* check `Host`, `Origin` and the bearer token (constant time) before anything else; send `Content-Security-Policy` and `Referrer-Policy`;
+* serve the 213 KB editor bundle from spike S-2, embedded in the binary;
+* run `git` without a shell, path after `--` (REQ-039), 10 s timeout;
+* stop on SIGTERM with exit code 0.
+
+[cols="1,3"]
+|===
+|Variant |Build
+
+|B: Go 1.24
+|`net/http`, `os/exec`, `go:embed`; `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`
+
+|D: Bun 1.4.5
+|Shared `core.ts` (Web `Request`/`Response`, `node:child_process`), `Bun.serve`; assets as text imports; `bun build --compile --minify --target=bun-<os>-<arch>`
+
+|E: Deno 2.9.9
+|Same `core.ts`, `Deno.serve`; `deno compile --allow-net=127.0.0.1 --allow-run=git --allow-read --allow-env --target <triple>`
+|===
+
+The shared `core.ts` ran unchanged on Bun and Deno; only the 10-line entry files differ.
+
+== Results
+
+=== All three cross-compile to all six platforms from one Linux machine
+
+Linux, macOS and Windows on amd64 and arm64 built without errors for every variant. Bun and Deno download the target runtime on the first build.
+
+=== Size: Go is about 15 times smaller
+
+[cols="2,1,1,1"]
+|===
+|Binary, compressed with gzip -9 (raw) |Go |Bun |Deno
+
+|Linux amd64
+|2.4 MB (5.7)
+|48.9 MB (104.4)
+|34.3 MB (105.3)
+
+|Linux arm64
+|2.2 MB (5.4)
+|48.8 MB (104.4)
+|33.9 MB (105.4)
+
+|macOS arm64
+|2.2 MB (5.5)
+|38.5 MB (85.2)
+|28.6 MB (67.7)
+
+|macOS amd64
+|2.4 MB (5.8)
+|41.4 MB (93.9)
+|31.9 MB (80.6)
+
+|Windows amd64
+|2.4 MB (5.9)
+|51.8 MB (110.2)
+|31.8 MB (80.0)
+
+|Windows arm64
+|2.2 MB (5.4)
+|46.8 MB (95.8)
+|29.8 MB (73.2)
+|===
+
+=== Runtime: same behaviour, more memory for TypeScript
+
+Measured on Linux amd64, three runs each, project repository as working copy.
+
+[cols="3,1,1,1"]
+|===
+|Measure |Go |Bun |Deno
+
+|Start until the URL is printed
+|5–22 ms
+|30–33 ms
+|58–62 ms
+
+|Memory (RSS) idle
+|7 MB
+|46 MB
+|52 MB
+
+|Memory after 200 API calls with `git`
+|11 MB
+|56–60 MB
+|62–64 MB
+
+|200 sequential API calls, each running `git` (dominated by `git` and curl)
+|1.7–1.9 s
+|1.9–2.1 s
+|2.0–2.1 s
+|===
+
+Behaviour checks, identical for all three:
+
+[cols="3,1"]
+|===
+|Check |Result
+
+|No token → 401; foreign `Host` → 403; foreign `Origin` → 403
+|pass
+
+|Request to the machine's network address
+|connection refused
+
+|Path `--output=/tmp/pwned` is passed to `git log` after `--`; no file is created
+|pass
+
+|Security headers on every response
+|pass
+
+|SIGTERM → exit code 0
+|pass
+|===
+
+=== Deno's permission model works as a second line of defence
+
+The first Deno build answered every `git` call with 500: `node:child_process` copies the environment, and the binary had no env permission (`NotCapable: Requires env access`).
+Permissions are compiled into the binary: network only to `127.0.0.1`, subprocesses only `git`.
+An injection bug that tried to start another program or open an outgoing connection would fail at runtime.
+Bun and Go have no comparable mechanism.
+
+== Lessons
+
+* TypeScript single binaries are a real option: same behaviour, same cross-compilation, one shared core for Bun and Deno.
+* The price is size and memory: 29–52 MB download instead of 2–2.4 MB, about 50 MB RAM instead of 7–11 MB. For a desktop tool started now and then, that is acceptable but not free (docToolchain users download it once per version).
+* Deno's compiled permissions limit the damage of threats T-004 and T-005 (arc42 8.1). Read access cannot be narrowed to the project at compile time, because the project directory is only known at start.
+* SIGTERM does not exist on Windows; Deno only listens for SIGINT there. All variants need a Windows-specific shutdown test.
+* Not measured: code signing and notarisation on macOS, virus-scanner false positives on Windows for large unsigned binaries, behaviour on Windows and macOS at runtime.

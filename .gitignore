@@ -5,3 +5,4 @@ coverage/
 .DS_Store
 *.log
 .gradle/
+*.jsonc.lock

@@ -21,8 +21,8 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |SUC-05 C-02, C-05
 
 |REQ-004
-|When the writer types into a read-only part, the editor shall ignore the input and show hint M-05.
-|UC-01 4b
+|If the writer types, deletes or pastes into a read-only part, or over a selection that is not inside a single paragraph, then the editor shall leave the document unchanged and show hint M-05.
+|UC-01 4b, spike S-2
 
 |REQ-005
 |When the writer presses kbd:[Enter] inside a paragraph, the editor shall leave the text unchanged and show hint M-06.
@@ -35,6 +35,14 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-007
 |When the editor writes a document back, it shall produce source that it classifies as plain paragraphs again when reopened, for every paragraph it edited.
 |BR-04, SUC-05
+
+|REQ-008
+|When the writer pastes into a paragraph, the editor shall insert the clipboard's plain text and replace each line break with a space.
+|UC-01 step 4, spike S-2
+
+|REQ-009
+|The editor shall ignore content dropped onto the document.
+|UC-01 step 4, spike S-2
 
 |REQ-010
 |While the document has unsaved changes, the editor shall enable *Save* and show the indicator "Unsaved changes".
@@ -122,4 +130,12 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-038
 |When the backend receives SIGINT or SIGTERM, it shall stop accepting requests, finish a running save and exit with code 0.
 |UC-02 7a
+
+|REQ-039
+|The backend shall run `git` without a shell, with a fixed argument list, and pass every path after the `--` separator.
+|BR-15; threat T-005 (arc42 8.1)
+
+|REQ-040
+|The editor shall insert document content into the page only as text, never as HTML. The backend shall serve every response with `Content-Security-Policy: default-src 'self'` and `Referrer-Policy: no-referrer`.
+|BR-14; threats T-007, T-009 (arc42 8.1)
 |===

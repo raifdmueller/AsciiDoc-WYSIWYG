@@ -1,0 +1,21 @@
+@startuml
+!include <C4/C4_Context>
+title System Context
+LAYOUT_WITH_LEGEND()
+
+Person(developer, "Developer", "Edits the same AsciiDoc files in a text editor and reviews changes")
+System_Ext(doctoolchain, "docToolchain", "Docs-as-Code build tool; starts the backend from R1 on")
+System(editor, "AsciiDoc WYSIWYG Editor", "Lets writers edit AsciiDoc visually while developers keep clean diffs")
+System_Ext(git_host, "Git Host", "GitHub, GitLab or Forgejo; holds the remote branch")
+Person(integrator, "Integrator", "docToolchain maintainer or project admin who starts the backend")
+SystemDb_Ext(working_copy, "Git Working Copy", "Clone of the documentation repository on the writer's computer")
+Person(writer, "Writer", "Non-technical author, used MS Word or Confluence before")
+
+Rel(writer, editor, "edits documents visually")
+Rel(integrator, editor, "starts (serve command)")
+integrator ..> doctoolchain : "runs task (R1)"
+doctoolchain ..> editor : "starts (R1)"
+Rel(editor, working_copy, "reads, writes, commits", "file system, git")
+Rel(editor, git_host, "fetches and pushes", "git over HTTPS/SSH")
+Rel(developer, git_host, "pushes changes, reviews commits")
+@enduml

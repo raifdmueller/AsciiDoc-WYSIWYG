@@ -1,0 +1,58 @@
+[[section-deployment-view]]
+= Deployment view
+
+== Everything runs on the writer's computer, except the Git host
+
+[plantuml, deployment-r0, svg]
+----
+@startuml
+!include <C4/C4_Deployment>
+title Deployment R0
+LAYOUT_WITH_LEGEND()
+
+Deployment_Node(pc, "Writer's computer", "Windows, macOS or Linux") {
+  Deployment_Node(browser, "Web browser", "current desktop browser") {
+    Container(editor, "Browser Editor", "TypeScript, ProseMirror", "Loaded from the backend")
+  }
+  Deployment_Node(proc, "Backend process", "asciidoc-wysiwyg serve, 127.0.0.1:<port>") {
+    Container(backend, "Local Backend", "TypeScript, Deno binary", "Embeds the editor bundle")
+  }
+  Deployment_Node(fs, "File system", "project directory") {
+    ContainerDb(wc, "Git Working Copy", "git", "Documentation repository clone")
+  }
+  Deployment_Node(gitcli, "git", "command line, credential helper or SSH agent") {
+  }
+}
+Deployment_Node(host, "Git host", "GitHub, GitLab or Forgejo") {
+  ContainerDb(remote, "Remote repository", "git", "Remote branch")
+}
+
+Rel(editor, backend, "HTTP/JSON", "loopback")
+Rel(backend, wc, "files, git")
+Rel(backend, gitcli, "runs")
+Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
+@enduml
+----
+
+[cols="1,3"]
+|===
+|Node |Notes
+
+|Writer's computer
+|One backend process per project directory. Several processes can run side by side on different ports.
+
+|Backend process
+|Started by the integrator from a terminal in R0, by a docToolchain task from R1. Port `0` picks a free port (SUC-01).
+
+|Git host
+|Any host the working copy's remote points to. The editor uses no host API before R6.
+|===
+
+== The release is one binary per platform
+
+* The build produces `asciidoc-wysiwyg` for Linux, macOS and Windows on amd64 and arm64. Each binary is built with `deno compile`, embeds the minified editor bundle and carries its permissions: network only `127.0.0.1`, subprocesses only `git` (ADR-005).
+* Releases are GitHub release assets with checksums, named like Bausteinsicht's (`<name>_<version>_<os>_<arch>.<ext>`), so the docToolchain installer pattern applies unchanged (ADR-005).
+* From R1, a docToolchain v4 task installs the binary into `~/.doctoolchain/bin` (version pinned by an environment variable) and starts it for the project.
+* Runtime prerequisite: `git` on the path (checked at start, exit code 2).
+
+The deployment diagram is hand-written: the Bausteinsicht model has no deployment view yet.

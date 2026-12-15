@@ -1,0 +1,180 @@
+[[section-quality-scenarios]]
+= Quality requirements
+
+== Quality tree
+
+[plantuml, quality-tree, svg]
+----
+@startmindmap
+* Quality
+** Functional suitability
+*** QS-01 identity round trip
+*** QS-02 minimal diff
+*** QS-03 literal text
+** Compatibility
+*** QS-04 developer edits survive
+** Reliability
+*** QS-05 failed push
+*** QS-06 concurrent change
+*** QS-07 crash during save
+** Usability
+*** QS-08 no Git words
+*** QS-09 first save without help
+** Security
+*** QS-10 foreign web page
+*** QS-11 path traversal
+*** QS-12 network access
+left side
+** Performance efficiency
+*** QS-13 open a large document
+** Maintainability
+*** QS-14 new editable construct
+** Portability
+*** QS-15 platforms
+@endmindmap
+----
+
+== Quality scenarios
+
+Each scenario has six parts. *Goal* says whether it concretises a quality goal of chapter 1.2 or is derived from the specification.
+Measures marked _proposed_ are not agreed yet (PRD, success criteria).
+
+[cols="1,2,2,2,2,3,3,1"]
+|===
+|ID |Source |Stimulus |Artifact |Environment |Response |Response measure |Goal
+
+|QS-01
+|Writer
+|Opens a document and saves without edits
+|Browser Editor, Serializer
+|Normal operation, any corpus file
+|Editor reports no unsaved changes; no request, no commit
+|0 bytes changed on 561 of 561 corpus files (BR-01, SC-1)
+|QG-1
+
+|QS-02
+|Writer
+|Edits one word in one paragraph and saves
+|Serializer
+|Normal operation
+|Only the lines of that paragraph change; unchanged lines in it stay byte-identical
+|`git diff` touches only lines inside the paragraph's source range, in 100 % of round-trip tests (BR-02, BR-05, SC-2)
+|QG-1
+
+|QS-03
+|Writer
+|Types text containing AsciiDoc markup characters, e.g. `+*stars* {attr} link:x[y]+`
+|Serializer
+|Normal operation
+|Text renders literally; paragraph stays editable after reopening
+|0 failures in 30,099 fuzz inputs for rendering and reclassification (BR-04, REQ-007, ADR-003)
+|QG-1
+
+|QS-04
+|Developer
+|Opens a file the editor saved, in a text editor
+|Document source
+|After any number of writer edits
+|Unsupported constructs, headings and blank lines are unchanged
+|Bytes outside edited paragraphs identical in 100 % of round-trip tests (BR-03, SC-3)
+|QG-1
+
+|QS-05
+|Git host
+|Rejects the push twice
+|Document Service, Working Copy Adapter
+|Save in Wiki mode
+|One retry, then file and branch restored; writer keeps the text and sees M-09
+|Document file and branch head equal their state before the save; 1 retry (BR-08, REQ-034, REQ-035)
+|QG-2
+
+|QS-06
+|Developer
+|Pushes a change to the same document while the writer edits
+|Document Service
+|Save in Wiki mode
+|Save refused; writer sees M-07 and can download the text
+|0 overwritten remote commits; 100 % of the writer's text available (BR-10, REQ-018)
+|QG-2
+
+|QS-07
+|Operating system
+|Kills the backend while a save runs
+|Working Copy Adapter
+|Between file write and push
+|On next start, the backend refuses to save until the working copy is clean or the commit pushed; the writer's text is still in the browser
+|No partial commit is pushed; next save reports M-10 instead of publishing foreign state (BR-11)
+|QG-2
+
+|QS-08
+|Writer
+|Uses any function of Wiki mode, including all error paths
+|All visible texts
+|Wiki mode
+|No Git term is shown
+|0 hits of the BR-06 word list in an automated scan of all texts (SC-5)
+|QG-3
+
+|QS-09
+|Writer, first time
+|Fixes a typo and saves
+|Whole editor
+|Usability test
+|Task completed without help
+|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task)
+|QG-3
+
+|QS-10
+|Foreign web page
+|Sends requests to the backend's port
+|HTTP API
+|Writer's browser with the editor open
+|Request rejected before any file access
+|100 % of requests without token, with foreign `Origin` or foreign `Host` rejected with 401 or 403 (BR-14, REQ-032)
+|QG-4
+
+|QS-11
+|API client
+|Requests `../`, `.git/config` or a symbolic link to outside the project
+|Document Service
+|Normal operation
+|Request rejected without revealing whether the file exists
+|Uniform `404 NOT_FOUND`; 0 bytes read outside the project (BR-15, REQ-033)
+|QG-4
+
+|QS-12
+|Another computer
+|Connects to the backend's port
+|CLI, HTTP API
+|Same network
+|Connection refused
+|Listening socket bound to `127.0.0.1` only (REQ-030)
+|QG-4
+
+|QS-13
+|Writer
+|Opens a document at the size limit
+|Browser Editor
+|Normal operation, current desktop computer
+|Document displayed and editable
+|10 MiB accepted (VR-05, _proposed_); display time not specified yet (R-06)
+|derived
+
+|QS-14
+|Developer of this project
+|Makes a new construct editable (e.g. a list in R1)
+|Document Model, Serializer, Editor View
+|Next release
+|Change limited to the three blocks; corpus test proves fidelity
+|No change in HTTP API or backend; corpus round trip stays at 561 of 561 files
+|derived
+
+|QS-15
+|Integrator
+|Installs the backend
+|Release
+|Windows, macOS, Linux on amd64 or arm64
+|One download, no runtime besides `git`
+|6 platform binaries per release, each at most 35 MB compressed (ADR-005, S-4: 29–34 MB)
+|derived
+|===

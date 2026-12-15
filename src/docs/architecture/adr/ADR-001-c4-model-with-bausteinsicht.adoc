@@ -1,0 +1,71 @@
+= ADR-001: Maintain the C4 model with Bausteinsicht
+
+[horizontal]
+Status:: Proposed
+Date:: 2026-12-15
+
+== Context
+
+The arc42 documentation needs a system context (chapter 3), building block views (chapter 5) and runtime views (chapter 6).
+These views share elements: the writer, the local backend and the Git host appear in several diagrams.
+Hand-written diagrams repeat each element, and the copies drift apart.
+
+Our diagrams are C4-PlantUML using the PlantUML standard library (`!include <C4/...>`), rendered by docToolchain.
+
+Candidates:
+
+A. Hand-written C4-PlantUML in the AsciiDoc files (baseline).
+B. https://github.com/docToolchain/Bausteinsicht[Bausteinsicht]: one JSONC model, synced with draw.io, exported to C4-PlantUML.
+C. Structurizr DSL: one model, rendered by Structurizr tooling or exported.
+
+An evaluation with this project's model (context, containers, one dynamic view) showed for B:
+
+* The export produces valid C4-PlantUML with the standard library include, technology on relationships and a legend (current `main`; release 1.2.1 lacks technology and legend).
+* Reverse sync from draw.io changes only the edited value in the JSONC file; comments and formatting stay intact.
+* Arrows merged by relationship lifting turn dashed if any merged relationship is dashed (#518). A "planned" kind therefore distorts views that lift a planned and a current relationship onto the same pair.
+* Release and documentation diverge: the documentation describes unreleased features without marking them.
+
+All findings, written as issue drafts: link:../evaluation/bausteinsicht-findings.md[Bausteinsicht findings].
+
+== Pugh matrix
+
+Scores against baseline A: `+1` better, `0` same, `-1` worse.
+
+[cols="3,1,1,1"]
+|===
+|Criterion |A: hand-written |B: Bausteinsicht |C: Structurizr DSL
+
+|Consistency: one element, many views
+|0 |+1 |+1
+
+|Fits the docToolchain C4-PlantUML pipeline
+|0 |0 |-1
+
+|Non-programmers can edit diagrams visually
+|0 |+1 |0
+
+|Setup and build effort
+|0 |-1 |-1
+
+|Maturity and stability of the tool
+|0 |-1 |0
+
+|Queries and validation (find, validate, health; JSON output for agents)
+|0 |+1 |0
+
+|*Sum*
+|*0* |*+1* |*-1*
+|===
+
+== Decision
+
+We maintain the C4 model with Bausteinsicht (B).
+The exported `.puml` files are committed; the documentation build renders them like any other PlantUML file and does not need Bausteinsicht.
+
+== Consequences
+
+* Good: element names and descriptions exist once; all views follow a change.
+* Good: writers and other non-programmers can rearrange or retitle diagrams in draw.io.
+* Bad: after a model change someone must run the export; stale `generated/` files are possible until a CI check compares export output with the committed files.
+* Bad: the tool evolves quickly; we pin the version we use and re-check exports after upgrades.
+* Neutral: future-state elements (for example browser-only mode, R6) are not modelled as "planned" relationships while #518 merges them into current arrows.

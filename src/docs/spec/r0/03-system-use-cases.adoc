@@ -58,7 +58,7 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 . Verify that the current branch has no commits missing on the remote branch (BR-11).
 . Generate an access token with at least 128 bits of entropy from a cryptographically secure source.
 . Listen on `127.0.0.1:<port>`; serve the editor application at `/` and the API at `/api/v1`.
-. Print the editor URL: `+http://127.0.0.1:<port>/?token=<token>[&doc=<path>]+`.
+. Print the editor URL: `+http://127.0.0.1:<port>/#token=<token>[&doc=<path>]+`. The token is in the fragment, so the browser never sends it in a URL or `Referer` header (T-009 in the architecture).
 . On SIGINT or SIGTERM: stop accepting requests, finish a running save, exit.
 
 === Output
@@ -320,7 +320,12 @@ The document content as a string (<<SUC-03>>).
 
 === Processing: classification
 
-The editor scans the source line by line and applies the first matching rule.
+Before classifying, the editor normalises a copy of the lines: it removes a leading byte order mark and a trailing carriage return from each line.
+Patterns apply to the normalised lines; source ranges and write-back use the raw source (BR-13).
+
+A document whose first 50 lines contain the attribute entry `:doctype: manpage` is one unsupported block (read-only) in R0, because Asciidoctor gives its paragraphs a special meaning.
+
+Otherwise the editor scans the lines one by one and applies the first matching rule.
 Each block keeps its exact source range.
 
 [cols="1,3,1,1"]
@@ -328,7 +333,7 @@ Each block keeps its exact source range.
 |Rule |Source pattern |Block kind |Display
 
 |C-01
-|Preprocessor region: from a line matching `P-PREPROC` to its matching `endif::` line (nesting counted); or a single line matching `P-INCLUDE`.
+|Preprocessor region: from a line matching `P-PREPROC` with empty brackets to its matching `P-ENDIF` line (nested regions counted); a single line matching `P-PREPROC` with content in the brackets (`+ifdef::x[text]+`); or a single line matching `P-INCLUDE`.
 |Unsupported
 |Read-only
 
@@ -362,8 +367,13 @@ Each block keeps its exact source range.
 |Heading
 |Formatted heading, read-only
 
+|C-07b
+|Two-line section title: a line starting with a word character, followed by a line matching `P-SETEXT` whose length differs from it by at most one character.
+|Heading
+|Formatted heading, read-only
+
 |C-08
-|Group: consecutive non-blank lines. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT` or `P-SECTION`; if its first line starts with whitespace; or if metadata (C-06) precedes it.
+|Group: consecutive non-blank lines. A group ends before a blank line or before a line matching `P-DELIM`, `P-PREPROC` or `P-INCLUDE`. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META` or `P-SETEXT`, or starts with `//`; if its first line starts with whitespace; or if metadata (C-06) precedes it.
 |Unsupported
 |Read-only
 
@@ -379,12 +389,14 @@ Blank lines between blocks belong to no block and are kept as they are.
 [source,text]
 ----
 P-PREPROC    ^(ifdef|ifndef|ifeval)::
+P-ENDIF      ^endif::
 P-INCLUDE    ^include::
 P-DELIM      ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]===)$
 P-TITLE      ^=\s+\S
 P-ATTR       ^:!?[A-Za-z0-9_][A-Za-z0-9_-]*!?:(\s.*)?$
 P-META       ^(\[.*\]|\.[^\s.].*)$
 P-SECTION    ^(={1,6})\s+\S
+P-SETEXT     ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
 P-LIST       ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.)\s
 P-DLIST      (::|:::|::::|;;)(\s|$)
 P-ADMONITION ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
@@ -403,7 +415,7 @@ R0 shows the text as stored; it does not apply typographic replacements in the e
 === Processing: writing back
 
 . Blocks the writer did not edit are written as their original source slice, byte for byte (BR-01, BR-02, BR-03).
-. An edited paragraph is written according to BR-05, using the escape forms of VR-11 for characters that would otherwise form markup (BR-04).
+. An edited paragraph is written according to BR-05, using the escape forms of VR-11 (ADR-003) for characters that would otherwise form markup (BR-04).
 . A paragraph whose text the writer deleted completely is removed together with one adjacent blank line (BR-09).
 . Line endings, a byte order mark and the presence of a final newline are preserved (BR-13).
 
@@ -418,6 +430,11 @@ The new document content as a string, sent with <<SUC-04>>.
 @startuml
 title AD-04: Classify source lines (SUC-05)
 start
+:Normalise lines (BOM, CR);
+if (doctype manpage?) then (yes)
+  :Whole document unsupported;
+  stop
+endif
 while (Lines left?) is (yes)
   if (Preprocessor directive? (C-01)) then (yes)
     :Unsupported block up to matching endif\nor single include line;
@@ -431,7 +448,7 @@ while (Lines left?) is (yes)
     :Hidden block;
   elseif (Block metadata? (C-06)) then (yes)
     :Attach to next block;
-  elseif (Section title? (C-07)) then (yes)
+  elseif (Section title? (C-07, C-07b)) then (yes)
     :Heading block;
   elseif (Blank line?) then (yes)
     :Keep as separator;

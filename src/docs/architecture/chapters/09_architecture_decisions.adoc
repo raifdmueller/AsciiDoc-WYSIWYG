@@ -1,0 +1,34 @@
+[[section-design-decisions]]
+= Architecture decisions
+
+Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 against a baseline). All are *proposed* until the team reviews them.
+
+[cols="1,4,1,2"]
+|===
+|ADR |Decision |Status |Evidence
+
+|link:adr/ADR-001-c4-model-with-bausteinsicht.adoc[ADR-001]
+|Maintain the C4 model with Bausteinsicht.
+|Proposed
+|Bausteinsicht evaluation, link:evaluation/bausteinsicht-findings.md[findings]
+
+|link:adr/ADR-002-line-based-classifier.adoc[ADR-002]
+|Classify AsciiDoc with an own line-based classifier; use Asciidoctor as test oracle.
+|Proposed
+|Spike S-1
+
+|link:adr/ADR-003-escape-forms.adoc[ADR-003]
+|Escape typed markup characters with passthrough per word.
+|Proposed
+|Spike S-1
+
+|link:adr/ADR-004-editor-engine.adoc[ADR-004]
+|Build the browser editor with ProseMirror and TypeScript.
+|Proposed
+|Spike S-2
+
+|link:adr/ADR-005-backend-single-binary.adoc[ADR-005]
+|Ship the local backend as a Deno binary per platform that embeds the editor.
+|Accepted
+|Spike S-4, docToolchain v4 task `installBausteinsicht`
+|===

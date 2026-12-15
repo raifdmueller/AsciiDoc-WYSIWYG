@@ -1,0 +1,47 @@
+[[section-solution-strategy]]
+= Solution strategy
+
+== Four decisions carry the quality goals
+
+[cols="2,4,1"]
+|===
+|Quality goal |Approach |Decision
+
+|QG-1 Source fidelity
+|The editor never regenerates a document. It keeps the original source, knows the exact line range of every block, and rewrites only the lines of edited paragraphs. A line-based classifier decides which paragraphs are safely editable; Asciidoctor serves as test oracle.
+|ADR-002
+
+|QG-1 Source fidelity
+|Typed markup characters are escaped with passthrough per word, so text renders literally and stays editable.
+|ADR-003
+
+|QG-1, QG-3
+|Everything the editor cannot handle yet is shown read-only, never hidden or changed. The scope of editable content grows release by release.
+|BR-03, OC-2
+
+|QG-1, QG-3
+|One transaction guard in ProseMirror enforces what the writer may change, whatever the input path (keyboard, paste, drop, IME).
+|ADR-004
+
+|QG-2 No lost work
+|The backend saves as one all-or-nothing workflow: check revision, fetch, commit only this file, push, restore on any failure. The browser keeps the writer's text until a save succeeds and offers a download as last resort.
+|SUC-04, BR-08, REQ-018
+
+|QG-3 Usable without Git
+|Wiki mode maps every Git outcome to a plain-language message from a fixed catalogue; Git terms are forbidden in visible texts.
+|BR-06, message catalogue
+
+|QG-4 Safe local backend
+|Loopback only, a fresh access token per run, Host and Origin checks before any file access, path checks against the project root.
+|BR-14, BR-15, chapter 8.2
+
+|TC-4, TC-5, G-4
+|The backend is one Deno binary per platform that embeds the editor; compiled permissions allow only loopback network and `git`. docToolchain installs and starts it like Bausteinsicht.
+|ADR-005
+|===
+
+== The walking skeleton comes first
+
+R0 wires browser editor, HTTP API, backend, Git and the Git host together and supports almost nothing else: only paragraph text is editable.
+Each later release cuts a thin vertical slice through the same layers: inline formatting and lists (R1), tables and images (R2), Git mode (R3), includes and cross references (R4), browser-only mode (R6).
+The spikes S-1 and S-2 removed the two largest technical risks before R0; their code was discarded.

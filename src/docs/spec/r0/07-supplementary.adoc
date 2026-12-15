@@ -189,11 +189,17 @@ Conflict : text read-only
 
 |VR-10
 |Inline markup (C-09)
-|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Characters inside escape forms of VR-11 do not count.
+|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Before the test, each escape form of VR-11 is replaced by the neutral placeholder `x`; a leading `+{empty}+` is removed. Replacing (instead of deleting) keeps neighbouring characters apart, so `pass:[({plus}(]` does not become `((`.
 
 |VR-11
 |Escape forms
-|*[OPEN]* The serializer escapes markup characters in edited paragraphs. The concrete forms are decided by spike S-1 and recorded in an ADR. They must render literally (BR-04), be recognised as plain by C-09 (REQ-007), and stay readable for developers.
+a|Decided by spike S-1 and ADR-003 (passthrough per word). The serializer writes typed text word by word, keeping whitespace:
+
+. A word without markup characters stays unchanged.
+. In a word with markup characters, each `pass:[+]` becomes `+{plus}+`; each remaining part with markup characters is wrapped as `pass:[++part++]`.
+. If the resulting line would start a block construct (section title, list, admonition, comment, preprocessor or include line, attribute entry, block metadata, delimiter, break, or leading whitespace), it gets the prefix `+{empty}+`.
+
+Markup characters are those of `P-INLINE` plus `::`, `;;` and any `scheme:` followed by a non-blank character. Example: `pass:[Use *stars* in C++]` becomes `pass:[Use ++*stars*++ in C{plus}{plus}]`.
 |===
 
 [[message-catalogue]]

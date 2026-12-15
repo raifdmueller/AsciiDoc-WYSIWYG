@@ -89,6 +89,21 @@ Feature: Round trip preserves the source
       | include::other.adoc[]          |
       | Ends with a plus +             |
 
+  @BR-04 @VR-11
+  Scenario Outline: Escapes are readable and touch only words with markup characters
+    Given the document contains the paragraph "Plain text."
+    When the writer replaces the paragraph text with "<typed>"
+    And the document is saved
+    Then the paragraph's source is "<source>"
+
+    Examples:
+      | typed               | source                      |
+      | Use *stars* here.   | Use ++*stars*++ here.       |
+      | 1+1 is two.         | 1{plus}1 is two.            |
+      | C++ rocks.          | C{plus}{plus} rocks.        |
+      | * Not a list        | ++*++ Not a list            |
+      | == Not a heading    | {empty}== Not a heading     |
+
   @BR-09
   Scenario: An emptied paragraph is removed
     Given the document contains:

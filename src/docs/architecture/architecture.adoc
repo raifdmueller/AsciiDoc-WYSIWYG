@@ -1,0 +1,38 @@
+= AsciiDoc WYSIWYG Editor: Architecture (arc42)
+:toc: left
+:toclevels: 3
+:icons: font
+:sectnums:
+:sectanchors:
+:xrefstyle: short
+
+[NOTE]
+====
+Status:: Draft for R0, the walking skeleton. All decisions are *proposed* until reviewed.
+Sources:: link:../prd.adoc[PRD], link:../spec/r0/index.adoc[Specification R0], link:spikes/S-1-source-preserving-asciidoc.adoc[Spike S-1], link:spikes/S-2-editor-engine.adoc[Spike S-2]
+Template:: https://arc42.org[arc42], diagrams in C4 notation
+====
+
+include::chapters/01_introduction_and_goals.adoc[leveloffset=+1]
+
+include::chapters/02_architecture_constraints.adoc[leveloffset=+1]
+
+include::chapters/03_context_and_scope.adoc[leveloffset=+1]
+
+include::chapters/04_solution_strategy.adoc[leveloffset=+1]
+
+include::chapters/05_building_block_view.adoc[leveloffset=+1]
+
+include::chapters/06_runtime_view.adoc[leveloffset=+1]
+
+include::chapters/07_deployment_view.adoc[leveloffset=+1]
+
+include::chapters/08_concepts.adoc[leveloffset=+1]
+
+include::chapters/09_architecture_decisions.adoc[leveloffset=+1]
+
+include::chapters/10_quality_requirements.adoc[leveloffset=+1]
+
+include::chapters/11_technical_risks.adoc[leveloffset=+1]
+
+include::chapters/12_glossary.adoc[leveloffset=+1]

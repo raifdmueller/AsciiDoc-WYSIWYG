@@ -1,0 +1,223 @@
+{
+  "checksum": "sha256:de2e27eb24c9b75e6a225011dbdac44d248330e8feeee008430dbfc6e862ebc4",
+  "timestamp": "2026-12-15T13:21:58Z",
+  "model_file": "architecture.jsonc",
+  "model_hash": "sha256:705a71319080d940f9d74202f0656ae7153e2344b68409029ba675583ba0ddbe",
+  "drawio_hash": "sha256:fdf62076e36247c51f5d41393b5082a9157fd7281c1e7b4f1451ef46e0fc111f",
+  "elements": {
+    "developer": {
+      "title": "Developer",
+      "description": "Edits the same AsciiDoc files in a text editor and reviews changes",
+      "kind": "actor"
+    },
+    "doctoolchain": {
+      "title": "docToolchain",
+      "description": "Docs-as-Code build tool; starts the backend from R1 on",
+      "kind": "external_system"
+    },
+    "editor": {
+      "title": "AsciiDoc WYSIWYG Editor",
+      "description": "Lets writers edit AsciiDoc visually while developers keep clean diffs",
+      "kind": "system"
+    },
+    "editor.browser-editor": {
+      "title": "Browser Editor",
+      "description": "Displays and edits the document model; writes source back with minimal diffs (SUC-05)",
+      "technology": "TypeScript, ProseMirror",
+      "kind": "ui"
+    },
+    "editor.browser-editor.api-client": {
+      "title": "API Client",
+      "description": "Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11",
+      "technology": "fetch",
+      "kind": "component"
+    },
+    "editor.browser-editor.document-model": {
+      "title": "Document Model",
+      "description": "Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.browser-editor.editor-view": {
+      "title": "Editor View",
+      "description": "Shows blocks, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)",
+      "technology": "ProseMirror",
+      "kind": "component"
+    },
+    "editor.browser-editor.serializer": {
+      "title": "Serializer",
+      "description": "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.local-backend": {
+      "title": "Local Backend",
+      "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
+      "technology": "TypeScript, Deno binary",
+      "kind": "container"
+    },
+    "editor.local-backend.cli": {
+      "title": "CLI",
+      "description": "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)",
+      "technology": "Deno",
+      "kind": "component"
+    },
+    "editor.local-backend.document-service": {
+      "title": "Document Service",
+      "description": "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.local-backend.http-api": {
+      "title": "HTTP API",
+      "description": "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)",
+      "technology": "Deno.serve",
+      "kind": "component"
+    },
+    "editor.local-backend.working-copy-adapter": {
+      "title": "Working Copy Adapter",
+      "description": "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore",
+      "technology": "TypeScript, git CLI",
+      "kind": "component"
+    },
+    "git-host": {
+      "title": "Git Host",
+      "description": "GitHub, GitLab or Forgejo; holds the remote branch",
+      "kind": "external_system"
+    },
+    "integrator": {
+      "title": "Integrator",
+      "description": "docToolchain maintainer or project admin who starts the backend",
+      "kind": "actor"
+    },
+    "working-copy": {
+      "title": "Git Working Copy",
+      "description": "Clone of the documentation repository on the writer's computer",
+      "kind": "filestore"
+    },
+    "writer": {
+      "title": "Writer",
+      "description": "Non-technical author, used MS Word or Confluence before",
+      "kind": "actor"
+    }
+  },
+  "relationships": [
+    {
+      "from": "writer",
+      "to": "editor.browser-editor.editor-view",
+      "index": 0,
+      "label": "edits documents visually",
+      "kind": "uses"
+    },
+    {
+      "from": "integrator",
+      "to": "editor.local-backend.cli",
+      "index": 1,
+      "label": "starts (serve command)",
+      "kind": "uses"
+    },
+    {
+      "from": "integrator",
+      "to": "doctoolchain",
+      "index": 2,
+      "label": "runs task (R1)",
+      "kind": "planned"
+    },
+    {
+      "from": "doctoolchain",
+      "to": "editor.local-backend.cli",
+      "index": 3,
+      "label": "starts (R1)",
+      "kind": "planned"
+    },
+    {
+      "from": "editor.browser-editor.editor-view",
+      "to": "editor.browser-editor.document-model",
+      "index": 4,
+      "label": "reads blocks, applies text edits",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.editor-view",
+      "to": "editor.browser-editor.api-client",
+      "index": 5,
+      "label": "load, save",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.document-model",
+      "to": "editor.browser-editor.serializer",
+      "index": 6,
+      "label": "writes back edited paragraphs",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.api-client",
+      "to": "editor.local-backend.http-api",
+      "index": 7,
+      "label": "loads and saves documents",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.cli",
+      "to": "editor.local-backend.http-api",
+      "index": 8,
+      "label": "starts",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.http-api",
+      "to": "editor.local-backend.document-service",
+      "index": 9,
+      "label": "load, save (DTOs)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.document-service",
+      "to": "editor.local-backend.working-copy-adapter",
+      "index": 10,
+      "label": "read, write, fetch, commit, push, restore",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.working-copy-adapter",
+      "to": "working-copy",
+      "index": 11,
+      "label": "reads, writes, commits",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.working-copy-adapter",
+      "to": "git-host",
+      "index": 12,
+      "label": "fetches and pushes",
+      "kind": "uses"
+    },
+    {
+      "from": "developer",
+      "to": "git-host",
+      "index": 13,
+      "label": "pushes changes, reviews commits",
+      "kind": "uses"
+    }
+  ],
+  "rendered_elements": {
+    "developer": true,
+    "doctoolchain": true,
+    "editor": true,
+    "editor.browser-editor": true,
+    "editor.browser-editor.api-client": true,
+    "editor.browser-editor.document-model": true,
+    "editor.browser-editor.editor-view": true,
+    "editor.browser-editor.serializer": true,
+    "editor.local-backend": true,
+    "editor.local-backend.cli": true,
+    "editor.local-backend.document-service": true,
+    "editor.local-backend.http-api": true,
+    "editor.local-backend.working-copy-adapter": true,
+    "git-host": true,
+    "integrator": true,
+    "working-copy": true,
+    "writer": true
+  }
+}

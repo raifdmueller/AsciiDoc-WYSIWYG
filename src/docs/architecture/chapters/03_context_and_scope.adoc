@@ -1,0 +1,64 @@
+[[section-context-and-scope]]
+= Context and scope
+
+== Business context: the editor sits between the writer and the repository
+
+plantuml::generated/context.puml[target=bs-context,format=svg]
+
+[cols="1,3,3"]
+|===
+|Neighbour |Input to the editor |Output of the editor
+
+|Writer
+|Text edits, *Save*, choices after a conflict.
+|The document as formatted text; status and messages M-01 to M-11.
+
+|Integrator
+|`serve` command with project directory, optional port and document.
+|Editor URL with access token; log lines on standard error.
+
+|Developer
+|Indirectly: commits on the remote branch that change the same files.
+|Commits `Update <path>` with minimal diffs (BR-02, BR-07).
+
+|Git working copy
+|The document's bytes, Git status and configuration.
+|The changed document file and one commit per save.
+
+|Git host (GitHub, GitLab, Forgejo)
+|New commits of others (fetch).
+|The writer's commit (push).
+
+|docToolchain (from R1)
+|Starts the backend from a task.
+|—
+|===
+
+Dashed arrows are planned for R1. The browser-only mode of R6 talks to the Git host directly; it is not modelled yet (chapter 11, R-04).
+
+== Technical context: one HTTP API, one command line, Git
+
+[cols="2,2,3"]
+|===
+|Channel |Technology |Specified in
+
+|Browser editor ↔ local backend
+|HTTP/JSON on `127.0.0.1`, path prefix `/api/v1`, bearer access token
+|SUC-02 to SUC-04, link:../spec/r0/api/openapi.yaml[OpenAPI 3.1]
+
+|Integrator → local backend
+|Command line `asciidoc-wysiwyg serve [--project] [--port] [--doc] [--mode wiki]`, exit codes 0 to 3
+|SUC-01
+
+|Local backend → working copy
+|File system and the `git` command line
+|SUC-03, SUC-04
+
+|Local backend → Git host
+|`git fetch` and `git push` over HTTPS or SSH, credentials from the working copy's configuration
+|SUC-04, TC-6
+
+|Local backend → browser
+|The editor bundle, embedded in the backend binary and served at `/`
+|ADR-005
+|===

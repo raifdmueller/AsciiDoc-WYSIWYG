@@ -255,6 +255,49 @@ In scope for R0:: Everything in the R0 row of the story map.
 Later:: R1 to R6 in the order above; the order is negotiable after R0.
 Out of scope:: The non-goals listed above.
 
+== Prior art: no existing editor meets both hard requirements
+
+A survey in December 2026 (after R0 was specified) looked for visual AsciiDoc editors.
+Two requirements decide: saving keeps the source byte for byte outside edited parts (G-2), and Wiki mode commits and pushes silently (G-3).
+
+[cols="2,1,3,2"]
+|===
+|Candidate |License |Editing model and source preservation |Git
+
+|https://github.com/huber-and/tiptap-asciidoc[tiptap-asciidoc] (npm 0.1.0, 2026-11-30)
+|MIT
+|Visual editing on Tiptap/ProseMirror. Splits the file with the Asciidoctor sourcemap; unchanged blocks keep their bytes, edited blocks are regenerated, unsupported blocks are source "islands". Spike S-5 confirmed byte-identical round trips on 580 files and high coverage, but found that typed markup is not escaped, edited paragraphs are rewrapped and hard line breaks get lost.
+|none
+
+|https://github.com/AlexanderThaller/asciidoc-editor[asciidoc-editor] (npm 0.2.0, 2026-11-24)
+|MIT
+|Rust/WebAssembly. Splices a changed block over its source lines; a block is editable only if it writes back unchanged. Very young.
+|download only
+
+|AsciidocFX, IDE plugins (VS Code, IntelliJ, Eclipse), Obsidian plugins, adoc Studio
+|various
+|Source editing with preview, not visual editing.
+|via the IDE
+
+|Wiki.js 2.x
+|AGPL
+|AsciiDoc source editor with preview.
+|syncs on a timer
+
+|GitHub and GitLab web editors
+|–
+|Source only for `.adoc`; GitLab's rich text editor supports Markdown only.
+|native
+
+|Pandoc, quill-asciidoc
+|GPL, Unlicense
+|Regenerate the whole file; lossy by design.
+|none
+|===
+
+Conclusion:: Nothing mature exists. tiptap-asciidoc follows the same principle as this project (keep unchanged source, edit blocks, islands for the rest) on the same stack (ProseMirror, ADR-004). Spike S-5 showed that its reader is stronger than ours, its writer weaker; R0 keeps its own classifier, and the question returns with R1 (ADR-002). The Git layer (Wiki mode, conflict handling, docToolchain integration) does not exist anywhere and remains this project's own work.
+Note:: The Asciidoctor project lead has argued that full WYSIWYG goes against AsciiDoc's philosophy and suggested editing blocks in the preview with changes reflected in the source (https://discuss.asciidoctor.org/Creating-an-in-place-editor-wiki-app-using-Asciidoctor-tp6350.html[forum thread]). This project's read-only blocks and block-wise editing follow that idea.
+
 == Technical risks need spikes before R0
 
 [cols="1,3,2"]
@@ -272,6 +315,14 @@ Out of scope:: The non-goals listed above.
 |S-3
 |Browser-only Git access may need isomorphic-git or Git host APIs, each with limits.
 |Evaluate in R6, not before.
+
+|S-4
+|The backend language decides download size, memory and whether browser and backend share one language.
+|Build the same minimal backend in Go, Bun and Deno (done, ADR-005).
+
+|S-5
+|An existing open-source editor core could replace parts of our own (prior art).
+|Run tiptap-asciidoc against the S-1 corpus and the R0 rules (done, ADR-002).
 |===
 
 == Open questions

@@ -1,0 +1,82 @@
+= ADR-005: Ship the local backend as a Deno binary per platform that embeds the editor
+
+[horizontal]
+Status:: Accepted (2026-12-15). The matrix tied B (Go) and E (Deno); the product owner chose E.
+Date:: 2026-12-15
+Evidence:: link:../spikes/S-4-backend-single-binary.adoc[Spike S-4]
+Risks:: R-04, R-05 (arc42 chapter 11)
+
+== Context
+
+The local backend serves the editor, reads and writes documents and runs Git (SUC-01 to SUC-04).
+docToolchain starts it (PRD, G-4), but it should also run without docToolchain.
+docToolchain v4 runs tasks as Groovy scripts on the JVM (docToolchain ADR-3, ADR-12) and already installs an external binary from GitHub releases into `~/.doctoolchain/bin` (task `installBausteinsicht`).
+The browser editor is TypeScript (ADR-004).
+
+Candidates:
+
+A. Node.js with TypeScript, the same language as the editor; needs an installed Node.js (baseline).
+B. Go, one binary per platform with the editor bundle embedded (`go:embed`).
+C. A docToolchain v4 Groovy task with the JDK's built-in HTTP server.
+D. TypeScript compiled to one binary per platform with Bun (`bun build --compile`).
+E. TypeScript compiled to one binary per platform with Deno (`deno compile`), permissions compiled in.
+
+Spike S-4 built B, D and E with identical behaviour and cross-compiled each for six platforms.
+
+== Pugh matrix
+
+[cols="4,1,1,1,1,1"]
+|===
+|Criterion |A: Node.js |B: Go |C: Groovy |D: Bun |E: Deno
+
+|Runs for docToolchain users without an extra runtime
+|0 |+1 |+1 |+1 |+1
+
+|Runs without docToolchain
+|0 |+1 |-1 |+1 |+1
+
+|Fits an install path docToolchain v4 already has
+|0 |+1 |+1 |+1 |+1
+
+|One language with the browser editor
+|0 |-1 |-1 |0 |0
+
+|Layered structure and unit tests for a security-relevant server (docToolchain ADR-12: self-contained scripts)
+|0 |0 |-1 |0 |0
+
+|Download size and memory (S-4: 2.2–2.4 MB / 7–11 MB for B, 39–52 MB / 46–60 MB for D, 29–34 MB / 52–64 MB for E)
+|0 |+1 |0 |-1 |-1
+
+|Second line of defence: the runtime restricts network, subprocesses and environment (S-4)
+|0 |0 |0 |0 |+1
+
+|*Sum*
+|*0* |*+3* |*-1* |*+2* |*+3*
+|===
+
+Baseline A needs an installed Node.js (about 30 MB) but ships a small application; C reuses the JVM docToolchain users already have.
+
+== Decision
+
+The local backend is written in TypeScript and compiled with `deno compile` into one binary per platform (Linux, macOS, Windows on amd64 and arm64). The binary embeds the browser editor.
+
+* Permissions are compiled in: `--allow-net=127.0.0.1 --allow-run=git --allow-read --allow-write --allow-env`. Every further permission needs a reason in this ADR.
+* The backend core uses only Web standards (`Request`, `Response`) and `node:` modules. Only a small entry file depends on Deno, so Bun (D) stays a fallback with a few lines of change.
+* A docToolchain v4 task (R1) installs the binary the way `installBausteinsicht` does and starts it.
+* The backend calls the `git` command line for all Git operations, without a shell and with paths after `--` (REQ-039).
+
+Why E over B, at equal scores:
+
+. *Security is a top quality goal (QG-4); download size is none.* Compiled permissions limit the damage of injection bugs (T-004, T-005).
+. *One language.* Document Model, Serializer and DTO types can be shared between browser and backend; contributors need only TypeScript.
+. *Reversible.* Moving from Deno to Bun changes an entry file; moving from Go to TypeScript, or back, would mean a rewrite.
+
+== Consequences
+
+* Good: one download, no runtime besides `git`; the same binary serves docToolchain users and everyone else.
+* Good: one language and one test stack (Vitest) for browser and backend; the OpenAPI contract (SUC-02 to SUC-04) types both sides.
+* Good: the runtime refuses network access beyond `127.0.0.1` and subprocesses other than `git`.
+* Bad: binaries are 29 to 34 MB compressed and use about 50 MB RAM (S-4).
+* Bad: Deno handles only SIGINT on Windows; shutdown needs a Windows-specific test.
+* Bad: read and write access cannot be narrowed to the project directory at compile time, because it is only known at start.
+* Open: code signing and notarisation on macOS and Windows were not tested; docToolchain v4 is installed from a branch, not a release (R-05).

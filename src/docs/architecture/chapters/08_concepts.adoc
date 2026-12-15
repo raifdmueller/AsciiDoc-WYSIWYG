@@ -1,0 +1,257 @@
+[[section-concepts]]
+= Crosscutting concepts
+
+[[threat-model]]
+== Threat model: the attacker is a web page or a malicious document
+
+Assets:: the writer's documents and working copy, the push credentials stored for `git`, the integrity of the shared branch.
+Trust boundary:: the loopback HTTP API. Everything outside the backend process (other web pages, other local processes, document content) is untrusted.
+Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see chapter 8.2.
+
+[cols="1,1,4,2"]
+|===
+|ID |STRIDE |Threat |Element
+
+|T-001
+|S
+|A web page the writer visits sends requests to `127.0.0.1:<port>` (cross-site request forgery).
+|HTTP API
+
+|T-002
+|S
+|A web page rebinds its DNS name to `127.0.0.1` and reads API responses as same-origin (DNS rebinding).
+|HTTP API
+
+|T-003
+|S
+|Another local process or user guesses or brute-forces access to the API.
+|HTTP API
+
+|T-004
+|T
+|A crafted path reads or writes outside the project, inside `.git`, or through a symbolic link.
+|Document Service
+
+|T-005
+|T
+|A crafted path or file name is interpreted as a `git` option or a shell command (argument or command injection).
+|Working Copy Adapter
+
+|T-006
+|T
+|A save publishes other local changes or unpushed commits together with the writer's change.
+|Document Service
+
+|T-007
+|T, E
+|Document content injects HTML or script into the editor page (cross-site scripting), which could then call the API with the token.
+|Browser Editor
+
+|T-008
+|R
+|A change on the shared branch cannot be traced to the person who made it.
+|Working Copy Adapter
+
+|T-009
+|I
+|The access token leaks through logs, the `Referer` header or the URL in server logs.
+|CLI, HTTP API
+
+|T-010
+|I
+|Error responses reveal whether files outside the project exist.
+|HTTP API
+
+|T-011
+|I
+|The API is reachable from other computers on the network.
+|HTTP API
+
+|T-012
+|D
+|Huge requests or files exhaust memory; parallel saves corrupt the working copy.
+|HTTP API, Document Service
+|===
+
+[[security]]
+== Security: every request passes three checks before any file access
+
+[cols="3,1,1"]
+|===
+|Mitigation |Closes |Spec
+
+|Bind to `127.0.0.1` only; never to `0.0.0.0` or `::`.
+|T-011
+|BR-14, REQ-030
+
+|Reject requests whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>`.
+|T-002
+|VR-08
+
+|Reject requests with an `Origin` other than the backend's own.
+|T-001
+|VR-09
+
+|Require `Authorization: Bearer <token>` on every API call. The token has at least 128 bits from a cryptographically secure source, is new for every run and is compared in constant time.
+|T-001, T-002, T-003
+|VR-07, SUC-01
+
+|Run the three checks before parsing the body or touching a file.
+|T-001 to T-003
+|REQ-032
+
+|Pass the token in the URL fragment (`#token=`), never in the query; serve every page with `Referrer-Policy: no-referrer`; never log the token or file contents.
+|T-009
+|SUC-01, REQ-037, REQ-040
+
+|Validate path syntax, extension and `.git` segments; resolve symbolic links and require a regular file inside the project root.
+|T-004
+|BR-15, VR-01 to VR-04
+
+|Answer every rejected path with the same `404 NOT_FOUND`.
+|T-010
+|REQ-033
+
+|Run `git` without a shell, with a fixed argument list, and pass every path after `--`.
+|T-005
+|REQ-039
+
+|Refuse to save while the document has uncommitted changes or the branch has unpushed commits; commit only the document.
+|T-006
+|BR-11, BR-07
+
+|Commit with the Git identity configured in the working copy; log every save with path, result and duration.
+|T-008
+|BR-07, REQ-036
+
+|Render document text only as text nodes (ProseMirror), never as HTML. Serve the editor with `Content-Security-Policy: default-src 'self'`.
+|T-007
+|REQ-040
+
+|Limit file and request size to 10 MiB (proposed); process one save at a time.
+|T-012
+|VR-05, REQ-031
+
+|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. A bug that slips past the checks above still cannot start another program or connect elsewhere.
+|T-005, T-011 (second line of defence)
+|ADR-005
+|===
+
+Accepted risk:: Any process running as the writer's own user can read the working copy and the Git credentials anyway. The backend does not try to protect against it.
+
+[[test-concept]]
+== Test: the corpus round trip is the most important test
+
+[plantuml, test-pyramid, svg]
+----
+@startuml
+!pragma layout smetana
+skinparam rectangleBorderColor #555555
+rectangle "Manual test charter\nIME, screen reader, usability (SC-4)" as manual #FFFFFF
+rectangle "Acceptance: Gherkin features, Playwright against the real binary\nUC-01, UC-02, BR tags" as acc #EEEEEE
+rectangle "Integration: backend against real git with a local bare remote\nSUC-01 to SUC-04, AD-03" as int #DDDDDD
+rectangle "Corpus and fuzz: 561 files round trip, Asciidoctor oracle, escape fuzzing\nBR-01 to BR-05, SUC-05, ADR-002, ADR-003" as corpus #CCCCCC
+rectangle "Unit: Document Model, Serializer, Document Service with fake WorkingCopy\nBR, REQ, VR" as unit #BBBBBB
+manual -[hidden]down- acc
+acc -[hidden]down- int
+int -[hidden]down- corpus
+corpus -[hidden]down- unit
+@enduml
+----
+
+[cols="1,3,2"]
+|===
+|Level |What and how |Tools
+
+|Unit
+|Classifier rules C-01 to C-09, serializer line rules, escape forms; path and revision rules; save workflow with a fake `WorkingCopy` (Chicago style, few mocks).
+|Vitest
+
+|Corpus and fuzz
+|Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003).
+|Vitest, Asciidoctor.js 3.x
+
+|Integration
+|The backend against a real `git` with a working copy and a bare remote in a temporary directory: concurrent remote commits, rejected pushes, restore after failure.
+|Vitest
+
+|Acceptance
+|The feature files of the specification run against the release binary in Chromium.
+|Playwright, a Gherkin runner
+
+|Manual
+|IME composition, screen readers, mobile browsers (not automated, chapter 11, R-01); usability test SC-4.
+|Test charter
+|===
+
+Traceability:: Every test names the IDs it verifies in its title or tags, e.g. `BR-05: unchanged line stays byte-identical`. Feature files carry tags like `@UC-01 @BR-08`. A test without an ID is a smell.
+Corpus:: The corpus from spike S-1 (arc42 template, Asciidoctor documentation, 561 files) plus every file that ever caused a bug.
+
+[[observability]]
+== Observability: local logs and the Git history are enough
+
+The backend runs on one computer for one person. Metrics and distributed traces would add cost without a reader.
+
+[cols="1,4"]
+|===
+|Signal |Concept
+
+|Logs
+|Structured lines on standard error (key=value text, `--log-format json` optional): one line per save attempt with path, result code and duration; one line per failure with the technical details, including `git` exit code and output (REQ-036). Never the token or file contents (REQ-037).
+
+|Request log
+|Method, path without query, status and duration for every API call, at debug level.
+
+|Audit trail
+|The Git history: one commit per save, message `Update <path>`, author from the working copy's configuration (BR-07).
+
+|Browser
+|Unknown errors go to the browser console with the error code; the writer sees M-09.
+
+|Metrics, traces
+|None in R0.
+|===
+
+[[error-handling]]
+== Error handling: restore, retry once, keep the writer's text
+
+[cols="1,4"]
+|===
+|Pattern |Use
+
+|Restore
+|The save workflow records the branch head and the file before writing. Every failure after writing restores both, then reports the error (BR-08, REQ-035).
+
+|Retry
+|Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034). No other automatic retries: a second rejection or a network error goes back to the writer.
+
+|Timeout
+|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The value is not specified yet (chapter 11, R-06).
+
+|Fallback
+|The browser keeps the writer's text after every failure. After a conflict, "Keep a copy of my text" downloads the written-back source (REQ-018).
+
+|Circuit breaker
+|Not used: one user, one save at a time, every save started by the writer.
+
+|Error mapping
+|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-11. No raw `git` output reaches the writer (BR-06).
+|===
+
+[[source-preservation]]
+== Source preservation: the source is the model, the editor is a view on it
+
+The editor never parses AsciiDoc into a tree and prints it again. It keeps the source text and a list of blocks with exact source ranges.
+
+* *Classify, then protect.* Each block is a heading, an editable plain paragraph, a read-only block or a hidden block (SUC-05). Read-only and hidden blocks are never written (BR-03).
+* *Write back by splicing.* The serializer replaces only the source range of an edited paragraph and keeps every other byte (BR-02). Inside a paragraph, unchanged lines stay byte-identical (BR-05).
+* *Escape what the writer types.* Passthrough per word keeps typed text literal (BR-04, ADR-003).
+* *Keep file conventions.* Line endings, byte order mark and final newline survive (BR-13).
+* *Grow the editable set carefully.* A construct becomes editable only after the corpus test proves that the editor reads and writes it without loss.
+
+[[wording]]
+== Wording: the writer never reads a Git term
+
+* Visible texts come only from the message catalogue M-01 to M-11 and the fixed labels of the specification (REQ-020).
+* A unit test scans all texts for the forbidden words of BR-06.
+* The UI language is English in R0; texts live in one catalogue so that translations can follow (PRD, open questions).
