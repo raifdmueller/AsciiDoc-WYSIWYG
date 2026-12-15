@@ -1,0 +1,59 @@
+= ADR-003: Escape typed markup characters with passthrough per word
+
+[horizontal]
+Status:: Proposed
+Date:: 2026-12-15
+Evidence:: link:../spikes/S-1-source-preserving-asciidoc.adoc[Spike S-1]
+Closes:: VR-11 (open item of the R0 spec)
+
+== Context
+
+Text the writer types must appear literally (BR-04) and the edited paragraph must stay editable after reopening (REQ-007).
+Developers read the same source, so the escapes must stay readable, and plain text must not change at all (BR-02).
+
+Asciidoctor substitutes attribute references before macros. Character attributes such as `+{lt}+` or `+{startsb}+` therefore reintroduce markup (a raw `<b>`, a working `+link:x[y]+`). Inline passthroughs are restored only after all substitutions.
+
+Candidates, measured in spike S-1:
+
+S1. Character attributes, passthrough where no attribute exists (baseline).
+S2. Every markup character as its own passthrough.
+S3. Passthrough per word: wrap each word with markup characters in `pass:[++…++]`, write `pass:[+]` as `+{plus}+`, guard block-starting lines with `+{empty}+`.
+
+== Pugh matrix
+
+[cols="3,1,1,1"]
+|===
+|Criterion |S1 |S2 |S3
+
+|Renders literally (fuzz test, render failures)
+|0 (249) |+1 (0) |+1 (0)
+
+|Stays editable after reopening (classifier failures)
+|0 (2,962) |+1 (99) |+1 (0)
+
+|Readable for developers
+|0 |-1 |+1
+
+|Plain text unchanged
+|0 |0 |0
+
+|*Sum*
+|*0* |*+1* |*+3*
+|===
+
+== Decision
+
+The editor writes typed text with escape form S3, exactly as specified in spike S-1:
+
+. Words without markup characters stay unchanged.
+. In a word with markup characters, `pass:[+]` becomes `+{plus}+`, and each remaining part with markup characters is wrapped in `pass:[++…++]`.
+. A line that would start a block construct gets the prefix `+{empty}+`.
+
+The classifier treats `pass:[++…++]`, `+{plus}+` and a leading `+{empty}+` as escape forms and replaces each with a neutral placeholder before the inline-markup test (VR-10).
+
+== Consequences
+
+* Good: 0 failures in 30,099 fuzz inputs for rendering, classification and decoding.
+* Good: developers see the intent: `pass:[++*stars*++]` reads as "literal *stars*".
+* Bad: escape forms written by a developer (`pass:[++x++]`) are shown as plain text and re-encoded on edit, possibly in a different but equivalent form. The change stays within the edited line (BR-05).
+* The fuzz test becomes part of the test suite (chapter 8.3).

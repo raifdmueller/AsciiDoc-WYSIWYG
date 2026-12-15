@@ -1,0 +1,61 @@
+= ADR-004: Build the browser editor with ProseMirror and TypeScript
+
+[horizontal]
+Status:: Proposed
+Date:: 2026-12-15
+Evidence:: link:../spikes/S-2-editor-engine.adoc[Spike S-2]
+Risks:: R-01 (arc42 chapter 11)
+
+== Context
+
+R0 lets the writer change the text of existing paragraphs and nothing else (REQ-001 to REQ-007).
+Later releases add inline formatting, lists, tables and more, each mapped to AsciiDoc source blocks.
+The engine must enforce structural rules in one place, keep each block's identity (source block ID), and run without a specific UI framework.
+
+Candidates:
+
+A. Lexical (baseline).
+B. ProseMirror, used directly.
+C. Tiptap (a layer on top of ProseMirror).
+D. CKEditor 5.
+
+Spike S-2 prototyped B: one transaction guard enforced all eleven R0 interactions in Chromium.
+A, C and D were assessed from their documentation, not prototyped.
+
+== Pugh matrix
+
+[cols="3,1,1,1,1"]
+|===
+|Criterion |A: Lexical |B: ProseMirror |C: Tiptap |D: CKEditor 5
+
+|Enforce structural rules in one place (proven in S-2 for B)
+|0 |+1 |+1 |0
+
+|Schema with block IDs mapped to source blocks
+|0 |+1 |+1 |0
+
+|License compatible with an open-source docToolchain component
+|0 |0 |0 |-1
+
+|Few layers between our model and the engine
+|0 |+1 |0 |-1
+
+|Measured evidence
+|0 |+1 |0 |0
+
+|*Sum*
+|*0* |*+4* |*+2* |*-2*
+|===
+
+== Decision
+
+The browser editor uses ProseMirror directly (MIT), written in TypeScript and bundled with esbuild.
+A single `filterTransaction` guard enforces the editing rules; read-only blocks are atom nodes that are selectable as a whole.
+
+== Consequences
+
+* Good: every input path (keyboard, paste, drop, IME) passes the same guard.
+* Good: the ProseMirror schema grows with each release (marks in R1, lists in R1, tables in R2).
+* Bad: ProseMirror is low-level; we write commands and node views ourselves.
+* Bad: IME composition, mobile browsers and screen readers were not tested (R-01). The walking skeleton adds automated checks where possible and a manual test charter.
+* Test stack for the editor: Vitest for model and serializer, Playwright for interactions (chapter 8.3).
