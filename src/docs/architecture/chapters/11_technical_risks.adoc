@@ -1,0 +1,86 @@
+[[section-technical-risks]]
+= Risks and technical debt
+
+== Risks
+
+[cols="1,4,1,1,4"]
+|===
+|ID |Risk |Probability |Impact |Mitigation
+
+|R-01
+|IME composition (Chinese, Japanese), mobile browsers and screen readers were not tested in spike S-2. The transaction guard may reject composition steps.
+|medium
+|high
+|Automated IME test in Playwright where possible; manual test charter before R0 ends (ADR-004).
+
+|R-02
+|The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks.
+|low
+|high
+|Oracle test on the corpus in every build; every bug report adds its file to the corpus (ADR-002).
+
+|R-03
+|Asciidoctor.js 4.x reports wrong source lines after a true single-line conditional. If the oracle upgrades unnoticed, its results become wrong.
+|medium
+|medium
+|Pin Asciidoctor.js 3.x for the oracle; report the regression upstream (ADR-002).
+
+|R-04
+|The browser-only mode (R6) cannot reuse backend code and depends on Git host API limits (spike S-3, not run yet).
+|medium
+|medium
+|Keep the HTTP API as the only seam; run spike S-3 before R6 (ADR-005).
+
+|R-05
+|docToolchain v4 is not released; it is installed from a branch, and `generateHTML` flattens the output (docToolchain#1757).
+|high
+|low
+|Integration task waits for R1; unique entry file names in this repository.
+
+|R-06
+|Timings are not specified: timeout for `git fetch` and `git push`, display time for large documents. A hanging push blocks the save queue.
+|medium
+|medium
+|Product owner sets values before R0 ends; until then, the walking skeleton uses a configurable timeout.
+
+|R-07
+|The specification puts the access token in the URL query (SUC-01). Query strings end up in browser history and `Referer` headers (T-009).
+|medium
+|medium
+|Spec change proposed: token in the URL fragment, `Referrer-Policy: no-referrer`.
+
+|R-08
+|A crash between file write and push leaves the change in the working copy. BR-11 then blocks every further save until someone repairs the working copy.
+|low
+|medium
+|Message M-10 sends the writer to the administrator; R1 adds recovery (offer to push or restore the pending change).
+
+|R-09
+|A Bausteinsicht `sync` can silently truncate descriptions and clear technologies in the model (BS-10).
+|medium
+|low
+|Review `git diff model/architecture.jsonc` after every sync; issue to be filed with Bausteinsicht.
+|===
+
+== Technical debt
+
+[cols="1,4,3"]
+|===
+|ID |Debt |Repayment
+
+|TD-01
+|The C4 export needs a Bausteinsicht build from unreleased `main` (technology and legend, BS-01).
+|Switch to the next Bausteinsicht release.
+
+|TD-02
+|Diagram export and draw.io sync are manual steps; generated files can drift from the model.
+|A CI check runs `export-diagram` and fails on a diff.
+
+|TD-03
+|The deployment diagram is hand-written outside the model.
+|Model it once Bausteinsicht supports deployment views.
+
+|TD-04
+|Links between documents break in the HTML build, because docToolchain v4 puts all output files into one directory (docToolchain#1757).
+|Fixed upstream; no change needed here.
+|===

@@ -1,0 +1,82 @@
+[[section-building-block-view]]
+= Building block view
+
+All diagrams in chapters 3, 5 and 6 are generated from one model, `model/architecture.jsonc` (ADR-001).
+`model/architecture.drawio` shows the same model in draw.io and syncs back.
+The C4-PlantUML files in `generated/` are committed, so the documentation build needs no extra tool.
+
+.Regenerate after changing the model
+[source,shell]
+----
+cd src/docs/architecture
+bausteinsicht validate --model model/architecture.jsonc
+bausteinsicht export-diagram  --model model/architecture.jsonc --output "$PWD/generated"
+bausteinsicht export-sequence --model model/architecture.jsonc --output "$PWD/generated"
+(cd model && bausteinsicht sync)
+----
+
+Never edit files in `generated/` by hand. Check `git diff model/architecture.jsonc` after every `sync` (chapter 11, TD-02).
+
+== Level 1: a browser editor and a local backend
+
+plantuml::generated/containers.puml[target=bs-containers,format=svg]
+
+Motivation:: The browser renders and edits; the backend holds everything that needs the file system, Git or credentials. The HTTP API between them is the only coupling and the seam for R6, where a Git host adapter in the browser replaces the backend.
+
+[cols="1,3,2"]
+|===
+|Building block |Responsibility |Interfaces
+
+|Browser Editor
+|Loads a document, shows it as formatted text, lets the writer edit paragraph text, writes the source back with minimal diffs, saves, and maps every outcome to a message.
+|Uses `/api/v1` (SUC-02 to SUC-04). Planned source: `web/`.
+
+|Local Backend
+|Checks the working copy at start, serves the editor and the API, guards access, reads documents, runs the save workflow.
+|Provides `serve` (SUC-01) and `/api/v1`. Uses the file system and `git`. Planned source: `cmd/`, `internal/`.
+|===
+
+== Level 2: Browser Editor
+
+plantuml::generated/browser-editor-components.puml[target=bs-browser-editor-components,format=svg]
+
+[cols="1,4"]
+|===
+|Building block |Responsibility
+
+|Editor View
+|ProseMirror schema, view and transaction guard. Shows heading, paragraph and read-only blocks; accepts only text changes inside one paragraph (REQ-001 to REQ-009). Shows status and messages.
+
+|Document Model
+|Splits the source into blocks with exact source ranges and classifies them by rules C-01 to C-09 (SUC-05, ADR-002). Keeps line ending, byte order mark and final newline (BR-13). Pure TypeScript, no DOM.
+
+|Serializer
+|Writes edited paragraphs back: keeps unchanged lines, applies the line break rules (BR-05), removes emptied paragraphs (BR-09), escapes typed markup (ADR-003). Pure TypeScript, no DOM.
+
+|API Client
+|Calls `/api/v1` with the access token from the URL fragment. Maps DTOs to the Document Model and error codes to messages M-01 to M-11. Nothing else in the browser sees DTOs.
+|===
+
+== Level 2: Local Backend
+
+plantuml::generated/backend-components.puml[target=bs-backend-components,format=svg]
+
+[cols="1,4"]
+|===
+|Building block |Responsibility
+
+|CLI
+|Parses `serve` options, checks project and `git`, creates the access token, starts the HTTP API, prints the URL, handles SIGINT and SIGTERM (SUC-01, REQ-038).
+
+|HTTP API
+|Serves the embedded editor and `/api/v1`. Checks Host, Origin and token before anything else (BR-14, REQ-032). Maps JSON DTOs to commands of the Document Service and results back; DTOs never leave this block.
+
+|Document Service
+|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), restore on failure (REQ-035). Depends only on the `WorkingCopy` port it defines.
+
+|Working Copy Adapter
+|Implements the `WorkingCopy` port with the file system and the `git` command line: read, write, status, fetch, fast-forward, commit one file, push, restore. Anti-corruption layer: no Git output or exit code passes it untranslated.
+|===
+
+Dependencies point inward: CLI and HTTP API depend on the Document Service; the Working Copy Adapter implements an interface owned by the Document Service.
+Tests replace the adapter with an in-memory fake (chapter 8.3).

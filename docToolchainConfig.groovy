@@ -8,6 +8,12 @@ inputFiles = [
     [file: 'spec/r0/index.adoc', formats: ['html']],
     [file: 'architecture/architecture.adoc', formats: ['html']],
     [file: 'architecture/adr/ADR-001-c4-model-with-bausteinsicht.adoc', formats: ['html']],
+    [file: 'architecture/adr/ADR-002-line-based-classifier.adoc', formats: ['html']],
+    [file: 'architecture/adr/ADR-003-escape-forms.adoc', formats: ['html']],
+    [file: 'architecture/adr/ADR-004-editor-engine.adoc', formats: ['html']],
+    [file: 'architecture/adr/ADR-005-backend-go.adoc', formats: ['html']],
+    [file: 'architecture/spikes/S-1-source-preserving-asciidoc.adoc', formats: ['html']],
+    [file: 'architecture/spikes/S-2-editor-engine.adoc', formats: ['html']],
 ]
 
 imageDirs = []

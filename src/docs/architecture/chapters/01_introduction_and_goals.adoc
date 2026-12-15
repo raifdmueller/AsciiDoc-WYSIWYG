@@ -1,0 +1,81 @@
+[[section-introduction-and-goals]]
+= Introduction and goals
+
+The AsciiDoc WYSIWYG Editor lets people who know Word or Confluence edit AsciiDoc documents visually.
+Developers keep editing the same files in their text editors, so every save must change only what the writer changed.
+The repository is the single source of truth; Git does the storage and the history.
+
+== Requirements overview: R0 proves the riskiest promise
+
+The product grows in releases R0 to R6 (link:../prd.adoc[PRD], story map).
+R0 is a walking skeleton: a writer edits the text of a paragraph, saves, and the file in Git changes only where the writer typed.
+
+[cols="1,4"]
+|===
+|Goal |Meaning (PRD)
+
+|G-1 |A non-technical writer edits AsciiDoc documents visually, without ever seeing markup.
+|G-2 |Developers and writers edit the same files. Saving changes only what the writer changed.
+|G-3 |Writers save and publish without knowing Git. Git terms never appear in Wiki mode.
+|G-4 |The editor ships as part of docToolchain and also runs browser-only against GitHub, GitLab and Forgejo.
+|G-5 |The editor grows step by step into a full-featured AsciiDoc editor.
+|===
+
+The R0 behaviour is specified in link:../spec/r0/index.adoc[Specification R0]: use cases UC-01 and UC-02, system use cases SUC-01 to SUC-05, business rules BR-01 to BR-15 and requirements REQ-001 to REQ-038.
+
+[[quality-goals]]
+== Quality goals: fidelity first, then safety, usability and security
+
+These four goals drive the architecture. Chapter 10 refines them into scenarios.
+
+[cols="1,2,4,1"]
+|===
+|ID |Quality goal (ISO/IEC 25010) |Motivation |Scenarios
+
+|QG-1
+|*Source fidelity* (functional correctness, compatibility)
+|Developers accept the editor only if it leaves their files alone. Opening and saving changes nothing; an edit changes only the edited lines (G-2, SC-1 to SC-3).
+|QS-01 to QS-04
+
+|QG-2
+|*No lost work* (reliability)
+|A writer who loses text once stops trusting the tool. A save either succeeds completely or leaves file and branch untouched, and the writer's text stays in the editor (BR-08, BR-10).
+|QS-05 to QS-07
+
+|QG-3
+|*Usable without Git knowledge* (usability)
+|The primary persona has never used Git. Wiki mode hides it completely (G-3, BR-06, SC-4, SC-5).
+|QS-08, QS-09
+
+|QG-4
+|*Safe local backend* (security)
+|The backend writes files and pushes with the writer's credentials. No web page and no other computer may use it (BR-14, BR-15).
+|QS-10 to QS-12
+|===
+
+== Stakeholders
+
+[cols="1,3,3"]
+|===
+|Role |Expectation |Gets from this document
+
+|Writer (primary persona)
+|Edits like in Word, never loses text, never sees Git terms.
+|Nothing directly; the quality goals protect the writer.
+
+|Developer (secondary persona)
+|Clean, minimal diffs; untouched constructs; readable escapes.
+|Chapter 8.6 (source preservation), ADR-002, ADR-003.
+
+|Integrator (docToolchain maintainer, project admin)
+|One binary, simple start, no extra runtime, safe defaults.
+|Chapters 3, 7 and 8.2; ADR-005.
+
+|Contributors to this project
+|Know where code belongs and why it is built this way.
+|Chapters 4, 5 and 9.
+
+|Product owner
+|Decisions and open questions in one place.
+|Chapters 9 and 11.
+|===

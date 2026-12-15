@@ -6,7 +6,7 @@ Status: requirements phase.
 
 * link:src/docs/prd.adoc[Product Requirements Document]
 * link:src/docs/spec/r0/index.adoc[Specification R0: Walking Skeleton]
-* link:src/docs/architecture/architecture.adoc[Architecture model] (C4, maintained with Bausteinsicht)
+* link:src/docs/architecture/architecture.adoc[Architecture (arc42)]: C4 views from one Bausteinsicht model, ADRs, spike reports
 
 == Build the documentation
 

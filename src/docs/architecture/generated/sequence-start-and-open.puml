@@ -1,0 +1,20 @@
+@startuml start_and_open
+title Start the backend and open a document (UC-02, SUC-01 to SUC-03)
+autonumber
+
+actor "Integrator" as integrator
+participant "Local Backend" as editor_local_backend
+database "Git Working Copy" as working_copy
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+
+integrator -> editor_local_backend : serve --project <dir>
+editor_local_backend -> working_copy : check: Git working copy, git found
+editor_local_backend --> integrator : editor URL with access token
+writer -> editor_browser_editor : open editor URL
+editor_browser_editor -> editor_local_backend : GET /status, GET /document?path=
+editor_local_backend -> working_copy : check path, read file
+editor_local_backend --> editor_browser_editor : 200 content, revision
+editor_browser_editor --> writer : blocks; editable paragraphs marked
+
+@enduml

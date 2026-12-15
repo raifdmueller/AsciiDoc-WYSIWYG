@@ -170,6 +170,21 @@
 
   "dynamicViews": [
     {
+      "key": "start-and-open",
+      "title": "Start the backend and open a document (UC-02, SUC-01 to SUC-03)",
+      "description": "Happy path; failures see AD-02 in the R0 spec",
+      "steps": [
+        { "index": 1, "from": "integrator",            "to": "editor.local-backend",  "label": "serve --project <dir>",              "type": "sync" },
+        { "index": 2, "from": "editor.local-backend",  "to": "working-copy",          "label": "check: Git working copy, git found", "type": "sync" },
+        { "index": 3, "from": "editor.local-backend",  "to": "integrator",            "label": "editor URL with access token",       "type": "return" },
+        { "index": 4, "from": "writer",                "to": "editor.browser-editor", "label": "open editor URL",                    "type": "sync" },
+        { "index": 5, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "GET /status, GET /document?path=",   "type": "sync" },
+        { "index": 6, "from": "editor.local-backend",  "to": "working-copy",          "label": "check path, read file",              "type": "sync" },
+        { "index": 7, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 content, revision",              "type": "return" },
+        { "index": 8, "from": "editor.browser-editor", "to": "writer",                "label": "blocks; editable paragraphs marked", "type": "return" }
+      ]
+    },
+    {
       "key": "save-wiki-mode",
       "title": "Save in Wiki mode (UC-01, SUC-04)",
       "description": "Happy path of a save; conflicts and errors see AD-03 in the R0 spec",
