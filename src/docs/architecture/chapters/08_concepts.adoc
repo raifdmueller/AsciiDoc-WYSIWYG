@@ -148,7 +148,7 @@ T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from
 
 |Render document text only as text nodes (ProseMirror), never as HTML. Serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`.
 |T-007
-|REQ-040
+|REQ-043, REQ-040
 
 |Limit file and request size to 10 MiB (proposed); process one save at a time.
 |T-012
@@ -195,19 +195,19 @@ corpus -[hidden]down- unit
 
 |Unit
 |Classifier rules C-01 to C-09, serializer line rules, escape forms; path and revision rules; save workflow with a fake `WorkingCopy` (Chicago style, few mocks).
-|Vitest
+|`deno test`
 
 |Corpus and fuzz
 |Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003).
-|Vitest, Asciidoctor.js 3.x
+|`deno test`, Asciidoctor.js 3.x
 
 |Integration
 |The backend against a real `git` with a working copy and a bare remote in a temporary directory: concurrent remote commits, rejected pushes, restore after failure.
-|Vitest
+|`deno test`
 
 |Acceptance
-|The feature files of the specification run against the release binary in Chromium.
-|Playwright, a Gherkin runner
+|Every scenario of the feature files has a test named `<file>.feature: <scenario>`, run against the release binary and in Chromium. `scripts/traceability.ts` fails the build when a scenario has no test and is not listed as pending for a later story.
+|`deno test`, Playwright
 
 |Manual
 |IME composition, screen readers, mobile browsers (not automated, chapter 11, R-01); usability test SC-4.

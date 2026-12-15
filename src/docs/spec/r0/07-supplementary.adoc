@@ -78,7 +78,7 @@ package "API transfer objects" {
   class StatusDto {
     version : String
     mode : "wiki"
-    projectName : String
+    project : { name : String }
   }
 }
 
@@ -153,15 +153,15 @@ Conflict : text read-only
 
 |VR-01
 |Path syntax
-|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no NUL, no leading `/` or drive letter; at most 1024 characters.
+|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no colon (drive letters, NTFS streams), no control characters; at most 1024 characters.
 
 |VR-02
 |Path extension
-|Ends with `.adoc`, `.asciidoc` or `.asc` (case-insensitive).
+|Ends with `.adoc`, `.asciidoc` or `.asc` (case-insensitive). A trailing dot or space fails this rule.
 
 |VR-03
 |Git internals
-|No path segment equals `.git` (case-insensitive).
+|No path segment equals `.git` (case-insensitive), also not with trailing dots or spaces, which Windows ignores. The rule applies again to the real path (VR-04).
 
 |VR-04
 |Real path

@@ -54,9 +54,9 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 === Processing
 
 . Validate options.
-. Verify that `--project` is a Git working copy and that its current branch tracks a remote branch.
+. Locate `git` on the absolute `PATH` entries (REQ-041). Verify that `--project` is the top-level directory of a Git working copy and that its current branch tracks a remote branch.
 . Verify that the current branch has no commits missing on the remote branch (BR-11).
-. Generate an access token with at least 128 bits of entropy from a cryptographically secure source.
+. Generate an access token with at least 128 bits of entropy from a cryptographically secure source. These properties are verified by unit test and inspection; a black-box test can only show that tokens differ between runs (SEC-16).
 . Choose the port: the value of `--port`; without the option, the project's stable port (REQ-042). If the stable port is taken, use any free port and print that unsaved drafts of earlier sessions are not available on it.
 . Listen on `127.0.0.1:<port>`; serve the editor application at `/` and the API at `/api/v1`.
 . Print the editor URL: `+http://127.0.0.1:<port>/#token=<token>[&doc=<path>]+`. The token is in the fragment, so the browser never sends it in a URL or `Referer` header (T-009 in the architecture).
@@ -70,7 +70,7 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 
 |0 |Stopped normally.
 |1 |Invalid arguments or document path.
-|2 |Project is not a ready Git working copy (no repository, no upstream, unshared commits).
+|2 |Project is not ready: `git` missing, no repository, not the top-level directory, no upstream, unshared commits.
 |3 |Port given with `--port` not available.
 |===
 

@@ -107,6 +107,10 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-025
 |When the editor URL names no document, the editor shall ask "Which document do you want to open?" with a path field and open the entered path as in UC-01 step 2.
 |UC-01 1a; decision SPEC-06 (2026-12-15)
+
+|REQ-043
+|The editor shall insert document content into the page only as text, never as HTML.
+|BR-14; threat T-007 (arc42 8.1)
 |===
 
 == Backend
@@ -156,11 +160,11 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |BR-15; threat T-005 (arc42 8.1)
 
 |REQ-040
-|The editor shall insert document content into the page only as text, never as HTML. The backend shall serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
-|BR-14; threats T-007, T-009 (arc42 8.1)
+|The backend shall serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
+|BR-14; threats T-007, T-009 (arc42 8.1); review SEC-14
 
 |REQ-041
-|The backend shall run every `git` command with repository hooks disabled (`-c core.hooksPath=<empty directory>`), `-c core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`.
+|The backend shall run every `git` command with repository hooks disabled (`-c core.hooksPath=<empty directory>`), `-c core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`. It shall resolve `git` once at start from absolute `PATH` entries and remove inherited `GIT_*` variables (SEC-10).
 |Threat T-013 (arc42 8.1); decision SEC-01 (2026-12-15)
 
 |REQ-042

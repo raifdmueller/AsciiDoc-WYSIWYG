@@ -204,8 +204,8 @@ Stakeholders and interests::
 * *Developer:* the backend never publishes their unshared work.
 
 Preconditions::
-* The project directory is a Git working copy.
-* Pushing works without interactive input (credential helper or SSH agent).
+* `git` is installed.
+* Pushing works without interactive input (credential helper or SSH agent). The backend cannot check this at start; a failing push shows M-08 or M-09.
 
 Minimal guarantees::
 * The backend never starts on a network interface other than loopback (BR-14).
@@ -232,7 +232,7 @@ Success guarantees (postconditions)::
 1b. The given document path is not an allowed AsciiDoc file inside the project (BR-15):::
 . The backend prints the reason and exits with code 1.
 
-2a. The directory is not a Git working copy, or the current branch tracks no remote branch:::
+2a. `git` is missing, the directory is not the top-level directory of a Git working copy, or the current branch tracks no remote branch:::
 . The backend prints the reason and exits with code 2.
 
 3a. The current branch has commits missing on the remote branch:::
