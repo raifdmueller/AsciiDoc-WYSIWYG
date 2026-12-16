@@ -1,7 +1,7 @@
 = ADR-007: Write structural edits back by regions between anchors, with block ids as hints
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16, with both product consequences below)
 Date:: 2026-12-16
 Evidence:: Spike S-6 (2,466 structural writes, 1,285 text edits, 225 hostile texts, 524 list edits, all without defect)
 Risks:: R-13 (arc42 chapter 11), QS-14
@@ -64,7 +64,7 @@ R1 uses B.
 * Good: the serializer does not depend on ids for correctness; a wrong id only enlarges a region.
 * Good: a split changes one line into three, a merge removes one blank line, an inserted paragraph adds two lines, a list edit changes one line (S-6).
 * Good: text-only edits produce the same bytes as R0 (1,285 of 1,285), so the R0 corpus, adversarial and oracle tests stay valid.
-* Bad: moving a paragraph is a delete plus an insert in the diff (up to 10 lines in S-6).
-* Bad: empty paragraphs vanish on save. R1 needs a business rule and a visible hint for this.
+* Bad: moving a paragraph is a delete plus an insert in the diff (up to 10 lines in S-6). The product owner accepts this for R1; no move detection.
+* Bad: empty paragraphs vanish on save. The product owner accepts this; R1 states it as a business rule and shows the writer a hint.
 * Bad: only 16 % of corpus lists and 36 % of paragraphs are plain. Structural editing pays off fully only after inline formatting (#15).
 * Deleting a read-only block is not possible in R1. It needs its own confirmation flow.

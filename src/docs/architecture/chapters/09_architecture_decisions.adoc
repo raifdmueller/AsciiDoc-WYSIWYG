@@ -39,6 +39,6 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-007-edit-model.adoc[ADR-007]
 |Write structural edits back by regions between anchors, with block ids as hints.
-|Proposed
+|Accepted
 |Spike S-6
 |===
