@@ -43,7 +43,7 @@ class Scan {
       if (this.lines.isBlank(this.i)) this.i++;
       else this.step(this.n[this.i]);
     }
-    if (this.metaStart !== null) this.pushHidden(this.metaStart, this.lastMetaLine());
+    if (this.metaStart !== null) this.pushHidden(this.metaStart, this.lines.lastNonBlank());
     return this.blocks;
   }
 
@@ -165,9 +165,5 @@ class Scan {
     const from = this.metaStart ?? start;
     this.metaStart = null;
     return from;
-  }
-
-  private lastMetaLine(): number {
-    return this.lines.lastNonBlank();
   }
 }
