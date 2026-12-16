@@ -23,7 +23,13 @@ jobs:
       - run: deno fmt --check
       - run: deno lint
       - run: deno task check
+      - name: Fetch the pinned corpus (ARCH-14)
+        run: deno task corpus:fetch
       - run: deno task test
+        env:
+          CORPUS: required
+      - name: Report editable coverage per corpus (R-11)
+        run: deno task coverage .corpus/arc42-template .corpus/asciidoctor .corpus/doctoolchain src/docs >> "$GITHUB_STEP_SUMMARY"
       - run: deno task traceability
       - run: npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium
       - run: deno task test:e2e

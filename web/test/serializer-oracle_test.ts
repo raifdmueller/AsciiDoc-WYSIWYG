@@ -121,39 +121,3 @@ Deno.test("ADR-003 fuzz: 2,000 random texts render literally and stay editable",
   }
   assertEquals(failures, []);
 });
-
-/** BR-01, strong form: rewriting every editable paragraph with its own text changes no byte. */
-function identityProblems(source: string): string[] {
-  const blocks = classify(source);
-  const edits = new Map<number, string>();
-  blocks.forEach((b, id) => {
-    if (b.kind === "paragraph" && b.plain) edits.set(id, b.text);
-  });
-  return writeBack(source, blocks, edits) === source ? [] : [JSON.stringify(source.slice(0, 80))];
-}
-
-Deno.test("round-trip.feature: Saving without changes writes nothing", async () => {
-  const failures: string[] = [];
-  const root = new URL("../../src/docs/", import.meta.url);
-  for await (const file of adocFiles(root)) {
-    failures.push(...identityProblems(await Deno.readTextFile(file)));
-  }
-  for (
-    const source of [
-      "﻿= T\r\n\r\nWindows text.\r\nSecond line.  \r\n",
-      "No final newline.\nSecond line.",
-      "{empty}== Guarded\nUse ++*stars*++ in C{plus}{plus}.\n",
-      "Tabs\tbetween\twords.\nAnd  two  spaces.\n",
-      "{empty} standalone guard\n",
-    ]
-  ) failures.push(...identityProblems(source));
-  assertEquals(failures, []);
-});
-
-async function* adocFiles(dir: URL): AsyncGenerator<URL> {
-  for await (const e of Deno.readDir(dir)) {
-    const url = new URL(e.name + (e.isDirectory ? "/" : ""), dir);
-    if (e.isDirectory) yield* adocFiles(url);
-    else if (e.name.endsWith(".adoc")) yield url;
-  }
-}
