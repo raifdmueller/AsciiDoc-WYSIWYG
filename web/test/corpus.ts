@@ -33,7 +33,10 @@ export async function* corpusFiles(roots: URL[]): AsyncGenerator<CorpusFile> {
 }
 
 async function* documents(dir: URL): AsyncGenerator<URL> {
-  for await (const e of Deno.readDir(dir)) {
+  // Sorted: random simulations then make the same edits on every machine.
+  const entries = await Array.fromAsync(Deno.readDir(dir));
+  entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  for (const e of entries) {
     if (e.name === ".git") continue;
     const url = new URL(e.name + (e.isDirectory ? "/" : ""), dir);
     if (e.isDirectory) yield* documents(url);

@@ -69,8 +69,8 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
 
 /**
  * SUC-07 while editing (REQ-075, REQ-082): reads back each changed region (`changed`: region
- * indices of `plan`) with its two anchors, and before them over hidden anchors (see
- * `contextBounds`). The base window and the written window are read alike, so
+ * indices of `plan`) with its two anchors, and on both sides over hidden anchors up to the next
+ * shown one (see `windows`). The base window and the written window are read alike, so
  * only differences the edit causes count. If the base window does not read as the same blocks, the
  * window cannot be trusted and the whole document is read back.
  */
@@ -155,16 +155,23 @@ function same(a: string[], b: string[]): boolean {
 /**
  * The anchor windows around the changed regions, merged where they overlap: region k lies between
  * anchors k - 1 and k. Anchor k - 1 is the region's context; the window starts before it over
- * hidden anchors, as `contextBounds` does for blocks.
+ * hidden anchors, as `contextBounds` does for blocks. It ends after anchor k over hidden anchors at
+ * the next shown one, because a change before a comment can change how the block after the comment
+ * reads: a paragraph before `// note` and `= Title` turns the header into text.
  */
 function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [number, number][] {
   const out: [number, number][] = [];
+  const n = plan.anchors.length;
+  const hidden = (k: number) => blocks[plan.anchors[k]].kind === "hidden";
   for (const k of changed) {
     let first = k - 1;
-    while (first >= 0 && blocks[plan.anchors[first]].kind === "hidden") first--;
+    while (first >= 0 && hidden(first)) first--;
+    // A change before hidden blocks can change how the next shown block reads (the header).
+    let last = k;
+    while (last < n && hidden(last)) last++;
     const prev = out[out.length - 1];
-    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], k);
-    else out.push([first, k]);
+    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], last);
+    else out.push([first, last]);
   }
   return out;
 }

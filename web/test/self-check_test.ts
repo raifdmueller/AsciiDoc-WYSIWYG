@@ -150,3 +150,15 @@ Deno.test("REQ-082: overlapping windows are read once", async () => {
   // One window: its base text and its written text.
   assertEquals(reader.reads.length, 2, JSON.stringify(reader.reads));
 });
+
+Deno.test("SUC-07: a paragraph before a comment and the header is checked with the header", async () => {
+  // The paragraph would turn the header into text. Only a region read that reaches over the comment
+  // to the header sees that; the region check must refuse as the whole check does.
+  const source = "// tag::title[]\n= Title\n\nText.\n";
+  const { session } = await opened(classifier, source);
+  const doc = session.openDocument!;
+  const sequence = [{ paragraph: null, runs: textRuns("New.") }, ...doc.sequence];
+  const plan = doc.writer.plan(sequence)!;
+  assertEquals(readsBackWhole(classifier, source, doc.blocks, doc.writer, plan), false);
+  assertEquals(session.edit(sequence).accepted, false);
+});
