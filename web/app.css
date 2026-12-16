@@ -173,3 +173,42 @@ main {
 .ProseMirror-focused .ProseMirror-gapcursor {
   display: block;
 }
+
+/* REQ-076: the toolbar. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem 1.5rem;
+  border-bottom: 1px solid #d0d7de;
+  background: #f6f8fa;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.toolbar[hidden] {
+  display: none;
+}
+.toolbar button,
+.toolbar select {
+  font: inherit;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+}
+.toolbar button:not(:disabled):hover {
+  border-color: #d0d7de;
+  background: #fff;
+}
+.toolbar button[aria-pressed="true"] {
+  border-color: #0969da;
+  background: #ddf4ff;
+}
+.toolbar :disabled {
+  color: #8c959f;
+}
+.toolbar-gap {
+  width: 0.75rem;
+}

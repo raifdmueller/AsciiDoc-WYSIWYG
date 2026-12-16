@@ -1,4 +1,5 @@
 /** Browser entry: composes Session, API Client and Editor View (arc42 chapter 5). */
+import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { ApiClient } from "./api-client.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
@@ -6,6 +7,7 @@ import { mountEditor } from "./editor-view.ts";
 import { readLaunch } from "./launch.ts";
 import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
+import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 const launch = readLaunch(location.hash, sessionStorage);
@@ -32,7 +34,27 @@ const el = {
   save: document.getElementById("save") as HTMLButtonElement,
   copy: document.getElementById("copy") as HTMLButtonElement,
   actions: document.getElementById("actions")!,
+  toolbar: document.getElementById("toolbar")!,
 };
+
+/** REQ-076: the toolbar controls by id, with their tooltips (Cmd on macOS). */
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const controls = new Map<ControlId, HTMLButtonElement | HTMLSelectElement>();
+for (const control of CONTROLS) {
+  const element = el.toolbar.querySelector<HTMLButtonElement | HTMLSelectElement>(
+    `[data-control="${control.id}"]`,
+  )!;
+  element.title = tooltip(control, MAC);
+  controls.set(control.id, element);
+  if (control.id === "save" || !(element instanceof HTMLButtonElement)) continue;
+  // The editor keeps the focus and the selection when a control is clicked.
+  element.addEventListener("mousedown", (event) => event.preventDefault());
+  element.addEventListener("click", () => {
+    if (editor === null) return;
+    runControl(control.id, editor.state, editor.dispatch);
+    editor.focus();
+  });
+}
 
 /** Fixed labels of the notice actions (BR-06). */
 const ACTION_LABEL: Record<Action, string> = {
@@ -97,12 +119,15 @@ async function act(action: Action) {
 }
 
 // UC-01 step 6 and REQ-014: Save button, Ctrl+S or Cmd+S; the browser's own dialog never opens.
+// REQ-088: neither does the browser's own Open (Ctrl+O); Open itself comes with #34.
 el.save.addEventListener("click", () => void saveNow());
 addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "s") {
     event.preventDefault();
     void saveNow();
-  }
+  } else if (key === "o") event.preventDefault();
 });
 
 // REQ-013: leaving the page with unsaved changes asks for confirmation.
@@ -172,6 +197,7 @@ function mountBlocks(blocks: ViewBlock[]) {
   editor?.destroy();
   editor = mountEditor(el.editor, blocks, {
     onHint: (hint) => show(el.hint, hint),
+    onState: drawToolbar,
     onContentChange: (sequence) => {
       const result = session.edit(sequence);
       if (result.accepted) show(el.hint, undefined);
@@ -184,6 +210,23 @@ function mountBlocks(blocks: ViewBlock[]) {
 
 function refreshEditable() {
   editor?.setProps({ editable: () => !session.isReadOnly });
+  if (editor !== null) drawToolbar(editor.state);
+}
+
+/** REQ-076, REQ-077: enabled and active state of the controls; writes only what changes (REQ-082). */
+function drawToolbar(state: EditorState) {
+  const states = toolbarState(state, session.isReadOnly);
+  for (const [id, element] of controls) {
+    if (id === "save") continue;
+    const { enabled, active } = states[id];
+    if (element.disabled === enabled) element.disabled = !enabled;
+    if (
+      element.hasAttribute("aria-pressed") &&
+      element.getAttribute("aria-pressed") !== String(active)
+    ) {
+      element.setAttribute("aria-pressed", String(active));
+    }
+  }
 }
 
 function render(state: ViewState) {
@@ -200,7 +243,7 @@ function render(state: ViewState) {
     mountBlocks(state.blocks);
     history.replaceState(null, "", `${location.pathname}#doc=${encodeURIComponent(state.path)}`);
   }
-  el.save.hidden = state.kind !== "document";
+  el.toolbar.hidden = state.kind !== "document";
   showDirty(false);
   if (state.kind === "ask-path") el.input.focus();
   document.body.dataset.state = state.kind;

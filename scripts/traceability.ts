@@ -29,11 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#30", "format-text.feature", [
-    "The toolbar names every control with its shortcut",
-    "Controls are disabled in read-only parts",
-    "Shortcuts do not trigger the browser's own action",
-  ]),
   ...waitFor("#31", "format-text.feature", [
     "Making a word bold changes one line",
     "Bold inside a word uses the unconstrained form",

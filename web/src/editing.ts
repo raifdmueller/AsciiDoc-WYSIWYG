@@ -3,7 +3,7 @@
  * whatever the input path (keyboard, paste, drop, IME). Paragraphs may change, split, join, appear
  * and vanish; every other block stays unchanged and in its place (BR-17, REQ-050).
  */
-import { baseKeymap, chainCommands } from "prosemirror-commands";
+import { baseKeymap, chainCommands, toggleMark } from "prosemirror-commands";
 import { GapCursor, gapCursor } from "prosemirror-gapcursor";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
@@ -47,10 +47,14 @@ export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plu
       "Shift-Backspace": backward,
       "Delete": forward,
       "Mod-Delete": forward,
-      // The browser's own formatting would bypass the model; formatting comes with #31.
-      "Mod-b": nothing,
-      "Mod-i": nothing,
+      // REQ-058, REQ-088: formatting; the browser's own formatting would bypass the model.
+      "Mod-b": toggleFormat("strong"),
+      "Mod-i": toggleFormat("emphasis"),
+      "Shift-Mod-m": toggleFormat("monospace"),
       "Mod-u": nothing,
+      // REQ-088: Link (#31) and Open (#34) are the editor's; the browser's own action never runs.
+      "Mod-k": nothing,
+      "Mod-o": nothing,
       "Mod-z": undo,
       "Mod-y": redo,
       "Shift-Mod-z": redo,
@@ -67,6 +71,14 @@ export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plu
 }
 
 const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
+
+/** REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable. */
+export function toggleFormat(mark: "strong" | "emphasis" | "monospace"): Command {
+  return (state, dispatch) => {
+    if (!selectionEditable(state) || !state.selection.$from.parent.inlineContent) return true;
+    return toggleMark(state.schema.marks[mark])(state, dispatch);
+  };
+}
 
 /**
  * REQ-050: the selection is a place to type: a gap cursor, or text in paragraphs only, with no

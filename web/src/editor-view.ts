@@ -199,6 +199,8 @@ export interface EditorCallbacks {
    * editor shows the document as before and hint M-19 (REQ-075).
    */
   onContentChange(sequence: SequenceItem[]): boolean;
+  /** Called with every new editor state, also for a selection change (toolbar, REQ-076). */
+  onState?(state: EditorState): void;
 }
 
 export function mountEditor(
@@ -222,7 +224,9 @@ export function mountEditor(
         view.updateState(previous);
         cb.onHint("M-19");
       }
+      cb.onState?.(view.state);
     },
   });
+  cb.onState?.(view.state);
   return view;
 }

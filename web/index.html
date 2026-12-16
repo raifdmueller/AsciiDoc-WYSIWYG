@@ -14,8 +14,28 @@
       <span class="spacer"></span>
       <span id="status" class="status" role="status"></span>
       <button id="copy" type="button" hidden>Keep a copy of my text</button>
-      <button id="save" type="button" disabled hidden>Save</button>
     </header>
+    <div id="toolbar" class="toolbar" role="toolbar" hidden>
+      <button type="button" data-control="open" disabled>Open</button>
+      <button id="save" type="button" data-control="save" disabled>Save</button>
+      <span class="toolbar-gap"></span>
+      <button type="button" data-control="undo" disabled>Undo</button>
+      <button type="button" data-control="redo" disabled>Redo</button>
+      <span class="toolbar-gap"></span>
+      <select data-control="style" disabled>
+        <option>Normal text</option>
+      </select>
+      <span class="toolbar-gap"></span>
+      <button type="button" data-control="bold" aria-pressed="false" disabled><b>Bold</b></button>
+      <button type="button" data-control="italic" aria-pressed="false"
+        disabled><i>Italic</i></button>
+      <button type="button" data-control="monospace" aria-pressed="false"
+        disabled><code>Monospace</code></button>
+      <button type="button" data-control="link" disabled>Link</button>
+      <span class="toolbar-gap"></span>
+      <button type="button" data-control="bulleted" disabled>Bulleted list</button>
+      <button type="button" data-control="numbered" disabled>Numbered list</button>
+    </div>
     <main>
       <p id="message" class="message" role="alert" hidden></p>
       <div id="actions" class="actions" hidden></div>
