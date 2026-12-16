@@ -84,6 +84,9 @@ The writer repeats these steps in any order.
 3b. The writer pastes text with line breaks:::
 . Each line of the pasted text becomes a paragraph; empty lines are dropped (REQ-052).
 
+3c. The writer changes the text of a heading:::
+. On save, the editor keeps the heading's old ID with an anchor line, so cross references still work (REQ-080, BR-29).
+
 4a. The level would skip a level in the section sequence:::
 . The style menu does not offer it (REQ-056, BR-24).
 
@@ -102,7 +105,7 @@ The writer repeats these steps in any order.
 7a. The joined block is a heading:::
 . The paragraph's text joins the heading; the result is a heading (REQ-049).
 
-Business rules:: BR-16 to BR-18, BR-20, BR-24
+Business rules:: BR-16 to BR-18, BR-20, BR-24, BR-29
 Frequency:: Many times per editing session.
 
 === Activity diagram

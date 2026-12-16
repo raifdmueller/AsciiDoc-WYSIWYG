@@ -49,6 +49,6 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-009-merge-in-the-editor.adoc[ADR-009]
 |Merge concurrent changes in the editor, block by block.
-|Proposed
+|Accepted
 |Issue #18, specification R1 (SUC-08)
 |===

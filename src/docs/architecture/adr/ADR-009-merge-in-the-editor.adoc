@@ -1,7 +1,7 @@
 = ADR-009: Merge concurrent changes in the editor, block by block
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16)
 Date:: 2026-12-16
 Evidence:: Issue #18 (ATAM review 2026-12-16, RK5), spike S-6 (Reader with source ranges), specification R1 (SUC-08)
 Risks:: R-14 (arc42 chapter 11), quality goal QG-2 (no lost work)

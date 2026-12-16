@@ -66,6 +66,11 @@ The R0 rules BR-01 to BR-15 stay in force, with the changes listed in chapter 1.
 |The document list shows only files that Git tracks, that satisfy BR-15, and whose path has no segment starting with `.`.
 |open-from-tree.feature
 
+|[[BR-29]]BR-29
+|Stable section IDs
+|When the writer changes the text of a heading that keeps being a heading, has no explicit ID and lies in a document that does not turn section IDs off (`:sectids!:`), the editor writes `+[[old-id]]+` on its own line directly above the heading. `old-id` is the ID Asciidoctor derived from the loaded text, with the document's `idprefix`, `idseparator` and duplicate numbering. The anchor makes the ID explicit, so later text changes add nothing. A heading whose text returns to the loaded text gets no anchor line. (Decision of the product owner, 2026-12-16, OQ-R1-1.)
+|structure-text.feature
+
 |[[BR-28]]BR-28
 |Undo history
 |Undo and redo cover every edit since the document was loaded, also across saves. Loading a document, also the latest version, starts an empty history. The history is not part of the draft.

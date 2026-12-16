@@ -145,6 +145,46 @@ Feature: Structure text with paragraphs and headings
     When the writer chooses "Normal text"
     Then the document is unchanged
 
+  @REQ-080 @BR-29
+  Scenario: Changing a heading's text keeps its old ID
+    Given the document "sections.adoc" contains:
+      """
+      = Title
+
+      == Getting started
+
+      See <<_getting_started>>.
+      """
+    And the writer has opened "sections.adoc"
+    When the writer changes the heading "Getting started" to "First steps"
+    And the writer saves
+    Then the document contains:
+      """
+      = Title
+
+      [[_getting_started]]
+      == First steps
+
+      See <<_getting_started>>.
+      """
+    And Asciidoctor resolves the cross reference to the heading "First steps"
+
+  @BR-29
+  Scenario: A heading with an explicit ID gets no anchor line
+    Given the document "explicit.adoc" contains:
+      """
+      [[start]]
+      == Getting started
+      """
+    And the writer has opened "explicit.adoc"
+    When the writer changes the heading "Getting started" to "First steps"
+    And the writer saves
+    Then the document contains:
+      """
+      [[start]]
+      == First steps
+      """
+
   @REQ-057
   Scenario: The document title stays read-only
     When the writer places the cursor in "Title"

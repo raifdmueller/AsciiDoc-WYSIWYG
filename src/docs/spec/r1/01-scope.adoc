@@ -87,13 +87,13 @@ The developer's promise stays: a save changes only what the writer touched.
 * A project holds at most 10,000 documents; larger projects show the first 10,000 (REQ-071).
 * Writers use a keyboard; touch devices are not a target of R1.
 
-== Open questions
+== Decided questions
 
 [cols="1,4,2"]
 |===
-|ID |Question |Recommendation
+|ID |Question |Decision
 
 |OQ-R1-1
 |Asciidoctor derives a section's ID from its title (`_my_title`) unless the source sets one. When the writer changes a heading's text, cross references to the old ID break, also from other documents. Should the editor keep the old ID?
-|Add `[[_old_id]]` above the heading when its text changes and it has no explicit ID: one extra line, no broken links. Documents with `:sectids!:` need nothing.
+|Yes: the editor writes the old ID as an anchor above the heading (BR-29). Product owner, 2026-12-16.
 |===

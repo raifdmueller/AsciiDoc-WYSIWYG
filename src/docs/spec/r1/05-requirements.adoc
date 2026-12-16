@@ -47,6 +47,10 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |REQ-057
 |The editor shall show the document title and two-line headings read-only, and disable the style menu for them and for headings with block metadata.
 |UC-03 4b; C-07, C-07b
+
+|REQ-080
+|When the editor writes back a heading whose text the writer changed, it shall add the anchor line of BR-29 if BR-29 applies.
+|UC-03 3c; BR-29
 |===
 
 == Editor: formatting
