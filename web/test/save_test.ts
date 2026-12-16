@@ -84,3 +84,19 @@ Deno.test("SM-01: opening the document again leaves the conflict", async () => {
   await session.open("guide.adoc");
   assert(!session.isReadOnly);
 });
+
+Deno.test("REQ-015, Fagan F-01: input arriving while saving is ignored, never marked as saved", async () => {
+  const { store, session } = await opened();
+  let release!: () => void;
+  store.saveGate = new Promise((r) => (release = r));
+  session.edit(new Map([[1, "Sent text."]]));
+  const saving = session.save();
+  assertEquals(session.edit(new Map([[1, "Sent text. Late"]])), true);
+  release();
+  const view = await saving;
+  assert(view!.ok);
+  assertEquals(store.saves[0].content, "= Guide\n\nSent text.\n");
+  assertEquals(session.openDocument!.source, "= Guide\n\nSent text.\n");
+  assertEquals(session.openDocument!.written, "= Guide\n\nSent text.\n");
+  assert(!session.isDirty);
+});

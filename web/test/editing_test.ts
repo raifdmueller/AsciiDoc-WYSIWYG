@@ -6,6 +6,7 @@ import { EditorState, NodeSelection, TextSelection, type Transaction } from "pro
 import {
   editingPlugins,
   guardBoundaryKey,
+  pastedText,
   refuseEnter,
   selectionInOneParagraph,
 } from "../src/editing.ts";
@@ -136,4 +137,11 @@ Deno.test("REQ-004: only a text selection inside one paragraph allows typing", (
   e.state.doc.forEach((n, offset) => n.type.name === "readonly" && (readonlyStart = offset));
   const node = NodeSelection.create(e.state.doc, readonlyStart);
   assertEquals(selectionInOneParagraph(e.state.apply(e.state.tr.setSelection(node))), false);
+});
+
+Deno.test("REQ-008, BR-13: pasted line and page breaks become spaces, control characters vanish", () => {
+  assertEquals(pastedText("a\r\nb\rc\nd"), "a b c d");
+  assertEquals(pastedText("a \u000b b\u000cc\u0085d e f"), "a b c d e f");
+  assertEquals(pastedText("x\u0000y\u0007z\u007f"), "xyz");
+  assertEquals(pastedText("tab\tstays"), "tab\tstays");
 });

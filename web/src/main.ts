@@ -85,11 +85,14 @@ async function act(action: Action) {
       notify(undefined);
       refreshEditable();
       return;
-    case "load-latest":
+    case "load-latest": {
       // REQ-019: the writer confirms losing the changes.
       if (!confirm("Your changes will be lost. Load the latest version?")) return;
-      document.body.dataset.state = "loading";
-      render((await session.loadLatest())!);
+      const latest = await session.loadLatest();
+      if (latest === null) return;
+      if (latest.ok) render(latest.state);
+      else notify(latest.notice);
+    }
   }
 }
 

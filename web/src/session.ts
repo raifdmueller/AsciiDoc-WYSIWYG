@@ -116,7 +116,8 @@ export class Session {
   /** UC-01 step 4: records the current paragraph texts; returns whether the document is unsaved. */
   edit(texts: Map<number, string>): boolean {
     const doc = this.current;
-    if (doc === null) return false;
+    // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
+    if (doc === null || this.isReadOnly) return this.isDirty;
     for (const [id, text] of texts) {
       const block = doc.blocks[id];
       if (block?.kind !== "paragraph") continue;
@@ -133,9 +134,10 @@ export class Session {
     const doc = this.current;
     if (doc === null || !this.isDirty || this.isReadOnly) return null;
     this.saving = true;
+    const sent = doc.written;
     let outcome: SaveOutcome;
     try {
-      outcome = await this.store.save(doc.path, doc.revision, doc.written);
+      outcome = await this.store.save(doc.path, doc.revision, sent);
     } finally {
       this.saving = false;
     }
@@ -145,9 +147,9 @@ export class Session {
       return { ok: false, notice: failure.notice };
     }
     // REQ-016: the saved source becomes the loaded one, with its revision as the new base.
-    this.current = this.document(doc.path, outcome.revision, doc.written);
+    this.current = this.document(doc.path, outcome.revision, sent);
     this.drafts.delete(this.projectName, doc.path); // REQ-024
-    return { ok: true, blocks: toViewBlocks(doc.written, this.current.blocks) };
+    return { ok: true, blocks: toViewBlocks(sent, this.current.blocks) };
   }
 
   /** REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft offered. */
@@ -173,11 +175,24 @@ export class Session {
     this.phase = "editing";
   }
 
-  /** REQ-019 after the writer confirmed; REQ-024 deletes the draft. */
-  async loadLatest(): Promise<ViewState | null> {
-    if (this.current === null) return null;
-    this.drafts.delete(this.projectName, this.current.path);
-    return await this.open(this.current.path);
+  /**
+   * REQ-019 after the writer confirmed; REQ-024 deletes the draft. If the latest version cannot be
+   * loaded, the writer's text, its draft and the conflict stay as they are.
+   */
+  async loadLatest(): Promise<
+    { ok: true; state: ViewState } | { ok: false; notice: Notice } | null
+  > {
+    const doc = this.current;
+    if (doc === null) return null;
+    const outcome = await this.store.load(doc.path);
+    if (!outcome.ok) {
+      return {
+        ok: false,
+        notice: { message: LOAD_MESSAGE[outcome.reason], actions: ["keep-copy", "load-latest"] },
+      };
+    }
+    this.drafts.delete(this.projectName, doc.path);
+    return { ok: true, state: this.present(doc.path, outcome) };
   }
 
   /** REQ-018: the written-back source, or the offered draft, named like the document. */
@@ -205,7 +220,13 @@ export class Session {
     this.current = null;
     this.phase = "editing";
     this.draft = null;
-    const outcome = await this.store.load(path);
+    return this.present(path, await this.store.load(path));
+  }
+
+  private present(path: string, outcome: LoadOutcome): ViewState {
+    this.current = null;
+    this.phase = "editing";
+    this.draft = null;
     if (!outcome.ok) {
       const message = LOAD_MESSAGE[outcome.reason];
       if (message === "M-03") return { kind: "message", message };

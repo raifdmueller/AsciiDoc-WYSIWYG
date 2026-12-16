@@ -127,3 +127,12 @@ Deno.test("SUC-04, SPEC-07: save errors map to outcomes for M-02, M-03 and M-07 
     reason: "unreachable",
   });
 });
+
+Deno.test("Fagan F-08: a 200 answer that is not JSON maps to a failure, not an exception", async () => {
+  const html: typeof fetch = () =>
+    Promise.resolve(new Response("<html>proxy</html>", { status: 200 }));
+  const client = new ApiClient("tok", html);
+  assertEquals(await client.connect(), { ok: false, reason: "unreachable" });
+  assertEquals(await client.load("a.adoc"), { ok: false, reason: "unreadable" });
+  assertEquals(await client.save("a.adoc", "r", "c"), { ok: false, reason: "failed" });
+});

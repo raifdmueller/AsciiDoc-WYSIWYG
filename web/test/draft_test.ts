@@ -164,8 +164,10 @@ Deno.test("save-wiki-mode.feature: The writer loads the latest version after a c
   clock.run();
   await session.save();
   store.files.set("guide.adoc", "= Guide\n\nTheir text.\n");
-  const view = await session.loadLatest();
-  assertEquals(view!.kind === "document" && view!.blocks[1], {
+  const result = await session.loadLatest();
+  assert(result?.ok);
+  const view = result.state;
+  assertEquals(view.kind === "document" && view.blocks[1], {
     type: "paragraph",
     id: 1,
     text: "Their text.",
@@ -225,4 +227,20 @@ Deno.test("ARCH-01: broken or blocked storage never breaks the editor", () => {
   drafts.save("docs", "x.adoc", { baseRevision: REVISION, content: "t" });
   drafts.delete("docs", "x.adoc");
   assertEquals(drafts.load("docs", "x.adoc"), null);
+});
+
+Deno.test("REQ-019, Fagan F-05: loading the latest version fails without losing the text or draft", async () => {
+  const { store, drafts, clock, session } = await opened();
+  store.saveOutcome = { ok: false, reason: "conflict" };
+  session.edit(new Map([[1, "Changed."]]));
+  clock.run();
+  await session.save();
+  store.failures.set("guide.adoc", "unreachable");
+  assertEquals(await session.loadLatest(), {
+    ok: false,
+    notice: { message: "M-01", actions: ["keep-copy", "load-latest"] },
+  });
+  assertEquals(session.copy()!.content, "= Guide\n\nChanged.\n");
+  assert(session.isReadOnly);
+  assertEquals(drafts.load("docs", "guide.adoc")!.content, "= Guide\n\nChanged.\n");
 });

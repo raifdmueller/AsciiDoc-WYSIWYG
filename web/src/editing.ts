@@ -112,16 +112,24 @@ export function guardBoundaryKey(direction: "backward" | "forward"): Command {
  * Handled at the DOM event, before ProseMirror would parse clipboard HTML (which may carry inline
  * styles that the CSP blocks).
  */
+/**
+ * REQ-008: pasted text as one line. Line and page breaks of any kind become a space; other control
+ * characters are dropped, because a lone carriage return would change the line ending (BR-13).
+ */
+export function pastedText(raw: string): string {
+  return raw
+    .replace(/\s*[\r\n\v\f\u0085\u2028\u2029]+\s*/g, " ")
+    // deno-lint-ignore no-control-regex
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f]/g, "");
+}
+
 function plainTextInput(): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
         paste: (view, event) => {
           event.preventDefault();
-          const text = (event.clipboardData?.getData("text/plain") ?? "").replace(
-            /\s*\r?\n\s*/g,
-            " ",
-          );
+          const text = pastedText(event.clipboardData?.getData("text/plain") ?? "");
           if (text !== "") view.dispatch(view.state.tr.insertText(text));
           return true;
         },

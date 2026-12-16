@@ -20,7 +20,8 @@ export class ApiClient implements DocumentStore {
     if (res === null) return { ok: false, reason: "unreachable" };
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
     if (!res.ok) return { ok: false, reason: "unreachable" };
-    const dto: StatusDto = await res.json();
+    const dto = await json<StatusDto>(res);
+    if (typeof dto?.project?.name !== "string") return { ok: false, reason: "unreachable" };
     return { ok: true, projectName: dto.project.name, mode: dto.mode };
   }
 
@@ -30,7 +31,10 @@ export class ApiClient implements DocumentStore {
     if (res.status === 400 || res.status === 404) return { ok: false, reason: "not-found" };
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
     if (!res.ok) return { ok: false, reason: "unreadable" };
-    const dto: DocumentDto = await res.json();
+    const dto = await json<DocumentDto>(res);
+    if (typeof dto?.content !== "string" || typeof dto.revision !== "string") {
+      return { ok: false, reason: "unreadable" };
+    }
     return { ok: true, document: { path: dto.path, content: dto.content, revision: dto.revision } };
   }
 
@@ -43,16 +47,19 @@ export class ApiClient implements DocumentStore {
     });
     if (res === null || res.status === 503) return { ok: false, reason: "unreachable" };
     if (res.ok) {
-      const dto: SaveResultDto = await res.json();
-      return { ok: true, revision: dto.revision };
+      // Fagan F-08: an answer that is not ours (a proxy page) leaves the text unsaved and editable.
+      const dto = await json<SaveResultDto>(res);
+      return typeof dto?.revision === "string"
+        ? { ok: true, revision: dto.revision }
+        : { ok: false, reason: "failed" };
     }
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
     if (res.status === 404) return { ok: false, reason: "not-found" };
     if (res.status === 413) return { ok: false, reason: "too-large" };
     if (res.status === 409) {
-      const dto: ErrorDto = await res.json().catch(() => ({ code: "INTERNAL", message: "" }));
-      if (dto.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };
-      if (dto.code === "CHANGED_ON_DISK" || dto.code === "CHANGED_BY_OTHERS") {
+      const dto = await json<ErrorDto>(res);
+      if (dto?.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };
+      if (dto?.code === "CHANGED_ON_DISK" || dto?.code === "CHANGED_BY_OTHERS") {
         return { ok: false, reason: "conflict" };
       }
     }
@@ -73,5 +80,14 @@ export class ApiClient implements DocumentStore {
     } catch {
       return null;
     }
+  }
+}
+
+/** The body as JSON, or null if it is none. */
+async function json<T>(res: Response): Promise<T | null> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
   }
 }
