@@ -5,7 +5,7 @@ import { GapCursor } from "prosemirror-gapcursor";
 import { redo, undo } from "prosemirror-history";
 import { EditorState, type Selection, TextSelection, type Transaction } from "prosemirror-state";
 import { editingPlugins, gapAllowed } from "../src/editing.ts";
-import { editorSequence, toProseMirror } from "../src/editor-view.ts";
+import { editorSequence, headingStyles, toProseMirror } from "../src/editor-view.ts";
 import { applyLink, type LinkContext, removeLink, startLink } from "../src/link.ts";
 import type { MessageId } from "../src/messages.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "../src/styles.ts";
@@ -174,6 +174,9 @@ export async function openedInEditor(source: string) {
       const outcome = await session.save();
       assert(outcome?.ok === true, JSON.stringify(outcome));
       assert(outcome.kept === true);
+      // As main.ts: the headings take the styles of the saved blocks.
+      const styles = headingStyles(state, outcome.blocks);
+      if (styles !== null) dispatch(styles);
       return store.saves[store.saves.length - 1].content;
     },
     /** Where the writer clicks between blocks `before` and `before + 1` (top-level indices). */

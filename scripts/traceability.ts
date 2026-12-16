@@ -29,24 +29,9 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#32", "round-trip-r1.feature", [
+  // Headings and hidden blocks: web/test/heading-edits_test.ts and structure-edits_test.ts (#32).
+  ...waitFor("#33", "round-trip-r1.feature", [
     "Random heading, list kind and hidden-block edits stay local and correct",
-  ]),
-  ...waitFor("#32", "structure-text.feature", [
-    "A paragraph becomes a heading",
-    "A heading becomes a paragraph again",
-    "Changing a heading's text keeps its old ID",
-    "A heading with an explicit ID gets no anchor line",
-    "The document title stays read-only",
-    "Enter at the start of a heading keeps the heading",
-    "A paragraph of two lines becomes a heading of one line",
-    "Normal text is not offered when the next heading would skip a level",
-    "A join that would make the next heading skip a level is refused",
-    "Heading metadata stays with its heading",
-    "An emptied heading is not saved",
-    "A heading with closing markers stays read-only",
-    "A heading with an anchor line can change level but not become text",
-    "A heading whose ID cannot be derived is read-only",
   ]),
   ...waitFor("#33", "edit-list.feature", [
     "Enter adds an item and keeps the list's markers",

@@ -11,7 +11,7 @@
  * gets a fresh key (editing.ts).
  */
 import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
-import { EditorState } from "prosemirror-state";
+import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
 import type { MessageId } from "./messages.ts";
@@ -277,9 +277,18 @@ export function mountEditor(
  * blocks are the editor's blocks without the empty paragraphs and headings, in order.
  */
 export function syncHeadingStyles(view: EditorView, blocks: readonly ViewBlock[]): void {
-  const tr = view.state.tr;
+  const tr = headingStyles(view.state, blocks);
+  if (tr !== null) view.dispatch(tr);
+}
+
+/** The transaction that gives each heading the style of its saved block; null if none changes. */
+export function headingStyles(
+  state: EditorState,
+  blocks: readonly ViewBlock[],
+): Transaction | null {
+  const tr = state.tr;
   let next = 0;
-  view.state.doc.forEach((node, pos) => {
+  state.doc.forEach((node, pos) => {
     const text = node.type.name === "paragraph" || node.type.name === "heading";
     if (text && toUnits(paragraphRuns(node)).length === 0) return;
     const block = blocks[next++];
@@ -287,5 +296,5 @@ export function syncHeadingStyles(view: EditorView, blocks: readonly ViewBlock[]
     const style = block.style ?? "none";
     if (node.attrs.style !== style) tr.setNodeAttribute(pos, "style", style);
   });
-  if (tr.docChanged) view.dispatch(tr.setMeta("addToHistory", false));
+  return tr.docChanged ? tr.setMeta("addToHistory", false) : null;
 }

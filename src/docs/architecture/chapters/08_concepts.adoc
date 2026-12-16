@@ -186,7 +186,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-007, T-017, T-019
 |REQ-081, REQ-087, REQ-070
 
-|Limit work in the browser: blocks over 64 KiB are read-only, a paste is at most 1 MiB and 5,000 lines, the merge only runs up to 2 MiB and 1,000 differing lines, the inline reader runs in linear time, the aligner falls back per block above 20,000 words. Per keystroke the editor reports only changed paragraphs, the writer rewrites only the changed paragraph, the self-check reads only the changed region, and blocks out of view skip layout and paint (CSS `content-visibility`), because the browser's own editing and layout work grows with the document.
+|Limit work in the browser: blocks over 64 KiB are read-only, a paste is at most 1 MiB and 5,000 lines, the merge only runs up to 2 MiB and 1,000 differing lines, the inline reader runs in linear time, the aligner falls back per block above 20,000 words. Per keystroke the editor reports only changed paragraphs, the writer rewrites only the changed paragraph, the self-check reads only the changed region, and blocks out of view skip layout and paint (CSS `content-visibility`), because the browser's own editing and layout work grows with the document. The block with the caret is always laid out: WebKit puts the caret at the start of a block it has not laid out, such as one a style change or an undo redraws (#32).
 |T-018
 |REQ-083, REQ-084, REQ-086, SUC-07, SUC-08
 

@@ -398,3 +398,17 @@ Deno.test("REQ-052: lines pasted into a heading are joined with spaces", async (
     "paragraph:Text.",
   ]);
 });
+
+Deno.test("BR-29: after a save, a heading with a new anchor line can no longer become text", async () => {
+  const w = await opened("= Title\n\n== Getting started\n\nText.\n");
+  w.select(
+    TextSelection.create(w.state.doc, w.pos("Getting started"), w.pos("Getting started", 15)),
+  );
+  w.type("First steps");
+  w.at("First steps", 1);
+  assert(offered(w).includes("normal"));
+  assertEquals(await w.save(), "= Title\n\n[[_getting_started]]\n== First steps\n\nText.\n");
+  w.at("First steps", 1);
+  assertEquals(offered(w), []);
+  assertEquals(w.blocks(), ["title:Title", "heading1:First steps", "paragraph:Text."]);
+});
