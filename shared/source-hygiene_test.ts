@@ -8,6 +8,7 @@ const ROOT = new URL("../", import.meta.url);
 const FOLDERS = ["backend", "web/src", "web/test", "shared", "e2e", "scripts"];
 const SOURCE = /\.(ts|rb|sh)$/;
 const HIDDEN =
+  // deno-lint-ignore no-control-regex -- the scan looks for control characters on purpose
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u;
 
 async function* sources(folder: URL): AsyncGenerator<URL> {
