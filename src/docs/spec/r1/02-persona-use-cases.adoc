@@ -1,0 +1,480 @@
+= Persona use cases describe what the writer can do in R1
+
+UC-01 (update a document) and UC-02 (start the editor) of R0 stay the user goals.
+R1 changes some steps of UC-01 and adds three sub-function use cases for the editing step and one new user goal.
+
+[[UC-01-R1]]
+== UC-01 in R1: Update a document in Wiki mode
+
+Only the steps and extensions below change; all others stay as in R0.
+
+Step 3:: The editor displays the document: title, headings, paragraphs and simple lists as formatted text, inline atoms as read-only pieces, everything else read-only in a box marked "not editable yet" (<<SUC-07>>, REQ-002).
+Step 4:: The writer changes text, structure, formatting and lists (<<UC-03>>, <<UC-04>>, <<UC-05>>). Undo and redo are available throughout (REQ-062).
+
+4d. (replaced):: kbd:[Enter] splits the block (<<UC-03>>).
+4g. (replaced):: kbd:[Backspace] at the start or kbd:[Delete] at the end of a block merges it with its neighbour (<<UC-03>>).
+
+4h. The writer wants to work on another document:::
+. The writer opens it from the folder tree (<<UC-06>>). Unsaved text stays as a draft (REQ-021).
+
+8a. (replaced) The file changed on disk or in the remote repository since it was loaded:::
+. The backend commits nothing and returns the latest version (<<SUC-04-R1>>).
+. The editor merges the latest version with the writer's version (<<SUC-08>>).
+.. No block was changed by both: the editor shows the merged document, shows M-14 and saves again with the latest revision as base revision. The use case continues at step 8.
+.. A block was changed by both, or the latest version is missing: the editor continues as in R0 extension 8a (M-07, "Keep a copy of my text", "Load the latest version").
+
+4i. The written source would not read back as the editor shows it (BR-19):::
+. The editor shows M-19 and disables *Save* until the writer undoes or changes the edit (REQ-075). The draft keeps the last source that passed.
+
+[[UC-03]]
+== UC-03: Structure text with paragraphs and headings
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 step 4)
+Trigger:: The writer wants to start a new paragraph, join two, remove one, or make a heading.
+
+Stakeholders and interests::
+* *Writer:* paragraphs and headings behave as in Word.
+* *Developer:* each structural edit changes a few lines next to it; every block the writer did not touch stays byte for byte.
+
+Preconditions:: The document is open and editable (UC-01 step 3).
+
+Minimal guarantees::
+* Read-only blocks are never removed, duplicated or reordered (BR-17).
+* Text the writer typed never becomes markup (BR-20).
+
+Success guarantees (postconditions)::
+* The editor shows the new structure.
+* Written back, the change touches only the lines between the nearest unchanged blocks (BR-16).
+
+=== Main success scenario
+
+. The writer places the cursor in a paragraph and presses kbd:[Enter].
+. The editor splits the paragraph at the cursor into two paragraphs (REQ-048).
+. The writer types the text of the new paragraph.
+. The writer selects *Heading 2* in the style menu.
+. The editor turns the paragraph into a heading of that level (REQ-055).
+. The writer places the cursor at the start of a paragraph and presses kbd:[Backspace].
+. The editor joins the paragraph to the end of the block before it (REQ-049).
+
+The writer repeats these steps in any order.
+
+=== Extensions
+
+1a. The cursor is at the end of a paragraph or heading:::
+. kbd:[Enter] creates an empty paragraph after it (REQ-048).
+
+1b. The cursor is inside a heading:::
+. kbd:[Enter] splits it; the text after the cursor becomes a paragraph (REQ-048).
+
+1c. The writer selected text across several editable blocks:::
+. kbd:[Enter], typing or kbd:[Delete] replaces the selection and joins the remaining parts (REQ-050).
+
+1d. The selection touches a read-only block:::
+. The editor leaves the document unchanged and shows hint M-05 (REQ-050).
+
+1e. The writer wants a paragraph between two read-only blocks:::
+. The writer clicks the gap between them and types. The editor creates a paragraph there (REQ-051).
+
+3a. The writer leaves the new paragraph empty:::
+. The editor shows the placeholder "Empty paragraphs are not saved." in it (REQ-053). On save, the paragraph is not written (BR-18).
+
+3b. The writer pastes text with line breaks:::
+. Each line of the pasted text becomes a paragraph; empty lines are dropped (REQ-052).
+
+4a. The level would skip a level in the section sequence:::
+. The style menu does not offer it (REQ-056, BR-24).
+
+4b. The block is the document title, a two-line heading, or a heading with block metadata:::
+. The style menu is disabled. The text of a heading with metadata stays editable; the document title and two-line headings stay read-only (REQ-057).
+
+5a. The writer selects *Normal text* on a heading:::
+. The editor turns the heading into a paragraph (REQ-055).
+
+6a. The block before is read-only:::
+. The editor leaves the document unchanged (REQ-049).
+
+6b. The writer presses kbd:[Delete] at the end of a block:::
+. The editor joins the next editable block to it (REQ-049).
+
+7a. The joined block is a heading:::
+. The paragraph's text joins the heading; the result is a heading (REQ-049).
+
+Business rules:: BR-16 to BR-18, BR-20, BR-24
+Frequency:: Many times per editing session.
+
+=== Activity diagram
+
+[plantuml, ad-06-structure-text, svg]
+----
+@startuml
+title AD-06: Structure text (UC-03)
+|Writer|
+start
+repeat
+  :Press a key or choose a style;
+  |Editor|
+  switch (Action?)
+  case (Enter)
+    if (Selection touches a read-only block?) then (yes)
+      :Leave unchanged, show M-05;
+    elseif (Cursor at end of block?) then (yes)
+      :Insert empty paragraph after it;
+    else (no)
+      :Split block at cursor;
+      note right: heading: rest becomes a paragraph
+    endif
+  case (Backspace at start / Delete at end)
+    if (Neighbour editable?) then (yes)
+      :Join the two blocks;
+    else (no)
+      :Leave unchanged;
+    endif
+  case (Style menu)
+    if (Block is title, two-line heading\nor has metadata?) then (yes)
+      :Menu disabled;
+    else (no)
+      :Offer levels that keep the sequence (BR-24);
+      :Turn paragraph into heading or back;
+    endif
+  case (Click between two read-only blocks)
+    :Place cursor in the gap;
+    :Typing creates a paragraph;
+  case (Paste text with line breaks)
+    :One paragraph per non-empty line;
+  endswitch
+  if (Empty paragraph present?) then (yes)
+    :Show placeholder\n"Empty paragraphs are not saved.";
+  endif
+  :Mark document unsaved if the source changed;
+  |Writer|
+repeat while (Continue?) is (yes)
+->no;
+stop
+@enduml
+----
+
+[[UC-04]]
+== UC-04: Format text
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 step 4)
+Trigger:: The writer wants to emphasise text, mark code, or add a link.
+
+Stakeholders and interests::
+* *Writer:* formatting works as in Word, with the same shortcuts.
+* *Developer:* formatting appears as ordinary AsciiDoc (`+*bold*+`, `+_italic_+`, `pass:[`code`]`, `+https://example.com[text]+`); untouched formatting keeps its bytes.
+
+Preconditions:: The cursor or selection is in an editable paragraph, heading or list item.
+
+Minimal guarantees::
+* Inline atoms keep their bytes (BR-23).
+* The editor never saves formatting that does not read back as shown (BR-19).
+
+Success guarantees (postconditions)::
+* The text shows the chosen formatting.
+* Written back, only the changed units are rewritten (BR-19).
+
+=== Main success scenario
+
+. The writer selects text.
+. The writer selects *Bold* (button or kbd:[Ctrl+B]).
+. The editor shows the selected text bold (REQ-058).
+. The writer selects other text and selects *Link* (button or kbd:[Ctrl+K]).
+. The editor asks for the web address.
+. The writer enters an address starting with `http://` or `https://` and confirms.
+. The editor turns the selected text into a link to that address (REQ-059).
+
+=== Extensions
+
+1a. Nothing is selected:::
+. The formatting applies to the text the writer types next (REQ-058).
+
+2a. The selection is already bold:::
+. *Bold* removes the formatting from the selection (REQ-058).
+
+2b. The writer chooses *Italic* (kbd:[Ctrl+I]) or *Monospace* (kbd:[Ctrl+Shift+M]):::
+. As steps 2 and 3 with that formatting.
+
+4a. The selection starts inside a word:::
+. The editor extends the selection to the start of the word (BR-22).
+
+4b. The selection is inside a link:::
+. The editor shows the link's address for editing and offers *Remove link* (REQ-059).
+
+6a. The address does not start with `http://` or `https://`:::
+. The editor shows M-15 and keeps the dialog open (VR-12).
+
+6b. The link text contains a character that means markup (VR-13):::
+. The editor shows M-16 and keeps the dialog open.
+
+6c. The writer cancels:::
+. The editor leaves the text unchanged.
+
+7a. The writer places the cursor next to an inline atom and presses kbd:[Backspace] or kbd:[Delete]:::
+. The editor removes the whole atom (BR-23). Undo restores it.
+
+7b. The writer types inside an inline atom:::
+. The editor ignores the input and shows hint M-05 (REQ-061).
+
+Business rules:: BR-19 to BR-23
+Frequency:: Several times per editing session.
+
+=== Activity diagram
+
+[plantuml, ad-07-format-text, svg]
+----
+@startuml
+title AD-07: Format text (UC-04)
+|Writer|
+start
+:Select text or place cursor;
+:Choose Bold, Italic, Monospace or Link;
+|Editor|
+switch (Formatting?)
+case (Bold, Italic, Monospace)
+  if (Selection empty?) then (yes)
+    :Apply to the next typed text;
+  elseif (Selection fully formatted?) then (yes)
+    :Remove the formatting;
+  else (no)
+    :Apply the formatting;
+  endif
+case (Link)
+  :Extend selection to word start (BR-22);
+  :Ask for address\n(prefilled when inside a link);
+  |Writer|
+  repeat :Enter address;
+    |Editor|
+    backward :Show M-15 or M-16;
+  repeat while (Address or text invalid?) is (yes)
+  ->no;
+  if (Confirmed?) then (yes)
+    :Make selection a link;
+  else (no)
+    :Leave text unchanged;
+  endif
+endswitch
+:Mark document unsaved if the source changed;
+stop
+@enduml
+----
+
+[[UC-05]]
+== UC-05: Edit a list
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 step 4)
+Trigger:: The writer wants to start a list, add items, or nest them.
+
+Stakeholders and interests::
+* *Writer:* lists behave as in Word: Enter adds an item, Tab indents, an empty item ends the list.
+* *Developer:* list markers keep their source form; a list edit changes the item lines and nothing else.
+
+Preconditions:: The cursor is in an editable paragraph or list item.
+
+Minimal guarantees:: As UC-03.
+
+Success guarantees (postconditions)::
+* The editor shows the list as Asciidoctor renders it.
+* Written back, a changed item touches its own lines; new items take the marker style of the list (BR-25).
+
+=== Main success scenario
+
+. The writer selects *Bulleted list* in a paragraph.
+. The editor turns the paragraph into the first item of a bulleted list (REQ-063).
+. The writer types the item text and presses kbd:[Enter].
+. The editor adds an item at the same level (REQ-064).
+. The writer presses kbd:[Tab].
+. The editor indents the item one level, at most one level deeper than the item before it and at most five levels deep (REQ-065).
+. The writer presses kbd:[Enter] twice.
+. The editor ends the list; the empty item becomes a paragraph after the list (REQ-064).
+
+=== Extensions
+
+1a. The writer selects *Numbered list*:::
+. As step 2 with a numbered list.
+
+1b. The paragraph is already a list item of that kind:::
+. The editor turns the item back into a paragraph (REQ-063).
+
+1c. The selection spans several paragraphs:::
+. Each paragraph becomes an item (REQ-063).
+
+5a. The writer presses kbd:[Shift+Tab]:::
+. The editor outdents the item; at level 1 it becomes a paragraph (REQ-065).
+
+5b. The item cannot be indented (first item, or already one level deeper than the item before):::
+. The editor leaves the list unchanged.
+
+7a. The empty item is nested:::
+. kbd:[Enter] in an empty nested item outdents it by one level (REQ-064).
+
+8a. A list of the same kind follows directly:::
+. The two lists become one, as Asciidoctor reads them (REQ-066).
+
+8b. A list of another kind follows directly:::
+. The editor keeps both lists apart; the source gets a separating comment line (BR-25).
+
+Business rules:: BR-16, BR-17, BR-25
+Frequency:: Several times per editing session.
+
+=== Activity diagram
+
+[plantuml, ad-08-edit-list, svg]
+----
+@startuml
+title AD-08: Edit a list (UC-05)
+|Writer|
+start
+repeat
+  :Press a key or choose a list button;
+  |Editor|
+  switch (Action?)
+  case (Bulleted / Numbered list)
+    if (Already an item of that kind?) then (yes)
+      :Turn items into paragraphs;
+    else (no)
+      :Turn paragraphs into items;
+    endif
+  case (Enter)
+    if (Item empty?) then (yes)
+      if (Nested?) then (yes)
+        :Outdent one level;
+      else (no)
+        :End list, item becomes paragraph;
+      endif
+    else (no)
+      :Split item, new item at same level;
+    endif
+  case (Tab)
+    if (Deeper than previous + 1 or level 5?) then (yes)
+      :Leave unchanged;
+    else (no)
+      :Indent one level;
+    endif
+  case (Shift+Tab)
+    if (Level 1?) then (yes)
+      :Item becomes paragraph;
+    else (no)
+      :Outdent one level;
+    endif
+  endswitch
+  if (Two lists adjacent?) then (same kind)
+    :Join them (REQ-066);
+  elseif () then (other kind)
+    :Keep apart, separator line //- (BR-25);
+  else (no)
+  endif
+  |Writer|
+repeat while (Continue?) is (yes)
+->no;
+stop
+@enduml
+----
+
+[[UC-06]]
+== UC-06: Open another document of the project
+
+[horizontal]
+Primary actor:: Writer
+Scope:: AsciiDoc WYSIWYG Editor (browser editor and local backend)
+Level:: User goal
+Trigger:: The writer wants to edit a different document.
+
+Stakeholders and interests::
+* *Writer:* finds a document by its folder without knowing paths; never loses unsaved text by switching.
+* *Integrator:* the editor shows only documents the writer may edit.
+
+Preconditions:: The editor is open with a valid access token.
+
+Minimal guarantees::
+* Unsaved text of the current document stays as a draft (REQ-021).
+* The tree lists only documents that satisfy BR-15 and BR-27.
+
+Success guarantees (postconditions)::
+* The chosen document is open, as in UC-01 step 2.
+* The address bar names the chosen document, so a reload opens it again (REQ-070).
+
+=== Main success scenario
+
+. The writer selects *Open* (button or kbd:[Ctrl+O]).
+. The editor asks the backend for the list of documents (<<SUC-06>>).
+. The editor shows the documents as a folder tree; folders are collapsed except those leading to the current document (REQ-068).
+. The writer opens folders and selects a document.
+. The editor loads the document as in UC-01 step 2 (REQ-069).
+
+=== Extensions
+
+2a. The backend is not reachable or the token is invalid:::
+. The editor shows M-01 or M-03 and keeps the current document open.
+
+3a. The project contains no document:::
+. The editor shows M-17.
+
+3b. The project contains more documents than the limit (REQ-071):::
+. The tree shows the first 10,000 in path order and M-18.
+
+3c. A document has a draft:::
+. The tree marks it "Unsaved changes" (REQ-068).
+
+4a. The writer types part of a name:::
+. The tree shows only documents whose path contains the typed text, ignoring case (REQ-068).
+
+4b. The writer closes the tree:::
+. The current document stays open, unchanged.
+
+5a. The current document has unsaved changes:::
+. The editor keeps them as a draft and opens the chosen document without asking (REQ-069). Opening the first document again offers the draft (UC-01 2e).
+
+5b. A save is running:::
+. The editor waits until it ends, then opens the chosen document (REQ-069).
+
+Business rules:: BR-15, BR-27
+Frequency:: Several times per editing session.
+
+=== Activity diagram
+
+[plantuml, ad-09-open-document, svg]
+----
+@startuml
+title AD-09: Open another document (UC-06)
+|Writer|
+start
+:Select Open;
+|Editor|
+:Request document list (SUC-06);
+if (Request succeeded?) then (no)
+  :Show M-01 or M-03;
+  stop
+endif
+if (List empty?) then (yes)
+  :Show M-17;
+  stop
+endif
+if (List truncated?) then (yes)
+  :Show M-18;
+endif
+:Show folder tree,\nmark documents with drafts;
+|Writer|
+:Filter by name (optional);
+if (Select a document?) then (no)
+  :Close the tree;
+  stop
+endif
+|Editor|
+if (Save running?) then (yes)
+  :Wait for it to end;
+endif
+:Keep unsaved text as draft;
+:Name the document in the address bar;
+:Load the document (UC-01 step 2);
+stop
+@enduml
+----

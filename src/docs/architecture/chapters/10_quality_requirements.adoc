@@ -49,7 +49,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, Serializer
 |Normal operation, any corpus file
 |Editor reports no unsaved changes; no request, no commit
-|0 bytes changed on 100 % of the pinned corpus, 587 files on 2026-12-16 (BR-01, SC-1)
+|0 bytes changed on 100 % of the pinned corpus, 596 files on 2026-12-16 (BR-01, SC-1)
 |QG-1
 
 |QS-02

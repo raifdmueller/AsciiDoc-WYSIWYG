@@ -8,7 +8,7 @@
 ====
 Status:: Draft for review
 Scope of this document:: Problem, goals, personas, success criteria, scope.
-Specification:: link:spec/r0/index.adoc[R0: Walking Skeleton]
+Specification:: link:spec/r0/index.adoc[R0: Walking Skeleton], link:spec/r1/specification-r1.adoc[R1: Core Writing]
 Follow-ups:: arc42 architecture, ADRs.
 ====
 
@@ -252,6 +252,7 @@ Each release is a thin vertical slice through all layers.
 == Scope by release
 
 In scope for R0:: Everything in the R0 row of the story map.
+In scope for R1:: Everything in the R1 row, plus editing headings (decision 2026-12-16). The docToolchain task that starts the backend becomes a separate contribution to docToolchain.
 Later:: R1 to R6 in the order above; the order is negotiable after R0.
 Out of scope:: The non-goals listed above.
 

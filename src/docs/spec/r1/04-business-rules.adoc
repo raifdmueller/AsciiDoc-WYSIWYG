@@ -1,0 +1,73 @@
+= Business rules keep structure and formatting honest
+
+The R0 rules BR-01 to BR-15 stay in force, with the changes listed in chapter 1.
+
+[cols="1,2,4,1"]
+|===
+|ID |Name |Rule |Verified by
+
+|[[BR-16]]BR-16
+|Local structural diff
+|A save changes only the lines between the nearest unchanged blocks around each change (ADR-007). Within those lines, a line whose units are all kept stays byte-identical (BR-05). A split turns one line into the two parts with one blank line between them; a join removes the blank lines between the two blocks; a new paragraph adds its line and one blank line; a deleted block takes its lines and one run of blank lines with it.
+|round-trip-r1.feature, structure-text.feature
+
+|[[BR-17]]BR-17
+|Fixed read-only blocks
+|Editing never removes, duplicates or reorders a read-only block (unsupported, hidden, header, read-only heading, paragraph or list). Its bytes stay identical.
+|structure-text.feature
+
+|[[BR-18]]BR-18
+|Empty blocks vanish
+|An empty paragraph or list item in the editor is not written. The blank lines around it follow BR-16. (Decision of the product owner, 2026-12-16, ADR-007.)
+|structure-text.feature
+
+|[[BR-19]]BR-19
+|Honest formatting
+|A unit whose runs are unchanged keeps its bytes. A changed or new unit is written canonically (VR-15). The editor saves only source that reads back exactly as it shows the document: same blocks, levels, texts and marks.
+|format-text.feature, round-trip-r1.feature
+
+|[[BR-20]]BR-20
+|Literal typing
+|Typed and pasted text appears literally, as in BR-04. Formatting, headings and lists come only from toolbar buttons, the style menu and shortcuts; the editor never turns typed characters such as `+*+`, `+#+` or `+-+` into formatting.
+|format-text.feature
+
+|[[BR-21]]BR-21
+|Web links only
+|New and changed link targets start with `http://` or `https://`. Existing links with other targets (`link:` with a relative path) keep their target; the writer can change their text and remove them.
+|format-text.feature
+
+|[[BR-22]]BR-22
+|Plain link text
+|Link text contains none of the characters of VR-13, and a link starts at the start of a word. (Decision of the product owner, 2026-12-16, ADR-008.)
+|format-text.feature
+
+|[[BR-23]]BR-23
+|Inline atoms
+|Cross references, attribute references, footnotes, `kbd:`, `btn:`, `menu:`, `image:`, `pass:` and anchor macros, and hard line breaks are inline atoms. They keep their bytes, can be deleted as a whole and are never edited. (Decision of the product owner, 2026-12-16.)
+|format-text.feature
+
+|[[BR-24]]BR-24
+|Section sequence
+|A heading's level is at most one deeper than the level of the heading before it. The editor offers only levels that keep this true for the heading and the heading after it. Level 1 is `==`; the document title (`=`) stays read-only.
+|structure-text.feature
+
+|[[BR-25]]BR-25
+|List markers
+|A kept item keeps its marker bytes. A new or re-levelled item gets the marker of its list kind and level: bulleted `*` repeated level times, except that a list whose first marker is `-` keeps `-` at level 1; numbered `.` repeated level times. Lists have at most five levels. Two neighbouring lists of different kinds are separated by the line `//-` with a blank line before and after it, because Asciidoctor would otherwise nest the second list in the first.
+|edit-list.feature
+
+|[[BR-26]]BR-26
+|Merge by block
+|A save whose document changed meanwhile succeeds only if no block was changed by both the writer and someone else, differently. The merged document contains every change of both sides, and each block reads as in the version that changed it. Otherwise BR-10 applies.
+|auto-merge.feature
+
+|[[BR-27]]BR-27
+|Listed documents
+|The document list shows only files that Git tracks, that satisfy BR-15, and whose path has no segment starting with `.`.
+|open-from-tree.feature
+
+|[[BR-28]]BR-28
+|Undo history
+|Undo and redo cover every edit since the document was loaded, also across saves. Loading a document, also the latest version, starts an empty history. The history is not part of the draft.
+|structure-text.feature
+|===

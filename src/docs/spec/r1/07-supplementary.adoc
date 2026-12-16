@@ -1,0 +1,201 @@
+= Supplementary specifications
+
+[[entity-model]]
+== Entity model: blocks carry units, units carry runs
+
+The Reader contract stays a domain model of plain data (ADR-008).
+No ProseMirror type crosses the Reader port; the Editor View maps runs to marks and back.
+
+[plantuml, em-02-entity-model, svg]
+----
+@startuml
+!pragma layout smetana
+title EM-02: Entity model R1 (changes to EM-01)
+hide empty methods
+
+package "Editor domain" {
+  abstract class Block {
+    id : String
+    range : SourceRange
+  }
+  class HeadingBlock {
+    level : 0..5
+    editable : Boolean
+    styleFixed : Boolean
+  }
+  class ParagraphBlock {
+    editable : Boolean
+  }
+  class ListBlock {
+    kind : bulleted | numbered
+  }
+  class ListItem {
+    level : 1..5
+    marker : String
+    range : SourceRange
+  }
+  class Unit {
+    range : SourceRange
+  }
+  class Run {
+    text : String
+  }
+  class Mark {
+    kind : strong | emphasis | monospace | link | atom
+    target : String [0..1]
+    source : String [0..1]
+  }
+  class FinalSequence {
+    writeBack() : String
+  }
+  class FinalItem {
+    origin : Block id [0..1]
+  }
+  class MergeResult {
+    merged : String [0..1]
+    failed : Boolean
+  }
+}
+
+package "API transfer objects" {
+  class DocumentListDto {
+    documents : DocumentEntryDto [*]
+    truncated : Boolean
+  }
+  class DocumentEntryDto {
+    path : String
+  }
+  class ConflictDto {
+    code : CHANGED_ON_DISK | CHANGED_BY_OTHERS
+    message : String
+    latest : DocumentDto [0..1]
+  }
+}
+
+Block <|-- HeadingBlock
+Block <|-- ParagraphBlock
+Block <|-- ListBlock
+ListBlock "1" *-- "1..*" ListItem
+HeadingBlock "1" *-- "*" Unit
+ParagraphBlock "1" *-- "*" Unit
+ListItem "1" *-- "*" Unit
+Unit "1" *-- "1..*" Run
+Run "1" o-- "*" Mark
+FinalSequence "1" *-- "*" FinalItem
+FinalItem ..> Block : anchor or origin
+DocumentListDto "1" *-- "*" DocumentEntryDto
+ConflictDto ..> MergeResult : latest feeds
+@enduml
+----
+
+[[state-machine]]
+== The editor session gains merging and switching documents
+
+SM-02 extends SM-01. Unchanged transitions of SM-01 are not repeated.
+
+[plantuml, sm-02-editor-session, svg]
+----
+@startuml
+!pragma layout smetana
+title SM-02: Editor session in R1 (changes to SM-01)
+state Dirty {
+  [*] --> Savable
+  Savable --> Unsavable : self-check fails\n/ show M-19
+  Unsavable --> Savable : self-check passes
+}
+Clean --> Loading : open another document\n/ set fragment
+Dirty --> Loading : open another document\n/ keep draft, set fragment
+Saving --> Merging : 409 CHANGED_* with latest
+Merging --> Saving : merge succeeded\n[fewer than 3 in a row]\n/ show merged text, M-14,\nempty undo history
+Merging --> Conflict : merge failed or\n3 merges in a row\n/ show M-07
+Saving --> Conflict : 409 CHANGED_* without latest\n/ show M-07
+Unsavable : Save disabled
+Merging : text read-only\n"Saving…"
+@enduml
+----
+
+[[validation-rules]]
+== Validation rules
+
+[cols="1,2,4"]
+|===
+|ID |Subject |Rule
+
+|VR-12
+|Link address
+|Matches `^https?://[^\s\[\]<>"]+$` (scheme case-insensitive), at most 2048 characters.
+
+|VR-13
+|Link text
+|Not empty after trimming; contains none of `+* _ ` # + { } [ ] < > \ \| ^ ~ @ & = "+` and no `://`.
+
+|VR-14
+|Inline reader
+a|Reads the text of a paragraph, heading or list item from left to right. The text passes if every character is read by one of these rules:
+
+. *R0 escapes* (VR-11): `pass:[++part++]`, `+{plus}+`, `+{empty}+`.
+. *Inline atoms* (BR-23): `+<<…>>+`; `+{name}+` and `+{name}…[text]+`; the macros `+xref:+`, `+footnote:+`, `+kbd:+`, `+btn:+`, `+menu:+`, `+image:+`, `+pass:+`, `+anchor:+` with a target and a bracketed text on one line; `+[[id]]+`; a hard line break (a space and `pass:[+]` at the end of a line).
+. *Links* at the start of a word: `+http(s)://target[text]+`, `+link:target[text]+`, or a bare URL `+https?://+` ending before a space, `+[+`, `+]+`, `+<+` and not with `+,+`, `+.+`, `+?+`, `+!+` or `+)+`. The text passes VR-13.
+. *Spans:* `+**…**+`, `+__…__+` and ``+``…``+`` anywhere; `+*…*+`, `+_…_+` and `pass:[`…`]` constrained, that is the opening mark follows the start, whitespace or punctuation other than `;`, `:` and `}`, the content starts and ends with a non-space, and the closing mark is not followed by a letter, digit or `_`. Span contents are read by these rules again; a span cannot contain a span of the same kind.
+. *Text:* any character except `+* _ ` + { } [ ] \ # ^ ~ @ \| $+`, a `&` that starts an entity reference, and the pairs `+<<+`, `+>>+`, `+((+`, `+))+`. A backtick next to `'` or `"` fails (curved quotes).
+
+Every rule agrees with Asciidoctor.js 3.0.4 on the pinned corpus (S-7). New corpus revisions and every bug report add cases to the adversarial set.
+
+|VR-15
+|Canonical writer
+a|A new or changed unit is written from its runs:
+
+. The mark that runs longest from the current position is the outer span.
+. Strong is `+*…*+`, emphasis `+_…_+`, monospace `pass:[`…`]`. Each mark uses the constrained form unless the unit then reads back differently (VR-14); then the unconstrained form (`+**…**+`).
+. A link is `+target[text]+` for web targets and `+link:target[text]+` for others; `+target[]+` if the text equals the target.
+. A link followed in the same unit by anything but a space or `.`, `,`, `;`, `:`, `!`, `?`, `)` gets `+{empty}+` after it.
+. A backtick next to `'` or `"` gets `+{empty}+` between them.
+. Text is escaped per word as in VR-11 rules 1 and 2. Atoms are written as their source.
+
+The writer reads each unit back (VR-14). A unit that does not read back as its runs is not written (REQ-075).
+|===
+
+[[message-catalogue]]
+== Message catalogue
+
+All texts comply with BR-06. M-06 is removed; all other R0 messages stay.
+
+[cols="1,4,2"]
+|===
+|ID |Text |Shown for
+
+|M-14
+|Someone else changed other parts of this document meanwhile. Their changes are now included in your text.
+|Successful automatic merge (REQ-072)
+
+|M-15
+|Please enter a web address that starts with http:// or https://.
+|Link dialog, VR-12 fails
+
+|M-16
+|Link text cannot contain special characters such as * _ [ ] { }. Please use plain words.
+|Link dialog, VR-13 fails
+
+|M-17
+|This project contains no documents you can open.
+|Empty document list
+
+|M-18
+|Only the first 10,000 documents are shown. Type part of a name to find others.
+|`truncated: true` (REQ-071)
+
+|M-19
+|This change cannot be saved in this form. Please undo it or change it.
+|Self-check fails (REQ-075)
+|===
+
+.Fixed labels added in R1
+`Open`, `Find a document`, `Undo`, `Redo`, `Normal text`, `Heading 1` to `Heading 5`, `Bold`, `Italic`, `Monospace`, `Link`, `Web address`, `Link text`, `Remove link`, `OK`, `Cancel`, `Bulleted list`, `Numbered list`, `Empty paragraphs are not saved.`, `This part cannot be edited yet.`
+
+[[openapi]]
+== Interface contract: OpenAPI
+
+[source,yaml]
+----
+include::api/openapi.yaml[]
+----

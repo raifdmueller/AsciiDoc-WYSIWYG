@@ -1,0 +1,99 @@
+= R1 lets writers shape text the way they do in Word
+
+R0 proved that a writer can change words without breaking the file.
+R1 turns that into everyday writing: new paragraphs, headings, bold and italic text, links and lists, undo, and a way to find the next document.
+The developer's promise stays: a save changes only what the writer touched.
+
+== In scope
+
+* Split, merge, insert and delete paragraphs (ADR-007).
+* Edit heading text; turn a paragraph into a heading and back (decision 2026-12-16).
+* Bold, italic, monospace and links in paragraphs, headings and list items (ADR-008).
+* Show cross references, attribute references, footnotes and similar inline constructs as read-only pieces (inline atoms).
+* Edit simple bulleted and numbered lists, nested up to five levels.
+* Undo and redo every edit.
+* A toolbar and keyboard shortcuts as in Word.
+* Open any document of the project from a folder tree (decision 2026-12-16).
+* Merge non-overlapping changes of others automatically on save (ADR-009, issue #18).
+
+== Out of scope (later releases)
+
+[cols="3,1"]
+|===
+|Feature |Release
+
+|Side-by-side choice when the writer and someone else changed the same block
+|R2
+
+|Tables, images, admonitions, code blocks
+|R2
+
+|Git mode (drafts, publish)
+|R3
+
+|Insert cross references, edit attributes, include preview
+|R4
+
+|Formatting kept when pasting from Word or a web page
+|later (R2 proposed)
+
+|Creating, renaming or deleting documents
+|later
+
+|docToolchain task that starts the backend
+|separate contribution to docToolchain (decision 2026-12-16)
+|===
+
+== R0 rules this specification replaces
+
+[cols="1,4"]
+|===
+|R0 rule |In R1
+
+|BR-02 Minimal diff
+|Extended by BR-16 for structural edits and BR-19 for formatting. Text-only edits still change exactly the lines BR-02 allows.
+
+|BR-03 Untouchable content
+|Headings, simple lists and paragraphs with supported formatting become editable. Everything else stays untouchable (BR-17).
+
+|BR-04 Literal text
+|Typed text still never creates markup. Formatting comes only from toolbar buttons and shortcuts (BR-20).
+
+|BR-09 Empty paragraph
+|Extended by BR-18: an empty paragraph in the editor is never written.
+
+|BR-10 No silent overwrite
+|Refined by BR-26: changes of others in other blocks are merged instead of refused.
+
+|C-07, C-09 (SUC-05)
+|Replaced by C-07, C-09 and the new C-10 of <<SUC-07>>.
+
+|REQ-004
+|Replaced by REQ-050: edits across editable blocks are allowed; edits that touch a read-only block are not.
+
+|REQ-005, M-06
+|Removed: kbd:[Enter] splits a paragraph (REQ-048).
+
+|REQ-008
+|Replaced by REQ-052: pasted line breaks start new paragraphs.
+
+|REQ-044
+|Removed: kbd:[Backspace] and kbd:[Delete] merge blocks at their boundaries (REQ-049).
+|===
+
+== Assumptions
+
+* All R0 assumptions hold.
+* A project holds at most 10,000 documents; larger projects show the first 10,000 (REQ-071).
+* Writers use a keyboard; touch devices are not a target of R1.
+
+== Open questions
+
+[cols="1,4,2"]
+|===
+|ID |Question |Recommendation
+
+|OQ-R1-1
+|Asciidoctor derives a section's ID from its title (`_my_title`) unless the source sets one. When the writer changes a heading's text, cross references to the old ID break, also from other documents. Should the editor keep the old ID?
+|Add `[[_old_id]]` above the heading when its text changes and it has no explicit ID: one extra line, no broken links. Documents with `:sectids!:` need nothing.
+|===

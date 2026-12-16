@@ -1,0 +1,64 @@
+= ADR-009: Merge concurrent changes in the editor, block by block
+
+[horizontal]
+Status:: Proposed
+Date:: 2026-12-16
+Evidence:: Issue #18 (ATAM review 2026-12-16, RK5), spike S-6 (Reader with source ranges), specification R1 (SUC-08)
+Risks:: R-14 (arc42 chapter 11), quality goal QG-2 (no lost work)
+
+== Context
+
+R1 merges non-overlapping changes on save (PRD, issue #18).
+In R0 the backend refuses a save when the document changed on disk or in the remote branch, and the writer must keep a copy or load the latest version.
+A merge needs three versions: the version the writer loaded (base), the writer's version and the latest version.
+It also needs a merge unit: Git merges lines, but a writer thinks in paragraphs, and two edits in one paragraph are one conflict for them.
+R6 removes the backend and saves through the Git host's API; whatever merges must work there too (R-14).
+
+Candidates:
+
+A. The backend merges with `git merge-file` on lines and commits the result (baseline).
+B. The editor merges block by block with its own Reader; the backend only returns the latest version with the conflict answer.
+C. The backend merges block by block; it needs the Reader of the editor.
+
+== Pugh matrix
+
+[cols="4,1,1,1"]
+|===
+|Criterion |A: backend, Git lines |B: editor, blocks |C: backend, blocks
+
+|Merge unit matches the writer's idea of a conflict (a paragraph, a list)
+|0 |+1 |+1
+
+|Works unchanged in browser-only mode (R6)
+|0 |+1 |-1
+
+|The writer sees the merged text before it is saved
+|0 |+1 |0
+
+|Backend stays small and all-or-nothing (BR-08)
+|0 |+1 |-1
+
+|One request instead of two on a merge
+|0 |-1 |0
+
+|*Sum*
+|*0* |*+3* |*-1*
+|===
+
+== Decision
+
+The editor merges (B).
+
+* On `409 CHANGED_ON_DISK` or `409 CHANGED_BY_OTHERS` the backend returns the latest content and revision (`latest`, SUC-04 in R1). It never merges.
+* The editor's merge function (SUC-08) reads the base with its Reader, maps the differences of both sides to base blocks, and fails if a block is touched by both sides with different changes. A change between two blocks touches both.
+* After a merge the editor reads the result again; every block must read as in the version that changed it (BR-26).
+* The editor shows the merged text with M-14 and saves it as an ordinary save with the latest revision as base revision; at most three merges in a row (REQ-073).
+
+== Consequences
+
+* Good: the same merge code serves the local backend and R6.
+* Good: a merge never commits text the writer has not seen; the save after it is an ordinary save with all R0 guarantees.
+* Good: an insertion next to someone else's change counts as a conflict; the merge is cautious rather than clever.
+* Bad: a merge costs a second save request, and between the two requests someone may push again (handled by the limit of three).
+* Bad: the conflict answer carries a whole document (up to the size limit) once per conflict.
+* Bad: two edits in the same long paragraph conflict although Git could merge them. The side-by-side choice of R2 covers that case.
