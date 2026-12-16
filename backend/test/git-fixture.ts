@@ -27,6 +27,9 @@ export async function createFixture(): Promise<Fixture> {
     execFileSync("git", args, { cwd, env: ENV, encoding: "utf8" }).trim();
   git(dir, "init", "--bare", "--initial-branch=main", remote);
   git(dir, "clone", "--quiet", remote, clone);
+  // BR-07: the backend commits with the identity configured in the working copy.
+  git(clone, "config", "user.name", "Writer Test");
+  git(clone, "config", "user.email", "writer@example.invalid");
   await Deno.writeTextFile(`${clone}/index.adoc`, "= Title\n\nFirst paragraph.\n");
   git(clone, "add", "index.adoc");
   git(clone, "commit", "--quiet", "-m", "init");

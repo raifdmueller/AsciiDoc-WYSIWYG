@@ -23,3 +23,43 @@ export interface WorkingCopy {
   /** Reads the resolved real file (VR-04); files above `maxBytes` are not read (VR-05). */
   readDocument(path: string, maxBytes: number): Promise<DocumentFile>;
 }
+
+/** Save workflow (SUC-04): the operations the Document Service needs; paths are request paths. */
+export type DocumentStatus = "clean" | "modified" | "untracked";
+export type FetchResult = "fetched" | "unreachable";
+export interface Incoming {
+  commits: number;
+  touchesDocument: boolean;
+}
+export type CommitResult = "committed" | "no-identity" | "not-found";
+export type PushResult = "accepted" | "outdated" | "rejected" | "unreachable";
+/** State before writing, for the restore of BR-08. */
+export interface Snapshot {
+  head: string;
+}
+
+/** SPEC-10/R-06, decision 2026-12-16: network Git calls give up after 30 seconds. */
+export const NETWORK_TIMEOUT_MS = 30_000;
+
+/** An unexpected Git failure; `detail` is safe to log (credentials redacted, no contents). */
+export class WorkingCopyFailure extends Error {
+  constructor(readonly detail: string) {
+    super(detail);
+  }
+}
+
+export interface SavingWorkingCopy extends WorkingCopy {
+  /** SPEC-21: untracked or changed documents block a save (BR-11). */
+  documentStatus(path: string): Promise<DocumentStatus>;
+  hasUnsharedCommits(): Promise<boolean>;
+  fetch(): Promise<FetchResult>;
+  /** Commits on the remote branch that the local branch lacks, and whether any changes the document. */
+  incoming(path: string): Promise<Incoming>;
+  fastForward(): Promise<boolean>;
+  snapshot(): Promise<Snapshot>;
+  /** SEC-09: resolves the path again right before writing; commits only this file (BR-07, REQ-039). */
+  writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult>;
+  push(): Promise<PushResult>;
+  /** ARCH-08: moves the branch back and checks out only the document. */
+  restore(snapshot: Snapshot, path: string): Promise<void>;
+}

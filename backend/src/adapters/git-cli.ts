@@ -8,6 +8,8 @@ export interface GitResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** The call ran longer than its timeout and was killed. */
+  timedOut: boolean;
 }
 
 export class GitCli {
@@ -23,7 +25,7 @@ export class GitCli {
   }
 
   /** Paths in `args` must follow a `--` separator; `--literal-pathspecs` disables pathspec magic. */
-  run(cwd: string, args: string[]): Promise<GitResult> {
+  run(cwd: string, args: string[], timeoutMs = 0): Promise<GitResult> {
     const fixed = [
       "-c",
       `core.hooksPath=${this.emptyHooksDir}`,
@@ -35,10 +37,19 @@ export class GitCli {
       execFile(
         this.executable,
         [...fixed, ...args],
-        { cwd, env: this.env, shell: false, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+        {
+          cwd,
+          env: this.env,
+          shell: false,
+          windowsHide: true,
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: timeoutMs,
+          killSignal: "SIGKILL",
+        },
         (err, stdout, stderr) => {
+          const timedOut = err !== null && err.killed === true;
           const code = err ? (typeof err.code === "number" ? err.code : 128) : 0;
-          resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+          resolve({ code, stdout: String(stdout), stderr: String(stderr), timedOut });
         },
       );
     });

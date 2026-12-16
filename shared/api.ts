@@ -15,6 +15,17 @@ export interface DocumentDto {
   revision: string;
 }
 
+/** Body of PUT /api/v1/document (SUC-04). */
+export interface SaveRequestDto {
+  baseRevision: string;
+  content: string;
+}
+
+export interface SaveResultDto {
+  revision: string;
+  unchanged: boolean;
+}
+
 export type ErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN_HOST"

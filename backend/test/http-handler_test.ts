@@ -1,6 +1,6 @@
 // SUC-01, SUC-02, BR-14, REQ-032, REQ-040: the HTTP API, tested behind its Request -> Response interface.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { createHandler, type HandlerConfig } from "../src/http/handler.ts";
+import { createHandler, type HandlerConfig, MAX_BODY_BYTES } from "../src/http/handler.ts";
 import { DocumentService } from "../src/domain/document-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
 
@@ -174,6 +174,9 @@ Deno.test("SUC-02: unknown routes and methods are answered without detail", asyn
   assertEquals(post.status, 405);
   assertEquals(await errorCode(post), "INVALID_REQUEST");
   assertEquals(post.headers.get("allow"), "GET");
+  const del = await handler(request("/api/v1/document?path=index.adoc", { method: "DELETE" }));
+  assertEquals(del.status, 405);
+  assertEquals(del.headers.get("allow"), "GET, PUT");
 });
 
 Deno.test("SEC-17: rejected requests are logged with reason, never with the token", async () => {
@@ -212,4 +215,118 @@ Deno.test("SUC-03: errors map to status codes", async (t) => {
       assertEquals(await errorCode(res), code);
     });
   }
+});
+
+function put(path: string, body: string, extra: { length?: string } = {}) {
+  const r = request(`/api/v1/document?path=${encodeURIComponent(path)}`, { method: "PUT" });
+  const headers = new Headers(r.headers);
+  headers.set("content-type", "application/json");
+  if (extra.length) headers.set("content-length", extra.length);
+  return new Request(r.url, { method: "PUT", headers, body });
+}
+
+const INDEX_REVISION = async () => {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode("= Title\n")),
+  );
+  return "sha256:" + [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+Deno.test("SUC-04: PUT /api/v1/document saves and returns the new revision", async () => {
+  const { handler, log } = setup();
+  const content = "= Title\n\nNew.\n";
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content })),
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.unchanged, false);
+  assert(/^sha256:[0-9a-f]{64}$/.test(body.revision));
+  assertEquals(log.length, 1);
+  assert(/^save "index\.adoc" 200 SAVED \d+ms$/.test(log[0]), log[0]);
+});
+
+Deno.test("api-security.feature: Every save attempt is logged", async () => {
+  const { handler, log } = setup();
+  const base = await INDEX_REVISION();
+  for (
+    const body of [JSON.stringify({ baseRevision: base, content: "= Title\n\nx\n" }), "{", "[]"]
+  ) {
+    await (await handler(put("index.adoc", body))).body?.cancel();
+  }
+  assertEquals(log.map((l) => l.replace(/\d+ms$/, "")), [
+    'save "index.adoc" 200 SAVED ',
+    'save "index.adoc" 400 INVALID_REQUEST ',
+    'save "index.adoc" 400 INVALID_REQUEST ',
+  ]);
+});
+
+Deno.test("api-security.feature: Token and contents never appear in the log", async () => {
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  fake.failOn = "push";
+  const { handler, log } = setup({ documents: new DocumentService(fake) });
+  const secret = "Secret paragraph text";
+  await handler(request("/api/v1/document?path=index.adoc"));
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content: secret })),
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await errorCode(res), "INTERNAL");
+  assertEquals(log.length, 2);
+  assertStringIncludes(log[1], "detail: push failed");
+  assert(!log.join("\n").includes(secret));
+  assert(!log.join("\n").includes(TOKEN));
+});
+
+Deno.test("SUC-04: save errors map to status codes", async (t) => {
+  const base = await INDEX_REVISION();
+  const cases: [string, string, string, number, string][] = [
+    [
+      "bad path",
+      "../x.adoc",
+      JSON.stringify({ baseRevision: base, content: "x" }),
+      400,
+      "INVALID_PATH",
+    ],
+    ["bad JSON", "index.adoc", "not json", 400, "INVALID_REQUEST"],
+    ["missing field", "index.adoc", JSON.stringify({ content: "x" }), 400, "INVALID_REQUEST"],
+    [
+      "bad revision",
+      "index.adoc",
+      JSON.stringify({ baseRevision: "x", content: "x" }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "missing file",
+      "nope.adoc",
+      JSON.stringify({ baseRevision: base, content: "x" }),
+      404,
+      "NOT_FOUND",
+    ],
+    [
+      "outdated base",
+      "index.adoc",
+      JSON.stringify({ baseRevision: "sha256:" + "0".repeat(64), content: "x" }),
+      409,
+      "CHANGED_ON_DISK",
+    ],
+  ];
+  for (const [name, path, body, status, code] of cases) {
+    await t.step(name, async () => {
+      const { handler } = setup();
+      const res = await handler(put(path, body));
+      assertEquals(res.status, status);
+      assertEquals(await errorCode(res), code);
+    });
+  }
+});
+
+Deno.test("SEC-11: a body above the cap is refused before it is read", async () => {
+  const { handler } = setup();
+  const res = await handler(put("index.adoc", "{}", { length: String(MAX_BODY_BYTES + 1) }));
+  assertEquals(res.status, 413);
+  assertEquals(await errorCode(res), "TOO_LARGE");
 });

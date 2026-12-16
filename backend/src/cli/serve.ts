@@ -67,7 +67,7 @@ async function startWithGit(
   git: GitCli,
   console: Console,
 ): Promise<number> {
-  const workingCopy = new GitWorkingCopy(git, project);
+  const workingCopy = new GitWorkingCopy(git, project, (line) => console.err(line));
   const readiness = await workingCopy.readiness();
   if (!readiness.ready) {
     console.err(`error: ${project} ${NOT_READY[readiness.reason]}`);

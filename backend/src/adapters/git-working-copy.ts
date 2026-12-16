@@ -1,10 +1,34 @@
 /** Working Copy Adapter: anti-corruption layer around the file system and `git` (arc42 chapter 5). */
 import { hasDocumentExtension, isGitSegment } from "../domain/document-path.ts";
-import type { DocumentFile, Readiness, WorkingCopy } from "../domain/working-copy.ts";
-import type { GitCli } from "./git-cli.ts";
+import {
+  type CommitResult,
+  type DocumentFile,
+  type DocumentStatus,
+  type FetchResult,
+  type Incoming,
+  NETWORK_TIMEOUT_MS,
+  type PushResult,
+  type Readiness,
+  type SavingWorkingCopy,
+  type Snapshot,
+  WorkingCopyFailure,
+} from "../domain/working-copy.ts";
+import type { GitCli, GitResult } from "./git-cli.ts";
 
-export class GitWorkingCopy implements WorkingCopy {
-  constructor(private readonly git: GitCli, private readonly project: string) {}
+interface Resolved {
+  root: string;
+  real: string;
+  relative: string;
+  size: number;
+}
+
+export class GitWorkingCopy implements SavingWorkingCopy {
+  constructor(
+    private readonly git: GitCli,
+    private readonly project: string,
+    private readonly log: (line: string) => void = () => {},
+    private readonly networkTimeoutMs = NETWORK_TIMEOUT_MS,
+  ) {}
 
   async readiness(): Promise<Readiness> {
     const root = await realPathOrNull(this.project);
@@ -37,8 +61,151 @@ export class GitWorkingCopy implements WorkingCopy {
     }
   }
 
+  async documentStatus(path: string): Promise<DocumentStatus> {
+    const doc = await this.resolveOrFail(path);
+    const tracked = await this.git.run(doc.root, [
+      "ls-files",
+      "--error-unmatch",
+      "--",
+      doc.relative,
+    ]);
+    if (tracked.code !== 0) return "untracked";
+    const diff = await this.git.run(doc.root, ["diff", "--quiet", "HEAD", "--", doc.relative]);
+    if (diff.code > 1) throw failure("diff", diff);
+    return diff.code === 0 ? "clean" : "modified";
+  }
+
+  async hasUnsharedCommits(): Promise<boolean> {
+    return (await this.count("@{upstream}..HEAD")) > 0;
+  }
+
+  async fetch(): Promise<FetchResult> {
+    const { remote } = await this.upstream();
+    const r = await this.git.run(
+      await this.root(),
+      ["fetch", "--quiet", remote],
+      this.networkTimeoutMs,
+    );
+    if (r.code === 0) return "fetched";
+    this.log(`fetch failed: ${describe(r)}`);
+    return "unreachable";
+  }
+
+  async incoming(path: string): Promise<Incoming> {
+    const doc = await this.resolveOrFail(path);
+    const commits = await this.count("HEAD..@{upstream}");
+    if (commits === 0) return { commits, touchesDocument: false };
+    const touching = await this.git.run(doc.root, [
+      "rev-list",
+      "-1",
+      "HEAD..@{upstream}",
+      "--",
+      doc.relative,
+    ]);
+    if (touching.code !== 0) throw failure("rev-list", touching);
+    return { commits, touchesDocument: touching.stdout.trim() !== "" };
+  }
+
+  async fastForward(): Promise<boolean> {
+    const r = await this.git.run(await this.root(), [
+      "merge",
+      "--ff-only",
+      "--quiet",
+      "@{upstream}",
+    ]);
+    if (r.code !== 0) this.log(`fast-forward failed: ${describe(r)}`);
+    return r.code === 0;
+  }
+
+  async snapshot(): Promise<Snapshot> {
+    const r = await this.git.run(await this.root(), ["rev-parse", "--verify", "HEAD"]);
+    if (r.code !== 0) throw failure("rev-parse", r);
+    return { head: r.stdout.trim() };
+  }
+
+  async writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult> {
+    const doc = await this.resolve(path); // SEC-09: again, right before writing
+    if (doc === null) return "not-found";
+    await Deno.writeFile(doc.real, bytes);
+    const r = await this.git.run(doc.root, [
+      "commit",
+      "--quiet",
+      "-m",
+      message,
+      "--only",
+      "--",
+      doc.relative,
+    ]);
+    if (r.code === 0) return "committed";
+    if (/tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)) {
+      return "no-identity";
+    }
+    throw failure("commit", r);
+  }
+
+  async push(): Promise<PushResult> {
+    const { remote, ref } = await this.upstream();
+    const r = await this.git.run(
+      await this.root(),
+      ["push", "--porcelain", remote, `HEAD:${ref}`],
+      this.networkTimeoutMs,
+    );
+    if (r.code === 0) return "accepted";
+    this.log(`push failed: ${describe(r)}`);
+    if (r.timedOut) return "unreachable";
+    const line = r.stdout.split("\n").find((l) => l.startsWith("!")) ?? "";
+    if (line.includes("[remote rejected]")) return "rejected";
+    if (line.includes("[rejected]")) {
+      return /fetch first|non-fast-forward|stale info/.test(line) ? "outdated" : "rejected";
+    }
+    return /returned error: 403|permission to .* denied/i.test(r.stderr)
+      ? "rejected"
+      : "unreachable";
+  }
+
+  async restore(snapshot: Snapshot, path: string): Promise<void> {
+    const root = await this.root();
+    const relative = (await this.resolve(path))?.relative ?? path;
+    const moved = await this.git.run(root, ["update-ref", "-m", "restore", "HEAD", snapshot.head]);
+    if (moved.code !== 0) throw failure("update-ref", moved);
+    const file = await this.git.run(root, ["checkout", snapshot.head, "--", relative]);
+    if (file.code !== 0) throw failure("checkout", file);
+  }
+
+  private async upstream(): Promise<{ remote: string; ref: string }> {
+    const root = await this.root();
+    const branch = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
+    if (branch.code !== 0) throw failure("symbolic-ref", branch);
+    const r = await this.git.run(root, [
+      "for-each-ref",
+      "--format=%(upstream:remotename)%00%(upstream:remoteref)",
+      branch.stdout.trim(),
+    ]);
+    const [remote, ref] = r.stdout.trim().split("\0");
+    if (r.code !== 0 || !remote || !ref) throw failure("for-each-ref", r);
+    return { remote, ref };
+  }
+
+  private async count(range: string): Promise<number> {
+    const r = await this.git.run(await this.root(), ["rev-list", "--count", range]);
+    if (r.code !== 0) throw failure("rev-list", r);
+    return Number(r.stdout.trim());
+  }
+
+  private async root(): Promise<string> {
+    const root = await realPathOrNull(this.project);
+    if (root === null) throw new WorkingCopyFailure("project directory is gone");
+    return root;
+  }
+
+  private async resolveOrFail(path: string): Promise<Resolved> {
+    const doc = await this.resolve(path);
+    if (doc === null) throw new WorkingCopyFailure("document is gone");
+    return doc;
+  }
+
   /** VR-04: the real path is a regular file inside the project; VR-02 and VR-03 hold for it too (SEC-02). */
-  private async resolve(path: string): Promise<{ real: string; size: number } | null> {
+  private async resolve(path: string): Promise<Resolved | null> {
     const root = await realPathOrNull(this.project);
     const real = await realPathOrNull(`${this.project}/${path}`);
     if (root === null || real === null) return null;
@@ -46,8 +213,23 @@ export class GitWorkingCopy implements WorkingCopy {
     if (relative === null || !hasDocumentExtension(relative)) return null;
     if (relative.split(/[\\/]/).some(isGitSegment)) return null;
     const info = await Deno.stat(real);
-    return info.isFile ? { real, size: info.size } : null;
+    return info.isFile
+      ? { root, real, relative: relative.replaceAll("\\", "/"), size: info.size }
+      : null;
   }
+}
+
+/** SEC-07: credentials in URLs never reach the log; output is cut to a sane length. */
+export function redact(text: string): string {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1***@").trim().slice(0, 2000);
+}
+
+function describe(r: GitResult): string {
+  return r.timedOut ? "timed out" : `exit ${r.code}: ${redact(r.stderr).replaceAll("\n", " | ")}`;
+}
+
+function failure(command: string, r: GitResult): WorkingCopyFailure {
+  return new WorkingCopyFailure(`git ${command} failed (${describe(r)})`);
 }
 
 async function realPathOrNull(p: string): Promise<string | null> {

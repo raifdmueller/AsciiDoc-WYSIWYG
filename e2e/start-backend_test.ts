@@ -130,3 +130,31 @@ Deno.test("REQ-038: SIGINT and SIGTERM stop the backend with exit code 0", () =>
       assertEquals(await b.stop(signal), 0, signal);
     }
   }));
+
+Deno.test("start-backend.feature: Stopping waits for a running save", () =>
+  withFixture(async (f) => {
+    // A remote that takes a while to accept the push keeps the save running.
+    const hook = `${f.remote}/hooks/pre-receive`;
+    await Deno.writeTextFile(hook, "#!/bin/sh\nsleep 2\n");
+    await Deno.chmod(hook, 0o755);
+    const b = await startBackend(["serve", "--project", f.clone, "--port", "0"]);
+    const api = `http://127.0.0.1:${b.port}/api/v1/document?path=index.adoc`;
+    const headers = { authorization: `Bearer ${b.token}` };
+    const loaded = await (await fetch(api, { headers })).json();
+    const saving = fetch(api, {
+      method: "PUT",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        baseRevision: loaded.revision,
+        content: "= Title\n\nSaved while stopping.\n",
+      }),
+    });
+    await new Promise((r) => setTimeout(r, 700));
+    const code = await b.stop("SIGINT");
+    const res = await saving;
+    assertEquals(res.status, 200);
+    assertEquals((await res.json()).unchanged, false);
+    assertEquals(code, 0);
+    assertEquals(f.git(f.remote, "log", "-1", "--format=%s", "main"), "Update index.adoc");
+    assertStringIncludes(b.stderr(), 'save "index.adoc" 200 SAVED');
+  }));
