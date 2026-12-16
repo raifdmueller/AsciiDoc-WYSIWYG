@@ -38,10 +38,10 @@
 |Integration task waits for R1; unique entry file names in this repository.
 
 |R-06
-|Timings are not specified: timeout for `git fetch` and `git push`, display time for large documents. A hanging push blocks the save queue.
+|The display time for large documents is not specified. The timeout for `git fetch` and `git push` is 30 seconds (REQ-045, decided 2026-12-16), so a hanging remote blocks the save queue for at most a minute per save.
 |medium
 |medium
-|Product owner sets values before R0 ends; until then, the walking skeleton uses a configurable timeout.
+|Product owner sets the display time with the usability test (QS-09).
 
 |R-07
 |A crash between file write and push leaves the change in the working copy. BR-11 then blocks every further save until someone repairs the working copy.

@@ -56,7 +56,7 @@
 
 |[[BR-11]]BR-11
 |Share only the writer's change
-|A save never publishes anything but the writer's change. The backend refuses to save while the document has uncommitted changes or the branch has commits missing on the remote branch.
+|A save never publishes anything but the writer's change. The backend refuses to save while the document has uncommitted changes or is not tracked by Git (SPEC-21, decision 2026-12-16), or the branch has commits missing on the remote branch.
 |save-wiki-mode.feature, start-backend.feature
 
 |[[BR-12]]BR-12

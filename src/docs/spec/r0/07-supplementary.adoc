@@ -170,7 +170,7 @@ Conflict : text read-only
 
 |VR-05
 |Size limit
-|File size and UTF-8 size of `content` at most 10 MiB _(proposed)_.
+|File size and UTF-8 size of `content` at most 10 MiB (decision 2026-12-16).
 
 |VR-06
 |Revision

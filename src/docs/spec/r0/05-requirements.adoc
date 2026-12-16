@@ -171,6 +171,10 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |The backend shall run every `git` command with repository hooks disabled (`-c core.hooksPath=<empty directory>`), `-c core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`. It shall resolve `git` once at start from absolute `PATH` entries and remove inherited `GIT_*` variables (SEC-10).
 |Threat T-013 (arc42 8.1); decision SEC-01 (2026-12-15)
 
+|REQ-045
+|If `git fetch` or `git push` runs longer than 30 seconds, then the backend shall stop it and treat the remote as unreachable.
+|SPEC-10, R-06; decision 2026-12-16
+
 |REQ-042
 |When `--port` is not given, the backend shall listen on a port derived from the absolute, symlink-free project path: `49152 + (first 4 bytes of SHA-256(path) as unsigned integer mod 16384)`.
 |REQ-021; browser drafts are bound to the origin, which includes the port

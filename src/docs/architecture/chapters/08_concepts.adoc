@@ -150,7 +150,7 @@ T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from
 |T-007
 |REQ-043, REQ-040
 
-|Limit file and request size to 10 MiB (proposed); process one save at a time.
+|Limit file and content size to 10 MiB and the request body to six times that, for worst-case JSON escaping (SEC-11); process one save at a time and queue at most 8 more (ARCH-12).
 |T-012
 |VR-05, REQ-031
 
@@ -158,7 +158,7 @@ T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from
 |T-013
 |REQ-041
 
-|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. This stops the backend's own code from connecting elsewhere or starting other programs. It does not confine `git`: credential helpers, filters and remote helpers run as children of `git` with the writer's rights. File access is not narrowed in R0 (`--allow-read`, `--allow-write`).
+|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. This stops the backend's own code from connecting elsewhere or starting other programs. It does not confine `git`: credential helpers, filters and remote helpers run as children of `git` with the writer's rights. File access is not narrowed (`--allow-read`, `--allow-write`): Deno cannot narrow a permission at runtime (spike in #8, SEC-03).
 |T-005, T-011 (second line of defence); not T-004, T-013
 |ADR-005
 
@@ -259,7 +259,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034). No other automatic retries: a second rejection or a network error goes back to the writer.
 
 |Timeout
-|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The value is not specified yet (chapter 11, R-06).
+|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The timeout is 30 seconds (REQ-045, decision 2026-12-16).
 
 |Fallback
 |The browser keeps the writer's text after every failure. After a conflict, "Keep a copy of my text" downloads the written-back source (REQ-018).

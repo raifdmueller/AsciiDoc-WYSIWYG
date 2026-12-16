@@ -190,21 +190,23 @@ The backend processes at most one save at a time; further saves wait (REQ-031).
 . Run access checks and validate input.
 . *Idempotency (BR-12):* if the file on disk already equals `content`, the file has no uncommitted changes and the branch has no unshared commits, return `200` with `"unchanged": true`.
 . *Disk check (BR-10):* if the revision of the file on disk differs from `baseRevision`, return `409 CHANGED_ON_DISK`.
-. *Working copy check (BR-11):* if the file has uncommitted changes, or the branch has commits missing on the remote branch, return `409 WORKING_COPY_NOT_READY`.
-. Fetch the remote branch. On failure return `503 REMOTE_UNREACHABLE`.
+. *Working copy check (BR-11):* if the file has uncommitted changes or is not tracked (SPEC-21), or the branch has commits missing on the remote branch, return `409 WORKING_COPY_NOT_READY`.
+. Fetch the remote branch. On failure or after 30 seconds (REQ-045) return `503 REMOTE_UNREACHABLE`.
 . If the remote branch has new commits:
 .. If any of them changes the document, return `409 CHANGED_BY_OTHERS` (BR-10).
 .. Otherwise fast-forward the branch. On failure return `409 WORKING_COPY_NOT_READY`.
 . If `content` equals the current file content, return `200` with `"unchanged": true` (BR-01).
-. Write `content` to the file and create one commit containing only this file (BR-07).
-. Push the branch.
+. Resolve the path again (SEC-09), write `content` to the file and create one commit containing only this file (BR-07). Without a commit identity in the working copy: restore and return `409 WORKING_COPY_NOT_READY`.
+. Push the branch (`--porcelain`, 30-second timeout, REQ-045).
 .. On success, return `200` with the new revision.
 .. If the remote rejects the push because it has newer commits, and this is the first attempt: restore (see below) and continue at step 5.
 .. If the remote rejects the push otherwise, or again: restore and return `502 REMOTE_REJECTED`.
 .. If the remote is unreachable: restore and return `503 REMOTE_UNREACHABLE`.
 . Any unexpected failure in steps 8 and 9: restore, log the details, return `500 INTERNAL`.
 
-*Restore* resets the branch and the document file to their state right before step 8 (BR-08).
+*Restore* resets the branch and the document file to their state right before step 8 (BR-08): it moves the branch back to the commit it pointed to (`update-ref`) and checks out only the document from that commit. Other uncommitted files in the working copy stay as they are (ARCH-08).
+
+The request body may be at most six times the size limit (JSON escaping); a larger body is refused with `413 TOO_LARGE` before it is read (SEC-11). At most eight saves wait behind the running one; a further save gets `500 INTERNAL` (ARCH-12).
 
 NOTE: If the connection breaks after the remote accepted the push but before the backend saw the answer, the backend restores although the commit reached the remote.
 The next save then reports `CHANGED_BY_OTHERS`; loading the latest version shows the writer's own change.
@@ -231,9 +233,9 @@ R0 accepts this rare case.
 |404 |`NOT_FOUND` |No such file. R0 does not create files.
 |409 |`CHANGED_ON_DISK` |File on disk differs from `baseRevision`.
 |409 |`CHANGED_BY_OTHERS` |Remote branch has new commits that change the document.
-|409 |`WORKING_COPY_NOT_READY` |Uncommitted changes in the document, unshared commits, or fast-forward impossible.
+|409 |`WORKING_COPY_NOT_READY` |Uncommitted changes in the document, an untracked document, unshared commits, no commit identity, or fast-forward impossible.
 |413 |`TOO_LARGE` |`content` exceeds the size limit.
-|500 |`INTERNAL` |Unexpected failure; working copy restored.
+|500 |`INTERNAL` |Unexpected failure, working copy restored; or the save queue is full.
 |502 |`REMOTE_REJECTED` |Push refused (permission, protected branch, repeated race).
 |503 |`REMOTE_UNREACHABLE` |Fetch or push failed for network or authentication reasons.
 |===

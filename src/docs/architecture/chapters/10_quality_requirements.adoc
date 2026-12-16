@@ -157,7 +157,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor
 |Normal operation, current desktop computer
 |Document displayed and editable
-|10 MiB accepted (VR-05, _proposed_); display time not specified yet (R-06)
+|10 MiB accepted (VR-05); display time not specified yet (R-06)
 |derived
 
 |QS-14
