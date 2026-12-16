@@ -44,6 +44,6 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-008-inline-model-and-reader-contract.adoc[ADR-008]
 |Keep the Reader contract a domain model, with inline runs written back unit by unit.
-|Proposed
+|Accepted
 |Spike S-7
 |===

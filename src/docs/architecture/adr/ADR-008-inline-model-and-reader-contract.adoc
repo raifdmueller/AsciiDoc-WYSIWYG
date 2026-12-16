@@ -1,7 +1,7 @@
 = ADR-008: Keep the Reader contract a domain model, with inline runs written back unit by unit
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16, with the editor rules below)
 Date:: 2026-12-16
 Evidence:: Spike S-7 (0 reader disagreements on 2,413 paragraphs, 12,868 mark edits and 2,745 fuzz sequences without a wrong output, 2,928 text edits identical to R0)
 Risks:: R-13 (arc42 chapter 11), QS-14
@@ -63,6 +63,7 @@ The Reader contract stays a domain model (A).
 * Good: text-only edits stay byte-identical to R0; a mark edit changes one line, at most two (S-7).
 * Good: ADR-002 stands: no Asciidoctor in the browser; Asciidoctor remains the test oracle.
 * Bad: the writer of a changed unit normalises its delimiters. A unit written `+**bold**+` that the writer edits comes back as `+*bold*+`.
-* Bad: 15 % of paragraphs stay read-only, mostly for stray quote characters, square brackets and plus signs outside the subset.
-* Bad: link text cannot hold markup characters, and links glued to preceding text cannot be created. Both are editor rules the writer would otherwise refuse.
+* Bad: 15 % of paragraphs stay read-only, mostly for stray quote characters, square brackets and plus signs outside the subset. The product owner accepts this for R1.
+* Bad: link text cannot hold markup characters, and links glued to preceding text cannot be created. Both are editor rules the writer would otherwise refuse. The product owner accepts both.
+* The writer may delete an inline atom as a whole; undo restores it (product owner decision).
 * Bad: atoms are checked by a placeholder approximation; an atom that changes how its neighbours parse is not covered. The adversarial set needs cases for every atom kind.
