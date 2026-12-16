@@ -17,7 +17,7 @@
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
 |high
 |high
-|Fix the known cases in story #5; add an adversarial test set next to the corpus (#10); oracle test in every build; every bug report adds its file to the corpus (ADR-002).
+|Known cases fixed in #5 and kept as adversarial tests against Asciidoctor.js 3.0.4; a new case found there (paragraphs continue across preprocessor directives) is fixed too. 550 corpus files show no disagreement. The pinned corpus joins CI in #10; every bug report adds its file to the corpus (ADR-002).
 
 |R-03
 |Asciidoctor.js 4.x reports wrong source lines after a true single-line conditional. If the oracle upgrades unnoticed, its results become wrong.
@@ -68,8 +68,8 @@
 |Plan `/api/v2` for R3; until then the browser depends only on the `DocumentStore` port, so only the API Client changes.
 
 |R-11
-|In R0 only about a third of all blocks in the corpus are editable paragraphs (spike S-1). Writers may find too little to edit and fail the usability goal QS-09.
-|medium
+|Few blocks are editable in R0. `deno task coverage` measured on 2026-12-16 the share of visible blocks that are editable paragraphs: arc42 template 3 %, Asciidoctor documentation 17 %, docToolchain documentation 12 %, this repository 11 %. Writers may find too little to edit and fail the usability goal QS-09.
+|high
 |medium
 |Measure coverage per corpus in CI (#10); choose test documents for QS-09 that are mostly prose; R1 extends editing to lists and formatting.
 

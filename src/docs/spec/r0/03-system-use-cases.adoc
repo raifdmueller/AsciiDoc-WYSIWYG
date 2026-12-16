@@ -321,50 +321,53 @@ The document content as a string (<<SUC-03>>).
 
 === Processing: classification
 
-Before classifying, the editor normalises a copy of the lines: it removes a leading byte order mark and a trailing carriage return from each line.
+Before classifying, the editor normalises a copy of the lines: it removes a leading byte order mark, a trailing carriage return and all trailing whitespace from each line, as Asciidoctor does.
 Patterns apply to the normalised lines; source ranges and write-back use the raw source (BR-13).
 
-A document whose first 50 lines contain the attribute entry `:doctype: manpage` is one unsupported block (read-only) in R0, because Asciidoctor gives its paragraphs a special meaning.
-
-Otherwise the editor scans the lines one by one and applies the first matching rule.
-Each block keeps its exact source range.
+Every rule was checked against Asciidoctor.js 3.0.4, the test oracle (ADR-002).
+The review of 2026-12-15 found cases where the first version disagreed (SPEC-01, -02, -05, -14); they are fixed below and kept as an adversarial test set.
 
 [cols="1,3,1,1"]
 |===
 |Rule |Source pattern |Block kind |Display
 
+|C-00
+|Whole document: the first 50 lines contain the attribute entry `:doctype: manpage`, any line sets `:compat-mode:`, or the document title is a two-line title (a line underlined with `=`). Man pages give paragraphs a special meaning; compatibility mode makes `'text'` and `+text+` markup, which the escape forms of ADR-003 do not cover.
+|Unsupported, one block
+|Read-only
+
 |C-01
-|Preprocessor region: from a line matching `P-PREPROC` with empty brackets to its matching `P-ENDIF` line (nested regions counted); a single line matching `P-PREPROC` with content in the brackets (`+ifdef::x[text]+`); or a single line matching `P-INCLUDE`.
+|Preprocessor region: from a line matching `P-PREPROC` to its matching `P-ENDIF` line (nested regions counted; an unclosed region extends to the end); a single line matching `P-PREPROC-SINGLE` (`+ifdef::x[text]+`); or a single line matching `P-INCLUDE`.
 |Unsupported
 |Read-only
 
 |C-02
-|Comment: a line starting with `//` that does not match `P-DELIM`, or a comment block delimited by `////`.
+|Comment: a line matching `P-COMMENT` (`//`, but not `///`), or a comment block delimited by `////`. A comment between block metadata and its block belongs to that block.
 |Hidden
 |Not shown
 
 |C-03
-|Delimited block: from a line matching `P-DELIM` to the next line with the same delimiter. An unclosed block extends to the end of the document.
+|Delimited block: from a line matching `P-DELIM` to the next line equal to it; a fenced block opened by ```` ```lang ```` closes with ```` ``` ````. An unclosed block extends to the end of the document.
 |Unsupported
 |Read-only
 
 |C-04
-|Document header: the first non-comment line matches `P-TITLE`; the header extends to the first blank line. Leading attribute entries (`P-ATTR`) without title also form a header.
+|Document header: the first line that is neither blank nor a comment matches `P-TITLE` or `P-ATTR`; the header extends to the first blank line.
 |Header
 |Title as document title, read-only; other header lines not shown
 
 |C-05
-|Attribute entry outside the header: a line matching `P-ATTR`.
+|Attribute entry outside the header: a line matching `P-ATTR`, together with the following lines while a line ends with a space and a backslash (`P-ATTR-CONT`).
 |Hidden
 |Not shown
 
 |C-06
-|Block metadata: a line matching `P-META`. Metadata belongs to the next block.
+|Block metadata: a line matching `P-META`. Metadata belongs to the next block, across blank lines and comments, and is part of that block's source range.
 |(part of next block)
-|Not shown
+|Not shown separately
 
 |C-07
-|Section title: a line matching `P-SECTION`. Level = number of `=` minus one.
+|Section title: a line matching `P-SECTION`. Level = number of `=` or `#` minus one.
 |Heading
 |Formatted heading, read-only
 
@@ -374,7 +377,7 @@ Each block keeps its exact source range.
 |Formatted heading, read-only
 
 |C-08
-|Group: consecutive non-blank lines. A group ends before a blank line or before a line matching `P-DELIM`, `P-PREPROC` or `P-INCLUDE`. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META` or `P-SETEXT`, or starts with `//`; if its first line starts with whitespace; or if metadata (C-06) precedes it.
+|Group: consecutive non-blank lines. A group ends before a blank line or before a line matching `P-DELIM`, `P-PREPROC` or `P-INCLUDE`. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META` or `P-SETEXT`, starts with `//` or starts with whitespace; if metadata (C-06) precedes it; or if the line directly before or after it matches `P-PREPROC`, `P-ENDIF` or `P-INCLUDE`, because Asciidoctor removes directives before parsing and the paragraph continues across them.
 |Unsupported
 |Read-only
 
@@ -386,31 +389,35 @@ Each block keeps its exact source range.
 
 Blank lines between blocks belong to no block and are kept as they are.
 
-.Patterns (regular expressions, applied per line)
+.Patterns (regular expressions, applied per normalised line)
 [source,text]
 ----
-P-PREPROC    ^(ifdef|ifndef|ifeval)::
-P-ENDIF      ^endif::
-P-INCLUDE    ^include::
-P-DELIM      ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]===)$
-P-TITLE      ^=\s+\S
-P-ATTR       ^:!?[A-Za-z0-9_][A-Za-z0-9_-]*!?:(\s.*)?$
-P-META       ^(\[.*\]|\.[^\s.].*)$
-P-SECTION    ^(={1,6})\s+\S
-P-SETEXT     ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
-P-LIST       ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.)\s
-P-DLIST      (::|:::|::::|;;)(\s|$)
-P-ADMONITION ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
-P-MACRO      ^[a-z][a-z0-9_-]*::\S*\[.*\]$
-P-BREAK      ^('{3}|-{3}|\*{3}|<{3})$
-P-CONT       ^\+$
-P-HARDBREAK  \s\+$
-P-INLINE     [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):
+P-PREPROC        ^(ifdef|ifndef|ifeval)::
+P-PREPROC-SINGLE ^(ifdef|ifndef)::[^\[]*\[.+\]$
+P-ENDIF          ^endif::
+P-INCLUDE        ^include::
+P-COMMENT        ^//(?!/)
+P-DELIM          ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]={3,}|```.*)$
+P-TITLE          ^[=#]\s+\S
+P-ATTR           ^:!?[A-Za-z0-9_][A-Za-z0-9_-]*!?:(\s.*)?$
+P-ATTR-CONT      \s\\$
+P-META           ^(\[.*\]|\.[^\s.].*)$
+P-SECTION        ^(={1,6}|#{1,6})\s+\S
+P-SETEXT         ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
+P-LIST           ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s
+P-DLIST          (::|:::|::::|;;)(\s|$)
+P-ADMONITION     ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
+P-MACRO          ^[a-z][a-z0-9_-]*::\S*\[.*\]$
+P-BREAK          ^('{3}|-{3}|\*{3}|<{3})$
+P-CONT           ^\+$
+P-HARDBREAK      \s\+$
+P-INLINE         [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):
 ----
 
 === Processing: display text of a paragraph
 
 The display text joins the source lines with a single space, after removing trailing whitespace of each line.
+Escape forms (VR-11) show the characters they protect: `++word++` shows `word`, `{plus}` shows `+`, and a leading `{empty}` shows nothing.
 R0 shows the text as stored; it does not apply typographic replacements in the editor.
 
 === Processing: writing back
@@ -431,8 +438,8 @@ The new document content as a string, sent with <<SUC-04>>.
 @startuml
 title AD-04: Classify source lines (SUC-05)
 start
-:Normalise lines (BOM, CR);
-if (doctype manpage?) then (yes)
+:Normalise lines (BOM, CR, trailing whitespace);
+if (Man page or compatibility mode? (C-00)) then (yes)
   :Whole document unsupported;
   stop
 endif

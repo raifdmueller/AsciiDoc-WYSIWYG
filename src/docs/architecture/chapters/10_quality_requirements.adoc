@@ -162,8 +162,8 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 
 |QS-14
 |Developer of this project
-|Makes a new construct editable (e.g. a list in R1)
-|Document Model, Serializer, Editor View
+|Makes a new construct editable (e.g. a list in R1), or replaces the classifier with another reader behind the `Reader` port (ADR-002)
+|Reader, Document Model, Serializer, Editor View
 |Next release
 |Change limited to the three blocks; corpus test proves fidelity
 |No change in HTTP API or backend; corpus round trip stays at 561 of 561 files

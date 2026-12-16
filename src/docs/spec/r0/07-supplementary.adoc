@@ -127,8 +127,9 @@ Document ..> DocumentDto : mapped to
 title SM-01: Editor session (UC-01)
 [*] --> Loading : open editor URL
 Loading --> LoadFailed : error\n/ show M-01, M-02, M-03, M-11
+LoadFailed --> Loading : open another path\n[not M-03]
 Loading --> Clean : document loaded
-LoadFailed --> [*]
+LoadFailed --> [*] : M-03
 Clean --> Dirty : edit changes source
 Dirty --> Clean : edit restores loaded source
 Dirty --> Saving : Save / Ctrl+S
@@ -153,7 +154,7 @@ Conflict : text read-only
 
 |VR-01
 |Path syntax
-|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no colon (drive letters, NTFS streams), no control characters; at most 1024 characters.
+|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no colon (drive letters, NTFS streams), no control characters, no invisible format characters (Unicode category Cf, which HFS+ ignores in names); at most 1024 characters.
 
 |VR-02
 |Path extension
@@ -165,7 +166,7 @@ Conflict : text read-only
 
 |VR-04
 |Real path
-|After resolving symbolic links, the path names a regular file inside the project root. Otherwise the result is `404 NOT_FOUND` (REQ-033).
+|After resolving symbolic links, the path names a regular file inside the project root, and the resolved path satisfies VR-02 and VR-03 too (SEC-02). Otherwise the result is `404 NOT_FOUND` (REQ-033). The backend reads the file through the resolved path.
 
 |VR-05
 |Size limit

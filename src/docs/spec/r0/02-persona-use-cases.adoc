@@ -47,17 +47,17 @@ The writer repeats steps 4 to 9 until done.
 . The editor asks "Which document do you want to open?" with a path field (REQ-025).
 . The writer enters the path of a document in the project. The use case continues at step 2.
 
-2a. The backend is not reachable:::
-. The editor shows M-01. The use case ends.
+2a. The backend stopped after the editor page was loaded:::
+. The editor shows M-01 and keeps the path field, so the writer can try again once the backend runs (SPEC-04: before the page is loaded, the browser itself reports that the server is unreachable).
 
 2b. The document does not exist or the path is not allowed:::
-. The editor shows M-02. The use case ends.
+. The editor shows M-02 and asks for another path (REQ-025).
 
 2c. The access token is missing or wrong:::
 . The editor shows M-03. The use case ends.
 
 2d. The document is not UTF-8 encoded or exceeds the size limit:::
-. The editor shows M-11. The use case ends.
+. The editor shows M-11 and asks for another path.
 
 2e. A draft with unsaved changes exists for this document (REQ-022):::
 . The editor offers "Restore unsaved changes" and "Discard".

@@ -1,7 +1,7 @@
 /** Line patterns of SUC-05, applied to normalised lines. */
 export const P = {
   PREPROC: /^(ifdef|ifndef|ifeval)::/,
-  PREPROC_SINGLE: /^(ifdef|ifndef)::[^[]*\[.+\]$/,
+  PREPROC_SINGLE: /^(ifdef|ifndef)::[^\[]*\[.+\]$/,
   ENDIF: /^endif::/,
   INCLUDE: /^include::/,
   COMMENT: /^\/\/(?!\/)/,
@@ -19,7 +19,7 @@ export const P = {
   BREAK: /^('{3}|-{3}|\*{3}|<{3})$/,
   CONT: /^\+$/,
   HARDBREAK: /\s\+$/,
-  INLINE: /[*_`#^~+{}[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):/,
+  INLINE: /[*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):/,
   MANPAGE: /^:doctype:\s*manpage$/,
   COMPAT: /^:compat-mode:/,
 } as const;

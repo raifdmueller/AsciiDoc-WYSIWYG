@@ -63,7 +63,7 @@ Asciidoctor.js 3.x serves as *test oracle*: a test runs the classifier over the 
 
 * Good: positions are exact by construction; the round trip is byte-identical (561 of 561 files).
 * Good: the browser bundle stays small in R0.
-* Bad: the classifier can diverge from Asciidoctor on constructs the corpus lacks (R-02). The review on 2026-12-15 found such cases (trailing whitespace after a delimiter, roman-numeral lists); an adversarial test set joins the corpus test (#10). The oracle test limits this to constructs outside the corpus; the corpus grows with every bug report.
+* Bad: the classifier can diverge from Asciidoctor on constructs the corpus lacks (R-02). The review on 2026-12-15 found such cases (trailing whitespace after a delimiter, roman-numeral lists); an adversarial test set joins the corpus test (#10). Story #5 fixed these cases and found one more: Asciidoctor removes preprocessor directives before parsing, so a paragraph continues across `ifdef` and `include` lines without a blank line. The oracle test limits this to constructs outside the corpus; the corpus grows with every bug report.
 * Bad: the oracle depends on Asciidoctor.js; version 4.x currently reports wrong line numbers (R-03). Pin 3.x for the oracle until the regression is fixed.
 * D is the candidate when this ADR is revisited: its reader covers what R1 needs. Its writer would need our escape form (ADR-003), line-stable writing (BR-05) and the hard-break fix; contributing them upstream is preferred to a parallel implementation.
 * The spec deltas from S-1 (CRLF and BOM normalisation, setext titles, man pages, stricter groups) go into SUC-05.
