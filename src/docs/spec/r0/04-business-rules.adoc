@@ -26,7 +26,7 @@
 
 |[[BR-05]]BR-05
 |Stable line breaks
-|Within an edited paragraph, a source line whose words are all unchanged stays byte-identical. Text inserted at the boundary between two lines goes to the end of the earlier line. A line whose words are all deleted is removed. A changed line keeps its leading whitespace.
+|Within an edited paragraph, a source line whose words are all unchanged stays byte-identical. Text inserted at the boundary between two lines goes to the end of the earlier line. A line whose words are all deleted is removed. Lines are never re-wrapped. A _word_ is a run of characters other than space and tab; whitespace between words is not content (SPEC-23). Of repeated words, the editor keeps those that leave the most lines unchanged (<<SUC-05>>). The only change to a line with unchanged words is the line guard of VR-11 rule 3, when a neighbouring line went away.
 |round-trip.feature
 
 |[[BR-06]]BR-06
@@ -46,7 +46,7 @@
 
 |[[BR-09]]BR-09
 |Empty paragraph
-|A paragraph whose text the writer deleted completely is removed on save, together with the blank line after it (or before it, if it is the last block).
+|A paragraph whose text the writer deleted completely is removed on save, together with the blank line after it. If no blank line follows and the paragraph is the last block, the blank line before it goes instead; otherwise only the paragraph's lines go. Exception to BR-02 and BR-03: this blank line is the only byte outside edited lines that the editor changes (SPEC-11).
 |round-trip.feature
 
 |[[BR-10]]BR-10

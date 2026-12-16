@@ -190,7 +190,7 @@ Conflict : text read-only
 
 |VR-10
 |Inline markup (C-09)
-|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Before the test, each escape form of VR-11 is replaced by the neutral placeholder `x`; a leading `+{empty}+` is removed. Replacing (instead of deleting) keeps neighbouring characters apart, so `pass:[({plus}(]` does not become `((`.
+|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Before the test, each escape form of VR-11 is replaced by the neutral placeholder `x`; a leading `+{empty}+` is removed. Replacing (instead of deleting) keeps neighbouring characters apart, so `pass:[({plus}(]` does not become `((`. A `+{empty}+` anywhere but at the start of a line is no escape form.
 
 |VR-11
 |Escape forms
@@ -198,9 +198,18 @@ a|Decided by spike S-1 and ADR-003 (passthrough per word). The serializer writes
 
 . A word without markup characters stays unchanged.
 . In a word with markup characters, each `pass:[+]` becomes `+{plus}+`; each remaining part with markup characters is wrapped as `pass:[++part++]`.
-. If the resulting line would start a block construct (section title, list, admonition, comment, preprocessor or include line, attribute entry, block metadata, delimiter, break, or leading whitespace), it gets the prefix `+{empty}+`.
+. Every written line, not only the first, gets the prefix `+{empty}+` if C-08 would make its group unsupported or end the group before it: a line that matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META`, `P-SETEXT`, `P-DELIM`, `P-PREPROC`, `P-ENDIF` or `P-INCLUDE`, or starts with `//` or whitespace. The first line of the paragraph also gets it if, together with the line below it (inside or after the paragraph), it would form a two-line section title (C-07b) (SPEC-12).
 
-Markup characters are those of `P-INLINE` plus `::`, `;;` and any `scheme:` followed by a non-blank character. Example: `pass:[Use *stars* in C++]` becomes `pass:[Use ++*stars*++ in C{plus}{plus}]`.
+Markup characters are those of `P-INLINE` plus `::`, `;;` and any `scheme:` followed by a non-blank character (case-insensitive). Example: `pass:[Use *stars* in C++]` becomes `pass:[Use ++*stars*++ in C{plus}{plus}]`.
+
+Grammar of a written word (SPEC-03), where `part` contains neither `+` nor whitespace and the leading `+{empty}+` counts only at the start of a line:
+
+[source,ebnf]
+----
+token = [ "{empty}" ] , { plain \| "++" , part , "++" \| "{plus}" } ;
+----
+
+Decoding reads a token once from left to right: `pass:[++part++]` shows `part`, `+{plus}+` shows `pass:[+]`, a leading `+{empty}+` shows nothing. One pass matters: `pass:[++{plus}++]` shows `pass:[{plus}]`, not `pass:[+]`.
 |===
 
 [[message-catalogue]]

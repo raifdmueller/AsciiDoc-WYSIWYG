@@ -57,14 +57,36 @@ Feature: Round trip preserves the source
       | deletes "The second sentence. "                        | The first sentence.\nThe third sentence.                                |
 
   @BR-05
-  Scenario: A changed line keeps its leading whitespace
+  Scenario: Repeated words leave the most lines unchanged
     Given the document contains a paragraph with the lines:
       """
-      Text starts here
-        and continues indented.
+      The first sentence.
+      The second sentence.
+      The third sentence.
       """
-    When the writer replaces "continues" with "goes on"
-    Then the paragraph's second line is "  and goes on indented."
+    When the writer deletes "The second sentence. "
+    Then the paragraph's lines are:
+      """
+      The first sentence.
+      The third sentence.
+      """
+    And the first and the last line are byte-identical to the original
+
+  @BR-05
+  Scenario: Whitespace between words is not content
+    Given the document contains the paragraph "Hello world."
+    When the writer adds a second space between "Hello" and "world."
+    Then the document has no unsaved changes
+
+  @VR-11
+  Scenario: Every written line is protected, not only the first
+    Given the document contains a paragraph with the lines:
+      """
+      Alpha beta.
+      Gamma delta.
+      """
+    When the writer replaces "Gamma" with "-"
+    Then the paragraph's second line is "{empty}- delta."
 
   @BR-04 @REQ-007
   Scenario Outline: Typed markup characters stay literal
@@ -121,6 +143,17 @@ Feature: Round trip preserves the source
 
       Third.
       """
+
+  @BR-09
+  Scenario: An emptied last paragraph takes the blank line before it
+    Given the document contains:
+      """
+      First.
+
+      Last.
+      """
+    When the writer deletes all text of the paragraph "Last."
+    Then the written-back source is "First." followed by the original line ending
 
   @BR-13
   Scenario Outline: File conventions are kept

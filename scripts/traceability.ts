@@ -10,6 +10,7 @@ const FEATURES = [
   "api-security.feature",
   "open-document.feature",
   "edit-paragraph.feature",
+  "round-trip.feature",
 ];
 const FEATURE_DIR = new URL("../src/docs/spec/r0/features/", import.meta.url);
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));

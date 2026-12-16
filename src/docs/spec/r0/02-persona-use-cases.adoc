@@ -88,6 +88,10 @@ The writer repeats steps 4 to 9 until done.
 4g. The writer presses kbd:[Backspace] at the start or kbd:[Delete] at the end of a paragraph:::
 . The editor leaves the text unchanged; paragraphs are never merged (REQ-044).
 
+5a. The writer wants to keep their text outside the editor:::
+. The writer selects "Keep a copy of my text".
+. The editor downloads the written-back source as a file named like the document (REQ-018). The use case continues at step 6.
+
 6a. The document has no unsaved changes:::
 . *Save* is disabled.
 

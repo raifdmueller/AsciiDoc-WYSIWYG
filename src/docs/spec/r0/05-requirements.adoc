@@ -77,8 +77,8 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |UC-01 7a, 8a–8e
 
 |REQ-018
-|When the writer selects "Keep a copy of my text", the editor shall download the written-back source as a file named like the document.
-|UC-01 8a
+|When the writer selects "Keep a copy of my text", the editor shall download the written-back source as a file named like the document. The action is available while the document has unsaved changes.
+|UC-01 5a, 8a
 
 |REQ-019
 |When the writer selects "Load the latest version", the editor shall ask for confirmation, then discard the writer's changes and load the document again.

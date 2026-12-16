@@ -417,15 +417,50 @@ P-INLINE         [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|
 === Processing: display text of a paragraph
 
 The display text joins the source lines with a single space, after removing trailing whitespace of each line.
-Escape forms (VR-11) show the characters they protect: `++word++` shows `word`, `{plus}` shows `+`, and a leading `{empty}` shows nothing.
+Escape forms (VR-11) show the characters they protect: `pass:[++word++]` shows `word`, `+{plus}+` shows `pass:[+]`, and a leading `+{empty}+` shows nothing. Decoding is a single pass (SPEC-03).
 R0 shows the text as stored; it does not apply typographic replacements in the editor.
 
 === Processing: writing back
 
 . Blocks the writer did not edit are written as their original source slice, byte for byte (BR-01, BR-02, BR-03).
-. An edited paragraph is written according to BR-05, using the escape forms of VR-11 (ADR-003) for characters that would otherwise form markup (BR-04).
-. A paragraph whose text the writer deleted completely is removed together with one adjacent blank line (BR-09).
-. Line endings, a byte order mark and the presence of a final newline are preserved (BR-13).
+. For an edited paragraph, the editor splits each source line and the new text into words (BR-05) and decodes the old words (VR-11).
+. It aligns old and new words: it keeps as many old words as possible; of those alignments it takes the one that changes the fewest lines; of those, the one that keeps the earliest old words (SPEC-23).
+. New words that replace deleted words take the place of the first deleted word. New words without a deleted neighbour follow the preceding old word on its line, or start the first line.
+. A line without deleted or new words keeps its bytes. Any other line is rebuilt: kept words in their source form, new words escaped (VR-11 rules 1 and 2), separated by one space, with the line guard where needed (VR-11 rule 3). Its line ending stays.
+. A line left without words is removed. If no line is left, the paragraph is removed with BR-09.
+. A byte order mark and the presence or absence of a final newline stay as they were (BR-13).
+
+The *Session* compares the written-back source with the loaded source: equal means no unsaved changes (REQ-012).
+
+[plantuml, ad-05-write-back, svg]
+----
+@startuml
+title AD-05: Write back an edited paragraph (SUC-05)
+start
+:Split old lines and new text into words;
+:Align words: most kept words,\nthen fewest changed lines,\nthen earliest old words;
+:Place new words: at the first deleted word,\nelse after the preceding old word;
+repeat :Next old line;
+  if (Words deleted or added?) then (no)
+    :Keep the line byte for byte;
+  elseif (Words left?) then (no)
+    :Remove the line;
+  else (yes)
+    :Kept words in source form,\nnew words escaped (VR-11);
+    if (Line would start block syntax?) then (yes)
+      :Prefix {empty};
+    endif
+  endif
+repeat while (More lines?) is (yes)
+if (Any line left?) then (no)
+  :Remove the paragraph and one blank line (BR-09);
+elseif (First line forms a two-line title\nwith the line below?) then (yes)
+  :Prefix {empty};
+endif
+:Keep BOM and final newline (BR-13);
+stop
+@enduml
+----
 
 === Output
 
