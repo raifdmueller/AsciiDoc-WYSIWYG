@@ -5,9 +5,15 @@ import { assert, assertEquals } from "@std/assert";
 import { GapCursor } from "prosemirror-gapcursor";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
-import { CARET_BLOCK, EMPTY_PLACEHOLDER, headingsWithMetadataKept } from "../src/editing.ts";
+import {
+  breaksSectionSequence,
+  EMPTY_PLACEHOLDER,
+  headingsWithMetadataKept,
+} from "../src/editing.ts";
 import { applyStyle } from "../src/styles.ts";
 import { toolbarState } from "../src/toolbar.ts";
+import { REDRAWN } from "../src/editor-view.ts";
+import { corpusFiles, corpusRoots } from "./corpus.ts";
 import { openedInEditor } from "./editor-harness.ts";
 
 const INDEX =
@@ -467,17 +473,13 @@ Deno.test("REQ-057: no transaction changes the level of a heading with other met
   assertEquals(headingsWithMetadataKept(w.state.doc, tr.doc), false);
 });
 
-Deno.test("REQ-082, QS-16: the block with the caret is always laid out", async () => {
+Deno.test("REQ-082, QS-16: a text block drawn after the first rendering is always laid out", async () => {
   const w = await opened();
   w.at("Second paragraph.", 3);
-  const decorations = w.state.plugins
-    .map((p) => p.props.decorations?.call(p, w.state) as DecorationSet | null | undefined)
-    .flatMap((set) => set?.find() ?? []);
-  const caret = decorations.filter((d) =>
-    (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs.class ===
-      CARET_BLOCK
-  );
-  assertEquals(caret.map((d) => d.from), [w.state.selection.$from.before()]);
+  w.chooseStyle(1);
+  const heading = w.state.selection.$from.parent;
+  const [, attrs] = heading.type.spec.toDOM!(heading) as [string, Record<string, string>];
+  assertEquals(attrs.class.split(" "), ["editable", REDRAWN]);
 });
 
 Deno.test("BR-29: after a save with an empty paragraph, the heading after it gets its new style", async () => {
@@ -491,4 +493,33 @@ Deno.test("BR-29: after a save with an empty paragraph, the heading after it get
   await w.save();
   w.at("First steps", 1);
   assertEquals(offered(w), []);
+});
+
+Deno.test("BR-18, BR-24: the style menu offers exactly what the transaction guard lets through", async () => {
+  const { roots } = await corpusRoots();
+  let checked = 0;
+  const differ: string[] = [];
+  for await (const { name, source } of corpusFiles(roots)) {
+    if (!/^={2,6} /m.test(source)) continue;
+    const w = await opened(source);
+    w.state.doc.forEach((node, pos) => {
+      if (node.type.name !== "paragraph" && node.type.name !== "heading") return;
+      if (node.attrs.style === "none") return;
+      w.select(TextSelection.create(w.state.doc, pos + 1));
+      for (const choice of ["normal", 1, 2, 3, 4, 5] as const) {
+        const { nodes } = w.state.schema;
+        const tr = choice === "normal"
+          ? w.state.tr.setNodeMarkup(pos, nodes.paragraph, { blockId: node.attrs.blockId })
+          : w.state.tr.setNodeMarkup(pos, nodes.heading, { ...node.attrs, level: choice });
+        const guard = headingsWithMetadataKept(w.state.doc, tr.doc) &&
+          !breaksSectionSequence(w.state.doc, tr.doc);
+        checked++;
+        if ((applyStyle(w.state, choice) !== null) !== guard) {
+          differ.push(`${name} ${node.textContent.slice(0, 30)} -> ${choice}: guard ${guard}`);
+        }
+      }
+    });
+  }
+  assertEquals(differ.slice(0, 10), []);
+  assert(checked > 10000, `${checked}`);
 });

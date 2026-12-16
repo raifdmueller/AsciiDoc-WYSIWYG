@@ -3,7 +3,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
 import type { Block, ReadContext, Reader } from "../src/model/document.ts";
+import { type Run, toUnits } from "../src/model/inline.ts";
 import { changedRegions, readsBackWhole } from "../src/model/self-check.ts";
+import { hasUnits } from "../src/model/serializer.ts";
 import { Session } from "../src/session.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 import { FakeStore } from "./fake-store.ts";
@@ -167,4 +169,22 @@ Deno.test("SUC-07: a paragraph before a comment and the header is checked with t
   const plan = doc.writer.plan(sequence)!;
   assertEquals(readsBackWhole(classifier, source, doc.blocks, doc.writer, plan), false);
   assertEquals(session.edit(sequence).accepted, false);
+});
+
+Deno.test("REQ-082: regions are matched by both of their anchors", () => {
+  const a = { paragraph: 1, runs: textRuns("A.") };
+  const b = { paragraph: 3, runs: textRuns("B.") };
+  const previous = { anchors: [0, 2, 4], regions: [[], [a], [b], []], headings: new Map() };
+  // Anchor 2 is gone: the region between 0 and 4 is new; the ones before 0 and after 4 are not.
+  const next = { anchors: [0, 4], regions: [[], [a, b], []], headings: new Map() };
+  assertEquals(changedRegions(previous, next), [1]);
+  // A new anchor 3 splits the region between 2 and 4: the region from 2 to 3 is new as well.
+  const split = { anchors: [0, 2, 3, 4], regions: [[], [a], [], [], []], headings: new Map() };
+  assertEquals(changedRegions(previous, split), [2, 3]);
+});
+
+Deno.test("hasUnits agrees with toUnits", () => {
+  for (const runs of [[], textRuns(" \t "), textRuns(" a "), [{ atom: "x", marks: {} }]]) {
+    assertEquals(hasUnits(runs as Run[]), toUnits(runs as Run[]).length > 0);
+  }
 });

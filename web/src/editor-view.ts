@@ -29,6 +29,16 @@ const linkSpec = (inclusive: boolean) => ({
   toDOM: (mark: Mark) => ["span", { class: "link", title: mark.attrs.target }, 0] as const,
 });
 
+/**
+ * REQ-082, QS-16: blocks out of view skip layout (`content-visibility: auto`, app.css). WebKit puts
+ * the caret at the start of a block it has not laid out yet, such as one that a style change or an
+ * undo draws anew. A text block drawn after the editor's first rendering is therefore always laid
+ * out (class `redrawn`); the first rendering keeps the saving for every block.
+ */
+let firstRendering = false;
+export const REDRAWN = "redrawn";
+const textClass = () => firstRendering ? "editable" : `editable ${REDRAWN}`;
+
 export const schema = new Schema({
   nodes: {
     doc: { content: "block*" },
@@ -66,7 +76,7 @@ export const schema = new Schema({
       },
       toDOM: (node) => [
         `h${Math.min(node.attrs.level + 1, 6)}`,
-        { class: "editable", "data-block": String(node.attrs.blockId) },
+        { class: textClass(), "data-block": String(node.attrs.blockId) },
         0,
       ],
     },
@@ -76,7 +86,7 @@ export const schema = new Schema({
       attrs: { blockId: { default: null } },
       content: "inline*",
       marks: "_",
-      toDOM: (node) => ["p", { class: "editable", "data-block": String(node.attrs.blockId) }, 0],
+      toDOM: (node) => ["p", { class: textClass(), "data-block": String(node.attrs.blockId) }, 0],
     },
     /** BR-23, REQ-061: shown with its source, read-only, deleted as a whole. */
     atom: {
@@ -248,6 +258,7 @@ export function mountEditor(
   blocks: ViewBlock[],
   cb: EditorCallbacks,
 ): EditorView {
+  firstRendering = true;
   const view: EditorView = new EditorView(place, {
     state: EditorState.create({
       doc: toProseMirror(blocks),
@@ -267,6 +278,7 @@ export function mountEditor(
       cb.onState?.(view.state);
     },
   });
+  firstRendering = false;
   cb.onState?.(view.state);
   return view;
 }

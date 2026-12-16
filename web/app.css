@@ -112,8 +112,8 @@ main {
   content-visibility: auto;
   contain-intrinsic-size: auto 3em;
 }
-/* QS-16: WebKit puts the caret at the start of a block it has not laid out (editing.ts). */
-.editor .ProseMirror > .caret-block {
+/* QS-16: WebKit puts the caret at the start of a block it has not laid out (editor-view.ts). */
+.editor .ProseMirror > .redrawn {
   content-visibility: visible;
 }
 .editor .editable:focus-within,

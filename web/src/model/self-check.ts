@@ -56,13 +56,21 @@ export function contextBounds(
  * anchors counts as changed, and so does the region before a heading anchor that changed.
  */
 export function changedRegions(previous: Plan, next: Plan): number[] {
-  const key = (p: Plan, k: number) => `${k === 0 ? -1 : p.anchors[k - 1]}:${p.anchors[k] ?? "end"}`;
-  const before = new Map(previous.regions.map((items, k) => [key(previous, k), items]));
+  // Anchors rise, so the regions of both plans are ordered by their closing anchor: one pass finds
+  // the region of `previous` between the same two anchors, without a map (REQ-082).
+  const start = (p: Plan, k: number) => k === 0 ? -1 : p.anchors[k - 1];
+  const end = (p: Plan, k: number) => k < p.anchors.length ? p.anchors[k] : Infinity;
   const changed: number[] = [];
+  let i = 0;
   next.regions.forEach((items, k) => {
-    const old = before.get(key(next, k));
+    const to = end(next, k);
+    while (i < previous.regions.length && end(previous, i) < to) i++;
+    const old = i < previous.regions.length && end(previous, i) === to &&
+        start(previous, i) === start(next, k)
+      ? previous.regions[i]
+      : undefined;
     const same = old !== undefined && old.length === items.length &&
-      old.every((o, i) => sameItem(o, items[i]));
+      old.every((o, j) => sameItem(o, items[j]));
     const heading = k < next.anchors.length ? next.headings.get(next.anchors[k]) : undefined;
     const was = heading === undefined ? undefined : previous.headings.get(next.anchors[k]);
     const headingChanged = heading !== undefined &&

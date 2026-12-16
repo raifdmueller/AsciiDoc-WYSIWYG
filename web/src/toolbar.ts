@@ -7,7 +7,7 @@ import type { MarkType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { formattable, toggleFormat } from "./editing.ts";
 import { linkContext } from "./link.ts";
-import { styleMenu } from "./styles.ts";
+import { styleMenuEnabled } from "./styles.ts";
 
 export type ControlId =
   | "open"
@@ -100,7 +100,7 @@ export function toolbarState(
     let active = mark !== undefined && markActive(state, mark);
     if (mark !== undefined) enabled = format;
     if (id === "link") [enabled, active] = [link !== "none", link === "edit"];
-    if (id === "style") enabled = !readOnly && styleMenu(state).enabled;
+    if (id === "style") enabled = !readOnly && styleMenuEnabled(state);
     if (id === "undo") enabled = !readOnly && undoDepth(state) > 0;
     if (id === "redo") enabled = !readOnly && redoDepth(state) > 0;
     result[id] = { enabled, active };

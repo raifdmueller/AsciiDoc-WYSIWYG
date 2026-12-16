@@ -80,7 +80,6 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     linkTextInput(opts.onHint),
     plainTextInput(opts.onHint),
     placeholder(),
-    caretBlock(),
   ];
 }
 
@@ -187,9 +186,10 @@ export function transactionGuard(onHint: HintSink): Plugin {
       if (!tr.docChanged) return true;
       const before = state.doc;
       const after = tr.doc;
+      const span = changedSpan(before, after);
       if (
-        fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after) &&
-        !breaksSectionSequence(before, after)
+        fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after, span) &&
+        !breaksSectionSequence(before, after, span)
       ) {
         return true;
       }
@@ -199,45 +199,89 @@ export function transactionGuard(onHint: HintSink): Plugin {
   });
 }
 
+/**
+ * The top-level blocks a transaction changed: `before` from `start` to `beforeEnd` became `after`
+ * from `start` to `afterEnd`. Blocks outside are the same nodes (ProseMirror keeps them); a block
+ * that only looks the same makes the span larger, never wrong. Keeps the checks per keystroke
+ * local (REQ-082).
+ */
+export interface Span {
+  start: number;
+  beforeEnd: number;
+  afterEnd: number;
+}
+
+function changedSpan(before: PMNode, after: PMNode): Span {
+  const n = Math.min(before.childCount, after.childCount);
+  let start = 0;
+  while (start < n && before.child(start) === after.child(start)) start++;
+  let end = 0;
+  while (
+    end < n - start &&
+    before.child(before.childCount - 1 - end) === after.child(after.childCount - 1 - end)
+  ) end++;
+  return { start, beforeEnd: before.childCount - end, afterEnd: after.childCount - end };
+}
+
 /** BR-18, REQ-057: every heading with metadata is still a heading with text, at a level it may have. */
-export function headingsWithMetadataKept(before: PMNode, after: PMNode): boolean {
+export function headingsWithMetadataKept(
+  before: PMNode,
+  after: PMNode,
+  span = changedSpan(before, after),
+): boolean {
   const kept = new Map<number, PMNode>();
-  after.forEach((node) => {
+  for (let i = span.start; i < span.afterEnd; i++) {
+    const node = after.child(i);
     if (node.type.name === "heading" && node.attrs.blockId !== null) {
       kept.set(node.attrs.blockId, node);
     }
-  });
-  let ok = true;
-  before.forEach((node) => {
-    if (node.type.name !== "heading" || node.attrs.style === "all") return;
+  }
+  for (let i = span.start; i < span.beforeEnd; i++) {
+    const node = before.child(i);
+    if (node.type.name !== "heading" || node.attrs.style === "all") continue;
     const now = kept.get(node.attrs.blockId);
-    if (now === undefined || now.content.size === 0) ok = false;
-    else if (node.attrs.style === "none" && now.attrs.level !== node.attrs.level) ok = false;
-  });
-  return ok;
+    if (now === undefined || now.content.size === 0) return false;
+    if (node.attrs.style === "none" && now.attrs.level !== node.attrs.level) return false;
+  }
+  return true;
 }
 
+export const isSectionHeading = (node: PMNode) =>
+  node.type.name === "heading" || node.type.name === "fixedHeading";
+
 /**
- * BR-24: the headings whose level is more than one deeper than the heading before them (the
- * document title is level 0), by their place among the headings and their key.
+ * BR-24: the headings from block `from` to `to`, and the first heading after `to`, whose level is
+ * more than one deeper than the heading before them (the document title, which comes first, is
+ * level 0), by their key and level.
  */
-function sectionBreaks(doc: PMNode): Set<string> {
-  const breaks = new Set<string>();
-  // The document title comes first: the sequence starts at level 0.
+function sectionBreaks(doc: PMNode, from: number, to: number): Set<string> {
   let previous = 0;
-  doc.forEach((node) => {
-    const name = node.type.name;
-    if (name !== "heading" && name !== "fixedHeading") return;
+  for (let i = from - 1; i >= 0; i--) {
+    if (isSectionHeading(doc.child(i))) {
+      previous = doc.child(i).attrs.level;
+      break;
+    }
+  }
+  const breaks = new Set<string>();
+  for (let i = from; i < doc.childCount; i++) {
+    const node = doc.child(i);
+    if (!isSectionHeading(node)) continue;
     if (node.attrs.level > previous + 1) breaks.add(`${node.attrs.blockId}:${node.attrs.level}`);
     previous = node.attrs.level;
-  });
+    // Past the changed blocks, only the first heading can change: its previous level is new.
+    if (i >= to) break;
+  }
   return breaks;
 }
 
 /** BR-24: `after` has a heading that skips a level which did not skip it in `before`. */
-export function breaksSectionSequence(before: PMNode, after: PMNode): boolean {
-  const old = sectionBreaks(before);
-  return [...sectionBreaks(after)].some((b) => !old.has(b));
+export function breaksSectionSequence(
+  before: PMNode,
+  after: PMNode,
+  span = changedSpan(before, after),
+): boolean {
+  const old = sectionBreaks(before, span.start, span.beforeEnd);
+  return [...sectionBreaks(after, span.start, span.afterEnd)].some((b) => !old.has(b));
 }
 
 /** The blocks other than paragraphs and editable headings are the same, in the same order. */
@@ -437,30 +481,6 @@ export function uniqueKeys(firstFree: number): Plugin {
         pos += node.nodeSize;
       });
       return tr.docChanged ? tr.setMeta(key, next) : null;
-    },
-  });
-}
-
-/** The class of the block that holds the caret; app.css always lays it out. */
-export const CARET_BLOCK = "caret-block";
-
-/**
- * REQ-082, QS-16: blocks out of view skip layout (`content-visibility: auto`). WebKit puts the caret
- * at the start of a block it has not laid out, such as one redrawn by a style change or an undo. The
- * block with the caret is therefore always laid out.
- */
-function caretBlock(): Plugin {
-  return new Plugin({
-    props: {
-      decorations(state) {
-        const { $head } = state.selection;
-        if ($head.depth === 0) return null;
-        const from = $head.before(1);
-        const node = state.doc.child($head.index(0));
-        return DecorationSet.create(state.doc, [
-          Decoration.node(from, from + node.nodeSize, { class: CARET_BLOCK }),
-        ]);
-      },
     },
   });
 }

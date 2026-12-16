@@ -154,7 +154,7 @@ export class SourceWriter {
         const anchor = inPlace &&
           ("paragraph" in item
             ? this.isEditable(hint) && this.isUnchanged(hint, item.runs)
-            : this.isHeading(hint) && toUnits(item.runs).length > 0);
+            : this.isHeading(hint) && hasUnits(item.runs));
         if (!anchor) {
           regions[regions.length - 1].push(item);
           continue;
@@ -344,6 +344,11 @@ export class SourceWriter {
     this.unchanged.set(id, { runs, same });
     return same;
   }
+}
+
+/** Whether `runs` hold a unit: `toUnits(runs).length > 0`, without building the units (REQ-082). */
+export function hasUnits(runs: readonly Run[]): boolean {
+  return runs.some((r) => "atom" in r || /\S/.test(r.text));
 }
 
 /** Same units, so the same source (whitespace between units is not content). */
