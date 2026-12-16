@@ -4,7 +4,10 @@
     "jsr:@std/assert@1": "1.0.19",
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "npm:@asciidoctor/core@3.0.4": "3.0.4",
-    "npm:playwright-core@1.63.0": "1.63.0"
+    "npm:playwright-core@1.63.0": "1.63.0",
+    "npm:prosemirror-model@1.25.13": "1.25.13",
+    "npm:prosemirror-state@1.4.4": "1.4.4",
+    "npm:prosemirror-view@1.44.4": "1.44.4"
   },
   "jsr": {
     "@std/assert@1.0.19": {
@@ -78,9 +81,40 @@
         "wrappy"
       ]
     },
+    "orderedmap@2.1.1": {
+      "integrity": "sha512-TvAWxi0nDe1j/rtMcWcIj94+Ffe6n7zhow33h40SKxmsmozs6dz/e+EajymfoFcHd7sxNn8yHM8839uixMOV6g=="
+    },
     "playwright-core@1.63.0": {
       "integrity": "sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==",
       "bin": true
+    },
+    "prosemirror-model@1.25.13": {
+      "integrity": "sha512-MlDMWGjYXaYOeCiO17jcybntCOzPnN+97U0809ke2QsgPtxW3n5/sD6ZKyJONUgMw1iP93ohZTjeKjnRJ7L6kQ==",
+      "dependencies": [
+        "orderedmap"
+      ]
+    },
+    "prosemirror-state@1.4.4": {
+      "integrity": "sha512-6jiYHH2CIGbCfnxdHbXZ12gySFY/fz/ulZE333G6bPqIZ4F+TXo9ifiR86nAHpWnfoNjOb3o5ESi7J8Uz1jXHw==",
+      "dependencies": [
+        "prosemirror-model",
+        "prosemirror-transform",
+        "prosemirror-view"
+      ]
+    },
+    "prosemirror-transform@1.13.0": {
+      "integrity": "sha512-vWI7Z5+bhUhc7Ntx4zLAUKKUMTMBEFtDXLU33fiWqOcyq3TMZhB0TRtQwWVVJPf45rGAB6DRxc26EJa+PaGdAA==",
+      "dependencies": [
+        "prosemirror-model"
+      ]
+    },
+    "prosemirror-view@1.44.4": {
+      "integrity": "sha512-en23VTenVnc5O2Mes9akMWcwuzVBSP32RLqRVH9n/aHqiVuz1dkQdDBPuE+S20HLVe7C2n66rrCgFBoHzJ7fOg==",
+      "dependencies": [
+        "prosemirror-model",
+        "prosemirror-state",
+        "prosemirror-transform"
+      ]
     },
     "unxhr@1.2.0": {
       "integrity": "sha512-6cGpm8NFXPD9QbSNx0cD2giy7teZ6xOkCUH3U89WKVkL9N9rBrWjlCwhR94Re18ZlAop4MOc3WU1M3Hv/bgpIw=="
@@ -93,7 +127,10 @@
     "dependencies": [
       "jsr:@std/assert@1",
       "npm:@asciidoctor/core@3.0.4",
-      "npm:playwright-core@1.63.0"
+      "npm:playwright-core@1.63.0",
+      "npm:prosemirror-model@1.25.13",
+      "npm:prosemirror-state@1.4.4",
+      "npm:prosemirror-view@1.44.4"
     ]
   }
 }

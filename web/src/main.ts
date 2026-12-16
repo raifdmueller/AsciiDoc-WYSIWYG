@@ -1,30 +1,56 @@
-/** Browser entry: composes Session, API Client and view (walking skeleton, #4). */
+/** Browser entry: composes Session, API Client and Editor View (arc42 chapter 5). */
+import type { EditorView } from "prosemirror-view";
 import { ApiClient } from "./api-client.ts";
+import { mountEditor } from "./editor-view.ts";
 import { readLaunch } from "./launch.ts";
 import { MESSAGES } from "./messages.ts";
-import { startSession, type ViewState } from "./session.ts";
+import { Session, type ViewState } from "./session.ts";
 
 const launch = readLaunch(location.hash, sessionStorage);
 history.replaceState(null, "", location.pathname + launch.cleanFragment);
 
-const state = await startSession(
-  launch.token,
-  new ApiClient(launch.token ?? ""),
-);
-render(state);
+const session = new Session(new ApiClient(launch.token ?? ""));
+const el = {
+  project: document.getElementById("project")!,
+  path: document.getElementById("path")!,
+  message: document.getElementById("message")!,
+  form: document.getElementById("open-form") as HTMLFormElement,
+  input: document.getElementById("open-path") as HTMLInputElement,
+  hint: document.getElementById("hint")!,
+  editor: document.getElementById("editor")!,
+};
+let editor: EditorView | null = null;
+
+el.form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const path = el.input.value.trim();
+  if (path === "") return;
+  document.body.dataset.state = "loading";
+  render(await session.open(path));
+});
+
+render(await session.start(launch.token, launch.doc));
 
 function render(state: ViewState) {
-  const project = document.getElementById("project")!;
-  const main = document.getElementById("main")!;
-  if (state.kind === "ready") {
-    project.textContent = state.projectName;
-    main.textContent = "";
-  } else {
-    const message = document.createElement("p");
-    message.className = "message";
-    message.setAttribute("role", "alert");
-    message.textContent = MESSAGES[state.message];
-    main.replaceChildren(message);
+  show(el.message, "message" in state ? state.message : undefined);
+  show(el.hint, state.kind === "document" ? state.hint : undefined);
+  el.form.hidden = state.kind !== "ask-path";
+  if (state.kind !== "message") el.project.textContent = state.projectName;
+  editor?.destroy();
+  editor = null;
+  el.path.textContent = "";
+  if (state.kind === "document") {
+    el.path.textContent = state.path;
+    editor = mountEditor(el.editor, state.blocks);
+    history.replaceState(null, "", `${location.pathname}#doc=${encodeURIComponent(state.path)}`);
   }
+  if (state.kind === "ask-path") el.input.focus();
   document.body.dataset.state = state.kind;
+}
+
+function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined) {
+  target.hidden = message === undefined;
+  target.textContent = message === undefined ? "" : MESSAGES[message];
+  if (message !== undefined) target.dataset.message = message;
+  else delete target.dataset.message;
 }

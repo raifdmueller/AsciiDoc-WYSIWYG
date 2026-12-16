@@ -1,37 +1,37 @@
-// UC-01 step 1-2, SUC-02, M-01, M-03: the session connects to the document store and decides what the writer sees.
+// UC-01 steps 1-2, SUC-02, M-01, M-03: connecting to the document store.
 import { assertEquals } from "@std/assert";
-import type { Connection, DocumentStore } from "../src/document-store.ts";
-import { startSession } from "../src/session.ts";
+import { Session } from "../src/session.ts";
+import { FakeStore } from "./fake-store.ts";
 
-const store = (result: Connection): DocumentStore => ({ connect: () => Promise.resolve(result) });
-
-Deno.test("SUC-02: a reachable backend shows the project name", async () => {
-  const view = await startSession("tok", store({ ok: true, projectName: "my-docs", mode: "wiki" }));
-  assertEquals(view, { kind: "ready", projectName: "my-docs" });
-});
-
-Deno.test("M-01: an unreachable backend shows M-01", async () => {
-  assertEquals(await startSession("tok", store({ ok: false, reason: "unreachable" })), {
-    kind: "message",
-    message: "M-01",
+Deno.test("SUC-02: a reachable backend without a document asks for a path", async () => {
+  assertEquals(await new Session(new FakeStore()).start("tok", null), {
+    kind: "ask-path",
+    projectName: "docs",
   });
 });
 
-Deno.test("M-03: a rejected link shows M-03", async () => {
-  assertEquals(await startSession("tok", store({ ok: false, reason: "rejected" })), {
-    kind: "message",
-    message: "M-03",
-  });
+Deno.test("M-01: a backend that is unreachable at start shows M-01", async () => {
+  const store = new FakeStore();
+  store.connection = { ok: false, reason: "unreachable" };
+  assertEquals(await new Session(store).start("tok", null), { kind: "message", message: "M-01" });
 });
 
 Deno.test("M-03: without a token the store is not asked", async () => {
+  const store = new FakeStore();
   let asked = false;
-  const spy: DocumentStore = {
-    connect: () => {
-      asked = true;
-      return Promise.resolve({ ok: true, projectName: "x", mode: "wiki" });
-    },
+  store.connect = () => {
+    asked = true;
+    return Promise.resolve(store.connection);
   };
-  assertEquals(await startSession(null, spy), { kind: "message", message: "M-03" });
+  assertEquals(await new Session(store).start(null, null), { kind: "message", message: "M-03" });
   assertEquals(asked, false);
+});
+
+Deno.test("M-03: a token rejected while loading ends the session", async () => {
+  const store = new FakeStore();
+  store.failures.set("a.adoc", "rejected");
+  assertEquals(await new Session(store).start("tok", "a.adoc"), {
+    kind: "message",
+    message: "M-03",
+  });
 });

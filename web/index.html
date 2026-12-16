@@ -10,7 +10,20 @@
   <body data-state="loading">
     <header>
       <span id="project" class="project"></span>
+      <span id="path" class="path"></span>
     </header>
-    <main id="main" aria-live="polite"></main>
+    <main>
+      <p id="message" class="message" role="alert" hidden></p>
+      <form id="open-form" class="open-form" hidden>
+        <label for="open-path">Which document do you want to open?</label>
+        <div class="open-row">
+          <input id="open-path" name="path" type="text" autocomplete="off" spellcheck="false"
+            placeholder="docs/index.adoc">
+          <button type="submit">Open</button>
+        </div>
+      </form>
+      <p id="hint" class="hint" role="status" hidden></p>
+      <div id="editor" class="editor"></div>
+    </main>
   </body>
 </html>

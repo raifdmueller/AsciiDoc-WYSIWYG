@@ -23,7 +23,7 @@ function describe(b: Block): string {
   }
 }
 
-Deno.test("open-document.feature: Title, headings and plain paragraphs are shown formatted", () => {
+Deno.test("SUC-05: title, headings and plain paragraphs", () => {
   assertEquals(
     summary("= User Guide\n\n== Getting started\n\nInstall the tool first.\nThen start it.\n"),
     [
@@ -153,7 +153,7 @@ Deno.test("SUC-05 C-07: section titles with = and # set the level", () => {
   ]);
 });
 
-Deno.test("open-document.feature: Two-line section titles are shown as headings", () => {
+Deno.test("SUC-05 C-07b: two-line section titles", () => {
   assertEquals(summary("Getting started\n---------------\n\nInstall the tool first.\n"), [
     "heading1:Getting started@1-2",
     "plain:Install the tool first.@4-4",
@@ -196,7 +196,7 @@ Deno.test("SUC-05 C-08: a) is not a list in Asciidoctor and stays a paragraph", 
   assertEquals(summary("a) first"), ["plain:a) first@1-1"]);
 });
 
-Deno.test("open-document.feature: Paragraphs with inline markup are read-only", async (t) => {
+Deno.test("SUC-05 C-09: paragraphs with inline markup are not plain", async (t) => {
   const cases = [
     "This is *important*.",
     "Use the `run` command.",
@@ -225,7 +225,7 @@ Deno.test("SUC-05: display text joins lines with one space after trimming line e
   assertEquals(summary("First line   \nsecond line\t\n"), ["plain:First line second line@1-2"]);
 });
 
-Deno.test("open-document.feature: A man page is read-only as a whole", () => {
+Deno.test("SUC-05 C-00: a man page is unsupported as a whole", () => {
   assertEquals(summary("= tool(1)\n:doctype: manpage\n\n== NAME\n\ntool - does things\n"), [
     "unsupported@1-6",
   ]);

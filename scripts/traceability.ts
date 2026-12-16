@@ -1,10 +1,11 @@
 /**
  * Fails when a Gherkin scenario has no test, or a test names a scenario that does not exist.
- * A test covers a scenario when its name contains "<feature file>: <scenario name>".
+ * A test covers a scenario when its name contains "<feature file>: <scenario name>",
+ * optionally followed by a suffix in parentheses.
  * Scenarios that need a later story are listed in PENDING with that story's issue.
  */
 
-const FEATURES = ["start-backend.feature", "api-security.feature"];
+const FEATURES = ["start-backend.feature", "api-security.feature", "open-document.feature"];
 const FEATURE_DIR = new URL("../src/docs/spec/r0/features/", import.meta.url);
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
@@ -26,7 +27,10 @@ let tests = "";
 for (const dir of TEST_DIRS) tests += await readTests(dir);
 
 const cited = new Set(
-  [...tests.matchAll(/"((?:[\w-]+)\.feature: [^"]+)"/g)].map((m) => m[1]),
+  // A suffix in parentheses, e.g. " (browser)", marks a second test of the same scenario.
+  [...tests.matchAll(/"((?:[\w-]+)\.feature: [^"]+)"/g)].map((m) =>
+    m[1].replace(/ \([^)]*\)$/, "")
+  ),
 );
 const problems: string[] = [];
 for (const s of scenarios) {
