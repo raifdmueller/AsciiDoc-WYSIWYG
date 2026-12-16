@@ -107,7 +107,7 @@
 |Section IDs (BR-29) are derived in the browser without Asciidoctor. An ID that differs from Asciidoctor's silently breaks cross references, also from other documents (A-07, F-16).
 |medium
 |medium
-|VR-16 derives only certain IDs and makes other headings read-only; a corpus test compares every certain ID with Asciidoctor.js. R4 (includes, attributes) must revisit VR-16.
+|VR-16 derives only certain IDs and makes other headings read-only; a corpus test compares every certain ID with Asciidoctor.js (#32: 1,804 certain IDs agree, 411 headings stay read-only). R4 (includes, attributes) must revisit VR-16.
 
 |R-18
 |The editor's own reader checks the canonical writer's output, so a reader bug can approve its own mistake (A-13).
@@ -132,6 +132,12 @@
 |medium
 |medium
 |CI measures and reports WebKit on every pull request; Safari is checked by hand with the test charter (decision 2026-12-16). Documents of usual size stay far below 1 MiB. A virtualized editor document is the fallback if Safari proves too slow.
+
+|R-22
+|A heading that appears or disappears renumbers the later headings of the same title (`_output_2` becomes `_output_3`). Cross references to them then point elsewhere, without a warning. BR-29 covers only headings whose own text changes. Found in #32 by the corpus simulation: 3 of 1,204 random heading edits.
+|low
+|medium
+|The corpus simulation fails on every other ID change. #38 asks the product owner to choose: anchor lines on the renumbered headings, refusing the style change, or accepting it.
 |===
 
 == Technical debt
