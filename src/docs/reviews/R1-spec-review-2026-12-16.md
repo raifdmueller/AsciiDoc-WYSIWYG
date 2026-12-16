@@ -48,7 +48,7 @@ No finding was rejected. Three needed a product decision (below). The rest were 
 | Fagan F-15 list gaps | minor | Fixed: REQ-063 to REQ-067, C-10 first item, BR-25 split markers, UC-05 1d, 3a, 5a, 8c, *a, *b; scenarios added |
 | Fagan F-16 section ID derivation | minor | Fixed: VR-16, BR-29, C-07; oracle scenario; risk R-17 |
 | Fagan F-17 paste gaps, scenario contradicts REQ-052 | minor | Fixed: REQ-052; REQ-054 scenario rewritten at model level |
-| Fagan F-18 Gherkin coverage | minor | Partly fixed: every REQ now has a scenario. The remaining cases (formatting in headings and items, level 6 and two-line headings, atoms other than xref, M-17, keyboard-only tree, 403) are acceptance tasks of the matching R1 stories |
+| Fagan F-18 Gherkin coverage | minor | Partly fixed: every REQ now has a scenario. The remaining cases (formatting in headings and items, level 6 and two-line headings, atoms other than xref, M-17, keyboard-only tree, 403) are acceptance tasks of the matching R1 stories (#28 to #34, #18) |
 | Fagan F-19 SUC-04-R1 against OpenAPI | minor | Fixed: `Version` schema, example version 0.2.0 |
 | Fagan F-20 listing rules | minor | Fixed: SUC-06 applies VR-01 to VR-04, code point sort, tree order and filter (REQ-068) |
 | Fagan F-21 alignment cost | minor | Fixed: per-block fallback above 20,000 words (SUC-07); REQ-082; risk R-16 |
@@ -58,7 +58,7 @@ No finding was rejected. Three needed a product decision (below). The rest were 
 | Fagan F-25 drafts cannot be merged | question | Decided: OQ-R1-3 |
 | OWASP S-01 link targets navigable | medium | Fixed: REQ-081, T-017, scenario |
 | OWASP S-02 merge saved unseen | medium | Fixed by OQ-R1-2 |
-| OWASP S-03 draft loss on switching | medium | Fixed: BR-30, M-20, REQ-069, scenario; `DraftStore.save` reports failure, implemented in the switching story; risk R-19 |
+| OWASP S-03 draft loss on switching | medium | Fixed: BR-30, M-20, REQ-069, scenario; `DraftStore.save` reports failure, implemented in #34; risk R-19 |
 | OWASP S-04 `latest` path rules and revision | low | Fixed: SUC-04-R1 uses the load function, revision of the same bytes; SUC-08 checks the revision |
 | OWASP S-05 weak merge post-check | medium | Fixed: SUC-08 compares the whole block sequence; scenarios with duplicate paragraphs and deletions; risk R-15 |
 | OWASP S-06 unbounded browser work | medium | Fixed by OQ-R1-4: REQ-082 to REQ-086, linear-time reader scenario, T-018 |
@@ -69,23 +69,23 @@ No finding was rejected. Three needed a product decision (below). The rest were 
 | OWASP S-11 listing cost, BR-27 not access control, M-18 | low | Fixed: SUC-06 order and one listing at a time (503 BUSY), BR-27 note, M-18 reworded |
 | OWASP S-12 drafts and history | info | Accepted risk in arc42 8.2 |
 | ATAM A-01 to A-03 | non-risk | Noted; the S-6 and S-7 simulations become permanent tests (arc42 8.3) |
-| ATAM A-04 merge without evidence | high | Merge property test is the first task of the merge story; merge stays off until it is green (R-15, ADR-009) |
+| ATAM A-04 merge without evidence | high | Merge property test is the first task of #18; merge stays off until it is green (R-15, ADR-009) |
 | ATAM A-05 drafts cannot be merged | high | Decided: OQ-R1-3; `base` defined in SUC-08 (R-19) |
 | ATAM A-06 per-edit cost | high | Fixed by OQ-R1-4: QS-16, REQ-082, region-local self-check (R-16) |
 | ATAM A-07 BR-29 freezes headings, ID derivation | medium | Fixed: anchor-only metadata allows level changes; VR-16 with read-only fallback; oracle test (R-17) |
-| ATAM A-08 headings, `//-`, hidden blocks, undo across saves | medium | Specified in SUC-07; the corpus simulation for these cases is the first task of the structure story (ADR-007 note) |
+| ATAM A-08 headings, `//-`, hidden blocks, undo across saves | medium | Specified in SUC-07; the corpus simulation for these cases is the first task of #29, #32 and #33 (ADR-007 note) |
 | ATAM A-09 `latest` with a dirty working copy | medium | Fixed: no `latest` then (SUC-04-R1); scenario |
-| ATAM A-10 storage port for R3 and R6 | medium | Port extension recorded in R-14 and arc42 5; implemented in the first R1 story |
+| ATAM A-10 storage port for R3 and R6 | medium | Port extension recorded in R-14 and arc42 5; implemented in #27 |
 | ATAM A-11 hostile content | medium | Fixed: T-017 to T-019, REQ-081, REQ-087, limits |
-| ATAM A-12 orphaned promises | low | Fixed: R-05, R-07, R-09 reworded; recovery after a crash is a backlog item |
-| ATAM A-13 reader approves its own mistake | high | Oracle and writer fuzz set on every PR, definition of done of the formatting story (R-18) |
+| ATAM A-12 orphaned promises | low | Fixed: R-05, R-07, R-09 reworded; recovery after a crash is #36 (Could) |
+| ATAM A-13 reader approves its own mistake | high | Oracle and writer fuzz set on every PR, definition of done of #28 (R-18) |
 | ATAM A-14 merge depends on diff locality | medium | Changed-lines budget scenario (round-trip-r1.feature), QS-17 |
 | ATAM A-15 Session hotspot | medium | Placement in `web/src/model/` recorded in arc42 5 |
 | ATAM A-16 canonical writing against byte fidelity | tradeoff | Accepted; QS-04 reworded, arc42 8.6 |
 | ATAM A-17 merge success rate | tradeoff | QS-18 with a proposed measure from the merge story |
 | ATAM A-18 empty paragraphs, moves | tradeoff | Accepted earlier by the product owner (ADR-007) |
 | ATAM A-19 chapter 10 lacks R1 | drift | Fixed: QS-16 to QS-23, QS-04, QS-06, QS-09 |
-| ATAM A-20 chapter 5 lacks R1 | drift | Fixed in text; each story updates the Bausteinsicht model when it builds its block |
+| ATAM A-20 chapter 5 lacks R1 | drift | Fixed in text; each story updates the Bausteinsicht model when it builds its block; checked in #35 |
 | ATAM A-21 chapter 6 | drift | R1 activity diagrams linked; sequence diagrams follow with their stories |
 | ATAM A-22 chapter 8 | drift | Fixed: threats, mitigations, error handling, source preservation, wording, test concept; glossary in chapter 12 |
 | ATAM A-23 ADR status | drift | ADR-007 and ADR-008 amended. ADR-001 to ADR-004 and ADR-006 are still "Proposed" although R0 builds on them: question to the product owner |
@@ -95,3 +95,7 @@ No finding was rejected. Three needed a product decision (below). The rest were 
 ## New risks in arc42 chapter 11
 
 R-15 (merge without evidence), R-16 (per-keystroke cost), R-17 (section IDs), R-18 (reader checks its own writer), R-19 (browser storage and outdated drafts).
+
+## Backlog
+
+Epic #26 with stories #27 to #36, plus #18 (merge), #20 (performance, now Must) and #21 (layer boundaries). `scripts/traceability.ts` lists every R1 scenario as pending on its story.
