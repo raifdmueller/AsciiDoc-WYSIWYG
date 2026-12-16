@@ -436,7 +436,7 @@ Feature: Structure text with paragraphs and headings
 
   @REQ-085 @BR-28
   Scenario: Undo keeps the last 200 edits
-    When the writer makes 201 separate edits
-    And the writer presses Ctrl+Z 201 times
+    When the writer makes 221 separate edits
+    And the writer presses Ctrl+Z 221 times
     Then the first edit is still in the document
     And Undo is disabled

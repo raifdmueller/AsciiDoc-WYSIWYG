@@ -68,7 +68,7 @@ The R0 rules BR-01 to BR-15 stay in force, with the changes listed in chapter 1.
 
 |[[BR-28]]BR-28
 |Undo history
-|Undo and redo cover the last 200 edits since the document was loaded, also across saves. Loading a document, also the latest version, and a merge (REQ-072) start an empty history. The history is not part of the draft.
+|Undo and redo cover at least the last 200 edits since the document was loaded, also across saves. Older edits are dropped in batches: the history never holds more than 220. Loading a document, also the latest version, and a merge (REQ-072) start an empty history. The history is not part of the draft.
 |structure-text.feature
 
 |[[BR-29]]BR-29

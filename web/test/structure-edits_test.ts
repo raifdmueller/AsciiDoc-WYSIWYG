@@ -151,6 +151,7 @@ function regionLines(blocks: Block[], plan: Plan, lines: number): [number, numbe
 Deno.test("round-trip-r1.feature: Random structural edits stay local and correct", async (t) => {
   const next = random(2916);
   const failures: string[] = [];
+  const overBudget: string[] = [];
   const counts: Record<string, number> = { written: 0, refused: 0, oracle: 0 };
   const worst: Record<string, number> = {};
   for await (const { name, source } of corpusFiles(roots)) {
@@ -190,7 +191,7 @@ Deno.test("round-trip-r1.feature: Random structural edits stay local and correct
       }
       worst[kind] = Math.max(worst[kind] ?? 0, diff.changed);
       if (diff.changed > BUDGET[kind]) {
-        failures.push(`${name} ${kind}: ${diff.changed} lines changed`);
+        overBudget.push(`${name} ${kind}: ${diff.changed} lines changed`);
       }
       // Asciidoctor reads every editable paragraph as the classifier does (one kind per file).
       if (k === counts.written % KINDS.length) {
@@ -202,6 +203,9 @@ Deno.test("round-trip-r1.feature: Random structural edits stay local and correct
     });
   }
   await t.step(`written ${JSON.stringify(counts)}, worst ${JSON.stringify(worst)}`, () => {});
+  await t.step("round-trip-r1.feature: Changed lines stay within the budget", () => {
+    assertEquals(overBudget.slice(0, 10), []);
+  });
   assertEquals(failures.slice(0, 10), []);
   assert(counts.written > 1000, JSON.stringify(counts));
   assert(counts.refused < counts.written / 50, JSON.stringify(counts));

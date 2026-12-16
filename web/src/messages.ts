@@ -5,7 +5,6 @@ export const MESSAGES = {
   "M-03": "This link is no longer valid. Please ask your administrator for a new link.",
   "M-04": "This document contains nothing you can edit yet.",
   "M-05": "This part cannot be edited yet.",
-  "M-06": "New paragraphs will be possible in a later version.",
   "M-07":
     "Someone else changed this document while you were editing. Your changes are not saved yet.",
   "M-08":
@@ -18,6 +17,7 @@ export const MESSAGES = {
   "M-12": "Your text is too large to be saved. Please shorten it or keep a copy.",
   "M-13": "You have unsaved changes from an earlier visit.",
   "M-19": "This change is not possible here yet. Your text stays as it was.",
+  "M-21": "This text is too long to paste at once. Please paste at most 5,000 lines.",
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
 } as const;

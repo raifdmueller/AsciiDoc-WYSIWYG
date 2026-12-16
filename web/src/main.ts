@@ -140,6 +140,8 @@ function notify(notice: Notice | undefined) {
 async function saveNow() {
   if (!session.isDirty || session.isReadOnly) return;
   notify(undefined);
+  // The text is read-only while saving, which takes the focus away; the writer gets it back.
+  const focused = editor?.hasFocus() ?? false;
   const pending = session.save();
   el.status.textContent = "Saving…";
   el.save.disabled = true;
@@ -148,24 +150,30 @@ async function saveNow() {
   const view = await pending;
   if (view === null) return;
   if (view.ok) {
-    const scroll = scrollY;
-    mountBlocks(view.blocks);
-    scrollTo(0, scroll);
+    // BR-28: the editor stays, with its undo history, unless its blocks had to be read anew.
+    if (view.kept === true) refreshEditable();
+    else {
+      const scroll = scrollY;
+      mountBlocks(view.blocks);
+      scrollTo(0, scroll);
+    }
     showDirty(false);
     el.status.textContent = "Saved";
+    if (focused) editor?.focus();
     return;
   }
   notify(view.notice);
   showDirty(session.isDirty);
   refreshEditable();
+  if (focused) editor?.focus();
 }
 
 function mountBlocks(blocks: ViewBlock[]) {
   editor?.destroy();
   editor = mountEditor(el.editor, blocks, {
     onHint: (hint) => show(el.hint, hint),
-    onContentChange: (contents) => {
-      const result = session.edit(contents);
+    onContentChange: (sequence) => {
+      const result = session.edit(sequence);
       if (result.accepted) show(el.hint, undefined);
       showDirty(result.dirty);
       return result.accepted;

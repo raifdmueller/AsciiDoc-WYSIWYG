@@ -1,25 +1,45 @@
 /**
- * Editing rules of R0 (ADR-004): one transaction guard enforces what the writer may change,
- * whatever the input path (keyboard, paste, drop, IME). Only the text inside paragraphs may change.
+ * Editing rules (ADR-004, ADR-007): one transaction guard enforces what the writer may change,
+ * whatever the input path (keyboard, paste, drop, IME). Paragraphs may change, split, join, appear
+ * and vanish; every other block stays unchanged and in its place (BR-17, REQ-050).
  */
 import { baseKeymap, chainCommands } from "prosemirror-commands";
+import { GapCursor, gapCursor } from "prosemirror-gapcursor";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import type { Node as PMNode } from "prosemirror-model";
-import { type Command, type EditorState, Plugin, TextSelection } from "prosemirror-state";
+import { Fragment, type Node as PMNode, Slice } from "prosemirror-model";
+import {
+  type Command,
+  type EditorState,
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+} from "prosemirror-state";
+import { Decoration, DecorationSet } from "prosemirror-view";
 import type { MessageId } from "./messages.ts";
 
 export type HintSink = (hint: MessageId) => void;
 
-export function editingPlugins(opts: { onHint: HintSink }): Plugin[] {
-  const enter = refuseEnter(opts.onHint);
-  const backward = chainCommands(deleteAtom("backward"), guardBoundaryKey("backward"));
-  const forward = chainCommands(deleteAtom("forward"), guardBoundaryKey("forward"));
+/** BR-28: undo and redo cover the last 200 edits. */
+export const UNDO_DEPTH = 200;
+/** REQ-083: the largest paste, in UTF-8 bytes and in lines. */
+export const PASTE_MAX_BYTES = 1024 * 1024;
+export const PASTE_MAX_LINES = 5000;
+/** REQ-053: the placeholder of an empty paragraph. */
+export const EMPTY_PLACEHOLDER = "Empty paragraphs are not saved.";
+
+export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plugin[] {
+  const enter = chainCommands(refuseOutside(opts.onHint), splitParagraph);
+  const backward = chainCommands(deleteAtom("backward"), joinParagraphs("backward"));
+  const forward = chainCommands(deleteAtom("forward"), joinParagraphs("forward"));
   const nothing: Command = () => true;
   return [
-    history(),
+    history({ depth: UNDO_DEPTH }),
     keymap({
       "Enter": enter,
+      // R1 creates no hard line breaks: Shift+Enter is Enter (keyboard map).
       "Shift-Enter": enter,
       "Mod-Enter": enter,
       "Backspace": backward,
@@ -36,29 +56,50 @@ export function editingPlugins(opts: { onHint: HintSink }): Plugin[] {
       "Shift-Mod-z": redo,
     }),
     keymap(baseKeymap),
+    gapCursor(),
+    gapRules(),
+    uniqueKeys(opts.nextKey),
     transactionGuard(opts.onHint),
-    inputOutsideParagraph(opts.onHint),
-    plainTextInput(),
+    inputOutsideParagraphs(opts.onHint),
+    plainTextInput(opts.onHint),
+    placeholder(),
   ];
 }
 
+const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
+
 /**
- * REQ-004: stops typing and deleting before the browser changes the DOM when the selection is
- * not inside one paragraph. Browsers apply typed text to the DOM first; a transaction rejected
- * afterwards would leave the typed text on screen.
+ * REQ-050: the selection is a place to type: a gap cursor, or text in paragraphs only, with no
+ * other block between them.
  */
-export function inputOutsideParagraph(onHint: HintSink): Plugin {
+export function selectionEditable(state: EditorState): boolean {
+  const sel = state.selection;
+  if (sel instanceof GapCursor) return true;
+  if (!(sel instanceof TextSelection)) return false;
+  if (!isParagraph(sel.$from.parent) || !isParagraph(sel.$to.parent)) return false;
+  for (let i = sel.$from.index(0); i <= sel.$to.index(0); i++) {
+    if (!isParagraph(state.doc.child(i))) return false;
+  }
+  return true;
+}
+
+/**
+ * REQ-050: stops typing and deleting before the browser changes the DOM when the selection touches
+ * another block. Browsers apply typed text to the DOM first; a transaction rejected afterwards would
+ * leave the typed text on screen.
+ */
+export function inputOutsideParagraphs(onHint: HintSink): Plugin {
   const refuse = () => {
     onHint("M-05");
     return true;
   };
   return new Plugin({
     props: {
-      handleKeyPress: (view) => !selectionInOneParagraph(view.state) && refuse(),
+      handleKeyPress: (view) => !selectionEditable(view.state) && refuse(),
       handleDOMEvents: {
         beforeinput: (view, event) => {
           const type = (event as InputEvent).inputType;
-          if (selectionInOneParagraph(view.state) || !/^(insert|delete)/.test(type)) return false;
+          if (selectionEditable(view.state) || !/^(insert|delete)/.test(type)) return false;
           event.preventDefault();
           return refuse();
         },
@@ -67,47 +108,75 @@ export function inputOutsideParagraph(onHint: HintSink): Plugin {
   });
 }
 
-export function selectionInOneParagraph(state: EditorState): boolean {
-  const sel = state.selection;
-  return sel instanceof TextSelection && sel.$from.sameParent(sel.$to) &&
-    sel.$from.parent.type.name === "paragraph";
-}
-
-/** REQ-004, BR-03: rejects every transaction that changes anything but paragraph text. */
+/** BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block. */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
     filterTransaction(tr, state) {
-      if (!tr.docChanged || onlyParagraphTextChanged(state.doc, tr.doc)) return true;
+      if (!tr.docChanged || fixedBlocksKept(state.doc, tr.doc)) return true;
       onHint("M-05");
       return false;
     },
   });
 }
 
-function onlyParagraphTextChanged(before: PMNode, after: PMNode): boolean {
-  if (before.childCount !== after.childCount) return false;
+/** The blocks other than paragraphs are the same, in the same order. */
+export function fixedBlocksKept(before: PMNode, after: PMNode): boolean {
+  let j = 0;
+  const nextFixed = () => {
+    while (j < after.childCount && isParagraph(after.child(j))) j++;
+    return j < after.childCount ? after.child(j++) : null;
+  };
   for (let i = 0; i < before.childCount; i++) {
     const a = before.child(i);
-    const b = after.child(i);
-    if (a.type !== b.type || a.attrs.blockId !== b.attrs.blockId) return false;
-    if (a.type.name !== "paragraph" && !a.eq(b)) return false;
+    if (isParagraph(a)) continue;
+    const b = nextFixed();
+    if (b === null || (a !== b && !a.eq(b))) return false;
   }
-  return true;
+  return nextFixed() === null;
 }
 
-/** REQ-005: Enter never splits a paragraph. */
-export function refuseEnter(onHint: HintSink): Command {
-  return () => {
-    onHint("M-06");
+/** REQ-050: Enter on a selection that touches another block changes nothing and says why. */
+export function refuseOutside(onHint: HintSink): Command {
+  return (state) => {
+    if (selectionEditable(state)) return false;
+    if (state.selection instanceof TextSelection) onHint("M-05");
     return true;
   };
 }
+
+/**
+ * REQ-048, BR-16: Enter splits the paragraph at the cursor and drops the whitespace at the cut; at
+ * its end the new part is an empty paragraph. At the start of a non-empty paragraph, an empty
+ * paragraph goes before it instead.
+ */
+export const splitParagraph: Command = (state, dispatch) => {
+  const sel = state.selection;
+  if (!(sel instanceof TextSelection)) return true;
+  const { $from } = sel;
+  if (sel.empty && $from.parentOffset === 0 && $from.parent.content.size > 0) {
+    dispatch?.(state.tr.insert($from.before(), state.schema.nodes.paragraph.create()));
+    return true;
+  }
+  if (!dispatch) return true;
+  const tr = state.tr.deleteSelection();
+  const $cut = tr.selection.$from;
+  const start = $cut.start();
+  // An inline atom counts as one character that is no whitespace.
+  const text = $cut.parent.textBetween(0, $cut.parent.content.size, undefined, "\ufffc");
+  let from = $cut.parentOffset;
+  let to = from;
+  while (from > 0 && /\s/.test(text[from - 1])) from--;
+  while (to < text.length && /\s/.test(text[to])) to++;
+  tr.delete(start + from, start + to).split(start + from);
+  dispatch(tr.setSelection(TextSelection.create(tr.doc, start + from + 2)).scrollIntoView());
+  return true;
+};
 
 /** REQ-061: Backspace directly after an inline atom and Delete directly before it remove it whole. */
 export function deleteAtom(direction: "backward" | "forward"): Command {
   return (state, dispatch) => {
     const { empty, $from } = state.selection;
-    if (!empty || $from.parent.type.name !== "paragraph") return false;
+    if (!empty || !isParagraph($from.parent)) return false;
     const node = direction === "backward" ? $from.nodeBefore : $from.nodeAfter;
     if (node?.type.name !== "atom") return false;
     const from = direction === "backward" ? $from.pos - node.nodeSize : $from.pos;
@@ -116,41 +185,202 @@ export function deleteAtom(direction: "backward" | "forward"): Command {
   };
 }
 
-/** REQ-044: Backspace at the start and Delete at the end of a paragraph do nothing. */
-export function guardBoundaryKey(direction: "backward" | "forward"): Command {
-  return (state: EditorState) => {
-    const { empty, $from } = state.selection;
-    if (!empty || $from.parent.type.name !== "paragraph") return false;
-    return direction === "backward"
-      ? $from.parentOffset === 0
-      : $from.parentOffset === $from.parent.content.size;
+/**
+ * REQ-049, BR-16, BR-17: Backspace at the start and Delete at the end of a paragraph join it with
+ * the paragraph next to it; the joined text reads with one space at the join. Next to any other
+ * block, hidden ones included, nothing happens.
+ */
+export function joinParagraphs(direction: "backward" | "forward"): Command {
+  return (state, dispatch) => {
+    const sel = state.selection;
+    if (!(sel instanceof TextSelection) || !sel.empty || !isParagraph(sel.$from.parent)) {
+      return false;
+    }
+    const { $from } = sel;
+    const backward = direction === "backward";
+    if ($from.parentOffset !== (backward ? 0 : $from.parent.content.size)) return false;
+    const index = $from.index(0) + (backward ? -1 : 1);
+    const other = state.doc.maybeChild(index);
+    if (!isParagraph(other)) return true;
+    if (dispatch) {
+      const [first, second] = backward ? [other!, $from.parent] : [$from.parent, other!];
+      const boundary = backward ? $from.before() : $from.after();
+      const space = first.content.size > 0 && second.content.size > 0 &&
+        !/\s$/.test(first.textContent) && !/^\s/.test(second.textContent);
+      const tr = state.tr.join(boundary);
+      if (space) tr.insert(boundary - 1, state.schema.text(" "));
+      tr.setSelection(TextSelection.create(tr.doc, boundary - 1)).scrollIntoView();
+      dispatch(tr);
+    }
+    return true;
   };
 }
 
 /**
- * REQ-008, REQ-009: paste inserts plain text with line breaks as spaces; drops are ignored.
- * Handled at the DOM event, before ProseMirror would parse clipboard HTML (which may carry inline
- * styles that the CSP blocks).
+ * REQ-051: where the gap cursor may stand. A new paragraph goes directly before the next shown
+ * block, after any hidden blocks, and never before an attached block or the header.
  */
-/**
- * REQ-008: pasted text as one line. Line and page breaks of any kind become a space; other control
- * characters are dropped, because a lone carriage return would change the line ending (BR-13).
- */
-export function pastedText(raw: string): string {
-  return raw
-    .replace(/\s*[\r\n\v\f\u0085\u2028\u2029]+\s*/g, " ")
-    // deno-lint-ignore no-control-regex
-    .replace(/[\u0000-\u0008\u000e-\u001f\u007f]/g, "");
+export function gapAllowed(doc: PMNode, pos: number): boolean {
+  const after = doc.maybeChild(doc.resolve(pos).index(0));
+  if (after === null || after === undefined) return true;
+  return after.type.name !== "hidden" && after.attrs.attached !== true;
 }
 
-function plainTextInput(): Plugin {
+const shown = (node: PMNode) => node.type.name !== "hidden";
+
+/** The selection near `pos` that is no forbidden gap and no hidden block, moving in `dir`. */
+function settle(doc: PMNode, pos: number, dir: 1 | -1): Selection {
+  let index = doc.resolve(pos).index(0);
+  if (dir < 0) index--;
+  while (index >= 0 && index < doc.childCount && !shown(doc.child(index))) index += dir;
+  if (index < 0 || index >= doc.childCount) {
+    const end = dir < 0 ? 0 : doc.content.size;
+    return gapAllowed(doc, end) && dir > 0
+      ? new GapCursor(doc.resolve(end))
+      : Selection.near(doc.resolve(end), -dir);
+  }
+  let start = 0;
+  for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
+  const node = doc.child(index);
+  if (isParagraph(node)) {
+    return TextSelection.create(doc, dir > 0 ? start + 1 : start + node.nodeSize - 1);
+  }
+  return NodeSelection.create(doc, start);
+}
+
+/** REQ-051: a gap cursor at a forbidden place or a selected hidden block moves on to a shown block. */
+export function gapRules(): Plugin {
+  return new Plugin({
+    appendTransaction(_trs, old, state) {
+      const sel = state.selection;
+      const hidden = sel instanceof NodeSelection && !shown(sel.node);
+      if (!hidden && !(sel instanceof GapCursor && !gapAllowed(state.doc, sel.from))) return null;
+      const dir = sel.from <= old.selection.from ? -1 : 1;
+      return state.tr.setSelection(settle(state.doc, hidden ? sel.to : sel.from, dir));
+    },
+    props: {
+      // REQ-051: typing at a gap cursor creates a paragraph there.
+      handleTextInput(view, from, to, text) {
+        const sel = view.state.selection;
+        if (!(sel instanceof GapCursor) || from !== to || from !== sel.from) return false;
+        const paragraph = view.state.schema.nodes.paragraph.create(
+          null,
+          view.state.schema.text(text),
+        );
+        const tr = view.state.tr.insert(from, paragraph);
+        view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1 + text.length)));
+        return true;
+      },
+    },
+  });
+}
+
+/** BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one. */
+export function uniqueKeys(firstFree: number): Plugin {
+  const key = new PluginKey<number>("uniqueKeys");
+  return new Plugin({
+    key,
+    state: { init: () => firstFree, apply: (tr, next) => tr.getMeta(key) ?? next },
+    appendTransaction(trs, _old, state) {
+      if (!trs.some((tr) => tr.docChanged)) return null;
+      const seen = new Set<number>();
+      let next = key.getState(state)!;
+      const tr = state.tr;
+      let pos = 0;
+      state.doc.forEach((node) => {
+        const id = node.attrs.blockId as number | null;
+        if (isParagraph(node) && (id === null || seen.has(id))) {
+          tr.setNodeAttribute(pos, "blockId", next++);
+        } else if (id !== null) seen.add(id);
+        pos += node.nodeSize;
+      });
+      return tr.docChanged ? tr.setMeta(key, next) : null;
+    },
+  });
+}
+
+/** REQ-053: an empty paragraph shows the placeholder. */
+function placeholder(): Plugin {
+  return new Plugin({
+    props: {
+      decorations(state) {
+        const marks: Decoration[] = [];
+        let pos = 0;
+        state.doc.forEach((node) => {
+          if (isParagraph(node) && node.content.size === 0) {
+            marks.push(
+              Decoration.node(pos, pos + node.nodeSize, {
+                class: "empty",
+                "data-placeholder": EMPTY_PLACEHOLDER,
+              }),
+            );
+          }
+          pos += node.nodeSize;
+        });
+        return marks.length === 0 ? null : DecorationSet.create(state.doc, marks);
+      },
+    },
+  });
+}
+
+/**
+ * REQ-052: pasted text as lines. `\r\n`, `\r`, U+0085, U+2028, U+2029, vertical tab and form feed
+ * break lines; other control characters and the bidirectional controls of VR-13 vanish, because a
+ * lone carriage return would change the line ending (BR-13) and bidi controls hide text.
+ */
+export function pastedLines(raw: string): string[] {
+  return raw
+    .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, "\n")
+    // deno-lint-ignore no-control-regex
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g, "")
+    .split("\n");
+}
+
+/** REQ-083: a paste over 1 MiB or 5,000 lines is refused. */
+export function pasteTooLarge(raw: string): boolean {
+  if (raw.length > PASTE_MAX_BYTES || new TextEncoder().encode(raw).length > PASTE_MAX_BYTES) {
+    return true;
+  }
+  const lines = pastedLines(raw);
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines.length > PASTE_MAX_LINES;
+}
+
+/**
+ * REQ-052: the first line goes at the cursor, each further non-empty line becomes a paragraph, and
+ * the text after the cursor follows the last line. In link text the lines are joined with spaces.
+ */
+export function pasteText(state: EditorState, raw: string) {
+  const lines = pastedLines(raw);
+  const inLink = state.selection.$from.marks().some((m) => m.type.name === "link");
+  const [first, ...rest] = inLink ? [lines.join(" ")] : lines;
+  const further = rest.filter((line) => line.trim() !== "");
+  if (further.length === 0) return first === "" ? null : state.tr.insertText(first);
+  const { paragraph } = state.schema.nodes;
+  const node = (text: string) =>
+    paragraph.create(null, text === "" ? null : state.schema.text(text));
+  const slice = new Slice(Fragment.from([node(first), ...further.map(node)]), 1, 1);
+  return state.tr.replaceSelection(slice);
+}
+
+/** REQ-052, REQ-083, REQ-009: paste inserts plain text as paragraphs; drops are ignored. */
+function plainTextInput(onHint: HintSink): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
         paste: (view, event) => {
           event.preventDefault();
-          const text = pastedText(event.clipboardData?.getData("text/plain") ?? "");
-          if (text !== "") view.dispatch(view.state.tr.insertText(text));
+          const raw = event.clipboardData?.getData("text/plain") ?? "";
+          if (pasteTooLarge(raw)) {
+            onHint("M-21");
+            return true;
+          }
+          if (!selectionEditable(view.state)) {
+            onHint("M-05");
+            return true;
+          }
+          const tr = pasteText(view.state, raw);
+          if (tr !== null) view.dispatch(tr.scrollIntoView());
           return true;
         },
         drop: (_view, event) => {

@@ -1,7 +1,7 @@
 // UC-01 steps 1-3, SUC-03, SUC-05, SM-01: open-document.feature behind the Session (service level).
 import { assert, assertEquals } from "@std/assert";
 import { Session, type ViewState } from "../src/session.ts";
-import type { ViewBlock } from "../src/view-model.ts";
+import { shownBlocks, type ViewBlock } from "../src/view-model.ts";
 import { FakeStore } from "./fake-store.ts";
 import { para } from "./runs.ts";
 import { runText } from "../src/model/inline.ts";
@@ -12,9 +12,10 @@ async function open(content: string, path = "index.adoc"): Promise<ViewState> {
   return await new Session(store).start("tok", path);
 }
 
+/** What the writer sees: the shown blocks. */
 function blocks(state: ViewState): ViewBlock[] {
   assertEquals(state.kind, "document", JSON.stringify(state));
-  return state.kind === "document" ? state.blocks : [];
+  return state.kind === "document" ? shownBlocks(state.blocks) : [];
 }
 
 const editable = (s: ViewState) =>
@@ -29,8 +30,8 @@ Deno.test("open-document.feature: Title, headings and plain paragraphs are shown
     "= User Guide\n\n== Getting started\n\nInstall the tool first.\nThen start it.\n",
   );
   assertEquals(blocks(s), [
-    { type: "title", text: "User Guide" },
-    { type: "heading", level: 1, text: "Getting started" },
+    { type: "title", id: 0, text: "User Guide", attached: true },
+    { type: "heading", id: 1, level: 1, text: "Getting started" },
     para(2, "Install the tool first. Then start it."),
   ]);
 });
@@ -76,7 +77,7 @@ Deno.test("open-document.feature: Paragraphs with other inline markup are read-o
 
 Deno.test("open-document.feature: Two-line section titles are shown as headings", async () => {
   const s = await open("Getting started\n---------------\n\nInstall the tool first.\n");
-  assertEquals(blocks(s)[0], { type: "heading", level: 1, text: "Getting started" });
+  assertEquals(blocks(s)[0], { type: "heading", id: 0, level: 1, text: "Getting started" });
   assertEquals(editable(s), ["Install the tool first."]);
 });
 

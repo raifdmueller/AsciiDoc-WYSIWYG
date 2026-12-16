@@ -7,7 +7,7 @@ import type { Draft, DraftStore } from "./draft-store.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
-import type { Run } from "./model/inline.ts";
+import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
 import { type Plan, SourceWriter } from "./model/serializer.ts";
 import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
@@ -32,9 +32,12 @@ export type ViewState =
     notice?: Notice;
   };
 
-/** The editor shows new blocks, or a notice and keeps the text. */
+/**
+ * The editor shows new blocks, or a notice and keeps the text. After a save, `kept`: the editor
+ * keeps its blocks and its undo history, because its keys still name the blocks (BR-28).
+ */
 export type Outcome =
-  | { ok: true; blocks: ViewBlock[] }
+  | { ok: true; blocks: ViewBlock[]; kept?: true }
   | { ok: false; notice: Notice };
 
 type SaveFailure = Extract<SaveOutcome, { ok: false }>["reason"];
@@ -64,8 +67,14 @@ export interface OpenDocument {
   /** The source the blocks were read from: `source`, or a restored draft. */
   base: string;
   blocks: Block[];
-  /** Paragraph contents that differ from the base, by block id. */
-  /** What the editor shows, as last accepted (ADR-007). */
+  /** What the editor shows, as last accepted, in editor keys (ADR-007). */
+  shown: FinalSequence;
+  /**
+   * BR-28: the block id in `blocks` of each editor key. Keys stay with the editor's blocks across
+   * saves, so that undo after a save still finds them; a key without a block is a new paragraph.
+   */
+  origins: Map<number, number>;
+  /** `shown` in block ids of `blocks`. */
   sequence: FinalSequence;
   /** Anchors and regions of `sequence`. */
   plan: Plan;
@@ -96,6 +105,32 @@ const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], Message
 
 function isSequence(change: unknown): change is FinalSequence {
   return Array.isArray(change);
+}
+
+/** The sequence in editor keys as block ids; a fixed block without a block id breaks BR-17. */
+function inBlockIds(shown: FinalSequence, origins: ReadonlyMap<number, number>): FinalSequence {
+  return shown.map((item) =>
+    "fixed" in item ? { fixed: origins.get(item.fixed) ?? -1 } : {
+      paragraph: item.paragraph === null ? null : origins.get(item.paragraph) ?? null,
+      runs: item.runs,
+    }
+  );
+}
+
+/**
+ * BR-28: after a save, the key of every written block names its block in the saved source. The
+ * written blocks are the shown ones without the empty paragraphs, in order (SUC-07 checked this).
+ */
+function savedOrigins(shown: FinalSequence): Map<number, number> {
+  const origins = new Map<number, number>();
+  let id = 0;
+  for (const item of shown) {
+    if ("runs" in item && toUnits(item.runs).length === 0) continue;
+    const key = "fixed" in item ? item.fixed : item.paragraph;
+    if (key !== null) origins.set(key, id);
+    id++;
+  }
+  return origins;
 }
 
 /** The sequence with new runs for the first paragraph of each origin id in `contents`. */
@@ -152,7 +187,8 @@ export class Session {
     const doc = this.current;
     // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
     if (doc === null || this.isReadOnly) return { accepted: true, dirty: this.isDirty };
-    const sequence = isSequence(change) ? change : withRuns(doc.sequence, change);
+    const shown = isSequence(change) ? change : withRuns(doc.shown, change);
+    const sequence = inBlockIds(shown, doc.origins);
     const plan = doc.writer.plan(sequence);
     // BR-17: a sequence that loses, repeats or reorders a fixed block is never written.
     if (plan === null) return { accepted: false, dirty: this.isDirty };
@@ -167,6 +203,7 @@ export class Session {
       }
       doc.written = written;
     }
+    doc.shown = shown;
     doc.sequence = sequence;
     doc.plan = plan;
     this.storeDraftSoon();
@@ -194,10 +231,14 @@ export class Session {
       this.phase = failure.phase;
       return { ok: false, notice: failure.notice };
     }
-    // REQ-016: the saved source becomes the loaded one, with its revision as the new base.
-    this.current = this.document(doc.path, outcome.revision, sent);
+    // REQ-016: the saved source becomes the loaded one, with its revision as the new base. BR-28:
+    // the editor keeps its blocks and their keys.
+    this.current = this.document(doc.path, outcome.revision, sent, doc.shown);
     this.drafts.delete(this.projectName, doc.path); // REQ-024
-    return { ok: true, blocks: toViewBlocks(sent, this.current.blocks) };
+    const blocks = toViewBlocks(sent, this.current.blocks);
+    return this.current.shown === doc.shown
+      ? { ok: true, blocks, kept: true }
+      : { ok: true, blocks };
   }
 
   /** REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft offered. */
@@ -300,17 +341,35 @@ export class Session {
     return state;
   }
 
-  private document(path: string, revision: string, source: string): OpenDocument {
+  /** A freshly read document; `shown`: what the editor already shows of it, after a save. */
+  private document(
+    path: string,
+    revision: string,
+    source: string,
+    shown?: FinalSequence,
+  ): OpenDocument {
     const blocks = this.reader.read(source);
     const writer = new SourceWriter(source, blocks);
-    const sequence = writer.sequenceFor(new Map());
-    const plan = writer.plan(sequence)!;
+    let origins = new Map(blocks.map((_, id) => [id, id]));
+    let sequence: FinalSequence = writer.sequenceFor(new Map());
+    let plan = writer.plan(sequence)!;
+    if (shown !== undefined) {
+      const saved = savedOrigins(shown);
+      const kept = writer.plan(inBlockIds(shown, saved));
+      if (kept !== null) {
+        origins = saved;
+        sequence = inBlockIds(shown, saved);
+        plan = kept;
+      } else shown = undefined;
+    }
     return {
       path,
       revision,
       source,
       base: source,
       blocks,
+      shown: shown ?? sequence,
+      origins,
       sequence,
       plan,
       written: source,

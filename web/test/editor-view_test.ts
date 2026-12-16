@@ -1,17 +1,19 @@
 // REQ-001, REQ-002, REQ-043: the view model becomes a ProseMirror document of text nodes only.
 import { assertEquals } from "@std/assert";
 import { EditorState } from "prosemirror-state";
-import { changedContents, toProseMirror } from "../src/editor-view.ts";
+import { editorSequence, toProseMirror } from "../src/editor-view.ts";
 import { para } from "./runs.ts";
 
 Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () => {
   const doc = toProseMirror([
-    { type: "title", text: "Guide" },
-    { type: "heading", level: 1, text: "Start" },
+    { type: "title", id: 0, text: "Guide", attached: true },
+    { type: "heading", id: 1, level: 1, text: "Start" },
     para(3, "Text <b>not bold</b> & more"),
     { type: "readonly", id: 4, source: "* item" },
+    { type: "hidden", id: 5 },
   ]);
-  assertEquals(doc.childCount, 4);
+  assertEquals(doc.childCount, 5);
+  assertEquals(doc.child(4).type.name, "hidden");
   assertEquals(doc.child(0).type.name, "title");
   assertEquals(doc.child(0).attrs.text, "Guide");
   assertEquals(doc.child(1).attrs.level, 1);
@@ -21,12 +23,30 @@ Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () =
   assertEquals(doc.child(3).attrs.source, "* item");
 });
 
-Deno.test("REQ-082: only paragraphs whose content changed are reported", () => {
-  const before = toProseMirror([para(1, "One."), para(2, "Two."), para(3, "Three.")]);
-  const second = before.child(1);
-  const tr = EditorState.create({ doc: before }).tr.insertText("!", second.nodeSize + 1 + 4);
-  const changed = changedContents(before, tr.doc);
-  assertEquals([...changed.keys()], [2]);
-  assertEquals(changed.get(2), [{ text: "Two.!", marks: {} }]);
-  assertEquals(changedContents(before, before).size, 0);
+Deno.test("ADR-007: the editor document is the final sequence in editor keys", () => {
+  const doc = toProseMirror([
+    { type: "readonly", id: 0, source: "----" },
+    para(1, "One."),
+    { type: "hidden", id: 2 },
+  ]);
+  assertEquals(editorSequence(doc), [
+    { fixed: 0 },
+    { paragraph: 1, runs: [{ text: "One.", marks: {} }] },
+    { fixed: 2 },
+  ]);
+});
+
+Deno.test("REQ-082: an unchanged paragraph keeps its runs object, a changed one gets new runs", () => {
+  const blocks = [para(1, "One."), para(2, "Two.")];
+  const before = toProseMirror(blocks);
+  const first = editorSequence(before);
+  // The runs the view model gave are the runs the Session holds: no keystroke compares them.
+  assertEquals(
+    (first[0] as { runs: unknown }).runs === (blocks[0] as { runs: unknown }).runs,
+    true,
+  );
+  const tr = EditorState.create({ doc: before }).tr.insertText("!", before.child(0).nodeSize + 5);
+  const after = editorSequence(tr.doc);
+  assertEquals((after[0] as { runs: unknown }).runs === (first[0] as { runs: unknown }).runs, true);
+  assertEquals((after[1] as { runs: unknown }).runs, [{ text: "Two.!", marks: {} }]);
 });

@@ -49,8 +49,9 @@ D. Generate the whole document from the editor model and reduce the diff against
 
 R1 uses B.
 
-* *Editor.* Paragraph nodes carry `blockId`. A ProseMirror plugin keeps ids unique: the first node keeps an id, later copies lose it. A second plugin rejects transactions that remove, duplicate or reorder a read-only block.
+* *Editor.* Every top-level node carries `blockId`, hidden blocks included as invisible nodes. A ProseMirror plugin keeps ids unique: the first node keeps an id, later copies and new paragraphs get a fresh one. A second plugin rejects transactions that change, remove, add or reorder a block that is not a paragraph.
 * *Session.* It derives the final sequence from the editor document: read-only blocks by id, paragraphs with origin id (or none) and text. It replaces `Map<blockIndex, text>`. Drafts keep storing the written source.
+* *Keys across saves (#29, BR-28).* The editor's ids are keys that live as long as the editor. The Session maps each key to a block of the current base. After a save it maps the keys of the written blocks to the blocks of the saved source, in order, without the empty paragraphs. So the editor keeps its document and its undo history across a save.
 * *Serializer.* `writeBack(source, blocks, final)` keeps every anchor's bytes and rewrites each changed region:
 ** Anchors are read-only blocks and unchanged paragraphs in source order. Of two paragraphs with the same id, at most one is an anchor; the other is written as a new paragraph.
 ** A run of blank lines is one break token attached to the line after it; list markers are marker tokens with a depth.

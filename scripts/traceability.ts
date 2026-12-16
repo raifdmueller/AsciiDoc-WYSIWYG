@@ -29,28 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#29", "round-trip-r1.feature", [
-    "Changed lines stay within the budget",
-  ]),
-  ...waitFor("#29", "structure-text.feature", [
-    "Enter splits a paragraph and the diff stays local",
-    "Enter at the end of a paragraph creates an empty paragraph",
-    "Backspace at the start of a paragraph joins it to the one before",
-    "Backspace after a read-only block changes nothing",
-    "Edits that touch a read-only block are refused",
-    "Typing between two read-only blocks creates a paragraph",
-    "Pasted lines become paragraphs and stay literal",
-    "An empty paragraph is not saved",
-    "Undo and redo cover structure edits, also after a save",
-    "Enter at the start of a paragraph inserts an empty paragraph before it",
-    "Blocks separated by a hidden comment are not joined",
-    "A paragraph typed after a hidden block goes before the next shown block",
-    "No new paragraph between blocks that touch",
-    "Pasting lines in the middle of a paragraph",
-    "Pasting more than 5,000 lines is refused",
-    "Undo after a save changes only the lines the undo touches",
-    "Undo keeps the last 200 edits",
-  ]),
   ...waitFor("#30", "format-text.feature", [
     "The toolbar names every control with its shortcut",
     "Controls are disabled in read-only parts",

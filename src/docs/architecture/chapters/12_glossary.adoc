@@ -95,7 +95,7 @@ The same terms appear in specification, code and tests.
 |Start and end offset and line of a block in the original source.
 
 |Transaction guard
-|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004). From R1 it rejects edits that remove, duplicate or reorder read-only blocks or touch an atom's inside (BR-17, REQ-050).
+|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004). From R1 it rejects edits that change, remove, add or reorder a block that is not a paragraph, hidden blocks included (BR-17, REQ-050).
 
 |Stable port
 |The port the backend uses without `--port`, derived from the project path, so that drafts stay reachable across restarts (REQ-042).

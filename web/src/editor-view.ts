@@ -3,13 +3,19 @@
  * Document content reaches the page only as text nodes and as attributes set through the DOM API
  * (REQ-043, REQ-087). A link is styled text with its target as tooltip, never an element that
  * navigates (REQ-081). Only paragraphs hold editable content; the transaction guard in editing.ts
- * keeps everything else unchanged.
+ * keeps every other block unchanged and in its place (BR-17). Hidden blocks are invisible nodes, so
+ * that the editor document is the final sequence of ADR-007.
+ *
+ * Every top-level node has a key (`blockId`) that stays with it for the life of the editor, also
+ * across saves (BR-28); the Session maps keys to the blocks of the current base. A new paragraph
+ * gets a fresh key (editing.ts).
  */
 import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
 import type { MessageId } from "./messages.ts";
+import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run } from "./model/inline.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -30,22 +36,23 @@ export const schema = new Schema({
     title: {
       group: "block",
       atom: true,
-      attrs: { text: {} },
+      attrs: { blockId: {}, text: {}, attached: { default: false } },
       toDOM: (node) => ["h1", { class: "doc-title", contenteditable: "false" }, node.attrs.text],
     },
     heading: {
       group: "block",
       atom: true,
-      attrs: { level: { default: 1 }, text: {} },
+      attrs: { blockId: {}, level: { default: 1 }, text: {}, attached: { default: false } },
       toDOM: (node) => [
         `h${Math.min(node.attrs.level + 1, 6)}`,
         { contenteditable: "false" },
         node.attrs.text,
       ],
     },
+    /** `blockId` null: a new paragraph that has no key yet (editing.ts gives it one). */
     paragraph: {
       group: "block",
-      attrs: { blockId: {} },
+      attrs: { blockId: { default: null } },
       content: "inline*",
       marks: "_",
       toDOM: (node) => ["p", { class: "editable", "data-block": String(node.attrs.blockId) }, 0],
@@ -67,13 +74,21 @@ export const schema = new Schema({
     readonly: {
       group: "block",
       atom: true,
-      attrs: { blockId: {}, source: {} },
+      attrs: { blockId: {}, source: {}, attached: { default: false } },
       toDOM: (node) => [
         "div",
         { class: "readonly", "data-block": String(node.attrs.blockId), contenteditable: "false" },
         ["span", { class: "readonly-label" }, "not editable yet"],
         ["pre", node.attrs.source],
       ],
+    },
+    /** A hidden block (comment, attribute entry, ...): not shown, never selected or changed. */
+    hidden: {
+      group: "block",
+      atom: true,
+      selectable: false,
+      attrs: { blockId: {} },
+      toDOM: () => ["div", { class: "hidden-block", hidden: "", contenteditable: "false" }],
     },
   },
   marks: {
@@ -117,6 +132,12 @@ function inlineNodes(runs: readonly Run[]): PMNode[] {
   });
 }
 
+/**
+ * REQ-082: the runs of each paragraph node. ProseMirror keeps the node of an unchanged block, so
+ * an unchanged paragraph keeps its runs object, and the Session finds it unchanged by identity.
+ */
+const runsOfNode = new WeakMap<PMNode, readonly Run[]>();
+
 /** The runs of a paragraph node (ADR-008: no ProseMirror type leaves the Editor View). */
 export function paragraphRuns(node: PMNode): Run[] {
   const runs: Run[] = [];
@@ -133,27 +154,51 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
     "doc",
     null,
     blocks.map((b) => {
+      const attached = "attached" in b && b.attached === true;
       switch (b.type) {
         case "title":
-          return schema.node("title", { text: b.text });
+          return schema.node("title", { blockId: b.id, text: b.text, attached });
         case "heading":
-          return schema.node("heading", { level: b.level, text: b.text });
-        case "paragraph":
-          return schema.node("paragraph", { blockId: b.id }, inlineNodes(b.runs));
+          return schema.node("heading", { blockId: b.id, level: b.level, text: b.text, attached });
+        case "paragraph": {
+          const node = schema.node("paragraph", { blockId: b.id }, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
         case "readonly":
-          return schema.node("readonly", { blockId: b.id, source: b.source });
+          return schema.node("readonly", { blockId: b.id, source: b.source, attached });
+        case "hidden":
+          return schema.node("hidden", { blockId: b.id });
       }
     }),
   );
 }
 
+/** ADR-007: the final sequence the editor shows, in editor keys. */
+export function editorSequence(doc: PMNode): SequenceItem[] {
+  const items: SequenceItem[] = [];
+  doc.forEach((node) => {
+    if (node.type.name !== "paragraph") {
+      items.push({ fixed: node.attrs.blockId });
+      return;
+    }
+    let runs = runsOfNode.get(node);
+    if (runs === undefined) {
+      runs = paragraphRuns(node);
+      runsOfNode.set(node, runs);
+    }
+    items.push({ paragraph: node.attrs.blockId, runs });
+  });
+  return items;
+}
+
 export interface EditorCallbacks {
   onHint(hint: MessageId): void;
   /**
-   * Called for every change with the content of each paragraph, by block id. False refuses the
-   * change: the editor shows the document as before and hint M-19 (REQ-075).
+   * Called for every change with the final sequence in editor keys. False refuses the change: the
+   * editor shows the document as before and hint M-19 (REQ-075).
    */
-  onContentChange(contents: Map<number, Run[]>): boolean;
+  onContentChange(sequence: SequenceItem[]): boolean;
 }
 
 export function mountEditor(
@@ -164,7 +209,7 @@ export function mountEditor(
   const view: EditorView = new EditorView(place, {
     state: EditorState.create({
       doc: toProseMirror(blocks),
-      plugins: editingPlugins({ onHint: cb.onHint }),
+      plugins: editingPlugins({ onHint: cb.onHint, nextKey: blocks.length }),
     }),
     dispatchTransaction(tr) {
       const previous = view.state;
@@ -172,7 +217,7 @@ export function mountEditor(
       // A transaction the guard rejected leaves the document object unchanged.
       const changed = next.doc !== previous.doc;
       view.updateState(next);
-      if (changed && !cb.onContentChange(changedContents(previous.doc, next.doc))) {
+      if (changed && !cb.onContentChange(editorSequence(next.doc))) {
         // The browser may already show the change: draw it, then go back to the state before.
         view.updateState(previous);
         cb.onHint("M-19");
@@ -180,27 +225,4 @@ export function mountEditor(
     },
   });
   return view;
-}
-
-/**
- * REQ-082: the contents of the paragraphs a transaction changed. ProseMirror keeps the node of an
- * unchanged block, so comparing nodes finds them without reading every paragraph.
- */
-export function changedContents(before: PMNode, after: PMNode): Map<number, Run[]> {
-  if (before.childCount !== after.childCount) return paragraphContents(after);
-  const contents = new Map<number, Run[]>();
-  after.forEach((n, _, i) => {
-    if (n !== before.child(i) && n.type.name === "paragraph") {
-      contents.set(n.attrs.blockId, paragraphRuns(n));
-    }
-  });
-  return contents;
-}
-
-export function paragraphContents(doc: PMNode): Map<number, Run[]> {
-  const contents = new Map<number, Run[]>();
-  doc.forEach((n) =>
-    n.type.name === "paragraph" && contents.set(n.attrs.blockId, paragraphRuns(n))
-  );
-  return contents;
 }

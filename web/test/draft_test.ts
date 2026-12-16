@@ -77,7 +77,10 @@ Deno.test("edit-paragraph.feature: Unsaved text survives reloading the page (Ses
   assert(!session.isDirty);
   assertEquals(session.restoreDraft(), {
     ok: true,
-    blocks: [{ type: "title", text: "Guide" }, para(1, "First paragraph. More.")],
+    blocks: [
+      { type: "title", id: 0, text: "Guide", attached: true },
+      para(1, "First paragraph. More."),
+    ],
   });
   assert(session.isDirty);
   assert(!session.isReadOnly);

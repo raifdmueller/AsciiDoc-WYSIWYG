@@ -1,4 +1,5 @@
-// UC-01 step 4, REQ-004 to REQ-013, REQ-044, R-01: edit-paragraph.feature in a real browser.
+// UC-01 step 4, REQ-006 to REQ-013, R-01: edit-paragraph.feature in a real browser. R1 replaced
+// REQ-005, REQ-008 and REQ-044 (structure-text_test.ts).
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
@@ -99,47 +100,6 @@ e2eTest(
       });
     }
   },
-);
-
-e2eTest(
-  `edit-paragraph.feature: Enter does not split a paragraph (${BROWSER})`,
-  () =>
-    withDoc(async (page) => {
-      const before = await snapshot(page);
-      await select(page, ["First", 5]);
-      await page.keyboard.press("Enter");
-      assertEquals(await snapshot(page), before);
-      assertEquals(await hint(page), "M-06");
-    }),
-);
-
-e2eTest(
-  `edit-paragraph.feature: Paragraphs are not merged at their boundaries (${BROWSER})`,
-  async () => {
-    const cases: [[string, number], string][] = [
-      [["Second paragraph.", 0], "Backspace"],
-      [["First paragraph.", 16], "Delete"],
-    ];
-    for (const [where, key] of cases) {
-      await withDoc(async (page) => {
-        const before = await snapshot(page);
-        await select(page, where);
-        await page.keyboard.press(key);
-        await page.keyboard.press(key);
-        assertEquals(await snapshot(page), before, key);
-      });
-    }
-  },
-);
-
-e2eTest(
-  `edit-paragraph.feature: Pasted text arrives as plain text in one paragraph (${BROWSER})`,
-  () =>
-    withDoc(async (page) => {
-      await paste(page, "<b>Bold line</b><br>Next line", [["First paragraph.", 16]]);
-      assertEquals(await texts(page), ["First paragraph.Bold line Next line", "Second paragraph."]);
-      assertEquals(await page.$eval("p.editable", (p) => p.children.length), 0);
-    }),
 );
 
 e2eTest(

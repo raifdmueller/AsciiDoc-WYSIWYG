@@ -31,7 +31,8 @@ Deno.test("REQ-016: a successful save sends the written-back source and makes it
   }]);
   assertEquals(view, {
     ok: true,
-    blocks: [{ type: "title", text: "Guide" }, para(1, "New *text*.")],
+    blocks: [{ type: "title", id: 0, text: "Guide", attached: true }, para(1, "New *text*.")],
+    kept: true,
   });
   assert(!session.isDirty);
   assertEquals(session.openDocument!.revision, "sha256:" + "1".repeat(64));

@@ -120,6 +120,12 @@
 |medium
 |medium
 |BR-30 and M-20 keep the writer on a document whose draft could not be stored; outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
+
+|R-20
+|The classifier's block ranges can cut a structure that Asciidoctor reads as one. Found in #29 by the corpus oracle: a list item with a continuation `+` and block attributes ended at the attributes, and its delimited block became a block of its own. A paragraph inserted between them moved into the list item.
+|medium
+|high
+|REQ-051 and the writer allow no new paragraph between two blocks that touch (BR-17). The corpus simulation of structural edits checks one edit kind per file against Asciidoctor.js on every pull request. Lists with attached blocks become a classifier case in #33.
 |===
 
 == Technical debt

@@ -6,6 +6,7 @@
     "npm:@asciidoctor/core@3.0.4": "3.0.4",
     "npm:playwright-core@1.63.0": "1.63.0",
     "npm:prosemirror-commands@1.7.2": "1.7.2",
+    "npm:prosemirror-gapcursor@1.4.1": "1.4.1",
     "npm:prosemirror-history@1.5.3": "1.5.3",
     "npm:prosemirror-keymap@1.2.3": "1.2.3",
     "npm:prosemirror-model@1.25.13": "1.25.13",
@@ -99,6 +100,15 @@
         "prosemirror-transform"
       ]
     },
+    "prosemirror-gapcursor@1.4.1": {
+      "integrity": "sha512-pMdYaEnjNMSwl11yjEGtgTmLkR08m/Vl+Jj443167p9eB3HVQKhYCc4gmHVDsLPODfZfjr/MmirsdyZziXbQKw==",
+      "dependencies": [
+        "prosemirror-keymap",
+        "prosemirror-model",
+        "prosemirror-state",
+        "prosemirror-view"
+      ]
+    },
     "prosemirror-history@1.5.3": {
       "integrity": "sha512-eVxyydMxDLDud1kfuLjv6TgNeu0gsjoSSZC88gRlZezUblmfhOjPPBI2Xe26619EwlO/0vdeeyio7DQTXj8GrA==",
       "dependencies": [
@@ -162,6 +172,7 @@
       "npm:@asciidoctor/core@3.0.4",
       "npm:playwright-core@1.63.0",
       "npm:prosemirror-commands@1.7.2",
+      "npm:prosemirror-gapcursor@1.4.1",
       "npm:prosemirror-history@1.5.3",
       "npm:prosemirror-keymap@1.2.3",
       "npm:prosemirror-model@1.25.13",

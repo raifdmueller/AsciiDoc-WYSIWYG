@@ -1,36 +1,49 @@
-/** What the Editor View shows (REQ-001 to REQ-003, REQ-061), derived from the Document Model. */
+/**
+ * What the Editor View shows (REQ-001 to REQ-003, REQ-061), derived from the Document Model.
+ * Every block has a place, hidden ones too, so that the editor document is the final sequence
+ * (ADR-007). `id` is the block's id in the document that was read.
+ */
 import type { Block } from "./model/document.ts";
 import type { Run } from "./model/inline.ts";
 
+/**
+ * `attached`: a new paragraph cannot go directly before this block, because it starts right after
+ * the block before it, without a blank line, or because it is the document header (REQ-051).
+ */
 export type ViewBlock =
-  | { type: "title"; text: string }
-  | { type: "heading"; level: number; text: string }
+  | { type: "title"; id: number; text: string; attached?: boolean }
+  | { type: "heading"; id: number; level: number; text: string; attached?: boolean }
   | { type: "paragraph"; id: number; runs: readonly Run[] }
-  | { type: "readonly"; id: number; source: string };
+  | { type: "readonly"; id: number; source: string; attached?: boolean }
+  | { type: "hidden"; id: number };
 
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
-  const view: ViewBlock[] = [];
-  blocks.forEach((b, id) => {
+  return blocks.map((b, id): ViewBlock => {
+    const attached = b.kind === "header" ||
+        (id > 0 && b.range.startLine === blocks[id - 1].range.endLine + 1)
+      ? { attached: true }
+      : {};
     switch (b.kind) {
       case "hidden":
-        return;
+        return { type: "hidden", id };
       case "header":
-        if (b.title !== null) view.push({ type: "title", text: b.title });
-        return;
+        return b.title === null
+          ? { type: "hidden", id }
+          : { type: "title", id, text: b.title, ...attached };
       case "heading":
-        view.push({ type: "heading", level: b.level, text: b.text });
-        return;
+        return { type: "heading", id, level: b.level, text: b.text, ...attached };
       case "paragraph":
-        if (b.content !== null) {
-          view.push({ type: "paragraph", id, runs: b.content.runs });
-          return;
-        }
+        if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }
-    view.push({ type: "readonly", id, source: source.slice(b.range.start, b.range.end) });
+    return { type: "readonly", id, source: source.slice(b.range.start, b.range.end), ...attached };
   });
-  return view;
 }
 
 export function hasEditableParagraph(view: ViewBlock[]): boolean {
   return view.some((b) => b.type === "paragraph");
+}
+
+/** What the writer sees: the blocks without the hidden ones. */
+export function shownBlocks(view: ViewBlock[]): Exclude<ViewBlock, { type: "hidden" }>[] {
+  return view.filter((b) => b.type !== "hidden") as Exclude<ViewBlock, { type: "hidden" }>[];
 }
