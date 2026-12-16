@@ -25,6 +25,8 @@ const NOT_READY: Record<NotReadyReason, string> = {
   "no-upstream": "is on a branch that tracks no remote branch",
   "unshared-commits":
     "has commits that are not on the remote branch yet; push or remove them first",
+  "unsafe-configuration":
+    "has its own Git configuration that runs programs; remove the setting or start the editor on a trusted copy:",
 };
 
 export async function serve(argv: string[], console: Console): Promise<number> {
@@ -70,7 +72,8 @@ async function startWithGit(
   const workingCopy = new GitWorkingCopy(git, project, (line) => console.err(line));
   const readiness = await workingCopy.readiness();
   if (!readiness.ready) {
-    console.err(`error: ${project} ${NOT_READY[readiness.reason]}`);
+    const detail = readiness.detail === undefined ? "" : ` ${readiness.detail}`;
+    console.err(`error: ${project} ${NOT_READY[readiness.reason]}${detail}`);
     return 2;
   }
   if (options.doc !== undefined && (await workingCopy.resolveDocument(options.doc)) !== "found") {

@@ -37,6 +37,8 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     if ((await realPathOrNull(top.stdout.trim())) !== root) {
       return { ready: false, reason: "not-top-level" };
     }
+    const unsafe = await this.unsafeLocalSetting(root);
+    if (unsafe !== null) return { ready: false, reason: "unsafe-configuration", detail: unsafe };
     const upstream = await this.git.run(root, ["rev-parse", "--verify", "--quiet", "@{upstream}"]);
     if (upstream.code !== 0) return { ready: false, reason: "no-upstream" };
     const ahead = await this.git.run(root, ["rev-list", "--count", "@{upstream}..HEAD"]);
@@ -44,6 +46,22 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       return { ready: false, reason: "unshared-commits" };
     }
     return { ready: true, root, name: baseName(root) };
+  }
+
+  /**
+   * T-013, OWASP review F-1: the first setting of the working copy's own configuration (scopes
+   * local and worktree, includes followed) that makes `git` run a program or reach elsewhere.
+   * The machine's own system and global configuration is trusted.
+   */
+  private async unsafeLocalSetting(root: string): Promise<string | null> {
+    const r = await this.git.run(root, ["config", "--list", "--show-scope", "--name-only", "-z"]);
+    if (r.code !== 0) throw failure("config", r);
+    const fields = r.stdout.split("\0");
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const [scope, name] = [fields[i], fields[i + 1].toLowerCase()];
+      if ((scope === "local" || scope === "worktree") && UNSAFE_SETTING.test(name)) return name;
+    }
+    return null;
   }
 
   async resolveDocument(path: string): Promise<"found" | "not-found"> {
@@ -237,6 +255,28 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       : null;
   }
 }
+
+/**
+ * T-013: settings that run programs (filters, diff and merge drivers, SSH and proxy commands,
+ * credential helpers, signing programs, remote commands), redirect remotes, allow dangerous
+ * transports, or pull in more configuration.
+ */
+const UNSAFE_SETTING = new RegExp(
+  "^(" + [
+    String.raw`filter\..+\.(clean|smudge|process)`,
+    String.raw`diff\..+\.(textconv|command)`,
+    String.raw`diff\.external`,
+    String.raw`merge\..+\.driver`,
+    String.raw`core\.(sshcommand|gitproxy|askpass|alternaterefscommand)`,
+    String.raw`credential\.(.+\.)?helper`,
+    String.raw`gpg\.(.+\.)?program`,
+    String.raw`url\..+\.(push)?insteadof`,
+    String.raw`remote\..+\.(uploadpack|receivepack)`,
+    String.raw`protocol\.(.+\.)?allow`,
+    String.raw`include\.path`,
+    String.raw`includeif\..+\.path`,
+  ].join("|") + ")$",
+);
 
 /**
  * SEC-07: credentials in URLs never reach the log; output is cut to a sane length. Everything up to

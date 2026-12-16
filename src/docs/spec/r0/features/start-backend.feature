@@ -25,6 +25,7 @@ Feature: Start the editor for a project
       | a directory that is not a Git working copy        |
       | a working copy whose branch tracks no remote      |
       | a working copy with commits missing on the remote |
+      | a working copy whose own configuration runs programs |
 
   @BR-15
   Scenario: The document path is not allowed

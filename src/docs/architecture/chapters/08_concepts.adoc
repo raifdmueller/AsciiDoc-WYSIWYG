@@ -158,6 +158,10 @@ T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from
 |T-013
 |REQ-041
 
+|Refuse to start if the working copy's own configuration sets anything that runs a program (filters, diff and merge drivers, SSH and proxy commands, credential helpers, signing programs, remote commands), redirects a remote or includes further files. The machine's system and global configuration stay trusted: they belong to the person who starts the editor. Repositories that rely on a local filter, such as Git LFS installed with `--local`, must move that setting to the global configuration (decision 2026-12-16).
+|T-013
+|REQ-047
+
 |Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. This stops the backend's own code from connecting elsewhere or starting other programs. It does not confine `git`: credential helpers, filters and remote helpers run as children of `git` with the writer's rights. File access is not narrowed (`--allow-read`, `--allow-write`): Deno cannot narrow a permission at runtime (spike in #8, SEC-03).
 |T-005, T-011 (second line of defence); not T-004, T-013
 |ADR-005

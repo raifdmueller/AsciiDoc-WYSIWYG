@@ -67,6 +67,10 @@ Deno.test("start-backend.feature: The project is not ready", async (t) => {
       f.git(f.clone, "commit", "-q", "--allow-empty", "-m", "local");
       return Promise.resolve(f.clone);
     }],
+    ["a working copy whose own configuration runs programs", (f) => {
+      f.git(f.clone, "config", "--local", "filter.pwn.clean", "touch PWNED");
+      return Promise.resolve(f.clone);
+    }],
   ];
   for (const [situation, prepare] of situations) {
     await t.step(situation, () =>
@@ -74,6 +78,8 @@ Deno.test("start-backend.feature: The project is not ready", async (t) => {
         const r = await runToExit(["serve", "--project", await prepare(f)]);
         assertEquals(r.code, 2);
         assertStringIncludes(r.stderr, "error: ");
+        // REQ-047: the integrator learns which setting to remove.
+        if (situation.includes("configuration")) assertStringIncludes(r.stderr, "filter.pwn.clean");
       }));
   }
 });

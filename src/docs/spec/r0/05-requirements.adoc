@@ -182,4 +182,8 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-046
 |When the fragment of an open editor page changes to one with an access token, the editor shall load the page again with that token.
 |UC-01 1, REQ-021; a new editor URL in the same tab differs only in its fragment
+
+|REQ-047
+|If the working copy's own Git configuration (scopes local and worktree, with its includes) sets a filter, diff or merge driver, `core.sshCommand`, `core.gitProxy`, `core.askPass`, `core.alternateRefsCommand`, a credential helper, a signing program, `url.*.insteadOf`, `remote.*.uploadpack` or `receivepack`, `protocol.*.allow`, `include.path` or `includeIf.*.path`, then the backend shall refuse to start, name the setting and exit with code 2.
+|Threat T-013 (arc42 8.1); OWASP review F-1, decision 2026-12-16
 |===

@@ -4,11 +4,13 @@ export type NotReadyReason =
   | "not-a-working-copy"
   | "not-top-level"
   | "no-upstream"
-  | "unshared-commits";
+  | "unshared-commits"
+  | "unsafe-configuration";
 
 export type Readiness =
   | { ready: true; root: string; name: string }
-  | { ready: false; reason: NotReadyReason };
+  /** `detail` names what is wrong, for example the first unsafe configuration key. */
+  | { ready: false; reason: NotReadyReason; detail?: string };
 
 export type DocumentFile =
   | { kind: "found"; bytes: Uint8Array<ArrayBuffer> }

@@ -50,6 +50,56 @@ Deno.test("start-backend.feature: The project is not ready", async (t) => {
       }),
   );
   await t.step(
+    "OWASP review F-1: a working copy whose own configuration runs programs",
+    async (t) => {
+      const keys = [
+        ["filter.pwn.clean", "touch PWNED"],
+        ["filter.pwn.process", "touch PWNED"],
+        ["diff.pwn.textconv", "touch PWNED"],
+        ["diff.external", "touch PWNED"],
+        ["merge.pwn.driver", "touch PWNED"],
+        ["core.sshCommand", "touch PWNED"],
+        ["core.gitProxy", "touch PWNED"],
+        ["core.askPass", "touch PWNED"],
+        ["core.alternateRefsCommand", "touch PWNED"],
+        ["credential.helper", "!touch PWNED"],
+        ["credential.https://example.org.helper", "!touch PWNED"],
+        ["gpg.program", "touch PWNED"],
+        ["gpg.ssh.program", "touch PWNED"],
+        ["url.ext::sh.insteadOf", "https://"],
+        ["url.x.pushInsteadOf", "https://"],
+        ["remote.origin.uploadpack", "touch PWNED"],
+        ["remote.origin.receivepack", "touch PWNED"],
+        ["protocol.ext.allow", "always"],
+        ["protocol.allow", "always"],
+        ["include.path", "/tmp/elsewhere"],
+        ["includeIf.gitdir:/.path", "/tmp/elsewhere"],
+      ];
+      for (const [key, value] of keys) {
+        await t.step(key, () =>
+          withFixture(async (f, git) => {
+            f.git(f.clone, "config", "--local", key, value);
+            const r = await new GitWorkingCopy(git, f.clone).readiness();
+            assertEquals(r.ready ? "ready" : [r.reason, r.detail], [
+              "unsafe-configuration",
+              key.toLowerCase(),
+            ]);
+          }));
+      }
+    },
+  );
+  await t.step(
+    "OWASP review F-1: harmless local settings are accepted",
+    () =>
+      withFixture(async (f, git) => {
+        f.git(f.clone, "config", "--local", "core.autocrlf", "input");
+        f.git(f.clone, "config", "--local", "lfs.repositoryformatversion", "0");
+        f.git(f.clone, "config", "--local", "user.name", "Writer");
+        const r = await new GitWorkingCopy(git, f.clone).readiness();
+        assert(r.ready);
+      }),
+  );
+  await t.step(
     "SEC-10: a subdirectory of a working copy is not a project",
     () =>
       withFixture(async (f, git) => {
