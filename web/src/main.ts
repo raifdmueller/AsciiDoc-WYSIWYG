@@ -5,6 +5,7 @@ import { ApiClient } from "./api-client.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import { mountEditor } from "./editor-view.ts";
 import { readLaunch } from "./launch.ts";
+import { applyLink, removeLink, startLink } from "./link.ts";
 import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
@@ -36,6 +37,17 @@ const el = {
   actions: document.getElementById("actions")!,
   toolbar: document.getElementById("toolbar")!,
 };
+/** The link dialog (REQ-059). */
+const link = {
+  dialog: document.getElementById("link-dialog") as HTMLDialogElement,
+  form: document.getElementById("link-form") as HTMLFormElement,
+  textRow: document.getElementById("link-text-row")!,
+  text: document.getElementById("link-text") as HTMLInputElement,
+  address: document.getElementById("link-address") as HTMLInputElement,
+  error: document.getElementById("link-error")!,
+  remove: document.getElementById("link-remove") as HTMLButtonElement,
+  cancel: document.getElementById("link-cancel") as HTMLButtonElement,
+};
 
 /** REQ-076: the toolbar controls by id, with their tooltips (Cmd on macOS). */
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -51,6 +63,7 @@ for (const control of CONTROLS) {
   element.addEventListener("mousedown", (event) => event.preventDefault());
   element.addEventListener("click", () => {
     if (editor === null) return;
+    if (control.id === "link") return openLinkDialog();
     runControl(control.id, editor.state, editor.dispatch);
     editor.focus();
   });
@@ -72,6 +85,40 @@ el.form.addEventListener("submit", async (event) => {
   document.body.dataset.state = "loading";
   render(await session.open(path));
 });
+
+/**
+ * UC-04 steps 4–7: the dialog asks for the web address, and for the link text without a selection;
+ * for an existing link it shows the address and offers "Remove link". Invalid input keeps it open
+ * with M-15 or M-16 (VR-12, VR-13); Cancel and Escape change nothing.
+ */
+function openLinkDialog() {
+  if (editor === null || session.isReadOnly) return;
+  const context = startLink(editor.state, editor.dispatch);
+  if (context === null) return;
+  link.textRow.hidden = !(context.kind === "new" && context.text === null);
+  link.text.value = "";
+  link.address.value = context.kind === "edit" ? context.target : "";
+  link.remove.hidden = context.kind !== "edit";
+  show(link.error, undefined);
+  link.dialog.showModal();
+  (link.textRow.hidden ? link.address : link.text).focus();
+}
+
+link.form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (editor === null) return;
+  const text = link.textRow.hidden ? undefined : link.text.value;
+  const outcome = applyLink(editor.state, link.address.value, text);
+  if ("error" in outcome) return show(link.error, outcome.error);
+  link.dialog.close();
+  editor.dispatch(outcome.tr);
+});
+link.remove.addEventListener("click", () => {
+  link.dialog.close();
+  if (editor !== null) editor.dispatch(removeLink(editor.state));
+});
+link.cancel.addEventListener("click", () => link.dialog.close());
+link.dialog.addEventListener("close", () => editor?.focus());
 
 // REQ-018: the writer keeps the written-back source as a file.
 el.copy.addEventListener("click", keepCopy);
@@ -198,6 +245,7 @@ function mountBlocks(blocks: ViewBlock[]) {
   editor = mountEditor(el.editor, blocks, {
     onHint: (hint) => show(el.hint, hint),
     onState: drawToolbar,
+    onLink: openLinkDialog,
     onContentChange: (sequence) => {
       const result = session.edit(sequence);
       if (result.accepted) show(el.hint, undefined);

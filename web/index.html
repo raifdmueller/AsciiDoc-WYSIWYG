@@ -31,7 +31,7 @@
         disabled><i>Italic</i></button>
       <button type="button" data-control="monospace" aria-pressed="false"
         disabled><code>Monospace</code></button>
-      <button type="button" data-control="link" disabled>Link</button>
+      <button type="button" data-control="link" aria-pressed="false" disabled>Link</button>
       <span class="toolbar-gap"></span>
       <button type="button" data-control="bulleted" disabled>Bulleted list</button>
       <button type="button" data-control="numbered" disabled>Numbered list</button>
@@ -50,5 +50,23 @@
       <p id="hint" class="hint" role="status" hidden></p>
       <div id="editor" class="editor"></div>
     </main>
+    <dialog id="link-dialog" class="link-dialog" aria-labelledby="link-title">
+      <form id="link-form">
+        <h2 id="link-title">Link</h2>
+        <label id="link-text-row">Link text
+          <input id="link-text" type="text" autocomplete="off">
+        </label>
+        <label>Web address
+          <input id="link-address" type="text" autocomplete="off" spellcheck="false"
+            placeholder="https://">
+        </label>
+        <p id="link-error" class="message" role="alert" hidden></p>
+        <div class="dialog-buttons">
+          <button type="submit">Apply</button>
+          <button id="link-remove" type="button" hidden>Remove link</button>
+          <button id="link-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

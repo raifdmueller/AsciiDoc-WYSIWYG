@@ -16,6 +16,10 @@ export const MESSAGES = {
   "M-11": "The editor cannot open this document.",
   "M-12": "Your text is too large to be saved. Please shorten it or keep a copy.",
   "M-13": "You have unsaved changes from an earlier visit.",
+  "M-15":
+    "Please enter a web address that starts with http:// or https:// and has no spaces or special characters such as * ' { }.",
+  "M-16":
+    "Link text cannot contain special characters such as * _ [ ] { }. Please use plain words.",
   "M-19": "This change is not possible here yet. Your text stays as it was.",
   "M-21": "This text is too long to paste at once. Please paste at most 5,000 lines.",
   "M-22":

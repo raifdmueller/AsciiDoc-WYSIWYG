@@ -42,6 +42,8 @@ Deno.test("save-wiki-mode.feature: No Git words in Wiki mode", async () => {
       "Bold (Ctrl+B)",
       "Bulleted list",
       "Empty paragraphs are not saved.",
+      "Web address",
+      "Remove link",
     ]
   ) {
     assertEquals(labels.includes(expected), true, `label not found by the scan: ${expected}`);

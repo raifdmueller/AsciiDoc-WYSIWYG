@@ -131,3 +131,107 @@ e2eTest(
       assertEquals(await page.isDisabled("#save"), true);
     }),
 );
+
+// #31: formatting and the link dialog in the browser.
+
+const dialogOpen = (page: Page) => page.$eval("#link-dialog", (d) => (d as HTMLDialogElement).open);
+
+e2eTest(
+  `format-text.feature: Making a word bold changes one line (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page, f) => {
+      await select(page, ["words", 0], ["words", 5]);
+      await page.keyboard.press("ControlOrMeta+b");
+      assertEquals(await page.textContent(".ProseMirror strong >> nth=1"), "words");
+      const [first, second] = await save(page, f);
+      assertEquals(first, "Some *bold* *words*, see <<intro>> and");
+      assertEquals(second, "https://example.com[the site].");
+    }),
+);
+
+e2eTest(
+  `format-text.feature: Adding a link (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page, f) => {
+      await select(page, ["words", 1], ["words", 5]);
+      await page.keyboard.press("ControlOrMeta+k");
+      assert(await dialogOpen(page));
+      // A selection needs no link text; the address field has the focus.
+      assertEquals(await page.isVisible("#link-text"), false);
+      await page.keyboard.type("https://docs.example.com/x");
+      await page.keyboard.press("Enter");
+      assertEquals(await dialogOpen(page), false);
+      assertEquals(
+        await page.getAttribute('.link:has-text("words")', "title"),
+        "https://docs.example.com/x",
+      );
+      const [first] = await save(page, f);
+      assertEquals(first, "Some *bold* https://docs.example.com/x[words], see <<intro>> and");
+    }),
+);
+
+e2eTest(
+  `format-text.feature: Invalid link input keeps the dialog open (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page) => {
+      const before = await snapshot(page);
+      await select(page, [" and ", 4]);
+      await page.click('[data-control="link"]');
+      assert(await dialogOpen(page));
+      await page.keyboard.type("words");
+      await page.fill("#link-address", "ftp://example.com");
+      await page.click("#link-dialog button[type=submit]");
+      assertEquals(await page.getAttribute("#link-error", "data-message"), "M-15");
+      assert(await dialogOpen(page));
+      await page.fill("#link-text", "wo*rds");
+      await page.fill("#link-address", "https://example.com");
+      await page.keyboard.press("Enter");
+      assertEquals(await page.getAttribute("#link-error", "data-message"), "M-16");
+      assert(await dialogOpen(page));
+      // Escape closes the dialog and changes nothing.
+      await page.keyboard.press("Escape");
+      assertEquals(await dialogOpen(page), false);
+      assertEquals(await snapshot(page), before);
+      assertEquals(await page.isDisabled("#save"), true);
+    }),
+);
+
+e2eTest(
+  `format-text.feature: Markup characters cannot be typed into link text (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page) => {
+      const before = await snapshot(page);
+      await select(page, ["the site", 3]);
+      await page.keyboard.type("*");
+      assertEquals(await snapshot(page), before);
+      assertEquals(await hint(page), "M-16");
+      assertEquals(await page.isDisabled("#save"), true);
+    }),
+);
+
+e2eTest(
+  `format-text.feature: Formatting is disabled inside link text (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page) => {
+      await select(page, ["the site", 2]);
+      for (const id of ["bold", "italic", "monospace"]) {
+        assertEquals(await page.isDisabled(`[data-control="${id}"]`), true, id);
+      }
+      assertEquals(await page.getAttribute('[data-control="link"]', "aria-pressed"), "true");
+    }),
+);
+
+e2eTest(
+  `format-text.feature: Removing a link keeps its text (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page, f) => {
+      await select(page, ["the site", 2]);
+      await page.keyboard.press("ControlOrMeta+k");
+      assertEquals(await page.inputValue("#link-address"), "https://example.com");
+      await page.click("#link-remove");
+      assertEquals(await dialogOpen(page), false);
+      assertEquals(await page.$$eval(".ProseMirror .link", (els) => els.length), 0);
+      const [, second] = await save(page, f);
+      assertEquals(second, "the site.");
+    }),
+);

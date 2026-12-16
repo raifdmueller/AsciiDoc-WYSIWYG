@@ -212,3 +212,35 @@ main {
 .toolbar-gap {
   width: 0.75rem;
 }
+
+/* Link dialog (REQ-059) */
+.link-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(32rem, 90vw);
+}
+.link-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.link-dialog label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+.link-dialog label[hidden] {
+  display: none;
+}
+.link-dialog input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+.dialog-buttons {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}

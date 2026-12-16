@@ -103,9 +103,10 @@ e2eTest(
       await select(page, ["words", 2]);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Shift+Tab");
+      // The last enabled control before the editor; the lists come with #33.
       assertEquals(
         await page.evaluate(() => document.activeElement?.getAttribute("data-control")),
-        "monospace",
+        "link",
       );
     }),
 );

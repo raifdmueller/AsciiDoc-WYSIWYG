@@ -201,6 +201,8 @@ export interface EditorCallbacks {
   onContentChange(sequence: SequenceItem[]): boolean;
   /** Called with every new editor state, also for a selection change (toolbar, REQ-076). */
   onState?(state: EditorState): void;
+  /** Ctrl+K: the link dialog opens (REQ-059). */
+  onLink?(): void;
 }
 
 export function mountEditor(
@@ -211,7 +213,7 @@ export function mountEditor(
   const view: EditorView = new EditorView(place, {
     state: EditorState.create({
       doc: toProseMirror(blocks),
-      plugins: editingPlugins({ onHint: cb.onHint, nextKey: blocks.length }),
+      plugins: editingPlugins({ onHint: cb.onHint, nextKey: blocks.length, onLink: cb.onLink }),
     }),
     dispatchTransaction(tr) {
       const previous = view.state;

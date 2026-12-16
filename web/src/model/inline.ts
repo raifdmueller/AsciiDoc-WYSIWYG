@@ -210,7 +210,12 @@ export function isReadableTarget(target: string): boolean {
 }
 
 export function isPlainLinkText(text: string): boolean {
-  return text.trim() !== "" && !LINK_TEXT_REFUSED.test(text);
+  return text.trim() !== "" && !refusedInLinkText(text);
+}
+
+/** VR-13: whether `text` has a character link text must not contain (spaces are allowed). */
+export function refusedInLinkText(text: string): boolean {
+  return LINK_TEXT_REFUSED.test(text);
 }
 
 class InlineReader {

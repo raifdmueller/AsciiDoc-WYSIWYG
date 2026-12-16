@@ -142,7 +142,7 @@ The Loading state of SM-01 then continues as for a newly opened editor (draft of
 
 |VR-12
 |Link address
-|Matches `+++^https?://[A-Za-z0-9._~:/?#@!&()%,;=-]+$+++` (scheme case-insensitive), at most 2048 characters, with at most one `#`. Characters that Asciidoctor would read as markup or substitute (`+++\ * ` ^ + ' { } $+++`, the vertical bar, spaces and controls) are refused (M-15). The writer (VR-15) percent-encodes `+_+` and `+~+` (`%5F`, `%7E`), which RFC 3986 treats as the same address, so no `+_+` or `+~+` reaches the source. (Review F-04, S-10.)
+|Matches `+++^https?://[A-Za-z0-9._~:/?#@!&()%,;=-]+$+++` (scheme case-insensitive), at most 2048 characters, with at most one `#`. Characters that Asciidoctor would read as markup or substitute (`+++\ * ` ^ + ' { } $+++`, the vertical bar, spaces and controls) are refused (M-15). The link dialog percent-encodes `+_+` and `+~+` (`%5F`, `%7E`), which RFC 3986 treats as the same address, before the target reaches the writer, so no `+_+` or `+~+` reaches the source. It also writes the scheme in lower case; the encoded address must still fit in 2048 characters. (Review F-04, S-10.)
 
 |VR-13
 |Link text
@@ -166,7 +166,7 @@ a|A new or changed unit is written from its runs:
 
 . The mark that runs longest from the current position is the outer span.
 . Strong is `+*…*+`, emphasis `+_…_+`, monospace `pass:[`…`]`. The writer takes the form with the fewest unconstrained spans (`+**…**+`) that reads back as the runs (VR-14). It tries every combination for up to six spans; beyond that it turns spans unconstrained one by one, in the order they open.
-. A link is `+target[text]+` for web targets and `+link:target[text]+` for others; `+target[]+` if the text equals the target. A new or changed web target has `+_+` and `+~+` percent-encoded (VR-12).
+. A link is `+target[text]+` for web targets and `+link:target[text]+` for others; `+target[]+` if the text equals the target. A new or changed web target arrives with `+_+` and `+~+` percent-encoded (VR-12); the writer writes the target as it is and refuses one that would not read back.
 . A link, or an atom ending in `+]+`, followed in the same unit by anything but a space or `.`, `,`, `;`, `:`, `!`, `?`, `)` gets `+{empty}+` after it. Otherwise the next characters could join the brackets (`+]++…+++` would read as a role).
 . A backtick next to `'` or `"` gets `+{empty}+` between them.
 . Text is escaped per word as in VR-11 rules 1 and 2. Atoms are written as their source.

@@ -5,7 +5,8 @@
 import { redo, redoDepth, undo, undoDepth } from "prosemirror-history";
 import type { MarkType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
-import { selectionEditable, toggleFormat } from "./editing.ts";
+import { formattable, toggleFormat } from "./editing.ts";
+import { linkContext } from "./link.ts";
 
 export type ControlId =
   | "open"
@@ -43,8 +44,8 @@ export const CONTROLS: readonly Control[] = [
   { id: "numbered", label: "Numbered list" },
 ];
 
-/** Controls whose function their own story brings: style #32, link #31, lists #33, open #34. */
-const LATER: ReadonlySet<ControlId> = new Set(["open", "style", "link", "bulleted", "numbered"]);
+/** Controls whose function their own story brings: style #32, lists #33, open #34. */
+const LATER: ReadonlySet<ControlId> = new Set(["open", "style", "bulleted", "numbered"]);
 
 /** The mark each formatting control sets (editor-view.ts schema). */
 const MARKS: Partial<Record<ControlId, string>> = {
@@ -80,24 +81,27 @@ function markActive(state: EditorState, mark: MarkType): boolean {
 }
 
 /**
- * REQ-077: the formatting controls need editable text at the cursor, and every control but Save
- * needs the text to be editable; Save follows the Session (main.ts).
+ * REQ-077: the formatting controls need editable text at the cursor that is no link text (BR-22),
+ * Link needs a place for a link (REQ-059), and every control but Save needs the text to be
+ * editable; Save follows the Session (main.ts).
  */
 export function toolbarState(
   state: EditorState,
   readOnly: boolean,
 ): Record<ControlId, ControlState> {
-  const inText = !readOnly && selectionEditable(state) &&
-    state.selection.$from.parent.inlineContent;
+  const format = !readOnly && formattable(state);
+  const link = readOnly ? "none" : linkContext(state).kind;
   const result = {} as Record<ControlId, ControlState>;
   for (const { id } of CONTROLS) {
     const name = MARKS[id];
     const mark = name === undefined ? undefined : state.schema.marks[name];
     let enabled = !readOnly && !LATER.has(id);
-    if (mark !== undefined) enabled = inText;
+    let active = mark !== undefined && markActive(state, mark);
+    if (mark !== undefined) enabled = format;
+    if (id === "link") [enabled, active] = [link !== "none", link === "edit"];
     if (id === "undo") enabled = !readOnly && undoDepth(state) > 0;
     if (id === "redo") enabled = !readOnly && redoDepth(state) > 0;
-    result[id] = { enabled, active: mark !== undefined && markActive(state, mark) };
+    result[id] = { enabled, active };
   }
   return result;
 }

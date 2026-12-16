@@ -7,7 +7,7 @@ import { baseKeymap, chainCommands, toggleMark } from "prosemirror-commands";
 import { GapCursor, gapCursor } from "prosemirror-gapcursor";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { Fragment, type Node as PMNode, Slice } from "prosemirror-model";
+import { Fragment, type Mark, type Node as PMNode, Slice } from "prosemirror-model";
 import {
   type Command,
   type EditorState,
@@ -19,6 +19,7 @@ import {
 } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { MessageId } from "./messages.ts";
+import { refusedInLinkText } from "./model/inline.ts";
 
 export type HintSink = (hint: MessageId) => void;
 
@@ -30,7 +31,15 @@ export const PASTE_MAX_LINES = 5000;
 /** REQ-053: the placeholder of an empty paragraph. */
 export const EMPTY_PLACEHOLDER = "Empty paragraphs are not saved.";
 
-export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plugin[] {
+export interface EditingOptions {
+  onHint: HintSink;
+  /** The key of the next new paragraph (BR-28). */
+  nextKey: number;
+  /** Ctrl+K: the link dialog opens (REQ-059); main.ts shows it. */
+  onLink?: () => void;
+}
+
+export function editingPlugins(opts: EditingOptions): Plugin[] {
   const enter = chainCommands(refuseOutside(opts.onHint), splitParagraph);
   const backward = chainCommands(deleteAtom("backward"), joinParagraphs("backward"));
   const forward = chainCommands(deleteAtom("forward"), joinParagraphs("forward"));
@@ -52,8 +61,11 @@ export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plu
       "Mod-i": toggleFormat("emphasis"),
       "Shift-Mod-m": toggleFormat("monospace"),
       "Mod-u": nothing,
-      // REQ-088: Link (#31) and Open (#34) are the editor's; the browser's own action never runs.
-      "Mod-k": nothing,
+      // REQ-088: Link and Open (#34) are the editor's; the browser's own action never runs.
+      "Mod-k": () => {
+        opts.onLink?.();
+        return true;
+      },
       "Mod-o": nothing,
       "Mod-z": undo,
       "Mod-y": redo,
@@ -65,6 +77,7 @@ export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plu
     uniqueKeys(opts.nextKey),
     transactionGuard(opts.onHint),
     inputOutsideParagraphs(opts.onHint),
+    linkTextInput(opts.onHint),
     plainTextInput(opts.onHint),
     placeholder(),
   ];
@@ -72,12 +85,50 @@ export function editingPlugins(opts: { onHint: HintSink; nextKey: number }): Plu
 
 const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
 
-/** REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable. */
+/**
+ * REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable and not
+ * link text (BR-22).
+ */
 export function toggleFormat(mark: "strong" | "emphasis" | "monospace"): Command {
   return (state, dispatch) => {
-    if (!selectionEditable(state) || !state.selection.$from.parent.inlineContent) return true;
+    if (!formattable(state)) return true;
     return toggleMark(state.schema.marks[mark])(state, dispatch);
   };
+}
+
+/** REQ-058, REQ-077, BR-22: Bold, Italic and Monospace apply here. */
+export function formattable(state: EditorState): boolean {
+  return selectionEditable(state) && state.selection.$from.parent.inlineContent &&
+    !touchesLink(state);
+}
+
+/** A link with its own text, or a bare web address that is its own text (editor-view.ts). */
+export const isLinkMark = (mark: Mark) => mark.type.name === "link" || mark.type.name === "url";
+
+/**
+ * BR-22: the text typed at the cursor would be link text, or the selection holds link text.
+ */
+export function touchesLink(state: EditorState): boolean {
+  const { empty, $from, from, to } = state.selection;
+  if (empty) return (state.storedMarks ?? $from.marks()).some(isLinkMark);
+  let link = false;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (node.isInline && node.marks.some(isLinkMark)) link = true;
+  });
+  return link;
+}
+
+/** REQ-059: typed or pasted text with a VR-13 character never becomes link text (M-16). */
+function linkTextInput(onHint: HintSink): Plugin {
+  return new Plugin({
+    props: {
+      handleTextInput(view, _from, _to, text) {
+        if (!touchesLink(view.state) || !refusedInLinkText(text)) return false;
+        onHint("M-16");
+        return true;
+      },
+    },
+  });
 }
 
 /**
@@ -379,7 +430,7 @@ export function pasteTooLarge(raw: string): boolean {
  */
 export function pasteText(state: EditorState, raw: string) {
   const lines = pastedLines(raw);
-  const inLink = state.selection.$from.marks().some((m) => m.type.name === "link");
+  const inLink = touchesLink(state);
   const [first, ...rest] = inLink ? [lines.join(" ")] : lines;
   const further = rest.filter((line) => line.trim() !== "");
   if (further.length === 0) return first === "" ? null : state.tr.insertText(first);
@@ -404,6 +455,10 @@ function plainTextInput(onHint: HintSink): Plugin {
           }
           if (!selectionEditable(view.state)) {
             onHint("M-05");
+            return true;
+          }
+          if (touchesLink(view.state) && refusedInLinkText(raw)) {
+            onHint("M-16");
             return true;
           }
           const tr = pasteText(view.state, raw);

@@ -29,24 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#31", "format-text.feature", [
-    "Making a word bold changes one line",
-    "Bold inside a word uses the unconstrained form",
-    "Removing formatting from a formatted word",
-    "Adding a link",
-    "Invalid link input keeps the dialog open",
-    "Underscores in a new web address are percent-encoded",
-    "A link removes other formatting from its text",
-    "Link is disabled for a selection with an inline atom",
-    "Formatting is disabled inside link text",
-    "Markup characters cannot be typed into link text",
-    "Removing a link keeps its text",
-    "Bold around an inline atom",
-    "A link starts at the start of a word",
-  ]),
-  ...waitFor("#31", "round-trip-r1.feature", [
-    "Random formatting edits render as shown",
-  ]),
   ...waitFor("#32", "round-trip-r1.feature", [
     "Random heading, list kind and hidden-block edits stay local and correct",
   ]),
