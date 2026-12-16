@@ -105,7 +105,7 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |`web/src/model/canonical-writer.ts`
 
 |Self-Check (built in #28 and #20)
-|While typing, reads back the changed region with its neighbours and context blocks and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, REQ-082). Before a save it reads back the whole document. Built in #28, made region-local in #20.
+|While typing, reads back the changed regions between their unchanged neighbours, before them also over hidden blocks, and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, REQ-082). Before a save it reads back the whole document. Built in #28, made region-local in #20, written as one region per structural edit in #29.
 |`web/src/model/self-check.ts`
 
 |Region Writer

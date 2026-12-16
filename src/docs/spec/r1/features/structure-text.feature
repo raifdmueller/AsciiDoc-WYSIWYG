@@ -268,6 +268,20 @@ Feature: Structure text with paragraphs and headings
       End.
       """
 
+  @REQ-051 @BR-17
+  Scenario: No new paragraph between blocks that touch
+    Given the document "steps.adoc" contains:
+      """
+      . Add this line:
+      +
+      [source,asciidoc]
+      ----
+      include::attributes.adoc[]
+      ----
+      """
+    And the writer has opened "steps.adoc"
+    Then the editor offers no place to type between the list and the source block
+
   @REQ-052
   Scenario: Pasting lines in the middle of a paragraph
     When the writer places the cursor after "Second"

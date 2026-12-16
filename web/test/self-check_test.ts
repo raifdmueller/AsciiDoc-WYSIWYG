@@ -3,6 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
 import type { Block, ReadContext, Reader } from "../src/model/document.ts";
+import { changedRegions, readsBackWhole } from "../src/model/self-check.ts";
 import { Session } from "../src/session.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 import { FakeStore } from "./fake-store.ts";
@@ -101,4 +102,51 @@ Deno.test("REQ-082: a paragraph edited twice is written with its latest text", a
   assertEquals(session.edit(new Map([[p.id, textRuns("Second change.")]])).accepted, true);
   const written = session.openDocument!.written;
   assert(written.includes("Second change.") && !written.includes("First change."));
+});
+
+Deno.test("SUC-07: a paragraph typed after an empty term and two comments is checked with the term", async () => {
+  // C-08: the new paragraph would describe the term. Only a region read that starts at the term,
+  // across both comments, sees that; the region check must refuse as the whole check does.
+  const source = "= T\n\nTerm::\n\n// one\n\n// two\n\nRead-only text.\n\nLast.\n";
+  const { session } = await opened(classifier, source);
+  const doc = session.openDocument!;
+  const at = doc.blocks.findIndex((b) => source.slice(b.range.start).startsWith("Read-only"));
+  const sequence = [...doc.sequence];
+  sequence.splice(at, 0, { paragraph: null, runs: textRuns("New.") });
+  assertEquals(
+    readsBackWhole(classifier, source, doc.blocks, doc.writer, doc.writer.plan(sequence)!),
+    false,
+  );
+  assertEquals(session.edit(sequence).accepted, false);
+});
+
+Deno.test("BR-18: an empty paragraph passes the self-check and is not written", async () => {
+  const { session } = await opened(classifier);
+  const sequence = [...session.openDocument!.sequence];
+  sequence.splice(3, 0, { paragraph: null, runs: [] });
+  assertEquals(session.edit(sequence).accepted, true);
+  assertEquals(session.openDocument!.written, DOC);
+});
+
+Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
+  const a = { paragraph: 1, runs: textRuns("A.") };
+  const b = { paragraph: null, runs: textRuns("B.") };
+  const previous = { anchors: [0, 2], regions: [[], [a], []] };
+  assertEquals(changedRegions(previous, { anchors: [0, 2], regions: [[], [a, b], []] }), [1]);
+  assertEquals(changedRegions(previous, { anchors: [0, 2], regions: [[], [b, a], []] }), [1]);
+  assertEquals(changedRegions(previous, previous), []);
+});
+
+Deno.test("REQ-082: overlapping windows are read once", async () => {
+  const reader = new RecordingReader();
+  const { session, paragraphs } = await opened(reader);
+  reader.reads = [];
+  session.edit(
+    new Map([
+      [paragraphs[10].id, textRuns("Changed ten.")],
+      [paragraphs[12].id, textRuns("Changed twelve.")],
+    ]),
+  );
+  // One window: its base text and its written text.
+  assertEquals(reader.reads.length, 2, JSON.stringify(reader.reads));
 });

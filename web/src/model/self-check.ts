@@ -5,7 +5,7 @@
  */
 import type { Block, Reader } from "./document.ts";
 import { type Run, toUnits, unitKey } from "./inline.ts";
-import type { SourceWriter } from "./serializer.ts";
+import type { Plan, SourceWriter } from "./serializer.ts";
 
 /** The blocks of the written source if it reads back as shown; null if not. */
 export function readBack(
@@ -35,8 +35,9 @@ export function readBack(
 
 /**
  * SUC-07: the blocks to read so that blocks `from` to `to` see the context they have in the whole
- * document: one more block on each side, and before that over hidden blocks, because a paragraph
- * after an empty description list term stays read-only across comments (C-08).
+ * document: one more block before them, and before that over hidden blocks, because a paragraph
+ * after an empty description list term stays read-only across comments (C-08). No block needs the
+ * blocks after it; region-read_test.ts proves this on the corpus.
  */
 export function contextBounds(
   blocks: readonly Block[],
@@ -45,70 +46,127 @@ export function contextBounds(
 ): [number, number] {
   let first = Math.max(0, from - 1);
   while (first > 0 && blocks[first].kind === "hidden") first--;
-  return [first, Math.min(blocks.length - 1, to + 1)];
+  return [first, to];
 }
 
 /**
- * SUC-07 while editing (REQ-075, REQ-082): reads back each changed block with one neighbour on
- * each side, plus the context blocks of `contextBounds`. The base region and the written region are
- * read alike, so only differences the edit causes count. If the base region does not read as the
- * same blocks, the region cannot be trusted and the whole document is read back. An emptied
- * paragraph stays in the region; the block that becomes the neighbour is its context block.
+ * REQ-082: the regions of `next` that differ from `previous`. A region is known by its two anchors;
+ * it is unchanged if it holds the same paragraphs with the same runs. A new pair of anchors counts
+ * as changed.
+ */
+export function changedRegions(previous: Plan, next: Plan): number[] {
+  const key = (p: Plan, k: number) => `${k === 0 ? -1 : p.anchors[k - 1]}:${p.anchors[k] ?? "end"}`;
+  const before = new Map(previous.regions.map((items, k) => [key(previous, k), items]));
+  const changed: number[] = [];
+  next.regions.forEach((items, k) => {
+    const old = before.get(key(next, k));
+    const same = old !== undefined && old.length === items.length &&
+      old.every((o, i) => o.paragraph === items[i].paragraph && o.runs === items[i].runs);
+    if (!same) changed.push(k);
+  });
+  return changed;
+}
+
+/**
+ * SUC-07 while editing (REQ-075, REQ-082): reads back each changed region (`changed`: region
+ * indices of `plan`) with its two anchors, and before them over hidden anchors (see
+ * `contextBounds`). The base window and the written window are read alike, so
+ * only differences the edit causes count. If the base window does not read as the same blocks, the
+ * window cannot be trusted and the whole document is read back.
  */
 export function readsBackAround(
   reader: Reader,
   base: string,
   blocks: readonly Block[],
   writer: SourceWriter,
-  edits: ReadonlyMap<number, readonly Run[]>,
+  plan: Plan,
   changed: Iterable<number>,
 ): boolean {
-  for (const [first, last] of regions(blocks, [...changed].sort((a, b) => a - b))) {
-    const from = first === 0 ? 0 : blocks[first].range.startLine;
-    const to = last === blocks.length - 1 ? writer.lineCount - 1 : blocks[last].range.endLine;
-    const before = writer.region(from, to, new Map());
-    const after = writer.region(from, to, edits);
-    if (before === null || after === null) return false;
-    const context = reader.contextAt(base, blocks, first);
+  for (const [first, last] of windows(blocks, plan, [...changed].sort((a, b) => a - b))) {
+    const from = first === -1 ? 0 : blocks[plan.anchors[first]].range.startLine;
+    const to = last === plan.anchors.length
+      ? writer.lineCount - 1
+      : blocks[plan.anchors[last]].range.endLine;
+    const firstBlock = first === -1 ? 0 : plan.anchors[first];
+    const lastBlock = last === plan.anchors.length ? blocks.length - 1 : plan.anchors[last];
+    const before = writer.baseText(from, to);
+    const after = writer.window(plan, first, last);
+    if (after === null) return false;
+    const context = reader.contextAt(base, blocks, firstBlock);
     const baseRead = reader.read(before, context);
-    if (baseRead.length !== last - first + 1) {
-      const written = writer.write(edits);
-      return written !== null && readBack(reader, base, blocks, edits, written) !== null;
+    if (baseRead.length !== lastBlock - firstBlock + 1) {
+      return readsBackWhole(reader, base, blocks, writer, plan);
     }
-    const expected: string[] = [];
-    baseRead.forEach((b, k) => {
-      const runs = edits.get(first + k);
-      if (runs === undefined || !isEditable(blocks[first + k])) {
-        expected.push(blockShape(b, before));
-        return;
-      }
-      const units = toUnits(runs);
-      if (units.length > 0) expected.push(`paragraph:${JSON.stringify(units.map(unitKey))}`);
-    });
+    const expected = expectedShapes(
+      plan,
+      first,
+      last,
+      (id) => blockShape(baseRead[id - firstBlock], before),
+    );
     const actual = reader.read(after, context).map((b) => blockShape(b, after));
-    if (actual.length !== expected.length || actual.some((a, i) => a !== expected[i])) return false;
+    if (!same(actual, expected)) return false;
   }
   return true;
 }
 
-/** The regions around the changed blocks, merged where they overlap. */
-function regions(blocks: readonly Block[], changed: number[]): [number, number][] {
-  const out: [number, number][] = [];
-  for (const id of changed) {
-    const [first, last] = contextBounds(
-      blocks,
-      Math.max(0, id - 1),
-      Math.min(id + 1, blocks.length - 1),
-    );
-    const prev = out[out.length - 1];
-    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], last);
-    else out.push([first, last]);
-  }
-  return out;
+/** SUC-07 before a save: the whole written document reads back as the editor shows it. */
+export function readsBackWhole(
+  reader: Reader,
+  base: string,
+  blocks: readonly Block[],
+  writer: SourceWriter,
+  plan: Plan,
+): boolean {
+  const written = writer.writePlan(plan);
+  if (written === null) return false;
+  const expected = expectedShapes(
+    plan,
+    -1,
+    plan.anchors.length,
+    (id) => blockShape(blocks[id], base),
+  );
+  return same(reader.read(written).map((b) => blockShape(b, written)), expected);
 }
 
-function isEditable(b: Block | undefined): boolean {
-  return b?.kind === "paragraph" && b.content !== null;
+/** Anchors as `anchorShape` gives them, and between them each region's non-empty paragraphs. */
+function expectedShapes(
+  plan: Plan,
+  first: number,
+  last: number,
+  anchorShape: (id: number) => string,
+): string[] {
+  const expected: string[] = [];
+  for (let k = first; k <= last; k++) {
+    if (k > first) {
+      for (const item of plan.regions[k]) {
+        const units = toUnits(item.runs);
+        if (units.length > 0) expected.push(`paragraph:${JSON.stringify(units.map(unitKey))}`);
+      }
+    }
+    if (k >= 0 && k < plan.anchors.length) expected.push(anchorShape(plan.anchors[k]));
+  }
+  return expected;
+}
+
+function same(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/**
+ * The anchor windows around the changed regions, merged where they overlap: region k lies between
+ * anchors k - 1 and k. Anchor k - 1 is the region's context; the window starts before it over
+ * hidden anchors, as `contextBounds` does for blocks.
+ */
+function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const k of changed) {
+    let first = k - 1;
+    while (first >= 0 && blocks[plan.anchors[first]].kind === "hidden") first--;
+    const prev = out[out.length - 1];
+    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], k);
+    else out.push([first, k]);
+  }
+  return out;
 }
 
 /** What the writer sees of a block: an editable paragraph's units, else kind and source bytes. */

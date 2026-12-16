@@ -30,7 +30,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
   ...waitFor("#29", "round-trip-r1.feature", [
-    "Random structural edits stay local and correct",
     "Changed lines stay within the budget",
   ]),
   ...waitFor("#29", "structure-text.feature", [
@@ -43,10 +42,10 @@ const PENDING: Record<string, string> = Object.fromEntries([
     "Pasted lines become paragraphs and stay literal",
     "An empty paragraph is not saved",
     "Undo and redo cover structure edits, also after a save",
-    "Two blocks with the same origin id are written as kept and new",
     "Enter at the start of a paragraph inserts an empty paragraph before it",
     "Blocks separated by a hidden comment are not joined",
     "A paragraph typed after a hidden block goes before the next shown block",
+    "No new paragraph between blocks that touch",
     "Pasting lines in the middle of a paragraph",
     "Pasting more than 5,000 lines is refused",
     "Undo after a save changes only the lines the undo touches",

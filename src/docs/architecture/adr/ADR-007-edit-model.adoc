@@ -52,7 +52,7 @@ R1 uses B.
 * *Editor.* Paragraph nodes carry `blockId`. A ProseMirror plugin keeps ids unique: the first node keeps an id, later copies lose it. A second plugin rejects transactions that remove, duplicate or reorder a read-only block.
 * *Session.* It derives the final sequence from the editor document: read-only blocks by id, paragraphs with origin id (or none) and text. It replaces `Map<blockIndex, text>`. Drafts keep storing the written source.
 * *Serializer.* `writeBack(source, blocks, final)` keeps every anchor's bytes and rewrites each changed region:
-** Anchors are read-only blocks and unchanged paragraphs whose id appears first and in source order.
+** Anchors are read-only blocks and unchanged paragraphs in source order. Of two paragraphs with the same id, at most one is an anchor; the other is written as a new paragraph.
 ** A run of blank lines is one break token attached to the line after it; list markers are marker tokens with a depth.
 ** `mapWords` aligns old and new tokens; rebuilt lines are cut at break and marker tokens.
 ** New paragraphs are written on one line. The R0 line guard and setext guard apply to every written line.

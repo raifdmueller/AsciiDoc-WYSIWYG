@@ -191,8 +191,10 @@ Deno.test("format-text.feature: Writer fuzz set", async () => {
       // REQ-075: the editor refuses what the writer cannot write or what does not read back.
       const reread = written === null ? null : readBack(classifier, source, blocks, edits, written);
       // REQ-082: the region check while typing decides as the whole-document check does.
-      const around = writer.write(edits) === written &&
-        readsBackAround(classifier, source, blocks, writer, edits, [id]);
+      const plan = writer.plan(writer.sequenceFor(edits))!;
+      const changed = plan.regions.flatMap((items, k) => items.length > 0 ? [k] : []);
+      const around = writer.writePlan(plan) === written &&
+        readsBackAround(classifier, source, blocks, writer, plan, changed);
       if (around !== (written !== null && reread !== null)) {
         failures.push(`${name}:${b.range.startLine + 1} ${kind}: region check says ${around}`);
       }

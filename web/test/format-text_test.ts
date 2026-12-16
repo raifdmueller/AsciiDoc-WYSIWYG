@@ -81,7 +81,7 @@ Deno.test("REQ-075: an edit that would not read back is refused and changes noth
     ...paragraph.runs.slice(at + 1),
   ];
   assertEquals(session.edit(new Map([[paragraph.id, runs]])), { accepted: false, dirty: false });
-  assertEquals(session.openDocument!.edits.size, 0);
+  assertEquals(session.openDocument!.plan.regions.flat(), []);
   assertEquals(session.openDocument!.written, "line one +\nline two\n");
 });
 

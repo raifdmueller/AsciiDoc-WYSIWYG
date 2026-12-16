@@ -5,11 +5,11 @@
 import type { DocumentStore, LoadOutcome, SaveOutcome } from "./document-store.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import type { MessageId } from "./messages.ts";
-import type { Block, Reader } from "./model/document.ts";
+import type { Block, FinalSequence, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
-import { type Run, toUnits, unitKey } from "./model/inline.ts";
-import { readBack, readsBackAround } from "./model/self-check.ts";
-import { SourceWriter } from "./model/serializer.ts";
+import type { Run } from "./model/inline.ts";
+import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
+import { type Plan, SourceWriter } from "./model/serializer.ts";
 import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 /** Actions the writer can take on a notice (UC-01 2e and 8a). */
@@ -65,7 +65,10 @@ export interface OpenDocument {
   base: string;
   blocks: Block[];
   /** Paragraph contents that differ from the base, by block id. */
-  edits: Map<number, readonly Run[]>;
+  /** What the editor shows, as last accepted (ADR-007). */
+  sequence: FinalSequence;
+  /** Anchors and regions of `sequence`. */
+  plan: Plan;
   /** The source as it would be saved now (SUC-05 writing back). */
   written: string;
   /** Writes edits into `base` (REQ-082). */
@@ -91,11 +94,22 @@ const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], Message
   "unreachable": "M-01",
 };
 
-/** Same units, so the same source (whitespace between units is not content). */
-function sameUnits(a: readonly Run[], b: readonly Run[]): boolean {
-  const x = toUnits(a).map(unitKey);
-  const y = toUnits(b).map(unitKey);
-  return x.length === y.length && x.every((k, i) => k === y[i]);
+function isSequence(change: unknown): change is FinalSequence {
+  return Array.isArray(change);
+}
+
+/** The sequence with new runs for the first paragraph of each origin id in `contents`. */
+function withRuns(
+  sequence: FinalSequence,
+  contents: ReadonlyMap<number, readonly Run[]>,
+): FinalSequence {
+  const done = new Set<number>();
+  return sequence.map((item) => {
+    if (!("paragraph" in item) || item.paragraph === null || done.has(item.paragraph)) return item;
+    done.add(item.paragraph);
+    const runs = contents.get(item.paragraph);
+    return runs === undefined ? item : { paragraph: item.paragraph, runs };
+  });
 }
 
 const NO_DRAFTS: DraftStore = { load: () => null, save: () => {}, delete: () => {} };
@@ -134,30 +148,27 @@ export class Session {
    * UC-01 step 4: records the current paragraph contents. An edit whose source would not read back
    * as the editor shows it is refused and changes nothing (BR-19, REQ-075).
    */
-  edit(contents: ReadonlyMap<number, readonly Run[]>): EditResult {
+  edit(change: FinalSequence | ReadonlyMap<number, readonly Run[]>): EditResult {
     const doc = this.current;
     // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
     if (doc === null || this.isReadOnly) return { accepted: true, dirty: this.isDirty };
-    const edits = new Map(doc.edits);
-    const changed: number[] = [];
-    for (const [id, runs] of contents) {
-      const block = doc.blocks[id];
-      if (block?.kind !== "paragraph" || block.content === null) continue;
-      const before = edits.get(id);
-      if (sameUnits(runs, block.content.runs)) edits.delete(id);
-      else edits.set(id, runs);
-      if (edits.get(id) !== before) changed.push(id);
+    const sequence = isSequence(change) ? change : withRuns(doc.sequence, change);
+    const plan = doc.writer.plan(sequence);
+    // BR-17: a sequence that loses, repeats or reorders a fixed block is never written.
+    if (plan === null) return { accepted: false, dirty: this.isDirty };
+    const changed = changedRegions(doc.plan, plan);
+    if (changed.length > 0) {
+      const written = doc.writer.writePlan(plan);
+      if (
+        written === null ||
+        !readsBackAround(this.reader, doc.base, doc.blocks, doc.writer, plan, changed)
+      ) {
+        return { accepted: false, dirty: this.isDirty };
+      }
+      doc.written = written;
     }
-    if (changed.length === 0) return { accepted: true, dirty: this.isDirty };
-    const written = doc.writer.write(edits);
-    if (
-      written === null ||
-      !readsBackAround(this.reader, doc.base, doc.blocks, doc.writer, edits, changed)
-    ) {
-      return { accepted: false, dirty: this.isDirty };
-    }
-    doc.edits = edits;
-    doc.written = written;
+    doc.sequence = sequence;
+    doc.plan = plan;
     this.storeDraftSoon();
     return { accepted: true, dirty: this.isDirty };
   }
@@ -167,7 +178,7 @@ export class Session {
     const doc = this.current;
     if (doc === null || !this.isDirty || this.isReadOnly) return null;
     // SUC-07: before a save the whole document must read back as shown.
-    if (readBack(this.reader, doc.base, doc.blocks, doc.edits, doc.written) === null) {
+    if (!readsBackWhole(this.reader, doc.base, doc.blocks, doc.writer, doc.plan)) {
       return { ok: false, notice: { message: "M-22", actions: ["keep-copy"] } };
     }
     this.saving = true;
@@ -292,13 +303,16 @@ export class Session {
   private document(path: string, revision: string, source: string): OpenDocument {
     const blocks = this.reader.read(source);
     const writer = new SourceWriter(source, blocks);
+    const sequence = writer.sequenceFor(new Map());
+    const plan = writer.plan(sequence)!;
     return {
       path,
       revision,
       source,
       base: source,
       blocks,
-      edits: new Map(),
+      sequence,
+      plan,
       written: source,
       writer,
     };

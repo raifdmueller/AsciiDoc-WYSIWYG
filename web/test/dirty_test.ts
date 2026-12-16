@@ -20,14 +20,17 @@ Deno.test("REQ-010: a changed paragraph makes the document unsaved", async () =>
     true,
   );
   assertEquals(s.isDirty, true);
-  assertEquals([...s.openDocument!.edits], [[0, textRuns("First paragraph. More.")]]);
+  // Only the changed paragraph leaves the anchors (ADR-007).
+  assertEquals(s.openDocument!.plan.regions.flat(), [
+    { paragraph: 0, runs: textRuns("First paragraph. More.") },
+  ]);
 });
 
 Deno.test("REQ-012: typing the loaded text back makes the document unchanged", async () => {
   const s = await opened();
   s.edit(textEdits([[0, "Changed."], [2, "Second paragraph."]]));
   assertEquals(s.edit(textEdits([[0, "First paragraph."], [2, "Second paragraph."]])).dirty, false);
-  assertEquals(s.openDocument!.edits.size, 0);
+  assertEquals(s.openDocument!.plan.regions.flat(), []);
 });
 
 Deno.test("round-trip.feature: Typing and reverting leaves the document unchanged", async () => {

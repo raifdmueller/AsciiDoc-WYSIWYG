@@ -1,5 +1,5 @@
 /** Document Model types (arc42 chapter 5, glossary). Pure data, no DOM. */
-import type { Inline } from "./inline.ts";
+import type { Inline, Run } from "./inline.ts";
 
 /** Lines are counted from 0 and inclusive; offsets index the raw source, end exclusive, without the final line terminator. */
 export interface SourceRange {
@@ -33,3 +33,10 @@ export interface Reader {
   /** The state in which the reader reaches block `index` of `blocks`, read from `source`. */
   contextAt(source: string, blocks: readonly Block[], index: number): ReadContext;
 }
+
+/**
+ * ADR-007, SUC-07: what the editor shows, in order. A fixed item is a read-only or hidden block of
+ * the base; a paragraph carries the id of the block it came from (a hint, or null) and its runs.
+ */
+export type SequenceItem = { fixed: number } | { paragraph: number | null; runs: readonly Run[] };
+export type FinalSequence = readonly SequenceItem[];
