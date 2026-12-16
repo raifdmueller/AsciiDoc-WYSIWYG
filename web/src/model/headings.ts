@@ -55,9 +55,12 @@ export function editableHeadings(
   return result;
 }
 
-/** The classifier reads one-line titles of levels 0 to 5 (`P.SECTION`), never an empty one. */
+/**
+ * The classifier reads one-line titles of levels 0 to 5 (`P.SECTION`), never an empty one; a
+ * two-line title starts with a word character, so a title line that starts with `=` has one line.
+ */
 function editable(source: string, b: Heading): boolean {
-  if (!b.atx || b.level < 1 || b.content === null) return false;
+  if (b.level < 1 || b.content === null) return false;
   if (!titleLine(source, b).startsWith("=")) return false;
   return !b.text.endsWith(" " + marker(b.level));
 }
