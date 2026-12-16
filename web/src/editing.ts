@@ -259,39 +259,35 @@ export function gapRules(): Plugin {
       return state.tr.setSelection(settle(state.doc, hidden ? sel.to : sel.from, dir));
     },
     props: {
-      // REQ-051: typing at a gap cursor creates a paragraph there (key press path).
+      // REQ-051: typing at a gap cursor creates a paragraph with the typed character, at the key
+      // down instead of the browser's own input. Made in one step with the text, or left to the
+      // browser, WebKit or Chromium put the next characters before the first one.
+      handleKeyDown(view, event) {
+        const sel = view.state.selection;
+        if (!(sel instanceof GapCursor) || event.key.length !== 1) return false;
+        if (event.ctrlKey || event.metaKey || event.altKey) return false;
+        // Two steps: the gap cursor's hidden selection ends before the text arrives.
+        view.dispatch(paragraphAtGap(view.state));
+        view.dispatch(view.state.tr.insertText(event.key));
+        return true;
+      },
+      // Text that arrives without a key down (input methods, tests) at a gap cursor.
       handleTextInput(view, from, to, text) {
         const sel = view.state.selection;
         if (!(sel instanceof GapCursor) || from !== to || from !== sel.from) return false;
-        view.dispatch(typeAtGap(view.state, text));
+        const tr = paragraphAtGap(view.state);
+        view.dispatch(tr.insertText(text));
         return true;
-      },
-      handleDOMEvents: {
-        // WebKit types through `beforeinput`: the paragraph is made before the browser changes the
-        // DOM, else the browser puts its caret at the paragraph's start.
-        beforeinput(view, event) {
-          const input = event as InputEvent;
-          if (!(view.state.selection instanceof GapCursor) || input.inputType !== "insertText") {
-            return false;
-          }
-          if (!input.data) return false;
-          event.preventDefault();
-          view.dispatch(typeAtGap(view.state, input.data));
-          return true;
-        },
       },
     },
   });
 }
 
-/** REQ-051: a new paragraph with `text` at the gap cursor, the caret after the text. */
-export function typeAtGap(state: EditorState, text: string) {
+/** REQ-051: an empty paragraph at the gap cursor, the caret in it. */
+export function paragraphAtGap(state: EditorState) {
   const at = state.selection.from;
-  const tr = state.tr.insert(
-    at,
-    state.schema.nodes.paragraph.create(null, state.schema.text(text)),
-  );
-  return tr.setSelection(TextSelection.create(tr.doc, at + 1 + text.length)).scrollIntoView();
+  const tr = state.tr.insert(at, state.schema.nodes.paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView();
 }
 
 /** BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one. */
