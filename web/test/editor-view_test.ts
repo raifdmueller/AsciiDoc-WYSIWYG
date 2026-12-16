@@ -11,7 +11,9 @@ Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () =
   ]);
   assertEquals(doc.childCount, 4);
   assertEquals(doc.child(0).type.name, "title");
+  assertEquals(doc.child(0).attrs.text, "Guide");
   assertEquals(doc.child(1).attrs.level, 1);
+  assertEquals(doc.child(1).attrs.text, "Start");
   assertEquals(doc.child(2).textContent, "Text <b>not bold</b> & more");
   assertEquals(doc.child(2).attrs.blockId, 3);
   assertEquals(doc.child(3).attrs.source, "* item");

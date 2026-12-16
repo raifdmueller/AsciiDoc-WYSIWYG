@@ -4,6 +4,8 @@ export const MESSAGES = {
   "M-02": "This document cannot be found.",
   "M-03": "This link is no longer valid. Please ask your administrator for a new link.",
   "M-04": "This document contains nothing you can edit yet.",
+  "M-05": "This part cannot be edited yet.",
+  "M-06": "New paragraphs will be possible in a later version.",
   "M-11": "The editor cannot open this document.",
 } as const;
 

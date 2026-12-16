@@ -20,6 +20,16 @@ header {
 .path {
   color: #59636e;
 }
+.spacer {
+  flex: 1;
+}
+.status {
+  color: #9a6700;
+}
+header button {
+  font: inherit;
+  padding: 0.3rem 1rem;
+}
 main {
   max-width: 48rem;
   margin: 2rem auto;
@@ -83,6 +93,13 @@ main {
 .editor .doc-title {
   font-size: 2rem;
   margin: 0 0 1rem;
+}
+.editor .ProseMirror {
+  outline: none;
+}
+.editor p.editable:focus-within,
+.editor p.editable:hover {
+  background: #f6fff8;
 }
 .editor p.editable {
   margin: 0.75rem 0;

@@ -24,6 +24,8 @@ export interface OpenDocument {
   revision: string;
   source: string;
   blocks: Block[];
+  /** Paragraph texts that differ from the loaded text, by block id. */
+  edits: Map<number, string>;
 }
 
 const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], MessageId> = {
@@ -46,6 +48,24 @@ export class Session {
     return this.current;
   }
 
+  /** SM-01 Clean <-> Dirty (REQ-010, REQ-012). */
+  get isDirty(): boolean {
+    return (this.current?.edits.size ?? 0) > 0;
+  }
+
+  /** UC-01 step 4: records the current paragraph texts; returns whether the document is unsaved. */
+  edit(texts: Map<number, string>): boolean {
+    const doc = this.current;
+    if (doc === null) return false;
+    for (const [id, text] of texts) {
+      const block = doc.blocks[id];
+      if (block?.kind !== "paragraph") continue;
+      if (text === block.text) doc.edits.delete(id);
+      else doc.edits.set(id, text);
+    }
+    return this.isDirty;
+  }
+
   /** UC-01 steps 1-2: connect, then open the document of the link or ask for a path (REQ-025). */
   async start(token: string | null, doc: string | null): Promise<ViewState> {
     if (token === null) return { kind: "message", message: "M-03" };
@@ -61,6 +81,7 @@ export class Session {
 
   /** SM-01 Loading -> Clean, or a message; the path field stays available. */
   async open(path: string): Promise<ViewState> {
+    this.current = null;
     const outcome = await this.store.load(path);
     if (!outcome.ok) {
       const message = LOAD_MESSAGE[outcome.reason];
@@ -69,7 +90,7 @@ export class Session {
     }
     const { content, revision } = outcome.document;
     const blocks = this.reader.read(content);
-    this.current = { path, revision, source: content, blocks };
+    this.current = { path, revision, source: content, blocks, edits: new Map() };
     const view = toViewBlocks(content, blocks);
     const state: ViewState = {
       kind: "document",

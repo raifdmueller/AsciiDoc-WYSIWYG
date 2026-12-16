@@ -1,8 +1,6 @@
 // UC-01 steps 1-3, SUC-01 to SUC-03, SEC-06, REQ-001 to REQ-003, REQ-025, REQ-040: the editor in Chromium.
 import { assert, assertEquals } from "@std/assert";
-import { type Browser, chromium, type Page } from "playwright-core";
-import { createFixture, type Fixture } from "../backend/test/git-fixture.ts";
-import { type Backend, startBackend } from "./backend-process.ts";
+import { BROWSER, e2eTest, type EditorPage, withEditorPage } from "./editor-page.ts";
 
 const DOC = [
   "= User Guide",
@@ -22,34 +20,12 @@ const DOC = [
   "",
 ].join("\n");
 
-interface Ctx {
-  f: Fixture;
-  b: Backend;
-  page: Page;
-  problems: string[];
-}
-
-async function withEditor(args: string[], fn: (c: Ctx) => Promise<void>) {
-  const f = await createFixture();
-  await Deno.writeTextFile(`${f.clone}/index.adoc`, DOC);
-  const b = await startBackend(["serve", "--project", f.clone, "--port", "0", ...args]);
-  let browser: Browser | null = null;
-  try {
-    browser = await chromium.launch();
-    const page = await browser.newPage();
-    const problems: string[] = [];
-    page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
-    page.on("pageerror", (e) => problems.push(e.message));
-    await fn({ f, b, page, problems });
-  } finally {
-    await browser?.close();
-    await b.stop();
-    await f.cleanup();
-  }
+function withEditor(args: string[], fn: (c: EditorPage) => Promise<void>) {
+  return withEditorPage({ "index.adoc": DOC }, args, fn);
 }
 
 const test = (name: string, fn: () => Promise<void>) =>
-  Deno.test({ name, sanitizeResources: false, sanitizeOps: false, fn });
+  e2eTest(`${name.slice(0, -1)}, ${BROWSER})`, fn);
 
 test("open-document.feature: Title, headings and plain paragraphs are shown formatted (browser)", () =>
   withEditor(["--doc", "index.adoc"], async ({ b, page, problems }) => {

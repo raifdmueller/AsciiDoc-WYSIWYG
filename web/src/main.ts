@@ -18,6 +18,8 @@ const el = {
   input: document.getElementById("open-path") as HTMLInputElement,
   hint: document.getElementById("hint")!,
   editor: document.getElementById("editor")!,
+  status: document.getElementById("status")!,
+  save: document.getElementById("save") as HTMLButtonElement,
 };
 let editor: EditorView | null = null;
 
@@ -29,7 +31,19 @@ el.form.addEventListener("submit", async (event) => {
   render(await session.open(path));
 });
 
+// REQ-013: leaving the page with unsaved changes asks for confirmation.
+addEventListener("beforeunload", (event) => {
+  if (!session.isDirty) return;
+  event.preventDefault();
+  event.returnValue = ""; // older browsers need it
+});
+
 render(await session.start(launch.token, launch.doc));
+
+function showDirty(dirty: boolean) {
+  el.status.textContent = dirty ? "Unsaved changes" : "";
+  el.save.disabled = !dirty;
+}
 
 function render(state: ViewState) {
   show(el.message, "message" in state ? state.message : undefined);
@@ -41,9 +55,17 @@ function render(state: ViewState) {
   el.path.textContent = "";
   if (state.kind === "document") {
     el.path.textContent = state.path;
-    editor = mountEditor(el.editor, state.blocks);
+    editor = mountEditor(el.editor, state.blocks, {
+      onHint: (hint) => show(el.hint, hint),
+      onTextChange: (texts) => {
+        show(el.hint, undefined);
+        showDirty(session.edit(texts));
+      },
+    });
     history.replaceState(null, "", `${location.pathname}#doc=${encodeURIComponent(state.path)}`);
   }
+  el.save.hidden = state.kind !== "document";
+  showDirty(false);
   if (state.kind === "ask-path") el.input.focus();
   document.body.dataset.state = state.kind;
 }

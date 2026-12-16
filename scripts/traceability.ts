@@ -5,7 +5,12 @@
  * Scenarios that need a later story are listed in PENDING with that story's issue.
  */
 
-const FEATURES = ["start-backend.feature", "api-security.feature", "open-document.feature"];
+const FEATURES = [
+  "start-backend.feature",
+  "api-security.feature",
+  "open-document.feature",
+  "edit-paragraph.feature",
+];
 const FEATURE_DIR = new URL("../src/docs/spec/r0/features/", import.meta.url);
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
@@ -13,6 +18,10 @@ const PENDING: Record<string, string> = {
   "start-backend.feature: Stopping waits for a running save": "#8",
   "api-security.feature: Token and contents never appear in the log": "#8",
   "api-security.feature: Every save attempt is logged": "#8",
+  "edit-paragraph.feature: Unsaved text survives reloading the page": "#9",
+  "edit-paragraph.feature: Unsaved text survives a backend restart": "#9",
+  "edit-paragraph.feature: A draft for an outdated version is not applied": "#9",
+  "edit-paragraph.feature: Discarding a draft deletes it": "#9",
 };
 
 const scenarios: string[] = [];
@@ -28,7 +37,7 @@ for (const dir of TEST_DIRS) tests += await readTests(dir);
 
 const cited = new Set(
   // A suffix in parentheses, e.g. " (browser)", marks a second test of the same scenario.
-  [...tests.matchAll(/"((?:[\w-]+)\.feature: [^"]+)"/g)].map((m) =>
+  [...tests.matchAll(/["`]((?:[\w-]+)\.feature: [^"`]+)["`]/g)].map((m) =>
     m[1].replace(/ \([^)]*\)$/, "")
   ),
 );

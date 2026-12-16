@@ -1,0 +1,34 @@
+// UC-01 steps 4-5 and 4e, REQ-010, REQ-012: the Session tracks which paragraphs differ from the loaded text.
+import { assert, assertEquals } from "@std/assert";
+import { Session } from "../src/session.ts";
+import { FakeStore } from "./fake-store.ts";
+
+async function opened() {
+  const store = new FakeStore();
+  store.files.set("index.adoc", "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n");
+  const session = new Session(store);
+  await session.start("tok", "index.adoc");
+  return session;
+}
+
+Deno.test("REQ-010: a changed paragraph makes the document unsaved", async () => {
+  const s = await opened();
+  assertEquals(s.isDirty, false);
+  assertEquals(s.edit(new Map([[0, "First paragraph. More."], [2, "Second paragraph."]])), true);
+  assertEquals(s.isDirty, true);
+  assertEquals([...s.openDocument!.edits], [[0, "First paragraph. More."]]);
+});
+
+Deno.test("REQ-012: typing the loaded text back makes the document unchanged", async () => {
+  const s = await opened();
+  s.edit(new Map([[0, "Changed."], [2, "Second paragraph."]]));
+  assertEquals(s.edit(new Map([[0, "First paragraph."], [2, "Second paragraph."]])), false);
+  assertEquals(s.openDocument!.edits.size, 0);
+});
+
+Deno.test("SM-01: opening another document starts clean", async () => {
+  const s = await opened();
+  s.edit(new Map([[0, "Changed."]]));
+  await s.open("index.adoc");
+  assert(!s.isDirty);
+});
