@@ -8,6 +8,13 @@ export interface StatusDto {
   project: { name: string };
 }
 
+export interface DocumentDto {
+  path: string;
+  /** Exact file content; a byte order mark appears as U+FEFF. */
+  content: string;
+  revision: string;
+}
+
 export type ErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN_HOST"

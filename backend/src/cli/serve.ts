@@ -3,6 +3,7 @@
  * Exit codes: 0 stopped, 1 invalid arguments or document, 2 project not ready, 3 port taken.
  */
 import { checkDocumentPath } from "../domain/document-path.ts";
+import { DocumentService } from "../domain/document-service.ts";
 import { stablePort } from "../domain/stable-port.ts";
 import type { NotReadyReason } from "../domain/working-copy.ts";
 import { FileAssets } from "../adapters/file-assets.ts";
@@ -80,14 +81,14 @@ async function startWithGit(
   const wanted = options.port ?? await stablePort(readiness.root);
   let server: Deno.HttpServer<Deno.NetAddr>;
   try {
-    server = listen(wanted, token, readiness.name, console);
+    server = listen(wanted, token, readiness.name, new DocumentService(workingCopy), console);
   } catch (e) {
     if (!(e instanceof Deno.errors.AddrInUse)) throw e;
     if (options.port !== undefined) {
       console.err(`error: port ${options.port} is not available`);
       return 3;
     }
-    server = listen(0, token, readiness.name, console);
+    server = listen(0, token, readiness.name, new DocumentService(workingCopy), console);
     console.err(
       `Port ${wanted} is in use; using port ${server.addr.port}. ` +
         "Unsaved drafts from earlier sessions are not available on this port.",
@@ -102,7 +103,13 @@ async function startWithGit(
   return 0;
 }
 
-function listen(port: number, token: string, projectName: string, console: Console) {
+function listen(
+  port: number,
+  token: string,
+  projectName: string,
+  documents: DocumentService,
+  console: Console,
+) {
   // The handler needs the real port for the Host check; with port 0 it is known only after binding.
   let actualPort = port;
   const handler = createHandler({
@@ -112,6 +119,7 @@ function listen(port: number, token: string, projectName: string, console: Conso
     token,
     status: { version: VERSION, mode: "wiki", projectName },
     assets: new FileAssets(),
+    documents,
     log: (line) => console.err(line),
   });
   const server = Deno.serve(

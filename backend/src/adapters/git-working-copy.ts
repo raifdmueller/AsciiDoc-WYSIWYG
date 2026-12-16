@@ -1,6 +1,6 @@
 /** Working Copy Adapter: anti-corruption layer around the file system and `git` (arc42 chapter 5). */
-import { isGitSegment } from "../domain/document-path.ts";
-import type { Readiness, WorkingCopy } from "../domain/working-copy.ts";
+import { hasDocumentExtension, isGitSegment } from "../domain/document-path.ts";
+import type { DocumentFile, Readiness, WorkingCopy } from "../domain/working-copy.ts";
 import type { GitCli } from "./git-cli.ts";
 
 export class GitWorkingCopy implements WorkingCopy {
@@ -23,13 +23,30 @@ export class GitWorkingCopy implements WorkingCopy {
   }
 
   async resolveDocument(path: string): Promise<"found" | "not-found"> {
+    return (await this.resolve(path)) === null ? "not-found" : "found";
+  }
+
+  async readDocument(path: string, maxBytes: number): Promise<DocumentFile> {
+    const resolved = await this.resolve(path);
+    if (resolved === null) return { kind: "not-found" };
+    if (resolved.size > maxBytes) return { kind: "too-large" };
+    try {
+      return { kind: "found", bytes: await Deno.readFile(resolved.real) };
+    } catch {
+      return { kind: "not-found" };
+    }
+  }
+
+  /** VR-04: the real path is a regular file inside the project; VR-02 and VR-03 hold for it too (SEC-02). */
+  private async resolve(path: string): Promise<{ real: string; size: number } | null> {
     const root = await realPathOrNull(this.project);
     const real = await realPathOrNull(`${this.project}/${path}`);
-    if (root === null || real === null) return "not-found";
+    if (root === null || real === null) return null;
     const relative = relativeInside(root, real);
-    if (relative === null || relative.split(/[\\/]/).some(isGitSegment)) return "not-found";
+    if (relative === null || !hasDocumentExtension(relative)) return null;
+    if (relative.split(/[\\/]/).some(isGitSegment)) return null;
     const info = await Deno.stat(real);
-    return info.isFile ? "found" : "not-found";
+    return info.isFile ? { real, size: info.size } : null;
   }
 }
 

@@ -69,11 +69,36 @@ Deno.test("VR-04: only regular document files inside the project resolve", () =>
     await Deno.symlink(`${f.clone}/.git`, `${f.clone}/gitlink`);
     await Deno.writeTextFile(`${f.clone}/.git/x.adoc`, "internal");
     await Deno.mkdir(`${f.clone}/dir.adoc`);
+    await Deno.writeTextFile(`${f.clone}/secret.txt`, "not a document");
+    await Deno.symlink(`${f.clone}/secret.txt`, `${f.clone}/link-to-txt.adoc`);
+    await Deno.symlink(`${f.clone}/.git/config`, `${f.clone}/link-to-config.adoc`);
     assertEquals(await wc.resolveDocument("index.adoc"), "found");
     assertEquals(await wc.resolveDocument("link-inside.adoc"), "found");
-    for (const p of ["missing.adoc", "link-to-outside.adoc", "gitlink/x.adoc", "dir.adoc"]) {
+    for (
+      const p of [
+        "missing.adoc",
+        "link-to-outside.adoc",
+        "gitlink/x.adoc",
+        "dir.adoc",
+        "link-to-txt.adoc",
+        "link-to-config.adoc",
+      ]
+    ) {
       assertEquals(await wc.resolveDocument(p), "not-found", p);
     }
+  }));
+
+Deno.test("SUC-03 VR-05: readDocument returns the bytes of the real file, or too-large", () =>
+  withFixture(async (f, git) => {
+    const wc = new GitWorkingCopy(git, f.clone);
+    await Deno.symlink(`${f.clone}/index.adoc`, `${f.clone}/link.adoc`);
+    const r = await wc.readDocument("link.adoc", 1000);
+    assertEquals(r.kind, "found");
+    if (r.kind === "found") {
+      assertEquals(new TextDecoder().decode(r.bytes), "= Title\n\nFirst paragraph.\n");
+    }
+    assertEquals((await wc.readDocument("index.adoc", 5)).kind, "too-large");
+    assertEquals((await wc.readDocument("missing.adoc", 5)).kind, "not-found");
   }));
 
 Deno.test("REQ-041: git runs neither hooks nor fsmonitor commands of the repository", () =>

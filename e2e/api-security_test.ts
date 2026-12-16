@@ -1,10 +1,14 @@
 // BR-14, REQ-030, REQ-032, REQ-037, REQ-040: api-security.feature against the real process.
 import { assert, assertEquals } from "@std/assert";
-import { createFixture } from "../backend/test/git-fixture.ts";
+import { createFixture, type Fixture } from "../backend/test/git-fixture.ts";
 import { type Backend, rawGet, startBackend } from "./backend-process.ts";
 
-async function withBackend(fn: (b: Backend) => Promise<void>) {
+async function withBackend(
+  fn: (b: Backend) => Promise<void>,
+  prepare: (f: Fixture) => Promise<void> = () => Promise.resolve(),
+) {
   const f = await createFixture();
+  await prepare(f);
   const b = await startBackend(["serve", "--project", f.clone, "--port", "0"]);
   try {
     await fn(b);
@@ -93,3 +97,28 @@ Deno.test("REQ-037: the token never appears in the log (start and rejected reque
     assert(b.stderr().includes("rejected"), b.stderr());
     assert(!b.stderr().includes(b.token));
   }));
+
+Deno.test("api-security.feature: Paths outside the allowed documents are rejected", () =>
+  withBackend(
+    async (b) => {
+      const cases: [string, number][] = [
+        ["../outside.adoc", 400],
+        ["/etc/passwd", 400],
+        [".git/config", 400],
+        ["docs/readme.txt", 400],
+        ["link-to-outside.adoc", 404],
+        ["missing.adoc", 404],
+      ];
+      for (const [path, status] of cases) {
+        const res = await rawGet(b.port, `/api/v1/document?path=${encodeURIComponent(path)}`, {
+          host: `127.0.0.1:${b.port}`,
+          authorization: `Bearer ${b.token}`,
+        });
+        assertEquals(res.status, status, path);
+      }
+    },
+    async (f) => {
+      await Deno.writeTextFile(`${f.dir}/outside.adoc`, "secret");
+      await Deno.symlink(`${f.dir}/outside.adoc`, `${f.clone}/link-to-outside.adoc`);
+    },
+  ));

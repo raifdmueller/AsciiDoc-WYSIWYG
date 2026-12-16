@@ -10,7 +10,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 const PENDING: Record<string, string> = {
   "start-backend.feature: Stopping waits for a running save": "#8",
-  "api-security.feature: Paths outside the allowed documents are rejected": "#5",
   "api-security.feature: Token and contents never appear in the log": "#8",
   "api-security.feature: Every save attempt is logged": "#8",
 };

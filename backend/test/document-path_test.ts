@@ -26,6 +26,9 @@ Deno.test("BR-15 VR-01: syntax violations are rejected as invalid", () => {
     "a\u0000b.adoc",
     "a\nb.adoc",
     "a\u007fb.adoc",
+    ".g\u200cit/x.adoc",
+    "a\u200bb.adoc",
+    "\ufeffa.adoc",
     "x".repeat(1020) + ".adoc",
   ];
   for (const p of bad) {

@@ -1,6 +1,8 @@
 // SUC-01, SUC-02, BR-14, REQ-032, REQ-040: the HTTP API, tested behind its Request -> Response interface.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { createHandler, type HandlerConfig } from "../src/http/handler.ts";
+import { DocumentService } from "../src/domain/document-service.ts";
+import { FakeWorkingCopy } from "./fake-working-copy.ts";
 
 const PORT = 50123;
 const TOKEN = "t".repeat(43);
@@ -20,6 +22,14 @@ function setup(overrides: Partial<HandlerConfig> = {}) {
             : null,
         ),
     },
+    documents: new DocumentService(
+      new FakeWorkingCopy(
+        new Map([
+          ["index.adoc", new TextEncoder().encode("= Title\n")],
+          ["latin1.adoc", new Uint8Array([0xf6])],
+        ]),
+      ),
+    ),
     log: (line) => log.push(line),
     ...overrides,
   });
@@ -173,4 +183,33 @@ Deno.test("SEC-17: rejected requests are logged with reason, never with the toke
   assertStringIncludes(log[0], "401 UNAUTHORIZED");
   assertStringIncludes(log[0], "GET /api/v1/status");
   assert(!log.join("\n").includes(TOKEN));
+});
+
+Deno.test("SUC-03: GET /api/v1/document returns path, content and revision", async () => {
+  const { handler } = setup();
+  const res = await handler(request("/api/v1/document?path=index.adoc"));
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("cache-control"), "no-store");
+  const body = await res.json();
+  assertEquals(body.path, "index.adoc");
+  assertEquals(body.content, "= Title\n");
+  assert(/^sha256:[0-9a-f]{64}$/.test(body.revision), body.revision);
+});
+
+Deno.test("SUC-03: errors map to status codes", async (t) => {
+  const { handler } = setup();
+  const cases: [string, number, string][] = [
+    ["/api/v1/document", 400, "INVALID_PATH"],
+    ["/api/v1/document?path=", 400, "INVALID_PATH"],
+    ["/api/v1/document?path=..%2Fx.adoc", 400, "INVALID_PATH"],
+    ["/api/v1/document?path=missing.adoc", 404, "NOT_FOUND"],
+    ["/api/v1/document?path=latin1.adoc", 422, "UNSUPPORTED_ENCODING"],
+  ];
+  for (const [path, status, code] of cases) {
+    await t.step(path, async () => {
+      const res = await handler(request(path));
+      assertEquals(res.status, status);
+      assertEquals(await errorCode(res), code);
+    });
+  }
 });

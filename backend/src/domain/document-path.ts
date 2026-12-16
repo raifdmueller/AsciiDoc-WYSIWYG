@@ -9,9 +9,14 @@ export type DocumentPathCheck =
 
 const MAX_LENGTH = 1024;
 const EXTENSION = /\.(adoc|asciidoc|asc)$/i;
-// NUL and other control characters, backslash and colon (drive letters, NTFS streams).
+
+export function hasDocumentExtension(name: string): boolean {
+  return EXTENSION.test(name);
+}
+// Control characters, backslash, colon (drive letters, NTFS streams) and invisible format
+// characters, which HFS+ ignores in names (`.g\u200cit` names `.git` there).
 // deno-lint-ignore no-control-regex
-const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f\\:]/;
+const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f\\:\p{Cf}]/u;
 
 export function checkDocumentPath(path: string): DocumentPathCheck {
   if (!hasValidSyntax(path)) return { ok: false, reason: "syntax" };

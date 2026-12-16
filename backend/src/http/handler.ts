@@ -3,7 +3,8 @@
  * Access checks run before routing (REQ-032); every response carries the security headers (REQ-040).
  * DTOs are created here and never leave this module.
  */
-import type { ErrorCode, ErrorDto, StatusDto } from "../../../shared/api.ts";
+import type { DocumentDto, ErrorCode, ErrorDto, StatusDto } from "../../../shared/api.ts";
+import type { LoadError, LoadResult } from "../domain/document-service.ts";
 import { checkAccess } from "./access.ts";
 
 export interface Asset {
@@ -22,11 +23,17 @@ export interface BackendStatus {
   projectName: string;
 }
 
+/** The part of the Document Service the HTTP API uses. */
+export interface Documents {
+  load(path: string): Promise<LoadResult>;
+}
+
 export interface HandlerConfig {
   port: number;
   token: string;
   status: BackendStatus;
   assets: AssetSource;
+  documents: Documents;
   log: (line: string) => void;
 }
 
@@ -62,12 +69,29 @@ export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Res
     if (req.method !== "GET" && req.method !== "HEAD") {
       return error(405, "INVALID_REQUEST", "method not allowed", { allow: "GET" });
     }
-    if (isApi) return api(url, cfg);
+    if (isApi) return await api(url, cfg);
     return await staticFile(url, cfg.assets);
   };
 }
 
-function api(url: URL, cfg: HandlerConfig): Response {
+const LOAD_STATUS: Record<LoadError, number> = {
+  INVALID_PATH: 400,
+  NOT_FOUND: 404,
+  TOO_LARGE: 413,
+  UNSUPPORTED_ENCODING: 422,
+};
+
+async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
+  if (url.pathname === "/api/v1/document") {
+    const result = await cfg.documents.load(url.searchParams.get("path") ?? "");
+    if (!result.ok) return error(LOAD_STATUS[result.error], result.error, "document not loaded");
+    const dto: DocumentDto = {
+      path: result.path,
+      content: result.content,
+      revision: result.revision,
+    };
+    return json(200, dto);
+  }
   if (url.pathname === "/api/v1/status") {
     const dto: StatusDto = {
       version: cfg.status.version,
