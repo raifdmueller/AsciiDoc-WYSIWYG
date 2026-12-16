@@ -32,7 +32,7 @@ paths:
       summary: List the documents the writer may open (SUC-06)
       responses:
         "200":
-          description: Tracked AsciiDoc files that satisfy BR-15 and BR-27, sorted by code points, at most 10,000.
+          description: Tracked AsciiDoc files that satisfy BR-15, VR-01 to VR-04 and BR-27, sorted by code points, at most 10,000.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DocumentList" }
@@ -40,6 +40,11 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "500":
           description: Listing failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: BUSY, another listing is running.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -146,7 +151,7 @@ components:
       type: object
       required: [version, mode, project]
       properties:
-        version: { type: string, example: 0.1.0 }
+        version: { type: string, example: 0.2.0 }
         mode: { type: string, enum: [wiki] }
         project:
           type: object
@@ -200,11 +205,22 @@ components:
         - type: object
           properties:
             latest:
-              $ref: "#/components/schemas/Document"
+              $ref: "#/components/schemas/Version"
               description: >
-                Only with CHANGED_ON_DISK and CHANGED_BY_OTHERS, and only if the file exists,
-                is a regular UTF-8 file within the size limit, and (for CHANGED_BY_OTHERS)
-                the fast-forward succeeded.
+                Only with CHANGED_ON_DISK and CHANGED_BY_OTHERS. Read by the same function
+                as GET /document; absent whenever that would not answer 200, when the file
+                is larger than 2 MiB, for CHANGED_ON_DISK when the working copy has other
+                uncommitted changes, and for CHANGED_BY_OTHERS when the fast-forward failed.
+    Version:
+      type: object
+      required: [content, revision]
+      properties:
+        content:
+          type: string
+          description: Exact file content; a byte order mark appears as U+FEFF.
+        revision:
+          $ref: "#/components/schemas/Revision"
+          description: SHA-256 of exactly the bytes whose UTF-8 decoding is content.
     Error:
       type: object
       required: [code, message]

@@ -57,7 +57,7 @@ R1 uses B.
 ** `mapWords` aligns old and new tokens; rebuilt lines are cut at break and marker tokens.
 ** New paragraphs are written on one line. The R0 line guard and setext guard apply to every written line.
 ** An empty paragraph is not written.
-* *Lists.* A list is one block with items (depth, text). Only plain lists are editable: no inline markup, title, id, role or checklist, and only nested lists attached. Every other list stays read-only.
+* *Lists.* A list is one block with items (depth, text). Only plain lists are editable: no inline markup, title, id, role or checklist, and only nested lists attached. Every other list stays read-only. ADR-008 later allows inline formatting in items.
 
 == Consequences
 
@@ -66,5 +66,6 @@ R1 uses B.
 * Good: text-only edits produce the same bytes as R0 (1,285 of 1,285), so the R0 corpus, adversarial and oracle tests stay valid.
 * Bad: moving a paragraph is a delete plus an insert in the diff (up to 10 lines in S-6). The product owner accepts this for R1; no move detection.
 * Bad: empty paragraphs vanish on save. The product owner accepts this; R1 states it as a business rule and shows the writer a hint.
+* Note (R1 specification review, F-22, A-08): the R1 specification extends the same mechanism to headings (heading token with its metadata lines, anchor line of BR-29), hidden blocks as anchors and the `//-` separator between lists. S-6 did not cover these; the corpus simulation of the structure story extends to them before they are implemented.
 * Bad: only 16 % of corpus lists and 36 % of paragraphs are plain. Structural editing pays off fully only after inline formatting (#15).
 * Deleting a read-only block is not possible in R1. It needs its own confirmation flow.

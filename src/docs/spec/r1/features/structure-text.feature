@@ -203,9 +203,226 @@ Feature: Structure text with paragraphs and headings
     Then Save is disabled
 
   @REQ-054 @BR-16
-  Scenario: Pasting a copy of a paragraph writes a new paragraph
-    When the writer copies the paragraph "Second paragraph."
-    And the writer pastes it after "goes on here."
+  Scenario: Two blocks with the same origin id are written as kept and new
+    Given the editor document holds two paragraphs with the origin id of "Second paragraph."
+    And the first reads "Second paragraph." and the second reads "Copy."
+    When the editor writes the document back
+    Then the line "Second paragraph." is unchanged
+    And "Copy." is written as a new paragraph after it
+
+  @REQ-048
+  Scenario: Enter at the start of a paragraph inserts an empty paragraph before it
+    When the writer places the cursor at the start of "Second paragraph."
+    And the writer presses Enter
+    Then the editor shows an empty paragraph before "Second paragraph."
+    And "Second paragraph." is still a paragraph
+
+  @REQ-048 @BR-16
+  Scenario: Enter at the start of a heading keeps the heading
+    Given the writer turned "Second paragraph." into "Heading 1"
+    When the writer places the cursor at the start of "Second paragraph."
+    And the writer presses Enter
+    Then the editor shows an empty paragraph before the heading "Second paragraph."
+
+  @REQ-049 @BR-17
+  Scenario: Blocks separated by a hidden comment are not joined
+    Given the document "comment.adoc" contains:
+      """
+      One.
+
+      // a note for developers
+
+      Two.
+      """
+    And the writer has opened "comment.adoc"
+    When the writer places the cursor at the start of "Two."
+    And the writer presses Backspace
+    Then the document is unchanged
+    When the writer selects from "One" to "Two"
+    And the writer types "x"
+    Then the document is unchanged
+    And the editor shows the hint M-05
+
+  @REQ-051 @BR-17
+  Scenario: A paragraph typed after a hidden block goes before the next shown block
+    Given the document "attr.adoc" contains:
+      """
+      ----
+      one
+      ----
+
+      :product: Editor
+      """
+    And the writer has opened "attr.adoc"
+    When the writer clicks after the last block
+    And the writer types "End."
     And the writer saves
-    Then the document contains "Second paragraph." twice
-    And the lines of "---- code ----" are unchanged
+    Then the document contains:
+      """
+      ----
+      one
+      ----
+
+      :product: Editor
+
+      End.
+      """
+
+  @REQ-052
+  Scenario: Pasting lines in the middle of a paragraph
+    When the writer places the cursor after "Second"
+    And the writer pastes " one\ntwo"
+    Then the editor shows the paragraphs "Second one" and "two paragraph."
+
+  @REQ-083
+  Scenario: Pasting more than 5,000 lines is refused
+    When the writer pastes 5,001 lines into "Second paragraph."
+    Then the document is unchanged
+    And the editor shows M-21
+
+  @REQ-055 @BR-16
+  Scenario: A paragraph of two lines becomes a heading of one line
+    When the writer places the cursor in "First paragraph"
+    And the writer chooses "Heading 1"
+    And the writer saves
+    Then the document contains "== First paragraph goes on here."
+
+  @REQ-056 @BR-24
+  Scenario: Normal text is not offered when the next heading would skip a level
+    Given the document "levels.adoc" contains:
+      """
+      = Title
+
+      == One
+
+      === Two
+      """
+    And the writer has opened "levels.adoc"
+    When the writer places the cursor in "One"
+    And the writer opens the style menu
+    Then "Normal text" is disabled
+
+  @REQ-049 @BR-24
+  Scenario: A join that would make the next heading skip a level is refused
+    Given the document "levels.adoc" contains:
+      """
+      = Title
+
+      Intro.
+
+      == One
+
+      === Two
+      """
+    And the writer has opened "levels.adoc"
+    When the writer places the cursor at the start of "One"
+    And the writer presses Backspace
+    Then the document is unchanged
+    And the editor shows the hint M-05
+
+  @REQ-049 @BR-18 @SUC-07
+  Scenario: Heading metadata stays with its heading
+    Given the document "meta.adoc" contains:
+      """
+      Intro.
+
+      [.lead]
+      // keep this
+      == Getting started
+      """
+    And the writer has opened "meta.adoc"
+    When the writer changes the heading "Getting started" to "First steps"
+    And the writer saves
+    Then the document contains:
+      """
+      Intro.
+
+      [.lead]
+      // keep this
+      [[_getting_started]]
+      == First steps
+      """
+    When the writer places the cursor at the start of "First steps"
+    And the writer presses Backspace
+    Then the editor shows the hint M-05
+    When the writer selects all text of "First steps" and presses Delete
+    Then the editor shows the hint M-05
+    And the editor shows the heading "First steps"
+
+  @BR-18
+  Scenario: An emptied heading is not saved
+    Given the writer turned "Second paragraph." into "Heading 1"
+    And the writer saved
+    When the writer selects all text of the heading and presses Delete
+    And the writer saves
+    Then the document does not contain "== "
+
+  @REQ-057
+  Scenario: A heading with closing markers stays read-only
+    Given the document "closed.adoc" contains "== Closed ==" after a title
+    And the writer has opened "closed.adoc"
+    When the writer places the cursor in "Closed"
+    Then typing "x" shows the hint M-05
+
+  @REQ-057 @BR-29
+  Scenario: A heading with an anchor line can change level but not become text
+    Given the document "anchored.adoc" contains:
+      """
+      = Title
+
+      == One
+
+      [[_old]]
+      == Two
+      """
+    And the writer has opened "anchored.adoc"
+    When the writer places the cursor in "Two"
+    And the writer opens the style menu
+    Then "Heading 2" is enabled
+    And "Normal text" is disabled
+
+  @BR-29 @VR-16
+  Scenario: A heading whose ID cannot be derived is read-only
+    Given the document "attr-title.adoc" contains:
+      """
+      = Title
+      :v: 1.0
+
+      == Release {v}
+      """
+    And the writer has opened "attr-title.adoc"
+    When the writer places the cursor in the heading
+    Then typing "x" shows the hint M-05
+
+  @VR-16
+  Scenario: Derived section IDs agree with Asciidoctor
+    Given every heading of the pinned corpus whose ID VR-16 derives with certainty
+    Then the derived ID equals the ID Asciidoctor.js gives it
+
+  @REQ-075 @BR-19
+  Scenario: An edit that would not read back is refused
+    Given an edit whose written source reads back as a different block structure
+    When the writer makes that edit
+    Then the document stays as it was before the edit
+    And the editor shows the hint M-19
+
+  @BR-28 @BR-16
+  Scenario: Undo after a save changes only the lines the undo touches
+    When the writer changes "Second paragraph." to "Second paragraph changed."
+    And the writer saves
+    And the writer presses Ctrl+Z
+    And the writer saves
+    Then the last save changed only the line "Second paragraph."
+
+  @REQ-084
+  Scenario: A paragraph larger than 64 KiB is read-only
+    Given a document with one paragraph of 70 KiB
+    When the writer opens it
+    Then the paragraph is shown read-only
+
+  @REQ-085 @BR-28
+  Scenario: Undo keeps the last 200 edits
+    When the writer makes 201 separate edits
+    And the writer presses Ctrl+Z 201 times
+    Then the first edit is still in the document
+    And Undo is disabled

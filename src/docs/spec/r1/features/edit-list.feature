@@ -115,6 +115,82 @@ Feature: Edit a list
     When the writer deletes the paragraph "Between."
     Then the editor shows one list with the items "a" and "b"
 
+  @REQ-065 @BR-25
+  Scenario: Shift+Tab at level 1 moves the nested items into a list after the paragraph
+    When the writer places the cursor in "second"
+    And the writer presses Shift+Tab
+    And the writer saves
+    Then the document ends with:
+      """
+      - first
+
+      second
+
+      - nested
+      """
+
+  @REQ-063 @BR-25
+  Scenario: Numbered list on one item splits the list
+    When the writer places the cursor in "second"
+    And the writer chooses "Numbered list"
+    And the writer saves
+    Then the document ends with:
+      """
+      - first
+
+      //-
+
+      . second
+      .. nested
+      """
+
+  @REQ-066 @BR-25
+  Scenario: Lists that become the same kind are joined and lose their separator
+    Given the document "sep.adoc" contains:
+      """
+      * a
+
+      //-
+
+      . b
+      """
+    And the writer has opened "sep.adoc"
+    When the writer places the cursor in "b"
+    And the writer chooses "Bulleted list"
+    And the writer saves
+    Then the document contains:
+      """
+      * a
+
+      * b
+      """
+
+  @REQ-066
+  Scenario: Lists separated by a comment stay apart
+    Given the document "comment.adoc" contains:
+      """
+      * a
+
+      // two lists on purpose
+
+      * b
+      """
+    When the writer opens it
+    Then the editor shows two lists
+
+  @REQ-067 @REQ-049
+  Scenario: Delete at the end of the last item joins the next paragraph into it
+    Given the document "after.adoc" contains:
+      """
+      * a
+
+      More.
+      """
+    And the writer has opened "after.adoc"
+    When the writer places the cursor at the end of "a"
+    And the writer presses Delete
+    Then the editor shows one item "a More."
+
   @C-10
   Scenario Outline: Lists outside the simple subset stay read-only
     Given a document with the list "<list>"
@@ -128,3 +204,4 @@ Feature: Edit a list
       | 1. explicit number    |
       | * a\n*** too deep     |
       | * a\n. mixed kind     |
+      | ** starts deep        |

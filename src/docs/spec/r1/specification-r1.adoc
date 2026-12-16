@@ -4,11 +4,12 @@
 :sectnums:
 :sectanchors:
 :icons: font
+:experimental:
 :imagesdir: images
 
 [NOTE]
 ====
-Status:: Draft for review
+Status:: Reviewed (Fagan, OWASP, ATAM, 2026-12-16); findings applied
 Release:: R1 (core writing) as defined in the link:../../prd.adoc[PRD]
 Builds on:: link:../r0/index.adoc[Specification R0]. Every R0 rule stays valid unless chapter 1 lists it as replaced.
 Decisions:: ADR-007 (edit model), ADR-008 (inline model and Reader contract), ADR-009 (merge in the editor)

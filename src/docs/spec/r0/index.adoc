@@ -4,6 +4,7 @@
 :sectnums:
 :sectanchors:
 :icons: font
+:experimental:
 :imagesdir: images
 
 [NOTE]

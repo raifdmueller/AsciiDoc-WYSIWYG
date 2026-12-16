@@ -1,9 +1,9 @@
 = ADR-009: Merge concurrent changes in the editor, block by block
 
 [horizontal]
-Status:: Accepted (product owner, 2026-12-16)
+Status:: Accepted (product owner, 2026-12-16); amended after the R1 specification review, 2026-12-16 (F-01, S-02, S-05)
 Date:: 2026-12-16
-Evidence:: Issue #18 (ATAM review 2026-12-16, RK5), spike S-6 (Reader with source ranges), specification R1 (SUC-08)
+Evidence:: Issue #18 (ATAM review 2026-12-16, RK5), spike S-6 (Reader with source ranges), specification R1 (SUC-08). The merge itself has no spike yet: its property test over corpus pairs is the first task of the merge story (review A-04).
 Risks:: R-14 (arc42 chapter 11), quality goal QG-2 (no lost work)
 
 == Context
@@ -51,14 +51,16 @@ The editor merges (B).
 
 * On `409 CHANGED_ON_DISK` or `409 CHANGED_BY_OTHERS` the backend returns the latest content and revision (`latest`, SUC-04 in R1). It never merges.
 * The editor's merge function (SUC-08) reads the base with its Reader, maps the differences of both sides to base blocks, and fails if a block is touched by both sides with different changes. A change between two blocks touches both.
-* After a merge the editor reads the result again; every block must read as in the version that changed it (BR-26).
-* The editor shows the merged text with M-14 and saves it as an ordinary save with the latest revision as base revision; at most three merges in a row (REQ-073).
+* The line differences use the Myers algorithm with a fixed tie rule, so ambiguous blank lines always give the same result.
+* After a merge the editor reads the result again; the block sequence must equal the base with both sides' block changes applied, and read-only blocks must keep their bytes (BR-26).
+* The editor shows the merged text as unsaved text with M-14. The writer reads it and saves it as an ordinary save with the latest revision as base revision (decision of the product owner, 2026-12-16, OQ-R1-2).
+* The backend returns `latest` only when the working copy is otherwise clean and the file is at most 2 MiB.
 
 == Consequences
 
 * Good: the same merge code serves the local backend and R6.
 * Good: a merge never commits text the writer has not seen; the save after it is an ordinary save with all R0 guarantees.
 * Good: an insertion next to someone else's change counts as a conflict; the merge is cautious rather than clever.
-* Bad: a merge costs a second save request, and between the two requests someone may push again (handled by the limit of three).
+* Bad: a merge costs the writer a second click on *Save*. Between the two saves someone may push again; then the editor merges again.
 * Bad: the conflict answer carries a whole document (up to the size limit) once per conflict.
 * Bad: two edits in the same long paragraph conflict although Git could merge them. The side-by-side choice of R2 covers that case.

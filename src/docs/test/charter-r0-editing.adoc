@@ -1,6 +1,7 @@
 = Test charter R0: Editing with IME and screen readers
 :toc: left
 :icons: font
+:experimental:
 
 [NOTE]
 ====

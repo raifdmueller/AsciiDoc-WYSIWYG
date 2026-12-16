@@ -14,17 +14,20 @@ Step 4:: The writer changes text, structure, formatting and lists (<<UC-03>>, <<
 4d. (replaced):: kbd:[Enter] splits the block (<<UC-03>>).
 4g. (replaced):: kbd:[Backspace] at the start or kbd:[Delete] at the end of a block merges it with its neighbour (<<UC-03>>).
 
+2e. (unchanged) A draft exists:::
+. As in R0. A draft of an older revision is not merged; the editor refuses it with M-07 (REQ-023, decision OQ-R1-3).
+
 4h. The writer wants to work on another document:::
-. The writer opens it from the folder tree (<<UC-06>>). Unsaved text stays as a draft (REQ-021).
+. The writer opens it from the folder tree (<<UC-06>>). Unsaved text stays as a draft (REQ-069, BR-30).
 
 8a. (replaced) The file changed on disk or in the remote repository since it was loaded:::
 . The backend commits nothing and returns the latest version (<<SUC-04-R1>>).
 . The editor merges the latest version with the writer's version (<<SUC-08>>).
-.. No block was changed by both: the editor shows the merged document, shows M-14 and saves again with the latest revision as base revision. The use case continues at step 8.
-.. A block was changed by both, or the latest version is missing: the editor continues as in R0 extension 8a (M-07, "Keep a copy of my text", "Load the latest version").
+.. No block was touched by both: the editor shows the merged document as unsaved text and shows M-14 (REQ-072). The writer reads it; the use case continues at step 5, and the writer saves again.
+.. A block was touched by both, or the latest version is missing or too large: the editor continues as in R0 extension 8a (M-07, "Keep a copy of my text", "Load the latest version").
 
-4i. The written source would not read back as the editor shows it (BR-19):::
-. The editor shows M-19 and disables *Save* until the writer undoes or changes the edit (REQ-075). The draft keeps the last source that passed.
+4i. The written source of an edit would not read back as the editor shows it (BR-19):::
+. The editor refuses the edit and shows hint M-19 (REQ-075). The document stays as it was before the edit.
 
 [[UC-03]]
 == UC-03: Structure text with paragraphs and headings
@@ -66,23 +69,32 @@ The writer repeats these steps in any order.
 1a. The cursor is at the end of a paragraph or heading:::
 . kbd:[Enter] creates an empty paragraph after it (REQ-048).
 
+1f. The cursor is at the start of a non-empty paragraph or heading:::
+. kbd:[Enter] creates an empty paragraph before it; the block keeps its kind (REQ-048).
+
 1b. The cursor is inside a heading:::
 . kbd:[Enter] splits it; the text after the cursor becomes a paragraph (REQ-048).
 
-1c. The writer selected text across several editable blocks:::
+1c. The writer selected text across several neighbouring editable blocks:::
 . kbd:[Enter], typing or kbd:[Delete] replaces the selection and joins the remaining parts (REQ-050).
 
-1d. The selection touches a read-only block:::
+1d. The selection touches a read-only block, or a hidden block lies between the selected blocks:::
 . The editor leaves the document unchanged and shows hint M-05 (REQ-050).
 
-1e. The writer wants a paragraph between two read-only blocks:::
-. The writer clicks the gap between them and types. The editor creates a paragraph there (REQ-051).
+1e. The writer wants a paragraph between two read-only blocks, or in an empty document:::
+. The writer clicks the gap and types. The editor creates a paragraph there, directly before the next shown block (REQ-051).
 
 3a. The writer leaves the new paragraph empty:::
 . The editor shows the placeholder "Empty paragraphs are not saved." in it (REQ-053). On save, the paragraph is not written (BR-18).
 
 3b. The writer pastes text with line breaks:::
-. Each line of the pasted text becomes a paragraph; empty lines are dropped (REQ-052).
+. Each line of the pasted text becomes a paragraph; empty lines are dropped; the text after the cursor follows the last pasted line (REQ-052).
+
+3d. The pasted text is longer than 5,000 lines or 1 MiB:::
+. The editor leaves the document unchanged and shows M-21 (REQ-083).
+
+3e. The writer deletes all text of a heading:::
+. The heading becomes empty and is not saved (BR-18). If it has block metadata, the editor refuses the deletion of its last character and shows M-05.
 
 3c. The writer changes the text of a heading:::
 . On save, the editor keeps the heading's old ID with an anchor line, so cross references still work (REQ-080, BR-29).
@@ -90,20 +102,29 @@ The writer repeats these steps in any order.
 4a. The level would skip a level in the section sequence:::
 . The style menu does not offer it (REQ-056, BR-24).
 
-4b. The block is the document title, a two-line heading, or a heading with block metadata:::
-. The style menu is disabled. The text of a heading with metadata stays editable; the document title and two-line headings stay read-only (REQ-057).
+4b. The block is the document title, a two-line heading, a heading with closing markers, or a heading with block metadata:::
+. The style menu is disabled. The text of a heading with metadata stays editable; the other headings stay read-only (REQ-057). A heading whose only metadata is an anchor line can change its level but cannot become *Normal text* (BR-29).
+
+4c. The cursor is in a list item:::
+. The style menu is disabled (REQ-055).
 
 5a. The writer selects *Normal text* on a heading:::
-. The editor turns the heading into a paragraph (REQ-055).
+. The editor turns the heading into a paragraph (REQ-055), unless the next heading would then skip a level; then the menu does not offer *Normal text* (REQ-056).
 
-6a. The block before is read-only:::
+6a. The block before is read-only, or a hidden block lies between the two blocks:::
 . The editor leaves the document unchanged (REQ-049).
+
+6c. The join would remove a heading with block metadata or make the next heading skip a level:::
+. The editor leaves the document unchanged and shows M-05 (REQ-049, BR-24).
 
 6b. The writer presses kbd:[Delete] at the end of a block:::
 . The editor joins the next editable block to it (REQ-049).
 
 7a. The joined block is a heading:::
 . The paragraph's text joins the heading; the result is a heading (REQ-049).
+
+7b. The block before is a list:::
+. The paragraph's text joins the list's last item (REQ-049).
 
 Business rules:: BR-16 to BR-18, BR-20, BR-24, BR-29
 Frequency:: Many times per editing session.
@@ -121,33 +142,45 @@ repeat
   |Editor|
   switch (Action?)
   case (Enter)
-    if (Selection touches a read-only block?) then (yes)
+    if (Selection touches a read-only\nor hidden block?) then (yes)
       :Leave unchanged, show M-05;
     elseif (Cursor at end of block?) then (yes)
       :Insert empty paragraph after it;
+    elseif (Cursor at start of a\nnon-empty block?) then (yes)
+      :Insert empty paragraph before it;
     else (no)
       :Split block at cursor;
       note right: heading: rest becomes a paragraph
     endif
   case (Backspace at start / Delete at end)
-    if (Neighbour editable?) then (yes)
-      :Join the two blocks;
-    else (no)
+    if (Neighbour editable, nothing\nhidden between?) then (no)
       :Leave unchanged;
+    elseif (Would remove a heading with\nmetadata or skip a level?) then (yes)
+      :Leave unchanged, show M-05;
+    else (no)
+      :Join the two blocks;
     endif
   case (Style menu)
-    if (Block is title, two-line heading\nor has metadata?) then (yes)
+    if (Title, two-line or closed heading,\nlist item, or metadata\nother than an anchor line?) then (yes)
       :Menu disabled;
     else (no)
-      :Offer levels that keep the sequence (BR-24);
+      :Offer levels and Normal text\nthat keep the sequence (BR-24);
+      note right: anchor line: no Normal text
       :Turn paragraph into heading or back;
     endif
-  case (Click between two read-only blocks)
+  case (Click a gap between blocks)
     :Place cursor in the gap;
-    :Typing creates a paragraph;
+    :Typing creates a paragraph\nbefore the next shown block;
   case (Paste text with line breaks)
-    :One paragraph per non-empty line;
+    if (Over 1 MiB or 5,000 lines?) then (yes)
+      :Leave unchanged, show M-21;
+    else (no)
+      :One paragraph per non-empty line;
+    endif
   endswitch
+  if (Edit reads back as shown?) then (no)
+    :Refuse the edit, show M-19;
+  endif
   if (Empty paragraph present?) then (yes)
     :Show placeholder\n"Empty paragraphs are not saved.";
   endif
@@ -197,6 +230,9 @@ Success guarantees (postconditions)::
 1a. Nothing is selected:::
 . The formatting applies to the text the writer types next (REQ-058).
 
+2c. The cursor or selection touches link text:::
+. *Bold*, *Italic* and *Monospace* are disabled; link text stays plain (REQ-058, BR-22).
+
 2a. The selection is already bold:::
 . *Bold* removes the formatting from the selection (REQ-058).
 
@@ -209,6 +245,15 @@ Success guarantees (postconditions)::
 4b. The selection is inside a link:::
 . The editor shows the link's address for editing and offers *Remove link* (REQ-059).
 
+4c. Nothing is selected:::
+. The editor asks for the link text and the web address (REQ-059).
+
+4d. The selection spans several blocks or contains an inline atom:::
+. *Link* is disabled (REQ-059).
+
+7a. The selected text had other formatting:::
+. The link removes it; link text is plain (REQ-059, BR-22).
+
 6a. The address does not start with `http://` or `https://`:::
 . The editor shows M-15 and keeps the dialog open (VR-12).
 
@@ -218,11 +263,14 @@ Success guarantees (postconditions)::
 6c. The writer cancels:::
 . The editor leaves the text unchanged.
 
-7a. The writer places the cursor next to an inline atom and presses kbd:[Backspace] or kbd:[Delete]:::
+*a. At any time, the writer places the cursor next to an inline atom and presses kbd:[Backspace] or kbd:[Delete]:::
 . The editor removes the whole atom (BR-23). Undo restores it.
 
-7b. The writer types inside an inline atom:::
+*b. At any time, the writer types inside an inline atom:::
 . The editor ignores the input and shows hint M-05 (REQ-061).
+
+*c. At any time, the writer types a character that VR-13 forbids inside link text:::
+. The editor ignores it and shows hint M-16 (REQ-059).
 
 Business rules:: BR-19 to BR-23
 Frequency:: Several times per editing session.
@@ -249,18 +297,22 @@ case (Bold, Italic, Monospace)
   endif
 case (Link)
   :Extend selection to word start (BR-22);
-  :Ask for address\n(prefilled when inside a link);
+  if (Selection spans blocks\nor contains an atom?) then (yes)
+    :Link disabled;
+    stop
+  endif
+  :Ask for address (and text if nothing\nis selected; prefilled inside a link);
   |Writer|
-  repeat :Enter address;
+  repeat :Enter address or cancel;
     |Editor|
+    if (Cancelled?) then (yes)
+      :Leave text unchanged;
+      stop
+    endif
     backward :Show M-15 or M-16;
   repeat while (Address or text invalid?) is (yes)
   ->no;
-  if (Confirmed?) then (yes)
-    :Make selection a link;
-  else (no)
-    :Leave text unchanged;
-  endif
+  :Make selection a link,\nremove other formatting from it;
 endswitch
 :Mark document unsaved if the source changed;
 stop
@@ -310,8 +362,14 @@ Success guarantees (postconditions)::
 1c. The selection spans several paragraphs:::
 . Each paragraph becomes an item (REQ-063).
 
+1d. The selection holds items of the other kind:::
+. They change their kind with their nested items; the list splits around them with `//-` separators (REQ-063, BR-25).
+
+3a. The cursor is inside an item with nested items:::
+. The nested items stay with the second item (REQ-064).
+
 5a. The writer presses kbd:[Shift+Tab]:::
-. The editor outdents the item; at level 1 it becomes a paragraph (REQ-065).
+. The editor outdents the item with its nested items; at level 1 it becomes a paragraph and its nested items a list after it (REQ-065).
 
 5b. The item cannot be indented (first item, or already one level deeper than the item before):::
 . The editor leaves the list unchanged.
@@ -324,6 +382,15 @@ Success guarantees (postconditions)::
 
 8b. A list of another kind follows directly:::
 . The editor keeps both lists apart; the source gets a separating comment line (BR-25).
+
+8c. The lists are separated by a comment or another hidden block:::
+. They stay apart, as Asciidoctor reads them (REQ-066).
+
+*a. At any time, the writer presses kbd:[Backspace] at the start of an item:::
+. The editor outdents a nested item, or turns an item at level 1 into a paragraph (REQ-067).
+
+*b. At any time, the writer presses kbd:[Delete] at the end of the last item:::
+. The editor joins the next paragraph into the item (REQ-067, REQ-049).
 
 Business rules:: BR-16, BR-17, BR-25
 Frequency:: Several times per editing session.
@@ -362,18 +429,18 @@ repeat
     else (no)
       :Indent one level;
     endif
-  case (Shift+Tab)
+  case (Shift+Tab or Backspace at item start)
     if (Level 1?) then (yes)
-      :Item becomes paragraph;
+      :Item becomes paragraph,\nnested items a list after it;
     else (no)
-      :Outdent one level;
+      :Outdent one level with nested items;
     endif
   endswitch
-  if (Two lists adjacent?) then (same kind)
-    :Join them (REQ-066);
-  elseif () then (other kind)
-    :Keep apart, separator line //- (BR-25);
+  if (Two lists adjacent?) then (no)
+  elseif (Same kind?) then (yes)
+    :Join them, remove //- (REQ-066);
   else (no)
+    :Keep apart, separator line //- (BR-25);
   endif
   |Writer|
 repeat while (Continue?) is (yes)
@@ -392,13 +459,13 @@ Level:: User goal
 Trigger:: The writer wants to edit a different document.
 
 Stakeholders and interests::
-* *Writer:* finds a document by its folder without knowing paths; never loses unsaved text by switching.
+* *Writer:* finds a document by its folder without knowing paths; never loses unsaved text by switching (BR-30).
 * *Integrator:* the editor shows only documents the writer may edit.
 
 Preconditions:: The editor is open with a valid access token.
 
 Minimal guarantees::
-* Unsaved text of the current document stays as a draft (REQ-021).
+* Unsaved text of the current document is saved, stored as a draft, or still open in the editor (BR-30).
 * The tree lists only documents that satisfy BR-15 and BR-27.
 
 Success guarantees (postconditions)::
@@ -434,10 +501,22 @@ Success guarantees (postconditions)::
 . The current document stays open, unchanged.
 
 5a. The current document has unsaved changes:::
-. The editor keeps them as a draft and opens the chosen document without asking (REQ-069). Opening the first document again offers the draft (UC-01 2e).
+. The editor stores them as a draft at once and opens the chosen document without asking (REQ-069). Opening the first document again offers the draft (UC-01 2e).
 
 5b. A save is running:::
-. The editor waits until it ends, then opens the chosen document (REQ-069).
+. The editor waits until it ends. If it ends saved, the editor opens the chosen document; otherwise the writer stays on the current document (REQ-069, SM-02).
+
+5c. The draft cannot be stored (the browser's storage is full or blocked):::
+. The editor stays on the current document and shows M-20 with "Keep a copy of my text" (REQ-069, BR-30).
+
+5d. The chosen document cannot be loaded:::
+. The editor shows the message of UC-01 2a to 2d and keeps the current document open (REQ-069).
+
+5e. The current document is in conflict, offers an outdated draft or is merging:::
+. *Open* is disabled until the writer resolves it (SM-02, REQ-077).
+
+*a. At any time, the writer goes Back or Forward in the browser:::
+. The editor opens the document named in the address bar as in steps 5 to 5d; if it cannot switch, it restores the address (REQ-069, REQ-070).
 
 Business rules:: BR-15, BR-27
 Frequency:: Several times per editing session.
@@ -474,10 +553,24 @@ endif
 |Editor|
 if (Save running?) then (yes)
   :Wait for it to end;
+  if (Saved?) then (no)
+    :Stay on the current document;
+    stop
+  endif
 endif
-:Keep unsaved text as draft;
-:Name the document in the address bar;
-:Load the document (UC-01 step 2);
+if (Unsaved text?) then (yes)
+  if (Draft stored?) then (no)
+    :Show M-20, stay;
+    stop
+  endif
+endif
+:Name the document in the address bar\n(path encoded);
+:Load the chosen document,\ncurrent one stays shown;
+if (Loaded?) then (no)
+  :Show the message,\nrestore the address;
+  stop
+endif
+:Show the chosen document (UC-01 step 3);
 stop
 @enduml
 ----
