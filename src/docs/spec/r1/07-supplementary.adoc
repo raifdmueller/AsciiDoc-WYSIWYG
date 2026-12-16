@@ -175,15 +175,14 @@ The writer reads each unit back (VR-14). A unit that does not read back as its r
 
 |VR-16
 |Section ID
-a|Derives the ID Asciidoctor gives a heading without an explicit ID:
+a|Derives the ID Asciidoctor gives a heading without an explicit ID, as `Section.generate_id` of Asciidoctor.js 3.0.4 does:
 
 . No ID if the header sets `:sectids!:`.
-. `idprefix` and `idseparator` come from the header; their defaults are `_` and `_`.
-. The title's display text (marks removed) is lowercased; every character other than a letter, a digit, `-`, `.` and the separator becomes the separator; repeated separators collapse to one; a separator at the end is removed; the prefix is put in front.
+. `idprefix` and `idseparator` come from the header; their defaults are `_` and `_`; only the first character of `idseparator` counts, and an empty one drops the spaces instead.
+. The title's display text (marks removed) is lowercased; every character other than a letter, a digit, connector punctuation (`_`), a space, `-` and `.` is removed; spaces, `-`, `.` and the separator become the separator, and repeated separators collapse to one; a separator at the end is removed, and at the start too if the prefix is empty; the prefix is put in front.
 . If the ID is already taken by an earlier section, `_2`, `_3` and so on are appended (with `idseparator` instead of `_` if set).
 
-The ID is *uncertain*, and the heading's text read-only (BR-29), if the title contains an inline atom or a link, if any attribute entry or preprocessor directive appears after the header, or if the source contains `[[`, `[#`, `id=` or `anchor:` text that could claim the same ID.
-VR-16 assumes that no attribute from outside the document (command line, build configuration) changes `idprefix`, `idseparator` or `sectids`.
+The ID is *uncertain*, and the heading's text read-only (BR-29), if the title contains an inline atom, a link, a typographic replacement that Asciidoctor turns into an entity (`--`, `...`, `->`, `=>`, `<-`, `<=`, `(C)`, `(R)`, `(TM)`) or a character outside the Basic Multilingual Plane; if the heading is a level-0 title, which Asciidoctor may read as the document title; if an include, a conditional block with section lines or an attribute entry for `sectids`, `idprefix` or `idseparator` comes before it after the header; if `[[`, `[#`, `id=` or `anchor:` text in the source claims the ID or the ID with a number suffix; or if an earlier uncertain heading may have taken the ID.
 A corpus test compares every certain ID with Asciidoctor.js (review A-07, F-16).
 |===
 

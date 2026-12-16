@@ -47,7 +47,6 @@ const PENDING: Record<string, string> = Object.fromEntries([
     "A heading with closing markers stays read-only",
     "A heading with an anchor line can change level but not become text",
     "A heading whose ID cannot be derived is read-only",
-    "Derived section IDs agree with Asciidoctor",
   ]),
   ...waitFor("#33", "edit-list.feature", [
     "Enter adds an item and keeps the list's markers",
