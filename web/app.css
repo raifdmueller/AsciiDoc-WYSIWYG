@@ -112,11 +112,15 @@ main {
   content-visibility: auto;
   contain-intrinsic-size: auto 3em;
 }
-.editor p.editable:focus-within,
-.editor p.editable:hover {
+/* QS-16: WebKit puts the caret at the start of a block it has not laid out (editing.ts). */
+.editor .ProseMirror > .caret-block {
+  content-visibility: visible;
+}
+.editor .editable:focus-within,
+.editor .editable:hover {
   background: #f6fff8;
 }
-.editor p.editable {
+.editor .editable {
   margin: 0.75rem 0;
   padding: 0.1rem 0.5rem;
   border-left: 3px solid #2da44e;
@@ -143,7 +147,7 @@ main {
 }
 
 /* REQ-053: an empty paragraph says that it is not saved. */
-.editor p.editable.empty::before {
+.editor .editable.empty::before {
   content: attr(data-placeholder);
   color: #59636e;
   font-style: italic;

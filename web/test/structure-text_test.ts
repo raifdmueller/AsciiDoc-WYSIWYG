@@ -387,3 +387,14 @@ Deno.test("BR-24: no level offered that skips one, for the heading or the one af
   w.at("Two", 1);
   assertEquals(offered(w), ["normal", 1]);
 });
+
+Deno.test("REQ-052: lines pasted into a heading are joined with spaces", async () => {
+  const w = await opened("= Title\n\n== Getting started\n\nText.\n");
+  w.at("Getting started", 7);
+  w.paste("now\nand\n\nthen ");
+  assertEquals(w.blocks(), [
+    "title:Title",
+    "heading1:Gettingnow and  then  started",
+    "paragraph:Text.",
+  ]);
+});

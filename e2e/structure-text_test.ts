@@ -1,5 +1,6 @@
 // UC-03, REQ-048 to REQ-053, BR-28: structure-text.feature in a real browser with real keys, a real
 // clipboard and a real Git remote.
+import Asciidoctor from "@asciidoctor/core";
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
@@ -177,5 +178,96 @@ e2eTest(
       await page.keyboard.press("ControlOrMeta+y");
       assert(await page.isDisabled("#save"));
       assertEquals(saved(f).split("\n\n").length, 5);
+    }),
+);
+
+const styleSelect = '[data-control="style"]';
+/** The style menu's options: value, and whether each is shown and enabled. */
+const styleOptions = (page: Page) =>
+  page.$$eval(
+    `${styleSelect} option`,
+    (os) =>
+      (os as HTMLOptionElement[]).map((o) =>
+        `${o.value}${o.hidden ? " hidden" : ""}${o.disabled ? " disabled" : ""}`
+      ),
+  );
+
+e2eTest(
+  `structure-text.feature: A paragraph becomes a heading (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page, f) => {
+      await select(page, ["Second paragraph.", 3]);
+      assertEquals(await styleOptions(page), [
+        "normal",
+        "1",
+        "2 disabled",
+        "3 disabled",
+        "4 hidden disabled",
+        "5 hidden disabled",
+      ]);
+      await page.selectOption(styleSelect, "1");
+      assertEquals(await page.$eval("h2.editable", (h) => h.textContent), "Second paragraph.");
+      // The caret stays in the heading: typing goes on there.
+      await page.keyboard.type("!");
+      await save(page);
+      assert(saved(f).endsWith("\n\n== Sec!ond paragraph.\n"), saved(f));
+    }),
+);
+
+e2eTest(
+  `structure-text.feature: A heading becomes a paragraph again (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page) => {
+      await select(page, ["Second paragraph.", 3]);
+      await page.selectOption(styleSelect, "1");
+      await page.selectOption(styleSelect, "normal");
+      assertEquals(await texts(page), ["First paragraph goes on here.", "Second paragraph."]);
+      assert(await page.isDisabled("#save"));
+    }),
+);
+
+e2eTest(
+  `structure-text.feature: Changing a heading's text keeps its old ID (${BROWSER})`,
+  () =>
+    withDoc(
+      "= Title\n\n== Getting started\n\nSee <<_getting_started>>.\n",
+      async (page, f) => {
+        await select(page, ["Getting started", 0], ["Getting started", 15]);
+        await page.keyboard.type("First steps");
+        await save(page);
+        const source = saved(f);
+        assertEquals(
+          source,
+          "= Title\n\n[[_getting_started]]\n== First steps\n\nSee <<_getting_started>>.\n",
+        );
+        const html = Asciidoctor().convert(source) as string;
+        assert(/<h2 id="_getting_started">First steps<\/h2>/.test(html), html);
+        assert(html.includes('<a href="#_getting_started">First steps</a>'), html);
+      },
+    ),
+);
+
+e2eTest(
+  `structure-text.feature: The document title stays read-only (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page) => {
+      await page.click("h1.doc-title");
+      assert(await page.isDisabled(styleSelect));
+      await page.keyboard.type("x");
+      assertEquals(await hint(page), "M-05");
+    }),
+);
+
+e2eTest(
+  `REQ-082, QS-16: the caret stays in place when its block is redrawn, also on undo (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page) => {
+      await select(page, ["Second paragraph.", 3]);
+      await page.selectOption(styleSelect, "1");
+      await page.keyboard.type("1");
+      await page.keyboard.press("ControlOrMeta+z");
+      await page.keyboard.press("ControlOrMeta+z");
+      await page.keyboard.type("2");
+      assertEquals(await texts(page), ["First paragraph goes on here.", "Sec2ond paragraph."]);
     }),
 );

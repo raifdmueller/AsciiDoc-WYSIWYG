@@ -80,10 +80,12 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     linkTextInput(opts.onHint),
     plainTextInput(opts.onHint),
     placeholder(),
+    caretBlock(),
   ];
 }
 
 const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
+const isHeading = (node: PMNode | null | undefined) => node?.type.name === "heading";
 /** A block with text the writer edits: a paragraph or an editable heading. */
 export const isText = (node: PMNode | null | undefined) =>
   node?.type.name === "paragraph" || node?.type.name === "heading";
@@ -439,6 +441,30 @@ export function uniqueKeys(firstFree: number): Plugin {
   });
 }
 
+/** The class of the block that holds the caret; app.css always lays it out. */
+export const CARET_BLOCK = "caret-block";
+
+/**
+ * REQ-082, QS-16: blocks out of view skip layout (`content-visibility: auto`). WebKit puts the caret
+ * at the start of a block it has not laid out, such as one redrawn by a style change or an undo. The
+ * block with the caret is therefore always laid out.
+ */
+function caretBlock(): Plugin {
+  return new Plugin({
+    props: {
+      decorations(state) {
+        const { $head } = state.selection;
+        if ($head.depth === 0) return null;
+        const from = $head.before(1);
+        const node = state.doc.child($head.index(0));
+        return DecorationSet.create(state.doc, [
+          Decoration.node(from, from + node.nodeSize, { class: CARET_BLOCK }),
+        ]);
+      },
+    },
+  });
+}
+
 /** REQ-053: an empty paragraph shows the placeholder. */
 function placeholder(): Plugin {
   return new Plugin({
@@ -488,12 +514,13 @@ export function pasteTooLarge(raw: string): boolean {
 
 /**
  * REQ-052: the first line goes at the cursor, each further non-empty line becomes a paragraph, and
- * the text after the cursor follows the last line. In link text the lines are joined with spaces.
+ * the text after the cursor follows the last line. In a heading or in link text the lines are joined
+ * with spaces.
  */
 export function pasteText(state: EditorState, raw: string) {
   const lines = pastedLines(raw);
-  const inLink = touchesLink(state);
-  const [first, ...rest] = inLink ? [lines.join(" ")] : lines;
+  const oneLine = touchesLink(state) || isHeading(state.selection.$from.parent);
+  const [first, ...rest] = oneLine ? [lines.join(" ")] : lines;
   const further = rest.filter((line) => line.trim() !== "");
   if (further.length === 0) return first === "" ? null : state.tr.insertText(first);
   const { paragraph } = state.schema.nodes;
