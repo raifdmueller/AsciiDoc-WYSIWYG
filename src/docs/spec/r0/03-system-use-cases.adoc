@@ -402,9 +402,9 @@ P-INCLUDE        ^include::
 P-COMMENT        ^//(?!/)
 P-DELIM          ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]={3,}|```.*)$
 P-TITLE          ^[=#]\s+\S
-P-ATTR           ^:!?[A-Za-z0-9_][A-Za-z0-9_-]*!?:(\s.*)?$
+P-ATTR           ^:!?[\p{L}\p{N}\p{M}_][^:]*:(\s.*)?$
 P-ATTR-CONT      \s\\$
-P-META           ^(\[.*\]|\.[^\s.].*)$
+P-META           ^(\[.*\]|\.\.?[^\s.].*)$
 P-SECTION        ^(={1,6}|#{1,6})\s+\S
 P-SETEXT         ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
 P-LIST           ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s
@@ -416,6 +416,8 @@ P-CONT           ^\+$
 P-HARDBREAK      \s\+$
 P-INLINE         [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):
 ----
+
+`\p{L}`, `\p{N}` and `\p{M}` are the Unicode classes letter, number and mark. `P-ATTR` and `P-META` follow Asciidoctor's own rules for attribute entries and block titles, so a name such as `:foo bar:` or a title such as `..x` is recognised too (Fagan review F-03, 2026-12-16).
 
 === Processing: display text of a paragraph
 

@@ -86,6 +86,11 @@ const HARD = [
   "Alpha beta gamma. ==== epsilon. Zeta eta.",
   "Alpha beta gamma. // epsilon. Zeta eta.",
   "Alpha beta gamma. TIP: epsilon. Zeta eta.",
+  // Fagan review F-03: block titles with two dots and attribute names Asciidoctor accepts.
+  "..x Alpha beta",
+  ":foo bar: x",
+  ":a.b: x and :ä: y",
+  "Alpha beta gamma. ..x epsilon. :a=: eta.",
 ];
 
 Deno.test("ADR-003: hard cases render literally and stay editable", async (t) => {

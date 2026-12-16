@@ -80,4 +80,8 @@ export const ADVERSARIAL: Adversarial[] = [
   { origin: "C-08 admonition inside a group", source: "Text\nNOTE: inline\n" },
   { origin: "C-08 callout", source: "<1> callout\n" },
   { origin: "C-08 list item with continued line", source: "* item\ncontinued line\n\nAfter.\n" },
+  { origin: "Fagan F-03 block title with two dots", source: "Intro.\n\n..x title\nText.\n" },
+  { origin: "Fagan F-03 attribute name with a space", source: "Intro.\n\n:foo bar: x\n\nAfter.\n" },
+  { origin: "Fagan F-03 attribute name with a dot", source: "Intro.\n\n:a.b: x\n\nAfter.\n" },
+  { origin: "Fagan F-03 three dots are text", source: "Intro.\n\n...x text\n" },
 ];
