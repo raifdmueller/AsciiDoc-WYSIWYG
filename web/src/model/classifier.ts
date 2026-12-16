@@ -3,7 +3,9 @@
  * Conservative by design: when in doubt, a block is read-only.
  */
 import type { Block, Reader } from "./document.ts";
-import { ESCAPE_LINE_START, ESCAPE_PLUS, ESCAPE_WORD, P, setextLevel } from "./patterns.ts";
+import { endsGroup, isDirective, startsBlockSyntax } from "./block-syntax.ts";
+import { decodeLine, neutralise } from "./escapes.ts";
+import { P, setextLevel } from "./patterns.ts";
 import { SourceLines } from "./source-lines.ts";
 
 export const classifier: Reader = { read: classify };
@@ -118,10 +120,7 @@ class Scan {
 
   /** C-08 and C-09 */
   private group(): void {
-    const end = this.endOfGroup(
-      this.i,
-      (l) => P.DELIM.test(l) || P.PREPROC.test(l) || P.INCLUDE.test(l),
-    );
+    const end = this.endOfGroup(this.i, endsGroup);
     const groupLines = this.n.slice(this.i, end + 1);
     if (
       this.metaStart !== null || groupLines.some(startsBlockSyntax) ||
@@ -129,16 +128,14 @@ class Scan {
     ) {
       return this.pushBlock("unsupported", this.i, end);
     }
-    const plain = !groupLines.some((l) => P.INLINE.test(withoutEscapes(l)) || P.HARDBREAK.test(l));
-    const text = groupLines.map(decodeEscapes).join(" ");
+    const plain = !groupLines.some((l) => P.INLINE.test(neutralise(l)) || P.HARDBREAK.test(l));
+    const text = groupLines.map(decodeLine).join(" ");
     this.blocks.push({ kind: "paragraph", range: this.lines.range(this.i, end), plain, text });
     this.i = end + 1;
   }
 
   /** Asciidoctor removes directives before parsing; a paragraph continues across them. */
   private touchesDirective(start: number, end: number): boolean {
-    const isDirective = (l: string | undefined) =>
-      l !== undefined && (P.PREPROC.test(l) || P.ENDIF.test(l) || P.INCLUDE.test(l));
     return isDirective(this.n[start - 1]) || isDirective(this.n[end + 1]);
   }
 
@@ -173,21 +170,4 @@ class Scan {
   private lastMetaLine(): number {
     return this.lines.lastNonBlank();
   }
-}
-
-/** C-08: lines that make a group unsupported. */
-function startsBlockSyntax(line: string): boolean {
-  return /^\s/.test(line) || line.startsWith("//") || P.LIST.test(line) || P.DLIST.test(line) ||
-    P.ADMONITION.test(line) || P.MACRO.test(line) || P.BREAK.test(line) || P.CONT.test(line) ||
-    P.SECTION.test(line) || P.ATTR.test(line) || P.META.test(line) || P.SETEXT.test(line);
-}
-
-/** VR-10: escape forms are replaced by a neutral `x` before the inline test. */
-function withoutEscapes(line: string): string {
-  return line.replace(ESCAPE_LINE_START, "").replace(ESCAPE_WORD, "x").replace(ESCAPE_PLUS, "x");
-}
-
-/** Display text of a line: escape forms show the characters they protect. */
-function decodeEscapes(line: string): string {
-  return line.replace(ESCAPE_LINE_START, "").replace(ESCAPE_WORD, "$1").replace(ESCAPE_PLUS, "+");
 }

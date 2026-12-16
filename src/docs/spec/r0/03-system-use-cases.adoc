@@ -408,7 +408,7 @@ P-LIST           ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s
 P-DLIST          (::|:::|::::|;;)(\s|$)
 P-ADMONITION     ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
 P-MACRO          ^[a-z][a-z0-9_-]*::\S*\[.*\]$
-P-BREAK          ^('{3}|-{3}|\*{3}|<{3})$
+P-BREAK          ^('{3,}|<{3,}|-{3}|\*{3})$
 P-CONT           ^\+$
 P-HARDBREAK      \s\+$
 P-INLINE         [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):

@@ -38,6 +38,8 @@ const ADVERSARIAL = [
   "Text\n====\n",
   "Abc\n~~~\n\nMore.\n",
   "Text.\n\n'''\n\nMore.\n",
+  "Text.\n\n''''\n\nMore.\n",
+  "Text.\n\n''''''\n\nMore.\n",
   "﻿= T\r\n\r\nWindows text.\r\nSecond line.\r\n",
   "= T\n\nText.\n\n= Second level-0 title\n\nMore.\n",
   "Text\n:attr: value\n",

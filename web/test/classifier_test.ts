@@ -176,6 +176,8 @@ Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => 
     "image::a.png[]",
     "toc::[]",
     "'''",
+    "''''",
+    "'''''",
     "<<<",
     "Line one\n+\nLine two",
     "Line one\n// note\nLine two",
@@ -219,6 +221,11 @@ Deno.test("VR-10: escape forms count as plain text and are shown decoded", () =>
   assertEquals(summary("{empty}- not a list"), ["plain:- not a list@1-1"]);
   assertEquals(summary("++*++ not a list"), ["plain:* not a list@1-1"]);
   assertEquals(summary("pass ++(++{plus}++(++"), ["plain:pass (+(@1-1"]);
+});
+
+Deno.test("SPEC-03: a protected {plus} is shown as typed, not as a plus sign", () => {
+  assertEquals(summary("Write ++{plus}++ here"), ["plain:Write {plus} here@1-1"]);
+  assertEquals(summary("Write ++{empty}++ here"), ["plain:Write {empty} here@1-1"]);
 });
 
 Deno.test("SUC-05: display text joins lines with one space after trimming line ends", () => {

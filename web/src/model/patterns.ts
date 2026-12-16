@@ -16,18 +16,13 @@ export const P = {
   DLIST: /(::|:::|::::|;;)(\s|$)/,
   ADMONITION: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s/,
   MACRO: /^[a-z][a-z0-9_-]*::\S*\[.*\]$/,
-  BREAK: /^('{3}|-{3}|\*{3}|<{3})$/,
+  BREAK: /^('{3,}|<{3,}|-{3}|\*{3})$/,
   CONT: /^\+$/,
   HARDBREAK: /\s\+$/,
   INLINE: /[*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):/,
   MANPAGE: /^:doctype:\s*manpage$/,
   COMPAT: /^:compat-mode:/,
 } as const;
-
-/** VR-11 escape forms, in the order VR-10 replaces them. */
-export const ESCAPE_WORD = /\+\+([^+\s]+)\+\+/g;
-export const ESCAPE_PLUS = /\{plus\}/g;
-export const ESCAPE_LINE_START = /^\{empty\}/;
 
 const SETEXT_LEVEL: Record<string, number> = { "=": 0, "-": 1, "~": 2, "^": 3, "+": 4 };
 

@@ -17,7 +17,7 @@
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
 |high
 |high
-|Known cases fixed in #5 and kept as adversarial tests against Asciidoctor.js 3.0.4; a new case found there (paragraphs continue across preprocessor directives) is fixed too. 550 corpus files show no disagreement. The pinned corpus joins CI in #10; every bug report adds its file to the corpus (ADR-002).
+|Known cases fixed in #5 and kept as adversarial tests against Asciidoctor.js 3.0.4; new cases found there (paragraphs continue across preprocessor directives) and in #7 (four or more `'` form a thematic break) are fixed too. 550 corpus files show no disagreement. The pinned corpus joins CI in #10; every bug report adds its file to the corpus (ADR-002).
 
 |R-03
 |Asciidoctor.js 4.x reports wrong source lines after a true single-line conditional. If the oracle upgrades unnoticed, its results become wrong.
