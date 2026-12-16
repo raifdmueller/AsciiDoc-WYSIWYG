@@ -1,16 +1,25 @@
 /** Browser entry: composes Session, API Client and Editor View (arc42 chapter 5). */
 import type { EditorView } from "prosemirror-view";
 import { ApiClient } from "./api-client.ts";
+import { LocalStorageDraftStore } from "./draft-store.ts";
 import { mountEditor } from "./editor-view.ts";
 import { readLaunch } from "./launch.ts";
 import { MESSAGES } from "./messages.ts";
-import { Session, type ViewState } from "./session.ts";
+import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 const launch = readLaunch(location.hash, sessionStorage);
+// SUC-01: a new editor URL opened in this tab differs only in its fragment; start again with its token.
+addEventListener("hashchange", () => {
+  if (new URLSearchParams(location.hash.slice(1)).has("token")) location.reload();
+});
 history.replaceState(null, "", location.pathname + launch.cleanFragment);
 
-const session = new Session(new ApiClient(launch.token ?? ""));
+const session = new Session(
+  new ApiClient(launch.token ?? ""),
+  undefined,
+  new LocalStorageDraftStore(localStorage),
+);
 const el = {
   project: document.getElementById("project")!,
   path: document.getElementById("path")!,
@@ -22,6 +31,15 @@ const el = {
   status: document.getElementById("status")!,
   save: document.getElementById("save") as HTMLButtonElement,
   copy: document.getElementById("copy") as HTMLButtonElement,
+  actions: document.getElementById("actions")!,
+};
+
+/** Fixed labels of the notice actions (BR-06). */
+const ACTION_LABEL: Record<Action, string> = {
+  "restore": "Restore unsaved changes",
+  "discard": "Discard",
+  "keep-copy": "Keep a copy of my text",
+  "load-latest": "Load the latest version",
 };
 let editor: EditorView | null = null;
 
@@ -34,7 +52,9 @@ el.form.addEventListener("submit", async (event) => {
 });
 
 // REQ-018: the writer keeps the written-back source as a file.
-el.copy.addEventListener("click", () => {
+el.copy.addEventListener("click", keepCopy);
+
+function keepCopy() {
   const copy = session.copy();
   if (copy === null) return;
   const url = URL.createObjectURL(new Blob([copy.content], { type: "text/plain;charset=utf-8" }));
@@ -43,7 +63,35 @@ el.copy.addEventListener("click", () => {
   link.download = copy.fileName;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
+}
+
+/** UC-01 2e and 8a: the writer decides what happens to a draft or a conflicting text. */
+async function act(action: Action) {
+  switch (action) {
+    case "keep-copy":
+      return keepCopy();
+    case "restore": {
+      const outcome = session.restoreDraft();
+      if (outcome === null) return;
+      if (outcome.ok) {
+        notify(undefined);
+        mountBlocks(outcome.blocks);
+        showDirty(session.isDirty);
+      } else notify(outcome.notice);
+      return;
+    }
+    case "discard":
+      session.discardDraft();
+      notify(undefined);
+      refreshEditable();
+      return;
+    case "load-latest":
+      // REQ-019: the writer confirms losing the changes.
+      if (!confirm("Your changes will be lost. Load the latest version?")) return;
+      document.body.dataset.state = "loading";
+      render((await session.loadLatest())!);
+  }
+}
 
 // UC-01 step 6 and REQ-014: Save button, Ctrl+S or Cmd+S; the browser's own dialog never opens.
 el.save.addEventListener("click", () => void saveNow());
@@ -65,14 +113,28 @@ render(await session.start(launch.token, launch.doc));
 
 function showDirty(dirty: boolean) {
   el.status.textContent = dirty ? "Unsaved changes" : "";
-  el.save.disabled = !dirty;
-  el.copy.hidden = !dirty;
+  el.save.disabled = !dirty || session.isReadOnly;
+  el.copy.hidden = !dirty || el.actions.querySelector('[data-action="keep-copy"]') !== null;
+}
+
+/** Shows a notice's message and its actions below it; undefined clears both. */
+function notify(notice: Notice | undefined) {
+  show(el.message, notice?.message);
+  el.actions.replaceChildren(...(notice?.actions ?? []).map((action) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.action = action;
+    button.textContent = ACTION_LABEL[action];
+    button.addEventListener("click", () => void act(action));
+    return button;
+  }));
+  el.actions.hidden = el.actions.childElementCount === 0;
 }
 
 /** SM-01 Saving: read-only text and "Saving…" (REQ-015); then "Saved" or a message (REQ-016, REQ-017). */
 async function saveNow() {
   if (!session.isDirty || session.isReadOnly) return;
-  show(el.message, undefined);
+  notify(undefined);
   const pending = session.save();
   el.status.textContent = "Saving…";
   el.save.disabled = true;
@@ -88,10 +150,9 @@ async function saveNow() {
     el.status.textContent = "Saved";
     return;
   }
-  show(el.message, view.message);
+  notify(view.notice);
   showDirty(session.isDirty);
   refreshEditable();
-  if (session.isReadOnly) el.save.disabled = true;
 }
 
 function mountBlocks(blocks: ViewBlock[]) {
@@ -111,7 +172,8 @@ function refreshEditable() {
 }
 
 function render(state: ViewState) {
-  show(el.message, "message" in state ? state.message : undefined);
+  if (state.kind === "document") notify(state.notice);
+  else notify(state.message === undefined ? undefined : { message: state.message, actions: [] });
   show(el.hint, state.kind === "document" ? state.hint : undefined);
   el.form.hidden = state.kind !== "ask-path";
   if (state.kind !== "message") el.project.textContent = state.projectName;

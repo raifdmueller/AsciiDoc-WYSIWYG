@@ -19,7 +19,17 @@ export type LoadOutcome =
 
 export type SaveOutcome =
   | { ok: true; revision: string }
-  | { ok: false; reason: "conflict" | "not-ready" | "unreachable" | "rejected" | "failed" };
+  | {
+    ok: false;
+    reason:
+      | "conflict"
+      | "not-ready"
+      | "unreachable"
+      | "rejected"
+      | "not-found"
+      | "too-large"
+      | "failed";
+  };
 
 export interface DocumentStore {
   connect(): Promise<Connection>;

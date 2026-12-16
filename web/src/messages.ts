@@ -15,6 +15,8 @@ export const MESSAGES = {
   "M-10":
     "Your changes cannot be saved right now because of a setup problem. Your text is still here. Please ask your administrator.",
   "M-11": "The editor cannot open this document.",
+  "M-12": "Your text is too large to be saved. Please shorten it or keep a copy.",
+  "M-13": "You have unsaved changes from an earlier visit.",
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;

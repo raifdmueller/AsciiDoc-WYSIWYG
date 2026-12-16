@@ -52,22 +52,25 @@ Deno.test("save-wiki-mode.feature: Text is read-only while saving (REQ-015)", as
   assert(!session.isReadOnly);
 });
 
-Deno.test("REQ-017: failed saves keep the text and show the mapped message", async (t) => {
+Deno.test("REQ-017, SPEC-07: failed saves keep the text and show the mapped notice", async (t) => {
   const cases = [
-    ["not-ready", "M-10", false],
-    ["unreachable", "M-08", false],
-    ["failed", "M-09", false],
-    ["conflict", "M-07", true],
+    ["not-ready", "M-10", [], false],
+    ["unreachable", "M-08", [], false],
+    ["failed", "M-09", [], false],
+    ["too-large", "M-12", [], false],
+    ["conflict", "M-07", ["keep-copy", "load-latest"], true],
+    ["rejected", "M-03", ["keep-copy"], true],
+    ["not-found", "M-02", ["keep-copy"], true],
   ] as const;
-  for (const [reason, message, readOnly] of cases) {
+  for (const [reason, message, actions, readOnly] of cases) {
     await t.step(reason, async () => {
       const { store, session } = await opened();
       store.saveOutcome = { ok: false, reason };
       session.edit(new Map([[1, "Changed."]]));
-      assertEquals(await session.save(), { ok: false, message });
+      assertEquals(await session.save(), { ok: false, notice: { message, actions: [...actions] } });
       assert(session.isDirty);
       assertEquals(session.copy()!.content, "= Guide\n\nChanged.\n");
-      // SM-01: a conflict keeps the text read-only; other failures make it editable again.
+      // SM-01, SPEC-08: a conflict or a refused save keeps the text read-only; other failures do not.
       assertEquals(session.isReadOnly, readOnly);
     });
   }

@@ -47,6 +47,8 @@ export class ApiClient implements DocumentStore {
       return { ok: true, revision: dto.revision };
     }
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
+    if (res.status === 404) return { ok: false, reason: "not-found" };
+    if (res.status === 413) return { ok: false, reason: "too-large" };
     if (res.status === 409) {
       const dto: ErrorDto = await res.json().catch(() => ({ code: "INTERNAL", message: "" }));
       if (dto.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };

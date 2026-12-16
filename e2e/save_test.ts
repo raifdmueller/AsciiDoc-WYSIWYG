@@ -97,24 +97,89 @@ e2eTest(
     }),
 );
 
+/** A developer pushes another text; the writer's save then stops with M-07. */
+async function causeConflict(page: Page, f: Fixture) {
+  const dev = `${f.dir}/developer`;
+  f.git(f.dir, "clone", "-q", f.remote, dev);
+  await Deno.writeTextFile(`${dev}/guide.adoc`, "= Guide\n\nDeveloper text.\n");
+  f.git(dev, "commit", "-q", "-am", "developer");
+  f.git(dev, "push", "-q");
+  await typeAtEnd(page, " Mine.");
+  await page.click("#save");
+  await page.waitForSelector("#message[data-message=M-07]");
+}
+
 e2eTest(
   `save-wiki-mode.feature: Remote changes to the same document stop the save (${BROWSER})`,
   () =>
     withGuide(async (page, f) => {
-      const dev = `${f.dir}/developer`;
-      f.git(f.dir, "clone", "-q", f.remote, dev);
-      await Deno.writeTextFile(`${dev}/guide.adoc`, "= Guide\n\nDeveloper text.\n");
-      f.git(dev, "commit", "-q", "-am", "developer");
-      f.git(dev, "push", "-q");
       const head = f.git(f.clone, "rev-parse", "HEAD");
-      await typeAtEnd(page, " Mine.");
-      await page.click("#save");
-      await page.waitForSelector("#message[data-message=M-07]");
+      await causeConflict(page, f);
       assertEquals(await page.textContent("p.editable"), "First paragraph. Mine.");
       assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "false");
-      assert(await page.isVisible("#copy"));
-      assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
-      assertEquals(await Deno.readTextFile(`${f.clone}/guide.adoc`), GUIDE);
+      assert(await page.isDisabled("#save"));
+      // The working copy holds the developer's version and no commit of the writer (REQ-019).
+      assert(f.git(f.clone, "rev-parse", "HEAD") !== head);
+      assertEquals(f.git(f.clone, "rev-parse", "HEAD"), f.git(f.remote, "rev-parse", "main"));
+      assertEquals(
+        await Deno.readTextFile(`${f.clone}/guide.adoc`),
+        "= Guide\n\nDeveloper text.\n",
+      );
+    }),
+);
+
+e2eTest(
+  `save-wiki-mode.feature: The writer keeps a copy after a conflict (${BROWSER})`,
+  () =>
+    withGuide(async (page, f) => {
+      await causeConflict(page, f);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.click("[data-action=keep-copy]"),
+      ]);
+      assertEquals(download.suggestedFilename(), "guide.adoc");
+      assertEquals(
+        await Deno.readTextFile((await download.path())!),
+        "= Guide\n\nFirst paragraph. Mine.\n",
+      );
+      assertEquals(await page.getAttribute("#message", "data-message"), "M-07");
+    }),
+);
+
+e2eTest(
+  `save-wiki-mode.feature: The writer loads the latest version after a conflict (${BROWSER})`,
+  () =>
+    withGuide(async (page, f) => {
+      await causeConflict(page, f);
+      const dialogs: string[] = [];
+      page.on("dialog", (d) => (dialogs.push(d.message()), void d.accept()));
+      await page.click("[data-action=load-latest]");
+      await page.waitForFunction(() =>
+        document.querySelector("p.editable")?.textContent === "Developer text."
+      );
+      assertEquals(dialogs, ["Your changes will be lost. Load the latest version?"]);
+      assertEquals(await page.textContent("#status"), "");
+      assert(await page.isDisabled("#save"));
+      assert(await page.isHidden("#message"));
+      assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "true");
+      await page.reload();
+      await page.waitForSelector("body[data-state=document]");
+      assert(await page.isHidden("#message")); // REQ-024: no draft is offered
+    }),
+);
+
+e2eTest(
+  `save-wiki-mode.feature: A successful save deletes the draft (${BROWSER})`,
+  () =>
+    withGuide(async (page) => {
+      await typeAtEnd(page, " Saved.");
+      await page.waitForFunction(() => localStorage.length === 1, null, { timeout: 1_000 });
+      await page.click("#save");
+      await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
+      assertEquals(await page.evaluate(() => localStorage.length), 0);
+      await page.reload();
+      await page.waitForSelector("body[data-state=document]");
+      assert(await page.isHidden("#message"));
     }),
 );
 

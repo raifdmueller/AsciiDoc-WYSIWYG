@@ -98,7 +98,7 @@ Deno.test("SUC-04: save sends PUT with the DTO and maps the new revision", async
   });
 });
 
-Deno.test("SUC-04: save errors map to outcomes for M-03 and M-07 to M-10", async (t) => {
+Deno.test("SUC-04, SPEC-07: save errors map to outcomes for M-02, M-03 and M-07 to M-12", async (t) => {
   type Reason = Extract<SaveOutcome, { ok: false }>["reason"];
   const cases: [number, unknown, Reason][] = [
     [409, { code: "CHANGED_ON_DISK" }, "conflict"],
@@ -108,6 +108,10 @@ Deno.test("SUC-04: save errors map to outcomes for M-03 and M-07 to M-10", async
     [502, { code: "REMOTE_REJECTED" }, "failed"],
     [500, { code: "INTERNAL" }, "failed"],
     [401, { code: "UNAUTHORIZED" }, "rejected"],
+    [403, { code: "FORBIDDEN" }, "rejected"],
+    [404, { code: "NOT_FOUND" }, "not-found"],
+    [413, { code: "TOO_LARGE" }, "too-large"],
+    [400, { code: "INVALID_REQUEST" }, "failed"],
   ];
   for (const [status, body, reason] of cases) {
     await t.step(`${status} ${JSON.stringify(body)}`, async () => {
