@@ -2,7 +2,9 @@
 // Session (fake store). The editor's style menu and keys are in structure-text_test.ts.
 import Asciidoctor from "@asciidoctor/core";
 import { assert, assertEquals } from "@std/assert";
+import { classifier } from "../src/model/classifier.ts";
 import type { SequenceItem } from "../src/model/document.ts";
+import { editableHeadings } from "../src/model/headings.ts";
 import type { Run } from "../src/model/inline.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
@@ -166,4 +168,37 @@ Deno.test("REQ-057: a fixed item for an editable heading breaks BR-17", async ()
   const item = d.shown()[i];
   assert("heading" in item);
   assertEquals(d.edit((items) => items[i] = { fixed: item.heading! }), false);
+});
+
+Deno.test("REQ-057: two-line titles that start like a marker, Markdown and level-0 headings stay fixed", async () => {
+  const d = await opened(
+    "= Book\n:doctype: book\n:sectids!:\n\n= Part\n\n==x\n---\n\n## Markdown\n\n== Chapter\n",
+  );
+  const kinds = d.shown().map((i) => "fixed" in i ? "fixed" : "heading" in i ? "heading" : "text");
+  assertEquals(kinds, ["fixed", "fixed", "fixed", "fixed", "heading"]);
+});
+
+Deno.test("REQ-057, BR-29: only an anchor line alone lets a heading with metadata change its level", () => {
+  const source = "= T\n\n[[a]]\n== Anchor\n\n[#b]\n== Short\n\n[.role]\n== Role\n\n== Plain\n";
+  const styles = [...editableHeadings(source, classifier.read(source)).values()].map((h) =>
+    h.style
+  );
+  assertEquals(styles, ["levels", "levels", "none", "all"]);
+});
+
+Deno.test("REQ-075: a new heading that would end like a closing marker is refused", async () => {
+  const d = await opened("= Title\n\nTail ==\n");
+  const i = d.at("Tail ==");
+  assertEquals(d.edit((items) => items[i] = heading(items[i], 1)), false);
+});
+
+Deno.test("BR-19: a changed title keeps the bytes of its unchanged words", async () => {
+  const d = await opened("= Title\n\n== Some __b__ text\n");
+  const i = d.at("Some b text");
+  const runs: Run[] = [{ text: "Other ", marks: {} }, { text: "b", marks: { emphasis: true } }, {
+    text: " text",
+    marks: {},
+  }];
+  assert(d.edit((items) => items[i] = heading(items[i], 1, runs)));
+  assertEquals(await d.save(), "= Title\n\n[[_some_b_text]]\n== Other __b__ text\n");
 });

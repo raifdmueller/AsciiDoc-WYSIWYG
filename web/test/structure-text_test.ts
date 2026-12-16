@@ -5,7 +5,8 @@ import { assert, assertEquals } from "@std/assert";
 import { GapCursor } from "prosemirror-gapcursor";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
-import { EMPTY_PLACEHOLDER } from "../src/editing.ts";
+import { CARET_BLOCK, EMPTY_PLACEHOLDER, headingsWithMetadataKept } from "../src/editing.ts";
+import { applyStyle } from "../src/styles.ts";
 import { toolbarState } from "../src/toolbar.ts";
 import { openedInEditor } from "./editor-harness.ts";
 
@@ -411,4 +412,83 @@ Deno.test("BR-29: after a save, a heading with a new anchor line can no longer b
   w.at("First steps", 1);
   assertEquals(offered(w), []);
   assertEquals(w.blocks(), ["title:Title", "heading1:First steps", "paragraph:Text."]);
+});
+
+const shownLevels = (w: Awaited<ReturnType<typeof openedInEditor>>) =>
+  w.menu().options.filter((o) => o.shown).map((o) => o.value);
+
+Deno.test("REQ-055: Heading 4 and 5 are shown only as the current style", async () => {
+  const w = await opened("= T\n\n== A\n\n=== B\n\n==== C\n\n===== D\n\nText.\n");
+  w.at("Text.", 1);
+  assertEquals(shownLevels(w), ["normal", 1, 2, 3]);
+  w.at("D", 1);
+  assertEquals(shownLevels(w), ["normal", 1, 2, 3, 4]);
+  assertEquals(w.menu().current, 4);
+});
+
+Deno.test("REQ-057: the style menu is disabled for a heading with other metadata and across blocks", async () => {
+  const w = await opened("= T\n\n[.role]\n== Role\n\nOne.\n\nTwo.\n");
+  w.at("Role", 1);
+  assertEquals(w.menu().enabled, false);
+  assertEquals(offered(w), []);
+  w.select(TextSelection.create(w.state.doc, w.pos("One."), w.pos("Two.", 2)));
+  assertEquals(w.menu().enabled, false);
+  assertEquals(offered(w), []);
+});
+
+Deno.test("BR-29: a heading with an anchor line keeps its style when its level changes", async () => {
+  const w = await opened("= T\n\n== One\n\n[[x]]\n== Two\n");
+  w.at("Two", 1);
+  assertEquals(offered(w), [2]);
+  w.chooseStyle(2);
+  assertEquals(offered(w), [1]);
+});
+
+Deno.test("REQ-055: the style menu offers no level outside 1 to 5", async () => {
+  const w = await opened();
+  w.at("Second paragraph.", 1);
+  assertEquals(applyStyle(w.state, 0), null);
+  assertEquals(applyStyle(w.state, 6), null);
+});
+
+Deno.test("BR-24: a level that skipped before the edit does not block other edits", async () => {
+  const w = await opened("= T\n\nIntro.\n\n== A\n\n==== Deep\n");
+  w.at("Intro.", 1);
+  assertEquals(offered(w), [1]);
+  w.chooseStyle(1);
+  assertEquals(w.blocks(), ["title:T", "heading1:Intro.", "heading1:A", "heading3:Deep"]);
+});
+
+Deno.test("REQ-057: no transaction changes the level of a heading with other metadata", async () => {
+  const w = await opened("= T\n\n== One\n\n[.role]\n== Role\n");
+  const pos = w.pos("Role") - 1;
+  const node = w.state.doc.resolve(pos + 1).parent;
+  const tr = w.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, level: 2 });
+  assertEquals(headingsWithMetadataKept(w.state.doc, tr.doc), false);
+});
+
+Deno.test("REQ-082, QS-16: the block with the caret is always laid out", async () => {
+  const w = await opened();
+  w.at("Second paragraph.", 3);
+  const decorations = w.state.plugins
+    .map((p) => p.props.decorations?.call(p, w.state) as DecorationSet | null | undefined)
+    .flatMap((set) => set?.find() ?? []);
+  const caret = decorations.filter((d) =>
+    (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs.class ===
+      CARET_BLOCK
+  );
+  assertEquals(caret.map((d) => d.from), [w.state.selection.$from.before()]);
+});
+
+Deno.test("BR-29: after a save with an empty paragraph, the heading after it gets its new style", async () => {
+  const w = await opened("= Title\n\nText.\n\n== Getting started\n");
+  w.at("Text.", 5);
+  w.press("Enter");
+  w.select(
+    TextSelection.create(w.state.doc, w.pos("Getting started"), w.pos("Getting started", 15)),
+  );
+  w.type("First steps");
+  await w.save();
+  w.at("First steps", 1);
+  assertEquals(offered(w), []);
 });
