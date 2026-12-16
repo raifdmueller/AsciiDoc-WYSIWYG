@@ -1,0 +1,30 @@
+name: Ruby oracle
+
+# ARCH-13: the classifier is tested against Asciidoctor.js in every CI run; this weekly run
+# cross-checks the pinned corpus with Ruby Asciidoctor, the reference implementation.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DENO_VERSION: v2.9.9
+  ASCIIDOCTOR_VERSION: 2.0.26
+
+jobs:
+  cross-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: gem install asciidoctor -v ${{ env.ASCIIDOCTOR_VERSION }} --no-document
+      - run: deno task corpus:fetch
+      - run: deno task oracle:ruby

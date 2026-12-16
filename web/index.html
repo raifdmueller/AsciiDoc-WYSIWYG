@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AsciiDoc Editor</title>
+    <link rel="stylesheet" href="/app.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-state="loading">
+    <header>
+      <span id="project" class="project"></span>
+      <span id="path" class="path"></span>
+      <span class="spacer"></span>
+      <span id="status" class="status" role="status"></span>
+      <button id="copy" type="button" hidden>Keep a copy of my text</button>
+      <button id="save" type="button" disabled hidden>Save</button>
+    </header>
+    <main>
+      <p id="message" class="message" role="alert" hidden></p>
+      <div id="actions" class="actions" hidden></div>
+      <form id="open-form" class="open-form" hidden>
+        <label for="open-path">Which document do you want to open?</label>
+        <div class="open-row">
+          <input id="open-path" name="path" type="text" autocomplete="off" spellcheck="false"
+            placeholder="docs/index.adoc">
+          <button type="submit">Open</button>
+        </div>
+      </form>
+      <p id="hint" class="hint" role="status" hidden></p>
+      <div id="editor" class="editor"></div>
+    </main>
+  </body>
+</html>

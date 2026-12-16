@@ -37,8 +37,8 @@ NOTE: `asciidoc-wysiwyg` is a working name. The docToolchain task (R1) will call
 |Must exist and be a directory.
 
 |`--port`
-|`0` (any free port)
-|Integer 0 to 65535.
+|stable per project (REQ-042)
+|Integer 0 to 65535; `0` means any free port.
 
 |`--doc`
 |none
@@ -54,9 +54,11 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 === Processing
 
 . Validate options.
-. Verify that `--project` is a Git working copy and that its current branch tracks a remote branch.
+. Locate `git` on the absolute `PATH` entries (REQ-041). Verify that `--project` is the top-level directory of a Git working copy and that its current branch tracks a remote branch.
+. Verify that the working copy's own Git configuration (scopes local and worktree, including files it includes) sets nothing that runs a program, redirects a remote or pulls in more configuration (REQ-047). Otherwise name the first such setting and exit with code 2.
 . Verify that the current branch has no commits missing on the remote branch (BR-11).
-. Generate an access token with at least 128 bits of entropy from a cryptographically secure source.
+. Generate an access token with at least 128 bits of entropy from a cryptographically secure source. These properties are verified by unit test and inspection; a black-box test can only show that tokens differ between runs (SEC-16).
+. Choose the port: the value of `--port`; without the option, the project's stable port (REQ-042). If the stable port is taken, use any free port and print that unsaved drafts of earlier sessions are not available on it.
 . Listen on `127.0.0.1:<port>`; serve the editor application at `/` and the API at `/api/v1`.
 . Print the editor URL: `+http://127.0.0.1:<port>/#token=<token>[&doc=<path>]+`. The token is in the fragment, so the browser never sends it in a URL or `Referer` header (T-009 in the architecture).
 . On SIGINT or SIGTERM: stop accepting requests, finish a running save, exit.
@@ -69,8 +71,8 @@ The listen address is always `127.0.0.1`. R0 offers no option to change it (BR-1
 
 |0 |Stopped normally.
 |1 |Invalid arguments or document path.
-|2 |Project is not a ready Git working copy (no repository, no upstream, unshared commits).
-|3 |Port not available.
+|2 |Project is not ready: `git` missing, no repository, not the top-level directory, unsafe own Git configuration, no upstream, unshared commits.
+|3 |Port given with `--port` not available.
 |===
 
 Errors go to standard error, in plain English, one line each.
@@ -189,23 +191,28 @@ The backend processes at most one save at a time; further saves wait (REQ-031).
 . Run access checks and validate input.
 . *Idempotency (BR-12):* if the file on disk already equals `content`, the file has no uncommitted changes and the branch has no unshared commits, return `200` with `"unchanged": true`.
 . *Disk check (BR-10):* if the revision of the file on disk differs from `baseRevision`, return `409 CHANGED_ON_DISK`.
-. *Working copy check (BR-11):* if the file has uncommitted changes, or the branch has commits missing on the remote branch, return `409 WORKING_COPY_NOT_READY`.
-. Fetch the remote branch. On failure return `503 REMOTE_UNREACHABLE`.
+. *Working copy check (BR-11):* if the file has uncommitted changes or is not tracked (SPEC-21), or the branch has commits missing on the remote branch, return `409 WORKING_COPY_NOT_READY`.
+. Fetch the remote branch. On failure or after 30 seconds (REQ-045) return `503 REMOTE_UNREACHABLE`.
 . If the remote branch has new commits:
-.. If any of them changes the document, return `409 CHANGED_BY_OTHERS` (BR-10).
+.. If any of them changes the document, fast-forward the branch if possible, so that "Load the latest version" reads the newer version (REQ-019), and return `409 CHANGED_BY_OTHERS` (BR-10). The writer's text is not committed.
 .. Otherwise fast-forward the branch. On failure return `409 WORKING_COPY_NOT_READY`.
 . If `content` equals the current file content, return `200` with `"unchanged": true` (BR-01).
-. Write `content` to the file and create one commit containing only this file (BR-07).
-. Push the branch.
+  Otherwise repeat the disk check and the working copy check, because fetch and fast-forward took time.
+. Resolve the path again (SEC-09), replace the file atomically with `content` (temporary file and rename, keeping the mode) and create one commit containing only this file (BR-07). Without a commit identity in the working copy: restore and return `409 WORKING_COPY_NOT_READY`. If the commit's parent is not the commit the branch pointed to before (someone committed meanwhile), restore and return `409 WORKING_COPY_NOT_READY`.
+. Push exactly this commit to the remote branch (`--porcelain`, 30-second timeout, REQ-045).
 .. On success, return `200` with the new revision.
 .. If the remote rejects the push because it has newer commits, and this is the first attempt: restore (see below) and continue at step 5.
 .. If the remote rejects the push otherwise, or again: restore and return `502 REMOTE_REJECTED`.
 .. If the remote is unreachable: restore and return `503 REMOTE_UNREACHABLE`.
 . Any unexpected failure in steps 8 and 9: restore, log the details, return `500 INTERNAL`.
 
-*Restore* resets the branch and the document file to their state right before step 8 (BR-08).
+*Restore* resets the branch and the document file to their state right before step 8 (BR-08): it moves the branch back to the commit it pointed to (`update-ref` with the save's commit as expected old value) and checks out only the document from that commit. If the branch no longer points at the save's commit, because someone committed in the working copy meanwhile, restore leaves the branch alone and the save returns `409 WORKING_COPY_NOT_READY`; no commit is ever dropped. Other uncommitted files in the working copy stay as they are (ARCH-08).
 
-NOTE: If the connection breaks after the remote accepted the push but before the backend saw the answer, the backend restores although the commit reached the remote.
+The request body may be at most six times the size limit (JSON escaping); a larger body is refused with `413 TOO_LARGE` before it is read (SEC-11). At most eight saves wait behind the running one; a further save gets `503 BUSY` with `Retry-After: 5`, before its body is read (ARCH-12).
+
+Every local `git` command gives up after 60 seconds; the save then fails with `500 INTERNAL` and restores (REQ-045).
+
+NOTE: If the connection breaks after the remote accepted the push but before the backend saw the answer, the backend restores although the commit reached the remote. The same can happen when the push times out: the backend stops `git`, but a transport helper that already sent everything may finish. HTTP(S) helpers give up by themselves after 30 seconds without progress; SSH helpers follow the SSH settings of the machine.
 The next save then reports `CHANGED_BY_OTHERS`; loading the latest version shows the writer's own change.
 R0 accepts this rare case.
 
@@ -230,11 +237,12 @@ R0 accepts this rare case.
 |404 |`NOT_FOUND` |No such file. R0 does not create files.
 |409 |`CHANGED_ON_DISK` |File on disk differs from `baseRevision`.
 |409 |`CHANGED_BY_OTHERS` |Remote branch has new commits that change the document.
-|409 |`WORKING_COPY_NOT_READY` |Uncommitted changes in the document, unshared commits, or fast-forward impossible.
+|409 |`WORKING_COPY_NOT_READY` |Uncommitted changes in the document, an untracked document, unshared commits, no commit identity, or fast-forward impossible.
 |413 |`TOO_LARGE` |`content` exceeds the size limit.
-|500 |`INTERNAL` |Unexpected failure; working copy restored.
+|500 |`INTERNAL` |Unexpected failure, working copy restored.
 |502 |`REMOTE_REJECTED` |Push refused (permission, protected branch, repeated race).
 |503 |`REMOTE_UNREACHABLE` |Fetch or push failed for network or authentication reasons.
+|503 |`BUSY` |The save queue is full; the answer carries `Retry-After: 5`.
 |===
 
 === Activity diagram
@@ -272,6 +280,7 @@ repeat :Fetch remote branch;
   endif
   if (Remote has new commits?) then (yes)
     if (They change the document?) then (yes)
+      :Fast-forward if possible (REQ-019);
       :409 CHANGED_BY_OTHERS;
       stop
     endif
@@ -284,9 +293,13 @@ repeat :Fetch remote branch;
     :200 unchanged;
     stop
   endif
-  :Write file;
+  if (File or working copy changed meanwhile?) then (yes)
+    :409 CHANGED_ON_DISK or\nWORKING_COPY_NOT_READY;
+    stop
+  endif
+  :Write file atomically;
   :Commit only this file;
-  :Push;
+  :Push this commit;
   if (Push result?) then (accepted)
     :200 new revision;
     stop
@@ -320,50 +333,53 @@ The document content as a string (<<SUC-03>>).
 
 === Processing: classification
 
-Before classifying, the editor normalises a copy of the lines: it removes a leading byte order mark and a trailing carriage return from each line.
+Before classifying, the editor normalises a copy of the lines: it removes a leading byte order mark, a trailing carriage return and all trailing whitespace from each line, as Asciidoctor does.
 Patterns apply to the normalised lines; source ranges and write-back use the raw source (BR-13).
 
-A document whose first 50 lines contain the attribute entry `:doctype: manpage` is one unsupported block (read-only) in R0, because Asciidoctor gives its paragraphs a special meaning.
-
-Otherwise the editor scans the lines one by one and applies the first matching rule.
-Each block keeps its exact source range.
+Every rule was checked against Asciidoctor.js 3.0.4, the test oracle (ADR-002).
+The review of 2026-12-15 found cases where the first version disagreed (SPEC-01, -02, -05, -14); they are fixed below and kept as an adversarial test set.
 
 [cols="1,3,1,1"]
 |===
 |Rule |Source pattern |Block kind |Display
 
+|C-00
+|Whole document: the first 50 lines contain the attribute entry `:doctype: manpage`, any line sets `:compat-mode:`, or the document title is a two-line title (a line underlined with `=`). Man pages give paragraphs a special meaning; compatibility mode makes `'text'` and `+text+` markup, which the escape forms of ADR-003 do not cover.
+|Unsupported, one block
+|Read-only
+
 |C-01
-|Preprocessor region: from a line matching `P-PREPROC` with empty brackets to its matching `P-ENDIF` line (nested regions counted); a single line matching `P-PREPROC` with content in the brackets (`+ifdef::x[text]+`); or a single line matching `P-INCLUDE`.
+|Preprocessor region: from a line matching `P-PREPROC` to its matching `P-ENDIF` line (nested regions counted; an unclosed region extends to the end); a single line matching `P-PREPROC-SINGLE` (`+ifdef::x[text]+`); or a single line matching `P-INCLUDE`.
 |Unsupported
 |Read-only
 
 |C-02
-|Comment: a line starting with `//` that does not match `P-DELIM`, or a comment block delimited by `////`.
+|Comment: a line matching `P-COMMENT` (`//`, but not `///`), or a comment block delimited by `////`. A comment between block metadata and its block belongs to that block.
 |Hidden
 |Not shown
 
 |C-03
-|Delimited block: from a line matching `P-DELIM` to the next line with the same delimiter. An unclosed block extends to the end of the document.
+|Delimited block: from a line matching `P-DELIM` to the next line equal to it; a fenced block opened by ```` ```lang ```` closes with ```` ``` ````. An unclosed block extends to the end of the document.
 |Unsupported
 |Read-only
 
 |C-04
-|Document header: the first non-comment line matches `P-TITLE`; the header extends to the first blank line. Leading attribute entries (`P-ATTR`) without title also form a header.
+|Document header: the first line that is neither blank nor a comment matches `P-TITLE` or `P-ATTR`; the header extends to the first blank line.
 |Header
 |Title as document title, read-only; other header lines not shown
 
 |C-05
-|Attribute entry outside the header: a line matching `P-ATTR`.
+|Attribute entry outside the header: a line matching `P-ATTR`, together with the following lines while a line ends with a space and a backslash (`P-ATTR-CONT`).
 |Hidden
 |Not shown
 
 |C-06
-|Block metadata: a line matching `P-META`. Metadata belongs to the next block.
+|Block metadata: a line matching `P-META`. Metadata belongs to the next block, across blank lines and comments, and is part of that block's source range.
 |(part of next block)
-|Not shown
+|Not shown separately
 
 |C-07
-|Section title: a line matching `P-SECTION`. Level = number of `=` minus one.
+|Section title: a line matching `P-SECTION`. Level = number of `=` or `#` minus one.
 |Heading
 |Formatted heading, read-only
 
@@ -373,7 +389,7 @@ Each block keeps its exact source range.
 |Formatted heading, read-only
 
 |C-08
-|Group: consecutive non-blank lines. A group ends before a blank line or before a line matching `P-DELIM`, `P-PREPROC` or `P-INCLUDE`. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META` or `P-SETEXT`, or starts with `//`; if its first line starts with whitespace; or if metadata (C-06) precedes it.
+|Group: consecutive non-blank lines. A group ends before a blank line or before a line matching `P-DELIM`, `P-PREPROC` or `P-INCLUDE`. The group is *unsupported* if any line matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META` or `P-SETEXT`, starts with `//` or starts with whitespace; if metadata (C-06) precedes it; or if the line directly before or after it matches `P-PREPROC`, `P-ENDIF` or `P-INCLUDE`, because Asciidoctor removes directives before parsing and the paragraph continues across them.
 |Unsupported
 |Read-only
 
@@ -385,39 +401,80 @@ Each block keeps its exact source range.
 
 Blank lines between blocks belong to no block and are kept as they are.
 
-.Patterns (regular expressions, applied per line)
+.Patterns (regular expressions, applied per normalised line)
 [source,text]
 ----
-P-PREPROC    ^(ifdef|ifndef|ifeval)::
-P-ENDIF      ^endif::
-P-INCLUDE    ^include::
-P-DELIM      ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]===)$
-P-TITLE      ^=\s+\S
-P-ATTR       ^:!?[A-Za-z0-9_][A-Za-z0-9_-]*!?:(\s.*)?$
-P-META       ^(\[.*\]|\.[^\s.].*)$
-P-SECTION    ^(={1,6})\s+\S
-P-SETEXT     ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
-P-LIST       ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.)\s
-P-DLIST      (::|:::|::::|;;)(\s|$)
-P-ADMONITION ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
-P-MACRO      ^[a-z][a-z0-9_-]*::\S*\[.*\]$
-P-BREAK      ^('{3}|-{3}|\*{3}|<{3})$
-P-CONT       ^\+$
-P-HARDBREAK  \s\+$
-P-INLINE     [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):
+P-PREPROC        ^(ifdef|ifndef|ifeval)::
+P-PREPROC-SINGLE ^(ifdef|ifndef)::[^\[]*\[.+\]$
+P-ENDIF          ^endif::
+P-INCLUDE        ^include::
+P-COMMENT        ^//(?!/)
+P-DELIM          ^(-{4,}|\.{4,}|={4,}|\*{4,}|_{4,}|\+{4,}|/{4,}|--|[|,:!]={3,}|```.*)$
+P-TITLE          ^[=#]\s+\S
+P-ATTR           ^:!?[\p{L}\p{N}\p{M}_][^:]*:(\s.*)?$
+P-ATTR-CONT      \s\\$
+P-META           ^(\[.*\]|\.\.?[^\s.].*)$
+P-SECTION        ^(={1,6}|#{1,6})\s+\S
+P-SETEXT         ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
+P-LIST           ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s
+P-DLIST          (::|:::|::::|;;)(\s|$)
+P-ADMONITION     ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
+P-MACRO          ^[a-z][a-z0-9_-]*::\S*\[.*\]$
+P-BREAK          ^('{3,}|<{3,}|-{3}|\*{3})$
+P-CONT           ^\+$
+P-HARDBREAK      \s\+$
+P-INLINE         [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|file):
 ----
+
+`\p{L}`, `\p{N}` and `\p{M}` are the Unicode classes letter, number and mark. `P-ATTR` and `P-META` follow Asciidoctor's own rules for attribute entries and block titles, so a name such as `:foo bar:` or a title such as `..x` is recognised too (Fagan review F-03, 2026-12-16).
 
 === Processing: display text of a paragraph
 
 The display text joins the source lines with a single space, after removing trailing whitespace of each line.
+Escape forms (VR-11) show the characters they protect: `pass:[++word++]` shows `word`, `+{plus}+` shows `pass:[+]`, and a leading `+{empty}+` shows nothing. Decoding is a single pass (SPEC-03).
 R0 shows the text as stored; it does not apply typographic replacements in the editor.
 
 === Processing: writing back
 
 . Blocks the writer did not edit are written as their original source slice, byte for byte (BR-01, BR-02, BR-03).
-. An edited paragraph is written according to BR-05, using the escape forms of VR-11 (ADR-003) for characters that would otherwise form markup (BR-04).
-. A paragraph whose text the writer deleted completely is removed together with one adjacent blank line (BR-09).
-. Line endings, a byte order mark and the presence of a final newline are preserved (BR-13).
+. For an edited paragraph, the editor splits each source line and the new text into words (BR-05) and decodes the old words (VR-11).
+. It aligns old and new words: it keeps as many old words as possible; of those alignments it takes the one that changes the fewest lines; of those, the one that keeps the earliest old words (SPEC-23).
+. New words that replace deleted words take the place of the first deleted word. New words without a deleted neighbour follow the preceding old word on its line, or start the first line.
+. A line without deleted or new words keeps its bytes. Any other line is rebuilt: kept words in their source form, new words escaped (VR-11 rules 1 and 2), separated by one space, with the line guard where needed (VR-11 rule 3). Its line ending stays.
+. A line left without words is removed. If no line is left, the paragraph is removed with BR-09.
+. A byte order mark and the presence or absence of a final newline stay as they were (BR-13).
+
+The *Session* compares the written-back source with the loaded source: equal means no unsaved changes (REQ-012).
+
+[plantuml, ad-05-write-back, svg]
+----
+@startuml
+title AD-05: Write back an edited paragraph (SUC-05)
+start
+:Split old lines and new text into words;
+:Align words: most kept words,\nthen fewest changed lines,\nthen earliest old words;
+:Place new words: at the first deleted word,\nelse after the preceding old word;
+repeat :Next old line;
+  if (Words deleted or added?) then (no)
+    :Keep the line byte for byte;
+  elseif (Words left?) then (no)
+    :Remove the line;
+  else (yes)
+    :Kept words in source form,\nnew words escaped (VR-11);
+    if (Line would start block syntax?) then (yes)
+      :Prefix {empty};
+    endif
+  endif
+repeat while (More lines?) is (yes)
+if (Any line left?) then (no)
+  :Remove the paragraph and one blank line (BR-09);
+elseif (First line forms a two-line title\nwith the line below?) then (yes)
+  :Prefix {empty};
+endif
+:Keep BOM and final newline (BR-13);
+stop
+@enduml
+----
 
 === Output
 
@@ -430,8 +487,8 @@ The new document content as a string, sent with <<SUC-04>>.
 @startuml
 title AD-04: Classify source lines (SUC-05)
 start
-:Normalise lines (BOM, CR);
-if (doctype manpage?) then (yes)
+:Normalise lines (BOM, CR, trailing whitespace);
+if (Man page or compatibility mode? (C-00)) then (yes)
   :Whole document unsupported;
   stop
 endif

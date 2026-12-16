@@ -39,6 +39,7 @@ Feature: Open a document
     When the writer opens "index.adoc"
     Then the editor shows an editable paragraph "Intro text."
     And the editor shows 2 read-only blocks labelled "not editable yet"
+    And the read-only blocks show their source text unchanged in a monospace box
 
   @REQ-002
   Scenario Outline: Paragraphs with inline markup are read-only
@@ -89,6 +90,45 @@ Feature: Open a document
     When the writer opens "index.adoc"
     Then the editor shows no editable paragraph
 
+  @REQ-002 @SUC-05
+  Scenario: A document in compatibility mode is read-only as a whole
+    Given the document "index.adoc" contains:
+      """
+      User Guide
+      ==========
+
+      It is 'fine' here.
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows no editable paragraph
+
+  @REQ-002 @SUC-05
+  Scenario: A paragraph next to a preprocessor directive is read-only
+    Given the document "index.adoc" contains:
+      """
+      Shown always.
+      ifdef::backend-pdf[]
+      Only in PDF.
+      endif::[]
+      """
+    When the writer opens "index.adoc"
+    Then the editor shows no editable paragraph
+
+  @REQ-025
+  Scenario: Without a document in the URL the editor asks for a path
+    Given the editor URL names no document
+    When the writer opens the editor URL
+    Then the editor asks "Which document do you want to open?"
+    When the writer enters "index.adoc" and selects Open
+    Then the editor shows the document "index.adoc"
+
+  @REQ-025
+  Scenario: An unknown path in the path field is reported
+    Given the editor URL names no document
+    When the writer enters "missing.adoc" and selects Open
+    Then the editor shows the message M-02
+    And the editor still asks "Which document do you want to open?"
+
   @REQ-003
   Scenario: Comments and attribute entries are hidden
     Given the document "index.adoc" contains:
@@ -107,9 +147,11 @@ Feature: Open a document
     When the writer opens "index.adoc"
     Then the editor shows the hint M-04
 
-  Scenario: The backend is not reachable
-    Given the backend is stopped
-    When the writer opens the editor URL
+  Scenario: The backend stops while the editor is open
+    Given the editor URL names no document
+    And the writer has opened the editor URL
+    And the backend has stopped
+    When the writer enters "index.adoc" and selects Open
     Then the editor shows the message M-01
 
   Scenario: The document does not exist

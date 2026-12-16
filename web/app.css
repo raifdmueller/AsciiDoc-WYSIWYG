@@ -1,0 +1,138 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1f2328;
+  background: #fff;
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid #d0d7de;
+  min-height: 1.5rem;
+}
+.project {
+  font-weight: 600;
+}
+.path {
+  color: #59636e;
+}
+.spacer {
+  flex: 1;
+}
+.status {
+  color: #9a6700;
+}
+header button {
+  font: inherit;
+  padding: 0.3rem 1rem;
+}
+main {
+  max-width: 48rem;
+  margin: 2rem auto;
+  padding: 0 1.5rem;
+}
+.message {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #bf8700;
+  background: #fff8c5;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+}
+.actions button {
+  font: inherit;
+  padding: 0.3rem 1rem;
+}
+.hint {
+  padding: 0.5rem 1rem;
+  border-left: 4px solid #0969da;
+  background: #ddf4ff;
+}
+.open-form label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.open-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.open-row input {
+  flex: 1;
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+.open-row button {
+  font: inherit;
+  padding: 0.4rem 1rem;
+}
+
+/* ProseMirror base styles (prosemirror-view/style/prosemirror.css) */
+.ProseMirror {
+  position: relative;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+}
+.ProseMirror pre {
+  white-space: pre-wrap;
+}
+.ProseMirror li {
+  position: relative;
+}
+.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.ProseMirror-selectednode {
+  outline: 2px solid #8cf;
+}
+
+/* Document */
+.editor {
+  line-height: 1.6;
+}
+.editor .doc-title {
+  font-size: 2rem;
+  margin: 0 0 1rem;
+}
+.editor .ProseMirror {
+  outline: none;
+}
+.editor p.editable:focus-within,
+.editor p.editable:hover {
+  background: #f6fff8;
+}
+.editor p.editable {
+  margin: 0.75rem 0;
+  padding: 0.1rem 0.5rem;
+  border-left: 3px solid #2da44e;
+}
+.readonly {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+.readonly-label {
+  display: block;
+  font-size: 0.75rem;
+  color: #59636e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.25rem;
+}
+.readonly pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}

@@ -71,7 +71,29 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |D
 |Huge requests or files exhaust memory; parallel saves corrupt the working copy.
 |HTTP API, Document Service
+
+|T-013
+|E
+|`git` runs code the repository controls: hooks (`.git/hooks`, `core.hooksPath`), `core.fsmonitor`, filters and credential helpers from `.git/config`. A repository from an untrusted source executes arbitrary programs when the backend commits or pushes.
+|Working Copy Adapter
+
+|T-014
+|T
+|A tampered release binary or dependency reaches writers through the download (supply chain).
+|Build and release
+
+|T-015
+|I, E
+|Rendered islands (R2 and later) insert Asciidoctor HTML into the editor; a crafted document injects script.
+|Browser Editor (from R2)
+
+|T-016
+|I
+|Hosted mode (R6) keeps a Git host token in the browser, where injected script or extensions can read it.
+|Browser Editor (from R6)
 |===
+
+T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from a known threat.
 
 [[security]]
 == Security: every request passes three checks before any file access
@@ -108,9 +130,9 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T-004
 |BR-15, VR-01 to VR-04
 
-|Answer every rejected path with the same `404 NOT_FOUND`.
+|Answer syntax errors (`..`, absolute path, wrong extension, `.git`) with `400 INVALID_PATH`; these reveal nothing about the file system. Answer every path that does not resolve to a regular file inside the project with the same `404 NOT_FOUND`.
 |T-010
-|REQ-033
+|REQ-033, SUC-03
 
 |Run `git` without a shell, with a fixed argument list, and pass every path after `--`.
 |T-005
@@ -124,16 +146,28 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T-008
 |BR-07, REQ-036
 
-|Render document text only as text nodes (ProseMirror), never as HTML. Serve the editor with `Content-Security-Policy: default-src 'self'`.
+|Render document text only as text nodes (ProseMirror), never as HTML. Serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`.
 |T-007
-|REQ-040
+|REQ-043, REQ-040
 
-|Limit file and request size to 10 MiB (proposed); process one save at a time.
+|Limit file and content size to 10 MiB and the request body to six times that, for worst-case JSON escaping (SEC-11); process one save at a time and queue at most 8 more; a further save gets `503 BUSY` before its body is read (ARCH-12).
 |T-012
 |VR-05, REQ-031
 
-|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. A bug that slips past the checks above still cannot start another program or connect elsewhere.
-|T-005, T-011 (second line of defence)
+|Run every `git` command with hooks disabled (`core.hooksPath` set to an empty directory), `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`; resolve `git` to an absolute path at start-up and remove inherited `GIT_*` variables.
+|T-013
+|REQ-041
+
+|Refuse to start if the working copy's own configuration sets anything that runs a program (filters, diff and merge drivers, SSH and proxy commands, credential helpers, signing programs, remote commands), redirects a remote or includes further files. The machine's system and global configuration stay trusted: they belong to the person who starts the editor. Repositories that rely on a local filter, such as Git LFS installed with `--local`, must move that setting to the global configuration (decision 2026-12-16).
+|T-013
+|REQ-047
+
+|Compile the backend with Deno permissions: network only `127.0.0.1`, subprocesses only `git`. This stops the backend's own code from connecting elsewhere or starting other programs. It does not confine `git`: credential helpers, filters and remote helpers run as children of `git` with the writer's rights. File access is not narrowed (`--allow-read`, `--allow-write`): Deno cannot narrow a permission at runtime (spike in #8, SEC-03).
+|T-005, T-011 (second line of defence); not T-004, T-013
+|ADR-005
+
+|Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
+|T-014
 |ADR-005
 |===
 
@@ -150,7 +184,7 @@ skinparam rectangleBorderColor #555555
 rectangle "Manual test charter\nIME, screen reader, usability (SC-4)" as manual #FFFFFF
 rectangle "Acceptance: Gherkin features, Playwright against the real binary\nUC-01, UC-02, BR tags" as acc #EEEEEE
 rectangle "Integration: backend against real git with a local bare remote\nSUC-01 to SUC-04, AD-03" as int #DDDDDD
-rectangle "Corpus and fuzz: 561 files round trip, Asciidoctor oracle, escape fuzzing\nBR-01 to BR-05, SUC-05, ADR-002, ADR-003" as corpus #CCCCCC
+rectangle "Corpus and fuzz: pinned corpus round trip, Asciidoctor oracle, escape fuzzing\nBR-01 to BR-05, SUC-05, ADR-002, ADR-003" as corpus #CCCCCC
 rectangle "Unit: Document Model, Serializer, Document Service with fake WorkingCopy\nBR, REQ, VR" as unit #BBBBBB
 manual -[hidden]down- acc
 acc -[hidden]down- int
@@ -165,27 +199,30 @@ corpus -[hidden]down- unit
 
 |Unit
 |Classifier rules C-01 to C-09, serializer line rules, escape forms; path and revision rules; save workflow with a fake `WorkingCopy` (Chicago style, few mocks).
-|Vitest
+|`deno test`
 
 |Corpus and fuzz
 |Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003).
-|Vitest, Asciidoctor.js 3.x
+|`deno test`, Asciidoctor.js 3.x
 
 |Integration
 |The backend against a real `git` with a working copy and a bare remote in a temporary directory: concurrent remote commits, rejected pushes, restore after failure.
-|Vitest
+|`deno test`
 
 |Acceptance
-|The feature files of the specification run against the release binary in Chromium.
-|Playwright, a Gherkin runner
+|Every scenario of the feature files has a test named `<file>.feature: <scenario>`, run against the release binary and in Chromium. `scripts/traceability.ts` fails the build when a scenario has no test and is not listed as pending for a later story.
+|`deno test`, Playwright
 
 |Manual
 |IME composition, screen readers, mobile browsers (not automated, chapter 11, R-01); usability test SC-4.
-|Test charter
+|link:../test/charter-r0-editing.adoc[Test charter R0]
 |===
 
 Traceability:: Every test names the IDs it verifies in its title or tags, e.g. `BR-05: unchanged line stays byte-identical`. Feature files carry tags like `@UC-01 @BR-08`. A test without an ID is a smell.
-Corpus:: The corpus from spike S-1 (arc42 template, Asciidoctor documentation, 561 files) plus every file that ever caused a bug.
+Specification as data:: A test compares the pattern table of SUC-05 with the classifier's patterns character for character, so the specification cannot drift from the code.
+Oracle:: `web/test/oracle.ts` loads each test source with Asciidoctor.js 3.0.4 and checks that every paragraph the classifier calls editable is a top-level paragraph with identical lines that renders no markup. It runs over the adversarial set (`web/test/adversarial.ts`, each case named after the finding it comes from) and the whole corpus in every CI run. A weekly workflow cross-checks the corpus with Ruby Asciidoctor 2.0.26, the reference implementation (`deno task oracle:ruby`, ARCH-13).
+Fuzz:: `web/test/serializer-oracle_test.ts` writes 2,000 seeded random texts back (ADR-003) and checks with the oracle that each renders literally and stays an editable paragraph with the same words. A fixed seed makes every failure reproducible.
+Corpus:: `corpus/sources.json` pins the arc42 template, the Asciidoctor repository and the docToolchain documentation by commit, the revisions of spikes S-1 and S-5. `deno task corpus:fetch` downloads only their `.adoc` files into `.corpus/`. With this repository's documentation that makes 583 files. CI fails if the corpus is missing (`CORPUS=required`); measures refer to "100 % of the pinned corpus", so a new revision is a deliberate change (ARCH-14). Hostile cases go into the adversarial set, not into the corpus.
 
 [[observability]]
 == Observability: local logs and the Git history are enough
@@ -226,7 +263,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034). No other automatic retries: a second rejection or a network error goes back to the writer.
 
 |Timeout
-|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The value is not specified yet (chapter 11, R-06).
+|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The timeout is 30 seconds (REQ-045, decision 2026-12-16). HTTP(S) transfers also stop after 30 seconds without progress, so a transport helper left behind by a killed `git` ends by itself. Local `git` commands give up after 60 seconds.
 
 |Fallback
 |The browser keeps the writer's text after every failure. After a conflict, "Keep a copy of my text" downloads the written-back source (REQ-018).
@@ -235,7 +272,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Not used: one user, one save at a time, every save started by the writer.
 
 |Error mapping
-|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-11. No raw `git` output reaches the writer (BR-06).
+|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-13. No raw `git` output reaches the writer (BR-06).
 |===
 
 [[source-preservation]]
@@ -244,7 +281,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 The editor never parses AsciiDoc into a tree and prints it again. It keeps the source text and a list of blocks with exact source ranges.
 
 * *Classify, then protect.* Each block is a heading, an editable plain paragraph, a read-only block or a hidden block (SUC-05). Read-only and hidden blocks are never written (BR-03).
-* *Write back by splicing.* The serializer replaces only the source range of an edited paragraph and keeps every other byte (BR-02). Inside a paragraph, unchanged lines stay byte-identical (BR-05).
+* *Write back by splicing.* The serializer replaces only the source range of an edited paragraph and keeps every other byte (BR-02). Inside a paragraph, unchanged lines stay byte-identical (BR-05). A word alignment that changes the fewest lines decides where new words go (SUC-05, AD-05).
 * *Escape what the writer types.* Passthrough per word keeps typed text literal (BR-04, ADR-003).
 * *Keep file conventions.* Line endings, byte order mark and final newline survive (BR-13).
 * *Grow the editable set carefully.* A construct becomes editable only after the corpus test proves that the editor reads and writes it without loss.
@@ -252,6 +289,6 @@ The editor never parses AsciiDoc into a tree and prints it again. It keeps the s
 [[wording]]
 == Wording: the writer never reads a Git term
 
-* Visible texts come only from the message catalogue M-01 to M-11 and the fixed labels of the specification (REQ-020).
+* Visible texts come only from the message catalogue M-01 to M-13 and the fixed labels of the specification (REQ-020).
 * A unit test scans all texts for the forbidden words of BR-06.
 * The UI language is English in R0; texts live in one catalogue so that translations can follow (PRD, open questions).

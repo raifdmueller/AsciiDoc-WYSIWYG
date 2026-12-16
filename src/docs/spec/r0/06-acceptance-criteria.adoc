@@ -3,7 +3,7 @@
 The features live as separate `.feature` files so that the test suite can run them directly.
 Tags link each scenario to use cases (`@UC-nn`, `@SUC-nn`), business rules (`@BR-nn`) and requirements (`@REQ-nnn`).
 
-The round-trip scenarios run against a test corpus: the docToolchain documentation, the arc42 template and the Asciidoctor user manual (PRD, SC-1).
+The round-trip scenarios run against the pinned corpus: the sources in `corpus/sources.json` (arc42 template, Asciidoctor, docToolchain documentation, each at a fixed commit) and this repository's documentation (PRD, SC-1, ARCH-14). `deno task corpus:fetch` downloads them.
 
 == Open a document
 

@@ -1,0 +1,22 @@
+/** Message catalogue (spec R0, chapter 7). Only these texts reach the writer (BR-06). */
+export const MESSAGES = {
+  "M-01": "The editor cannot reach the document server. Please ask your administrator to start it.",
+  "M-02": "This document cannot be found.",
+  "M-03": "This link is no longer valid. Please ask your administrator for a new link.",
+  "M-04": "This document contains nothing you can edit yet.",
+  "M-05": "This part cannot be edited yet.",
+  "M-06": "New paragraphs will be possible in a later version.",
+  "M-07":
+    "Someone else changed this document while you were editing. Your changes are not saved yet.",
+  "M-08":
+    "Your changes could not be saved because the connection failed. Your text is still here. Please try again.",
+  "M-09":
+    "Your changes could not be saved. Your text is still here. Please try again later or ask your administrator.",
+  "M-10":
+    "Your changes cannot be saved right now because of a setup problem. Your text is still here. Please ask your administrator.",
+  "M-11": "The editor cannot open this document.",
+  "M-12": "Your text is too large to be saved. Please shorten it or keep a copy.",
+  "M-13": "You have unsaved changes from an earlier visit.",
+} as const;
+
+export type MessageId = keyof typeof MESSAGES;

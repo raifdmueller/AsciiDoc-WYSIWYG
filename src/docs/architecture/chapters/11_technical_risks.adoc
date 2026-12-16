@@ -11,13 +11,13 @@
 |IME composition (Chinese, Japanese), mobile browsers and screen readers were not tested in spike S-2. The transaction guard may reject composition steps.
 |medium
 |high
-|Automated IME test in Playwright where possible; manual test charter before R0 ends (ADR-004).
+|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004).
 
 |R-02
-|The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks.
-|low
+|The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
 |high
-|Oracle test on the corpus in every build; every bug report adds its file to the corpus (ADR-002).
+|high
+|Known cases fixed in #5 and kept as adversarial tests against Asciidoctor.js 3.0.4; new cases found there (paragraphs continue across preprocessor directives) and in #7 (four or more `'` form a thematic break) are fixed too. Every CI run checks the pinned corpus (583 files) and the adversarial set against Asciidoctor.js; a weekly run cross-checks with Ruby Asciidoctor 2.0.26 (ARCH-13). On 2026-12-16 both agree on all 1,021 editable paragraphs. Every bug report adds its case to the adversarial set (ADR-002).
 
 |R-03
 |Asciidoctor.js 4.x reports wrong source lines after a true single-line conditional. If the oracle upgrades unnoticed, its results become wrong.
@@ -29,7 +29,7 @@
 |The browser-only mode (R6) cannot reuse backend code and depends on Git host API limits (spike S-3, not run yet).
 |medium
 |medium
-|Keep the HTTP API as the only seam; run spike S-3 before R6 (ADR-005).
+|The browser `DocumentStore` port is the seam, not the HTTP API; run spike S-3 before R3 (ADR-006).
 
 |R-05
 |docToolchain v4 is not released; it is installed from a branch, and `generateHTML` flattens the output (docToolchain#1757).
@@ -38,10 +38,10 @@
 |Integration task waits for R1; unique entry file names in this repository.
 
 |R-06
-|Timings are not specified: timeout for `git fetch` and `git push`, display time for large documents. A hanging push blocks the save queue.
+|The display time for large documents is not specified. The timeout for `git fetch` and `git push` is 30 seconds (REQ-045, decided 2026-12-16), so a hanging remote blocks the save queue for at most a minute per save.
 |medium
 |medium
-|Product owner sets values before R0 ends; until then, the walking skeleton uses a configurable timeout.
+|Product owner sets the display time with the usability test (QS-09).
 
 |R-07
 |A crash between file write and push leaves the change in the working copy. BR-11 then blocks every further save until someone repairs the working copy.
@@ -54,6 +54,42 @@
 |medium
 |low
 |Review `git diff model/architecture.jsonc` after every sync; reported as docToolchain/Bausteinsicht#874.
+
+|R-09
+|Unsigned binaries: macOS Gatekeeper blocks them, Windows SmartScreen warns, antivirus software may quarantine them. The binaries have not run on Windows or macOS yet.
+|high
+|medium
+|Smoke test on Windows and macOS in CI (story #4); decide on signing and notarisation before R1, when docToolchain installs the binary.
+
+|R-10
+|`PUT /api/v1/document` combines write, commit and push. Git mode (R3) separates drafts from publishing, which breaks the contract of `/api/v1`.
+|high
+|medium
+|Plan `/api/v2` for R3; until then the browser depends only on the `DocumentStore` port, so only the API Client changes.
+
+|R-11
+|Few blocks are editable in R0. `deno task coverage` measured on 2026-12-16 the share of visible blocks that are editable paragraphs: arc42 template 3 %, Asciidoctor documentation 17 %, docToolchain documentation 12 %, this repository 11 %. Writers may find too little to edit and fail the usability goal QS-09.
+|high
+|medium
+|CI reports the coverage per corpus in the job summary (#10); choose test documents for QS-09 that are mostly prose; R1 extends editing to lists and formatting.
+
+|R-12
+|Browser drafts are bound to the origin, which includes the port. A backend on a different port cannot see earlier drafts.
+|low
+|medium
+|Stable default port per project (REQ-042); the backend prints a warning when it must fall back to another port.
+
+|R-13
+|The R0 edit model records paragraph texts by block index. Structural edits in R1 (split, merge, lists) and inline marks do not fit it; the change reaches Session, view model, editing guard, serializer and classifier at once (ATAM review 2026-12-16, RK1, RK2).
+|high
+|high
+|Two spikes before R1: an edit model with stable block ids (#14) and inline formatting with minimal diffs (#15).
+
+|R-14
+|The storage port and the HTTP API assume one file, one save, Wiki mode. Git mode (R3), several files per change (R2, R4) and browser-only mode (R6) each change them (ATAM review 2026-12-16, RK3, RK4, RK8).
+|high
+|medium
+|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17).
 |===
 
 == Technical debt

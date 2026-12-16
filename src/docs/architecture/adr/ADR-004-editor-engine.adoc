@@ -58,4 +58,5 @@ A single `filterTransaction` guard enforces the editing rules; read-only blocks 
 * Good: the ProseMirror schema grows with each release (marks in R1, lists in R1, tables in R2).
 * Bad: ProseMirror is low-level; we write commands and node views ourselves.
 * Bad: IME composition, mobile browsers and screen readers were not tested (R-01). The walking skeleton adds automated checks where possible and a manual test charter.
-* Test stack for the editor: Vitest for model and serializer, Playwright for interactions (chapter 8.3).
+* R1 reader path (review ARCH-03): the candidate reader tiptap-asciidoc (ADR-002, option D) produces plain ProseMirror JSON; spike S-5 ran its `parse` and `serialize` without Tiptap. Choosing ProseMirror directly therefore does not block reusing that reader; only its Tiptap node extensions would need porting.
+* Test stack for the editor: `deno test` for model and serializer, Playwright for interactions (chapter 8.3). Amended 2026-12-16: the original text said Vitest; ADR-005 chose Deno, whose own test runner replaced it.

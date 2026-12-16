@@ -11,7 +11,7 @@ plantuml::generated/context.puml[target=bs-context,format=svg]
 
 |Writer
 |Text edits, *Save*, choices after a conflict.
-|The document as formatted text; status and messages M-01 to M-11.
+|The document as formatted text; status and messages M-01 to M-13.
 
 |Integrator
 |`serve` command with project directory, optional port and document.

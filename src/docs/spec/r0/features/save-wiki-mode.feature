@@ -17,6 +17,27 @@ Feature: Save in Wiki mode
     And the commit message is "Update guide.adoc"
     And the commit author is the identity configured in the working copy
 
+  @REQ-024
+  Scenario: A successful save deletes the draft
+    When the writer changes a paragraph and selects Save
+    And the editor shows "Saved"
+    And the writer reloads the page
+    Then the editor offers no draft
+
+  @REQ-041
+  Scenario: Repository hooks do not run
+    Given the working copy has pre-commit and pre-push hooks that create a marker file
+    When the writer changes a paragraph and selects Save
+    Then the editor shows "Saved"
+    And no marker file exists
+
+  @REQ-039
+  Scenario: A file name with pathspec characters commits only that file
+    Given the working copy contains the documents "a.adoc", "b.adoc" and "*.adoc"
+    And "a.adoc" and "b.adoc" have uncommitted changes
+    When the writer changes a paragraph in "*.adoc" and selects Save
+    Then the commit changes only "*.adoc"
+
   @REQ-014
   Scenario: Keyboard shortcut saves
     When the writer changes a paragraph and presses Ctrl+S
@@ -47,7 +68,7 @@ Feature: Save in Wiki mode
     When the writer changes a paragraph and selects Save
     Then the editor shows the message M-07
     And the writer's text is still in the editor
-    And the working copy is unchanged
+    And the working copy holds the developer's version of "guide.adoc"
 
   @BR-10
   Scenario: Changes on disk stop the save
@@ -77,13 +98,21 @@ Feature: Save in Wiki mode
     Then the backend retries the save once
     And the editor shows "Saved"
 
-  @BR-08
+  @BR-08 @REQ-017
   Scenario: The remote is not reachable
     Given the remote repository is not reachable
     When the writer changes a paragraph and selects Save
     Then the editor shows the message M-08
-    And the writer's text is still in the editor
+    And the writer's text is still in the editor and editable
     And the working copy is unchanged
+
+  @REQ-031
+  Scenario: Two saves arriving together run one after the other
+    Given two editor windows have opened "index.adoc"
+    When both send a save at the same time
+    Then the backend processes the saves in arrival order
+    And the first save succeeds
+    And the second editor window shows the message M-07, because its base revision is outdated
 
   @BR-08 @REQ-035
   Scenario: The remote refuses the change

@@ -49,7 +49,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, Serializer
 |Normal operation, any corpus file
 |Editor reports no unsaved changes; no request, no commit
-|0 bytes changed on 561 of 561 corpus files (BR-01, SC-1)
+|0 bytes changed on 100 % of the pinned corpus, 583 files on 2026-12-16 (BR-01, SC-1)
 |QG-1
 
 |QS-02
@@ -102,7 +102,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Kills the backend while a save runs
 |Working Copy Adapter
 |Between file write and push
-|On next start, the backend refuses to save until the working copy is clean or the commit pushed; the writer's text is still in the browser
+|On next start, the backend refuses to save until the working copy is clean or the commit pushed; the writer's text is still in the browser draft (REQ-021)
 |No partial commit is pushed; next save reports M-10 instead of publishing foreign state (BR-11)
 |QG-2
 
@@ -139,7 +139,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Document Service
 |Normal operation
 |Request rejected without revealing whether the file exists
-|Uniform `404 NOT_FOUND`; 0 bytes read outside the project (BR-15, REQ-033)
+|`../` and `.git/config` rejected as `400 INVALID_PATH` before any file-system access; the symbolic link rejected with the same `404 NOT_FOUND` as a missing file; 0 bytes read outside the project (BR-15, REQ-033)
 |QG-4
 
 |QS-12
@@ -157,16 +157,16 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor
 |Normal operation, current desktop computer
 |Document displayed and editable
-|10 MiB accepted (VR-05, _proposed_); display time not specified yet (R-06)
+|10 MiB accepted (VR-05); display time not specified yet (R-06)
 |derived
 
 |QS-14
 |Developer of this project
-|Makes a new construct editable (e.g. a list in R1)
-|Document Model, Serializer, Editor View
+|Makes a new construct editable (e.g. a list in R1), or replaces the classifier with another reader behind the `Reader` port (ADR-002)
+|Reader, Document Model, Serializer, Editor View; for structural edits also Session, view model and editing guard
 |Next release
-|Change limited to the three blocks; corpus test proves fidelity
-|No change in HTTP API or backend; corpus round trip stays at 561 of 561 files
+|A new construct within paragraph text stays inside Reader, Document Model, Serializer and Editor View; structural edits (lists, splitting paragraphs) also change the Session's edit model, which today records paragraph texts by block index (ATAM review 2026-12-16, RK1). Corpus test proves fidelity
+|No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus
 |derived
 
 |QS-15

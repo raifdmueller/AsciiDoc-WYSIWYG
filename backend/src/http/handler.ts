@@ -1,0 +1,239 @@
+/**
+ * HTTP API (arc42 chapter 5): serves the editor page and /api/v1.
+ * Access checks run before routing (REQ-032); every response carries the security headers (REQ-040).
+ * DTOs are created here and never leave this module.
+ */
+import type {
+  DocumentDto,
+  ErrorCode,
+  ErrorDto,
+  SaveResultDto,
+  StatusDto,
+} from "../../../shared/api.ts";
+import {
+  type LoadError,
+  type LoadResult,
+  MAX_DOCUMENT_BYTES,
+  type SaveError,
+  type SaveResult,
+} from "../domain/document-service.ts";
+import { checkAccess } from "./access.ts";
+
+export interface Asset {
+  body: Uint8Array<ArrayBuffer>;
+  contentType: string;
+}
+
+/** The files of the editor page; only names in STATIC_ROUTES are ever requested. */
+export interface AssetSource {
+  get(name: string): Promise<Asset | null>;
+}
+
+export interface BackendStatus {
+  version: string;
+  mode: "wiki";
+  projectName: string;
+}
+
+/** The part of the Document Service the HTTP API uses. */
+export interface Documents {
+  load(path: string): Promise<LoadResult>;
+  save(path: string, baseRevision: string, content: string): Promise<SaveResult>;
+  /** No further save fits into the queue (ARCH-12). */
+  readonly isBusy: boolean;
+}
+
+/** SEC-11: JSON escaping can make the body up to six times the content (`\u0000`). */
+export const MAX_BODY_BYTES = 6 * MAX_DOCUMENT_BYTES + 64 * 1024;
+
+export interface HandlerConfig {
+  port: number;
+  token: string;
+  status: BackendStatus;
+  assets: AssetSource;
+  documents: Documents;
+  log: (line: string) => void;
+}
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "content-security-policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+};
+
+const STATIC_ROUTES: Record<string, string> = {
+  "/": "index.html",
+  "/app.js": "app.js",
+  "/app.css": "app.css",
+};
+
+export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Response> {
+  return async (req) => {
+    let url: URL;
+    try {
+      url = new URL(req.url);
+    } catch {
+      // OWASP review F-4: a Host header that is no valid authority cannot be ours (REQ-032).
+      cfg.log(`rejected ${req.method} (invalid host) 403 FORBIDDEN_HOST`);
+      return error(403, "FORBIDDEN_HOST", "access denied");
+    }
+    const isApi = url.pathname.startsWith("/api/");
+    const access = checkAccess(
+      {
+        host: req.headers.get("host"),
+        origin: req.headers.get("origin"),
+        authorization: req.headers.get("authorization"),
+      },
+      cfg,
+      isApi,
+    );
+    if (!access.ok) {
+      cfg.log(`rejected ${req.method} ${url.pathname} ${access.status} ${access.code}`);
+      return error(access.status, access.code, "access denied");
+    }
+    if (url.pathname === "/api/v1/document" && req.method === "PUT") {
+      return await save(req, url, cfg);
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      const allow = url.pathname === "/api/v1/document" ? "GET, PUT" : "GET";
+      return error(405, "INVALID_REQUEST", "method not allowed", { allow });
+    }
+    if (isApi) return await api(url, cfg);
+    return await staticFile(url, cfg.assets);
+  };
+}
+
+const LOAD_STATUS: Record<LoadError, number> = {
+  INVALID_PATH: 400,
+  NOT_FOUND: 404,
+  TOO_LARGE: 413,
+  UNSUPPORTED_ENCODING: 422,
+};
+
+const SAVE_STATUS: Record<SaveError, number> = {
+  INVALID_PATH: 400,
+  INVALID_REQUEST: 400,
+  NOT_FOUND: 404,
+  TOO_LARGE: 413,
+  CHANGED_ON_DISK: 409,
+  CHANGED_BY_OTHERS: 409,
+  WORKING_COPY_NOT_READY: 409,
+  INTERNAL: 500,
+  REMOTE_REJECTED: 502,
+  REMOTE_UNREACHABLE: 503,
+  BUSY: 503,
+};
+
+/** SUC-04; logs one line per attempt with path, status, code and duration (REQ-036, never content, REQ-037). */
+async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Response> {
+  const started = performance.now();
+  const path = url.searchParams.get("path") ?? "";
+  const result = await saveRequest(req, path, cfg);
+  const status = result.ok ? 200 : SAVE_STATUS[result.error];
+  const code = result.ok ? (result.unchanged ? "UNCHANGED" : "SAVED") : result.error;
+  const ms = Math.round(performance.now() - started);
+  cfg.log(`save ${JSON.stringify(path)} ${status} ${code} ${ms}ms`);
+  if (!result.ok && result.detail) cfg.log(`save ${JSON.stringify(path)} detail: ${result.detail}`);
+  if (!result.ok && result.error === "BUSY") {
+    return error(status, result.error, "document not saved", { "retry-after": "5" });
+  }
+  if (!result.ok) return error(status, result.error, "document not saved");
+  const dto: SaveResultDto = { revision: result.revision, unchanged: result.unchanged };
+  return json(200, dto);
+}
+
+async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Promise<SaveResult> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) return { ok: false, error: "TOO_LARGE" };
+  // OWASP review F-5: a full queue refuses before the body is read.
+  if (cfg.documents.isBusy) return { ok: false, error: "BUSY" };
+  const text = await readLimited(req, MAX_BODY_BYTES);
+  if (text === null) return { ok: false, error: "TOO_LARGE" };
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "INVALID_REQUEST" };
+  }
+  if (!isSaveRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
+  return await cfg.documents.save(path, body.baseRevision, body.content);
+}
+
+function isSaveRequest(body: unknown): body is { baseRevision: string; content: string } {
+  if (typeof body !== "object" || body === null) return false;
+  const b = body as Record<string, unknown>;
+  return typeof b.baseRevision === "string" && typeof b.content === "string";
+}
+
+/** Reads the body as UTF-8 text, or null if it exceeds `limit` bytes. */
+async function readLimited(req: Request, limit: number): Promise<string | null> {
+  if (req.body === null) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of req.body) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) {
+    all.set(c, offset);
+    offset += c.length;
+  }
+  return new TextDecoder().decode(all);
+}
+
+async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
+  if (url.pathname === "/api/v1/document") {
+    const result = await cfg.documents.load(url.searchParams.get("path") ?? "");
+    if (!result.ok) return error(LOAD_STATUS[result.error], result.error, "document not loaded");
+    const dto: DocumentDto = {
+      path: result.path,
+      content: result.content,
+      revision: result.revision,
+    };
+    return json(200, dto);
+  }
+  if (url.pathname === "/api/v1/status") {
+    const dto: StatusDto = {
+      version: cfg.status.version,
+      mode: cfg.status.mode,
+      project: { name: cfg.status.projectName },
+    };
+    return json(200, dto);
+  }
+  return error(404, "NOT_FOUND", "no such route");
+}
+
+async function staticFile(url: URL, assets: AssetSource): Promise<Response> {
+  const name = Object.hasOwn(STATIC_ROUTES, url.pathname) ? STATIC_ROUTES[url.pathname] : null;
+  const asset = name === null ? null : await assets.get(name);
+  if (asset === null) return error(404, "NOT_FOUND", "no such route");
+  return respond(200, asset.body, {
+    "content-type": asset.contentType,
+    "cache-control": "no-cache",
+  });
+}
+
+function json(status: number, body: unknown, extra: Record<string, string> = {}): Response {
+  return respond(status, JSON.stringify(body), {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    ...extra,
+  });
+}
+
+function error(
+  status: number,
+  code: ErrorCode,
+  message: string,
+  extra: Record<string, string> = {},
+): Response {
+  const dto: ErrorDto = { code, message };
+  return json(status, dto, extra);
+}
+
+function respond(status: number, body: BodyInit, headers: Record<string, string>): Response {
+  return new Response(body, { status, headers: { ...SECURITY_HEADERS, ...headers } });
+}

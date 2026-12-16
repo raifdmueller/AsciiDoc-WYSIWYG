@@ -9,8 +9,8 @@ servers:
   - url: http://127.0.0.1:{port}/api/v1
     variables:
       port:
-        default: "8080"
-        description: Port chosen at start (SUC-01).
+        default: "49152"
+        description: Port chosen at start; without --port a stable port per project in 49152-65535 (SUC-01, REQ-042).
 security:
   - bearerToken: []
 paths:
@@ -90,7 +90,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
-          description: Remote not reachable; working copy unchanged or restored.
+          description: >-
+            REMOTE_UNREACHABLE: remote not reachable; working copy unchanged or restored.
+            BUSY: the save queue is full; try again after Retry-After seconds.
+          headers:
+            Retry-After:
+              description: Only with BUSY.
+              schema: { type: integer }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -105,11 +111,14 @@ components:
       name: path
       in: query
       required: true
-      description: Relative path of the document inside the project (BR-15, VR-01 to VR-04).
+      description: >
+        Relative path of the document inside the project (BR-15). The pattern covers VR-01;
+        the backend also checks the extension case-insensitively (VR-02), `.git` segments (VR-03)
+        and the real path (VR-04).
       schema:
         type: string
         maxLength: 1024
-        pattern: '^(?!/)(?!.*(^|/)\.\.?(/|$))(?!.*\\).*\.(adoc|asciidoc|asc)$'
+        pattern: '^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\.\.?(/|$))[^\\:\x00-\x1f\x7f]+$'
       example: src/docs/index.adoc
   schemas:
     Revision:
@@ -172,6 +181,7 @@ components:
             - WORKING_COPY_NOT_READY
             - REMOTE_REJECTED
             - REMOTE_UNREACHABLE
+            - BUSY
             - INTERNAL
         message:
           type: string

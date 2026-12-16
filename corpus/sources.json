@@ -1,0 +1,23 @@
+{
+  "comment": "Pinned corpus for fidelity tests (arc42 chapter 8.3, ARCH-14). Revisions as used by spikes S-1 and S-5.",
+  "sources": [
+    {
+      "name": "arc42-template",
+      "repository": "https://github.com/arc42/arc42-template",
+      "revision": "b0620339647143e1f15a689a97e36ab7fd886b74",
+      "paths": ["/**/*.adoc"]
+    },
+    {
+      "name": "asciidoctor",
+      "repository": "https://github.com/asciidoctor/asciidoctor",
+      "revision": "bd18b67df76fc9dc35865d95ee0ecd4d51f9e687",
+      "paths": ["/**/*.adoc"]
+    },
+    {
+      "name": "doctoolchain",
+      "repository": "https://github.com/docToolchain/docToolchain",
+      "revision": "522be605ca53af2f74f967995c5782ac24709b7b",
+      "paths": ["/src/docs/**/*.adoc"]
+    }
+  ]
+}

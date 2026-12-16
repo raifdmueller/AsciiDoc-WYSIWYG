@@ -61,7 +61,15 @@
           "children": {
             "editor-view": {
               "kind": "component", "title": "Editor View", "technology": "ProseMirror",
-              "description": "Shows blocks, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)"
+              "description": "Shows blocks and messages, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)"
+            },
+            "session": {
+              "kind": "component", "title": "Session", "technology": "TypeScript",
+              "description": "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port"
+            },
+            "draft-store": {
+              "kind": "component", "title": "Draft Store", "technology": "localStorage",
+              "description": "Keeps unsaved text per project, path and base revision (REQ-021 to REQ-024)"
             },
             "document-model": {
               "kind": "component", "title": "Document Model", "technology": "TypeScript",
@@ -73,7 +81,7 @@
             },
             "api-client": {
               "kind": "component", "title": "API Client", "technology": "fetch",
-              "description": "Calls /api/v1 with the access token; maps error codes to messages M-01 to M-11"
+              "description": "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes"
             }
           }
         },
@@ -129,12 +137,16 @@
     { "from": "integrator", "to": "editor.local-backend.cli",  "label": "starts (serve command)",   "kind": "uses" },
     { "from": "integrator", "to": "doctoolchain",          "label": "runs task (R1)",           "kind": "planned" },
     { "from": "doctoolchain", "to": "editor.local-backend.cli", "label": "starts (R1)",         "kind": "planned" },
-    { "from": "editor.browser-editor.editor-view",    "to": "editor.browser-editor.document-model", "label": "reads blocks, applies text edits", "kind": "uses" },
-    { "from": "editor.browser-editor.editor-view",    "to": "editor.browser-editor.api-client",     "label": "load, save", "kind": "uses" },
-    { "from": "editor.browser-editor.document-model", "to": "editor.browser-editor.serializer",     "label": "writes back edited paragraphs", "kind": "uses" },
+    { "from": "editor.browser-editor.editor-view",    "to": "editor.browser-editor.session",        "label": "open, text edits, save", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.document-model", "label": "parses source, applies text edits", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.serializer",     "label": "writes source back", "kind": "uses" },
+    { "from": "editor.browser-editor.serializer",     "to": "editor.browser-editor.document-model", "label": "reads blocks and source ranges", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.draft-store",    "label": "keeps, restores, deletes drafts", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.api-client",     "label": "load, save (DocumentStore port)", "kind": "uses" },
     { "from": "editor.browser-editor.api-client", "to": "editor.local-backend.http-api", "label": "loads and saves documents", "technology": "HTTP/JSON /api/v1", "kind": "uses" },
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.http-api", "label": "starts", "kind": "uses" },
-    { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "load, save (DTOs)", "kind": "uses" },
+    { "from": "editor.local-backend.cli",         "to": "editor.local-backend.working-copy-adapter", "label": "creates, checks project and git", "kind": "uses" },
+    { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "load, save (commands)", "kind": "uses" },
     // One component touches the working copy: lifted arrows take the first label (Bausteinsicht #867).
     { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "read, write, fetch, commit, push, restore", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "working-copy", "label": "reads, writes, commits", "technology": "file system, git", "kind": "uses" },

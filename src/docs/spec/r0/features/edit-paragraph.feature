@@ -18,10 +18,12 @@ Feature: Edit the text of a paragraph
       """
     And the writer has opened "index.adoc"
 
+  @REQ-010
   Scenario: Typing inside a paragraph changes its text
     When the writer types " More." at the end of "First paragraph."
     Then the editor shows an editable paragraph "First paragraph. More."
     And the editor shows the indicator "Unsaved changes"
+    And Save is enabled
 
   @REQ-004
   Scenario: Typing into a read-only block is ignored
@@ -50,7 +52,7 @@ Feature: Edit the text of a paragraph
     Then the document is unchanged
     And the editor shows the hint M-06
 
-  @REQ-005
+  @REQ-044
   Scenario Outline: Paragraphs are not merged at their boundaries
     When the writer places the cursor at the <position> of "<paragraph>"
     And the writer presses <key>
@@ -72,3 +74,33 @@ Feature: Edit the text of a paragraph
   Scenario: Dropped content is ignored
     When the writer drops the text "dropped" onto "First paragraph."
     Then the document is unchanged
+
+  @REQ-021 @REQ-022
+  Scenario: Unsaved text survives reloading the page
+    When the writer types " More." at the end of "First paragraph."
+    And the writer reloads the page
+    Then the editor offers "Restore unsaved changes" and "Discard"
+    When the writer selects "Restore unsaved changes"
+    Then the editor shows an editable paragraph "First paragraph. More."
+    And the editor shows the indicator "Unsaved changes"
+
+  @REQ-021 @REQ-022
+  Scenario: Unsaved text survives a backend restart
+    When the writer types " More." at the end of "First paragraph."
+    And the backend restarts without "--port" and with a new access token
+    And the writer opens the new editor URL for "index.adoc"
+    Then the editor offers "Restore unsaved changes" and "Discard"
+
+  @REQ-023
+  Scenario: A draft for an outdated version is not applied
+    Given a draft exists for "index.adoc" based on an older revision
+    When the writer opens "index.adoc" and selects "Restore unsaved changes"
+    Then the document is unchanged
+    And the editor shows the message M-07 with the action "Keep a copy of my text"
+
+  @REQ-024
+  Scenario: Discarding a draft deletes it
+    Given a draft exists for "index.adoc"
+    When the writer opens "index.adoc" and selects "Discard"
+    And the writer reloads the page
+    Then the editor offers no draft

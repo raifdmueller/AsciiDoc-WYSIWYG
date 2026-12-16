@@ -13,6 +13,7 @@ LAYOUT_WITH_LEGEND()
 Deployment_Node(pc, "Writer's computer", "Windows, macOS or Linux") {
   Deployment_Node(browser, "Web browser", "current desktop browser") {
     Container(editor, "Browser Editor", "TypeScript, ProseMirror", "Loaded from the backend")
+    ContainerDb(drafts, "Local storage", "Web Storage", "Drafts of unsaved text")
   }
   Deployment_Node(proc, "Backend process", "asciidoc-wysiwyg serve, 127.0.0.1:<port>") {
     Container(backend, "Local Backend", "TypeScript, Deno binary", "Embeds the editor bundle")
@@ -28,6 +29,7 @@ Deployment_Node(host, "Git host", "GitHub, GitLab or Forgejo") {
 }
 
 Rel(editor, backend, "HTTP/JSON", "loopback")
+Rel(editor, drafts, "keeps drafts")
 Rel(backend, wc, "files, git")
 Rel(backend, gitcli, "runs")
 Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
@@ -41,6 +43,9 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 |Writer's computer
 |One backend process per project directory. Several processes can run side by side on different ports.
 
+|Web browser
+|Local storage belongs to the origin `http://127.0.0.1:<port>`. A new port is a new origin, so drafts are only found again when the backend runs on the same port. Without `--port`, the backend therefore uses a stable port per project (REQ-042, R-12).
+
 |Backend process
 |Started by the integrator from a terminal in R0, by a docToolchain task from R1. Port `0` picks a free port (SUC-01).
 
@@ -53,6 +58,7 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 * The build produces `asciidoc-wysiwyg` for Linux, macOS and Windows on amd64 and arm64. Each binary is built with `deno compile`, embeds the minified editor bundle and carries its permissions: network only `127.0.0.1`, subprocesses only `git` (ADR-005).
 * Releases are GitHub release assets with checksums, named like Bausteinsicht's (`<name>_<version>_<os>_<arch>.<ext>`), so the docToolchain installer pattern applies unchanged (ADR-005).
 * From R1, a docToolchain v4 task installs the binary into `~/.doctoolchain/bin` (version pinned by an environment variable) and starts it for the project.
-* Runtime prerequisite: `git` on the path (checked at start, exit code 2).
+* Runtime prerequisite: `git` on the path (checked at start, exit code 2). The backend resolves it to an absolute path once and never searches the project directory.
+* CI builds every binary from `deno.lock` and publishes SHA-256 checksums (T-014). Code signing for macOS and Windows is open (chapter 11, R-09).
 
 The deployment diagram is hand-written: the Bausteinsicht model has no deployment view yet.

@@ -47,7 +47,7 @@ The editor writes typed text with escape form S3, exactly as specified in spike 
 
 . Words without markup characters stay unchanged.
 . In a word with markup characters, `pass:[+]` becomes `+{plus}+`, and each remaining part with markup characters is wrapped in `pass:[++…++]`.
-. A line that would start a block construct gets the prefix `+{empty}+`.
+. Every written line that would start a block construct gets the prefix `+{empty}+`, not only the first line of a paragraph (VR-11, SPEC-12).
 
 The classifier treats `pass:[++…++]`, `+{plus}+` and a leading `+{empty}+` as escape forms and replaces each with a neutral placeholder before the inline-markup test (VR-10).
 
@@ -55,5 +55,7 @@ The classifier treats `pass:[++…++]`, `+{plus}+` and a leading `+{empty}+` as 
 
 * Good: 0 failures in 30,099 fuzz inputs for rendering, classification and decoding.
 * Good: developers see the intent: `pass:[++*stars*++]` reads as "literal *stars*".
-* Bad: escape forms written by a developer (`pass:[++x++]`) are shown as plain text and re-encoded on edit, possibly in a different but equivalent form. The change stays within the edited line (BR-05).
-* The fuzz test becomes part of the test suite (chapter 8.3).
+* Good: escape forms written by a developer (`pass:[++x++]`) are shown as plain text. A word the writer does not change keeps its source form; only a changed word is re-encoded, possibly in a different but equivalent form (BR-05).
+* Tradeoff (ARCH-15): line stability wins over readable line lengths. The serializer never re-wraps a paragraph, so a long insertion makes one long line, and a developer re-wraps it by hand if they care. In return, diffs show exactly the lines the writer touched.
+* Decoding must be a single left-to-right pass; two passes turn a protected `pass:[++{plus}++]` into `pass:[+]` (SPEC-03, found in #7).
+* The fuzz test is part of the test suite (chapter 8.3): 2,000 seeded random texts per run are written into a three-line paragraph, then rendered by Asciidoctor.js 3.0.4 and classified again.

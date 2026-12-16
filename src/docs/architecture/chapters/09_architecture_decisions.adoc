@@ -1,7 +1,7 @@
 [[section-design-decisions]]
 = Architecture decisions
 
-Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 against a baseline). All are *proposed* until the team reviews them.
+Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 against a baseline). A decision stays *proposed* until the product owner accepts it.
 
 [cols="1,4,1,2"]
 |===
@@ -31,4 +31,9 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 |Ship the local backend as a Deno binary per platform that embeds the editor.
 |Accepted
 |Spike S-4, docToolchain v4 task `installBausteinsicht`
+
+|link:adr/ADR-006-git-access-via-cli.adoc[ADR-006]
+|Access Git through the `git` command line behind a Working Copy port.
+|Proposed
+|Review 2026-12-15 (SEC-01), spike S-3 before R3
 |===

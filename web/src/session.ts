@@ -1,0 +1,277 @@
+/**
+ * Session: the browser's application core (arc42 chapter 5, ARCH-10).
+ * Owns the editor states of SM-01 and decides which message and actions the writer sees.
+ */
+import type { DocumentStore, LoadOutcome, SaveOutcome } from "./document-store.ts";
+import type { Draft, DraftStore } from "./draft-store.ts";
+import type { MessageId } from "./messages.ts";
+import type { Block, Reader } from "./model/document.ts";
+import { classifier } from "./model/classifier.ts";
+import { writeBack } from "./model/serializer.ts";
+import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
+
+/** Actions the writer can take on a notice (UC-01 2e and 8a). */
+export type Action = "keep-copy" | "load-latest" | "restore" | "discard";
+
+export interface Notice {
+  message: MessageId;
+  actions: Action[];
+}
+
+export type ViewState =
+  | { kind: "message"; message: MessageId }
+  | { kind: "ask-path"; projectName: string; message?: MessageId }
+  | {
+    kind: "document";
+    projectName: string;
+    path: string;
+    blocks: ViewBlock[];
+    hint?: MessageId;
+    notice?: Notice;
+  };
+
+/** The editor shows new blocks, or a notice and keeps the text. */
+export type Outcome =
+  | { ok: true; blocks: ViewBlock[] }
+  | { ok: false; notice: Notice };
+
+type SaveFailure = Extract<SaveOutcome, { ok: false }>["reason"];
+
+/** SPEC-07: every failed save has a message, a state and, where the text cannot be saved here, a copy. */
+const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
+  conflict: {
+    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+    phase: "conflict",
+  },
+  unreachable: { notice: { message: "M-08", actions: [] }, phase: "editing" },
+  failed: { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  "not-ready": { notice: { message: "M-10", actions: [] }, phase: "editing" },
+  "too-large": { notice: { message: "M-12", actions: [] }, phase: "editing" },
+  rejected: { notice: { message: "M-03", actions: ["keep-copy"] }, phase: "blocked" },
+  "not-found": { notice: { message: "M-02", actions: ["keep-copy"] }, phase: "blocked" },
+};
+
+/** SM-01 states beyond Clean and Dirty; all but "editing" keep the text read-only. */
+type Phase = "editing" | "draft-offered" | "draft-outdated" | "conflict" | "blocked";
+
+export interface OpenDocument {
+  path: string;
+  revision: string;
+  /** The source as loaded or last saved; equal to `written` means no unsaved changes. */
+  source: string;
+  /** The source the blocks were read from: `source`, or a restored draft. */
+  base: string;
+  blocks: Block[];
+  /** Paragraph texts that differ from the base, by block id. */
+  edits: Map<number, string>;
+  /** The source as it would be saved now (SUC-05 writing back). */
+  written: string;
+}
+
+/** REQ-018: what "Keep a copy of my text" downloads. */
+export interface DocumentCopy {
+  fileName: string;
+  content: string;
+}
+
+const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], MessageId> = {
+  "not-found": "M-02",
+  "rejected": "M-03",
+  "unreadable": "M-11",
+  "unreachable": "M-01",
+};
+
+const NO_DRAFTS: DraftStore = { load: () => null, save: () => {}, delete: () => {} };
+
+export class Session {
+  private projectName = "";
+  private current: OpenDocument | null = null;
+  private saving = false;
+  private phase: Phase = "editing";
+  private draft: Draft | null = null;
+  private draftScheduled = false;
+
+  constructor(
+    private readonly store: DocumentStore,
+    private readonly reader: Reader = classifier,
+    private readonly drafts: DraftStore = NO_DRAFTS,
+    /** REQ-021: runs the draft write soon after a change, well within one second. */
+    private readonly soon: (task: () => void) => void = (task) => setTimeout(task, 300),
+  ) {}
+
+  get openDocument(): OpenDocument | null {
+    return this.current;
+  }
+
+  /** SM-01 Clean <-> Dirty: unsaved means the written-back source differs (REQ-010, REQ-012). */
+  get isDirty(): boolean {
+    return this.current !== null && this.current.written !== this.current.source;
+  }
+
+  /** SM-01: text is read-only while saving (REQ-015), in a conflict, or until a draft is decided (REQ-022). */
+  get isReadOnly(): boolean {
+    return this.saving || this.phase !== "editing";
+  }
+
+  /** UC-01 step 4: records the current paragraph texts; returns whether the document is unsaved. */
+  edit(texts: Map<number, string>): boolean {
+    const doc = this.current;
+    // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
+    if (doc === null || this.isReadOnly) return this.isDirty;
+    for (const [id, text] of texts) {
+      const block = doc.blocks[id];
+      if (block?.kind !== "paragraph") continue;
+      if (text === block.text) doc.edits.delete(id);
+      else doc.edits.set(id, text);
+    }
+    doc.written = writeBack(doc.base, doc.blocks, doc.edits);
+    this.storeDraftSoon();
+    return this.isDirty;
+  }
+
+  /** SM-01 Dirty -> Saving -> Clean, Dirty, Conflict or blocked (REQ-015 to REQ-017). Null: nothing to save. */
+  async save(): Promise<Outcome | null> {
+    const doc = this.current;
+    if (doc === null || !this.isDirty || this.isReadOnly) return null;
+    this.saving = true;
+    const sent = doc.written;
+    let outcome: SaveOutcome;
+    try {
+      outcome = await this.store.save(doc.path, doc.revision, sent);
+    } finally {
+      this.saving = false;
+    }
+    if (!outcome.ok) {
+      const failure = SAVE_FAILURE[outcome.reason];
+      this.phase = failure.phase;
+      return { ok: false, notice: failure.notice };
+    }
+    // REQ-016: the saved source becomes the loaded one, with its revision as the new base.
+    this.current = this.document(doc.path, outcome.revision, sent);
+    this.drafts.delete(this.projectName, doc.path); // REQ-024
+    return { ok: true, blocks: toViewBlocks(sent, this.current.blocks) };
+  }
+
+  /** REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft offered. */
+  restoreDraft(): Outcome | null {
+    const doc = this.current;
+    const draft = this.draft;
+    if (doc === null || draft === null || this.phase !== "draft-offered") return null;
+    if (draft.baseRevision !== doc.revision) {
+      this.phase = "draft-outdated";
+      return { ok: false, notice: { message: "M-07", actions: ["keep-copy", "discard"] } };
+    }
+    this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
+    this.draft = null;
+    this.phase = "editing";
+    return { ok: true, blocks: toViewBlocks(draft.content, this.current.blocks) };
+  }
+
+  /** REQ-024: the writer discards the offered draft and edits the loaded version. */
+  discardDraft(): void {
+    if (this.current === null || this.draft === null) return;
+    this.drafts.delete(this.projectName, this.current.path);
+    this.draft = null;
+    this.phase = "editing";
+  }
+
+  /**
+   * REQ-019 after the writer confirmed; REQ-024 deletes the draft. If the latest version cannot be
+   * loaded, the writer's text, its draft and the conflict stay as they are.
+   */
+  async loadLatest(): Promise<
+    { ok: true; state: ViewState } | { ok: false; notice: Notice } | null
+  > {
+    const doc = this.current;
+    if (doc === null) return null;
+    const outcome = await this.store.load(doc.path);
+    if (!outcome.ok) {
+      return {
+        ok: false,
+        notice: { message: LOAD_MESSAGE[outcome.reason], actions: ["keep-copy", "load-latest"] },
+      };
+    }
+    this.drafts.delete(this.projectName, doc.path);
+    return { ok: true, state: this.present(doc.path, outcome) };
+  }
+
+  /** REQ-018: the written-back source, or the offered draft, named like the document. */
+  copy(): DocumentCopy | null {
+    if (this.current === null) return null;
+    const content = this.draft !== null ? this.draft.content : this.current.written;
+    return { fileName: this.current.path.split("/").pop()!, content };
+  }
+
+  /** UC-01 steps 1-2: connect, then open the document of the link or ask for a path (REQ-025). */
+  async start(token: string | null, doc: string | null): Promise<ViewState> {
+    if (token === null) return { kind: "message", message: "M-03" };
+    const connection = await this.store.connect();
+    if (!connection.ok) {
+      return { kind: "message", message: connection.reason === "rejected" ? "M-03" : "M-01" };
+    }
+    this.projectName = connection.projectName;
+    return doc === null
+      ? { kind: "ask-path", projectName: this.projectName }
+      : await this.open(doc);
+  }
+
+  /** SM-01 Loading -> Clean or DraftOffered, or a message; the path field stays available. */
+  async open(path: string): Promise<ViewState> {
+    this.current = null;
+    this.phase = "editing";
+    this.draft = null;
+    return this.present(path, await this.store.load(path));
+  }
+
+  private present(path: string, outcome: LoadOutcome): ViewState {
+    this.current = null;
+    this.phase = "editing";
+    this.draft = null;
+    if (!outcome.ok) {
+      const message = LOAD_MESSAGE[outcome.reason];
+      if (message === "M-03") return { kind: "message", message };
+      return { kind: "ask-path", projectName: this.projectName, message };
+    }
+    const { content, revision } = outcome.document;
+    this.current = this.document(path, revision, content);
+    const view = toViewBlocks(content, this.current.blocks);
+    const state: ViewState = {
+      kind: "document",
+      projectName: this.projectName,
+      path,
+      blocks: view,
+    };
+    if (!hasEditableParagraph(view)) state.hint = "M-04";
+    const draft = this.drafts.load(this.projectName, path);
+    if (draft !== null && draft.content === content) this.drafts.delete(this.projectName, path);
+    else if (draft !== null) {
+      this.draft = draft;
+      this.phase = "draft-offered";
+      state.notice = { message: "M-13", actions: ["restore", "discard"] };
+    }
+    return state;
+  }
+
+  private document(path: string, revision: string, source: string): OpenDocument {
+    const blocks = this.reader.read(source);
+    return { path, revision, source, base: source, blocks, edits: new Map(), written: source };
+  }
+
+  /** REQ-021: stores the written-back source while it differs; deletes the draft once it does not. */
+  private storeDraftSoon(): void {
+    if (this.draftScheduled) return;
+    this.draftScheduled = true;
+    this.soon(() => {
+      this.draftScheduled = false;
+      const doc = this.current;
+      // An offered draft waits for the writer's decision; a failed save keeps the newest text.
+      if (doc === null || this.draft !== null) return;
+      if (this.isDirty) {
+        this.drafts.save(this.projectName, doc.path, {
+          baseRevision: doc.revision,
+          content: doc.written,
+        });
+      } else this.drafts.delete(this.projectName, doc.path);
+    });
+  }
+}

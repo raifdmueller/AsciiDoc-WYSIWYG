@@ -43,3 +43,22 @@ Feature: The API accepts only local, authorised requests
   Scenario: Token and contents never appear in the log
     When the writer opens and saves a document
     Then the backend log contains neither the token nor any document content
+
+  @REQ-040
+  Scenario Outline: Every response carries the security headers
+    When a client requests "<path>" with valid access
+    Then the response has the header "Content-Security-Policy" with "default-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+    And the response has the header "Referrer-Policy" with "no-referrer"
+    And the response has the header "X-Content-Type-Options" with "nosniff"
+    And the response has no "Access-Control-Allow-Origin" header
+
+    Examples:
+      | path                       |
+      | /                          |
+      | /api/v1/status             |
+      | /api/v1/document?path=a.adoc |
+
+  @REQ-036
+  Scenario: Every save attempt is logged
+    When the writer saves a document
+    Then the backend log has one line with the path, the result code and the duration

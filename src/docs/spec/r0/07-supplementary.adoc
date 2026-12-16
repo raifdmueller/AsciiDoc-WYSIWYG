@@ -78,7 +78,7 @@ package "API transfer objects" {
   class StatusDto {
     version : String
     mode : "wiki"
-    projectName : String
+    project : { name : String }
   }
 }
 
@@ -127,18 +127,30 @@ Document ..> DocumentDto : mapped to
 title SM-01: Editor session (UC-01)
 [*] --> Loading : open editor URL
 Loading --> LoadFailed : error\n/ show M-01, M-02, M-03, M-11
-Loading --> Clean : document loaded
-LoadFailed --> [*]
+LoadFailed --> Loading : open another path\n[not M-03]
+Loading --> Clean : document loaded,\nno draft
+Loading --> DraftOffered : document loaded,\ndraft exists\n/ show M-13
+LoadFailed --> [*] : M-03
+DraftOffered --> Dirty : restore\n[same revision]
+DraftOffered --> DraftOutdated : restore\n[other revision]\n/ show M-07
+DraftOffered --> Clean : discard\n/ delete draft
+DraftOutdated --> DraftOutdated : keep a copy\n/ download draft
+DraftOutdated --> Clean : discard\n/ delete draft
 Clean --> Dirty : edit changes source
-Dirty --> Clean : edit restores loaded source
+Dirty --> Clean : edit restores loaded source\n/ delete draft
 Dirty --> Saving : Save / Ctrl+S
-Saving --> Clean : 200\n/ show "Saved", update base revision
+Saving --> Clean : 200\n/ show "Saved", update base revision,\ndelete draft
 Saving --> Conflict : 409 CHANGED_ON_DISK,\nCHANGED_BY_OTHERS\n/ show M-07
-Saving --> Dirty : 409 WORKING_COPY_NOT_READY, 5xx,\nconnection lost\n/ show M-08, M-09, M-10
+Saving --> Dirty : 400, 409 WORKING_COPY_NOT_READY,\n413, 5xx, connection lost\n/ show M-08, M-09, M-10, M-12
+Saving --> Blocked : 401, 403, 404\n/ show M-03, M-02
+Blocked --> Blocked : keep a copy\n/ download
 Conflict --> Conflict : keep a copy\n/ download
-Conflict --> Loading : load latest\n[confirmed]
+Conflict --> Loading : load latest\n[confirmed] / delete draft
 Clean : Save disabled
-Dirty : Save enabled\n"Unsaved changes"
+Dirty : Save enabled\n"Unsaved changes"\ndraft stored within 1 s
+DraftOffered : text read-only
+DraftOutdated : text read-only
+Blocked : text read-only
 Saving : text read-only\n"Saving…"
 Conflict : text read-only
 @enduml
@@ -153,23 +165,23 @@ Conflict : text read-only
 
 |VR-01
 |Path syntax
-|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no NUL, no leading `/` or drive letter; at most 1024 characters.
+|Relative; `/` as separator; no empty, `.` or `..` segments; no backslash, no colon (drive letters, NTFS streams), no control characters, no invisible format characters (Unicode category Cf, which HFS+ ignores in names); at most 1024 characters.
 
 |VR-02
 |Path extension
-|Ends with `.adoc`, `.asciidoc` or `.asc` (case-insensitive).
+|Ends with `.adoc`, `.asciidoc` or `.asc` (case-insensitive). A trailing dot or space fails this rule.
 
 |VR-03
 |Git internals
-|No path segment equals `.git` (case-insensitive).
+|No path segment equals `.git` (case-insensitive), also not with trailing dots or spaces, which Windows ignores. The rule applies again to the real path (VR-04).
 
 |VR-04
 |Real path
-|After resolving symbolic links, the path names a regular file inside the project root. Otherwise the result is `404 NOT_FOUND` (REQ-033).
+|After resolving symbolic links, the path names a regular file inside the project root, and the resolved path satisfies VR-02 and VR-03 too (SEC-02). Otherwise the result is `404 NOT_FOUND` (REQ-033). The backend reads the file through the resolved path.
 
 |VR-05
 |Size limit
-|File size and UTF-8 size of `content` at most 10 MiB _(proposed)_.
+|File size and UTF-8 size of `content` at most 10 MiB (decision 2026-12-16).
 
 |VR-06
 |Revision
@@ -189,7 +201,7 @@ Conflict : text read-only
 
 |VR-10
 |Inline markup (C-09)
-|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Before the test, each escape form of VR-11 is replaced by the neutral placeholder `x`; a leading `+{empty}+` is removed. Replacing (instead of deleting) keeps neighbouring characters apart, so `pass:[({plus}(]` does not become `((`.
+|A paragraph line contains inline markup if it matches `P-INLINE` (<<SUC-05>>): one of the characters that start inline formatting, macros, attribute references, cross references, passthroughs or replacements, an index term delimiter, or a URL scheme. Before the test, each escape form of VR-11 is replaced by the neutral placeholder `x`; a leading `+{empty}+` is removed. Replacing (instead of deleting) keeps neighbouring characters apart, so `pass:[({plus}(]` does not become `((`. A `+{empty}+` anywhere but at the start of a line is no escape form.
 
 |VR-11
 |Escape forms
@@ -197,9 +209,18 @@ a|Decided by spike S-1 and ADR-003 (passthrough per word). The serializer writes
 
 . A word without markup characters stays unchanged.
 . In a word with markup characters, each `pass:[+]` becomes `+{plus}+`; each remaining part with markup characters is wrapped as `pass:[++part++]`.
-. If the resulting line would start a block construct (section title, list, admonition, comment, preprocessor or include line, attribute entry, block metadata, delimiter, break, or leading whitespace), it gets the prefix `+{empty}+`.
+. Every written line, not only the first, gets the prefix `+{empty}+` if C-08 would make its group unsupported or end the group before it: a line that matches `P-LIST`, `P-DLIST`, `P-ADMONITION`, `P-MACRO`, `P-BREAK`, `P-CONT`, `P-SECTION`, `P-ATTR`, `P-META`, `P-SETEXT`, `P-DELIM`, `P-PREPROC`, `P-ENDIF` or `P-INCLUDE`, or starts with `//` or whitespace. The first line of the paragraph also gets it if, together with the line below it (inside or after the paragraph), it would form a two-line section title (C-07b) (SPEC-12).
 
-Markup characters are those of `P-INLINE` plus `::`, `;;` and any `scheme:` followed by a non-blank character. Example: `pass:[Use *stars* in C++]` becomes `pass:[Use ++*stars*++ in C{plus}{plus}]`.
+Markup characters are those of `P-INLINE` plus `::`, `;;` and any `scheme:` followed by a non-blank character (case-insensitive). Example: `pass:[Use *stars* in C++]` becomes `pass:[Use ++*stars*++ in C{plus}{plus}]`.
+
+Grammar of a written word (SPEC-03), where `part` contains neither `+` nor whitespace and the leading `+{empty}+` counts only at the start of a line:
+
+[source,ebnf]
+----
+token = [ "{empty}" ] , { plain \| "++" , part , "++" \| "{plus}" } ;
+----
+
+Decoding reads a token once from left to right: `pass:[++part++]` shows `part`, `+{plus}+` shows `pass:[+]`, a leading `+{empty}+` shows nothing. One pass matters: `pass:[++{plus}++]` shows `pass:[{plus}]`, not `pass:[+]`.
 |===
 
 [[message-catalogue]]
@@ -217,11 +238,11 @@ All texts comply with BR-06.
 
 |M-02
 |This document cannot be found.
-|`400 INVALID_PATH`, `404 NOT_FOUND`
+|`400 INVALID_PATH`, `404 NOT_FOUND`; on save `404 NOT_FOUND` with the action "Keep a copy of my text"
 
 |M-03
 |This link is no longer valid. Please ask your administrator for a new link.
-|`401 UNAUTHORIZED`, `403 FORBIDDEN_*`
+|`401 UNAUTHORIZED`, `403 FORBIDDEN_*`; on save with the action "Keep a copy of my text"
 
 |M-04
 |This document contains nothing you can edit yet.
@@ -239,7 +260,7 @@ All texts comply with BR-06.
 |Someone else changed this document while you were editing. Your changes are not saved yet. +
 Actions: "Keep a copy of my text", "Load the latest version". +
 Confirmation: "Your changes will be lost. Load the latest version?"
-|`409 CHANGED_ON_DISK`, `409 CHANGED_BY_OTHERS`
+|`409 CHANGED_ON_DISK`, `409 CHANGED_BY_OTHERS`. Also when a restored draft belongs to another revision (REQ-023), then with the actions "Keep a copy of my text" and "Discard".
 
 |M-08
 |Your changes could not be saved because the connection failed. Your text is still here. Please try again.
@@ -247,7 +268,7 @@ Confirmation: "Your changes will be lost. Load the latest version?"
 
 |M-09
 |Your changes could not be saved. Your text is still here. Please try again later or ask your administrator.
-|`502 REMOTE_REJECTED`, `500 INTERNAL`, any unknown error
+|`400 INVALID_*` on save, `502 REMOTE_REJECTED`, `503 BUSY`, `500 INTERNAL`, any unknown error
 
 |M-10
 |Your changes cannot be saved right now because of a setup problem. Your text is still here. Please ask your administrator.
@@ -256,10 +277,19 @@ Confirmation: "Your changes will be lost. Load the latest version?"
 |M-11
 |The editor cannot open this document.
 |`413 TOO_LARGE`, `422 UNSUPPORTED_ENCODING`
+
+|M-12
+|Your text is too large to be saved. Please shorten it or keep a copy.
+|`413 TOO_LARGE` on save
+
+|M-13
+|You have unsaved changes from an earlier visit. +
+Actions: "Restore unsaved changes", "Discard".
+|Opening a document with a draft (REQ-022)
 |===
 
 .Fixed labels
-`Save`, `Saved`, `Saving…`, `Unsaved changes`, `not editable yet`, `Keep a copy of my text`, `Load the latest version`.
+`Save`, `Saved`, `Saving…`, `Unsaved changes`, `not editable yet`, `Keep a copy of my text`, `Load the latest version`, `Which document do you want to open?`, `Open`, `Restore unsaved changes`, `Discard`.
 
 [[openapi]]
 == Interface contract: OpenAPI

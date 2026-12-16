@@ -20,7 +20,7 @@ Preconditions::
 
 Minimal guarantees::
 * The file on disk and the working copy are never left half-changed (BR-08).
-* The writer's unsaved text stays in the editor until the writer discards it or leaves the page.
+* The writer's unsaved text survives reloading the page, a restart of the backend and a crash of browser or backend: the editor keeps it as a draft in the browser until a save succeeds or the writer discards it (REQ-021 to REQ-024).
 
 Success guarantees (postconditions)::
 * The file contains the writer's changes; all other bytes are unchanged (BR-02, BR-03).
@@ -31,29 +31,38 @@ Success guarantees (postconditions)::
 
 . The writer opens the editor URL of a document.
 . The editor loads the document from the backend (<<SUC-03>>).
-. The editor displays the document: title, headings and paragraphs as formatted text; everything else read-only and marked as "not editable yet" (<<SUC-05>>).
+. The editor displays the document: title, headings and paragraphs as formatted text; everything else read-only, as its source text in a box marked "not editable yet" (<<SUC-05>>, REQ-002).
 . The writer changes text in one or more editable paragraphs.
 . The editor marks the document as having unsaved changes.
 . The writer selects *Save* (button, kbd:[Ctrl+S] or kbd:[Cmd+S]).
 . The editor sends the updated document to the backend (<<SUC-04>>).
 . The backend verifies that nobody else changed the file, records the change and shares it with the remote repository.
-. The editor shows "Saved" and marks the document as unchanged.
+. The editor shows "Saved", marks the document as unchanged and deletes the draft.
 
 The writer repeats steps 4 to 9 until done.
 
 === Extensions
 
-2a. The backend is not reachable:::
-. The editor shows M-01. The use case ends.
+1a. The editor URL names no document:::
+. The editor asks "Which document do you want to open?" with a path field (REQ-025).
+. The writer enters the path of a document in the project. The use case continues at step 2.
+
+2a. The backend stopped after the editor page was loaded:::
+. The editor shows M-01 and keeps the path field, so the writer can try again once the backend runs (SPEC-04: before the page is loaded, the browser itself reports that the server is unreachable).
 
 2b. The document does not exist or the path is not allowed:::
-. The editor shows M-02. The use case ends.
+. The editor shows M-02 and asks for another path (REQ-025).
 
 2c. The access token is missing or wrong:::
 . The editor shows M-03. The use case ends.
 
 2d. The document is not UTF-8 encoded or exceeds the size limit:::
-. The editor shows M-11. The use case ends.
+. The editor shows M-11 and asks for another path.
+
+2e. A draft with unsaved changes exists for this document (REQ-022):::
+. The editor shows M-13 and offers "Restore unsaved changes" and "Discard". The text stays read-only until the writer chooses.
+.. The writer restores: the editor applies the draft and marks the document as having unsaved changes. If the document changed since the draft was made, the editor shows M-07 and offers "Keep a copy of my text" (the draft) and "Discard" instead (BR-10, REQ-023).
+.. The writer discards: the editor deletes the draft.
 
 3a. The document contains no editable paragraph:::
 . The editor displays the document read-only and shows hint M-04.
@@ -76,6 +85,13 @@ The writer repeats steps 4 to 9 until done.
 4f. The writer tries to leave the page with unsaved changes:::
 . The browser asks for confirmation (REQ-013).
 
+4g. The writer presses kbd:[Backspace] at the start or kbd:[Delete] at the end of a paragraph:::
+. The editor leaves the text unchanged; paragraphs are never merged (REQ-044).
+
+5a. The writer wants to keep their text outside the editor:::
+. The writer selects "Keep a copy of my text".
+. The editor downloads the written-back source as a file named like the document (REQ-018). The use case continues at step 6.
+
 6a. The document has no unsaved changes:::
 . *Save* is disabled.
 
@@ -84,8 +100,8 @@ The writer repeats steps 4 to 9 until done.
 . The writer retries at step 6. A save that already went through counts as success (BR-12).
 
 8a. The file changed on disk or in the remote repository since it was loaded:::
-. The backend changes nothing and reports the conflict.
-. The editor shows M-07 with the actions "Keep a copy of my text" and "Load the latest version".
+. The backend commits nothing and reports the conflict. It takes over newer remote commits when it can, so the latest version is on disk.
+. The editor shows M-07 with the actions "Keep a copy of my text" and "Load the latest version". The text stays read-only (SPEC-08).
 .. The writer selects "Keep a copy of my text": the editor downloads the writer's version as a file. The writer stays at step 8a2.
 .. The writer selects "Load the latest version" and confirms: the editor discards the writer's changes. The use case resumes at step 2.
 
@@ -104,6 +120,14 @@ The writer repeats steps 4 to 9 until done.
 8e. Any other backend failure:::
 . The backend restores the working copy, logs the details and reports a generic error.
 . The editor shows M-09 and keeps the writer's text.
+
+8f. The access token is no longer valid, or the document is gone:::
+. The backend changes nothing.
+. The editor shows M-03 or M-02, keeps the text read-only and offers "Keep a copy of my text". The use case ends.
+
+8g. The text exceeds the size limit (VR-05):::
+. The backend changes nothing.
+. The editor shows M-12 and keeps the writer's text editable.
 
 Business rules:: BR-01 to BR-13
 Frequency:: Several times a day per writer.
@@ -132,14 +156,66 @@ if (Editable paragraph present?) then (no)
   stop
 else (yes)
 endif
-repeat
+if (Draft exists? (2e)) then (yes)
+  :Show M-13, keep text read-only;
   |Writer|
-  :Edit paragraph text;
-  |Editor|
-  if (Text differs from loaded version?) then (yes)
-    :Mark document as unsaved;
+  if (Choice?) then (restore)
+    |Editor|
+    if (Draft based on loaded revision?) then (yes)
+      :Apply draft;
+      :Mark document as unsaved;
+    else (no)
+      :Show M-07 (REQ-023);
+      |Writer|
+      :Keep a copy of the draft (optional);
+      :Discard;
+      |Editor|
+      :Delete draft;
+    endif
+  else (discard)
+    |Editor|
+    :Delete draft;
+  endif
+else (no)
+endif
+repeat
+  repeat
+    |Writer|
+    :Type, delete, paste or drop;
+    |Editor|
+    switch (Where and what?)
+    case (text inside one paragraph)
+      if (Text differs from loaded version?) then (yes)
+        :Mark document as unsaved;
+        :Store draft within 1 s (REQ-021);
+      else (no)
+        :Mark document as unchanged (4e);
+        :Delete draft;
+      endif
+    case (read-only part or\nacross blocks (4b))
+      :Leave document unchanged;
+      :Show hint M-05;
+    case (Enter (4d))
+      :Leave document unchanged;
+      :Show hint M-06;
+    case (Backspace at start,\nDelete at end (4g))
+      :Leave document unchanged;
+    case (drop)
+      :Ignore it (REQ-009);
+    endswitch
+    |Writer|
+  repeat while (Keep editing?) is (yes)
+  ->no;
+  if (Leave the page with unsaved changes? (4f)) then (yes)
+    |Editor|
+    :Browser asks for confirmation (REQ-013);
+    |Writer|
+    if (Confirm leaving?) then (yes)
+      :Unsaved text stays in the browser draft (REQ-021);
+      stop
+    else (no)
+    endif
   else (no)
-    :Mark document as unchanged;
   endif
   |Writer|
   :Select Save;
@@ -153,17 +229,21 @@ repeat
   case (saved)
     :Show "Saved";
     :Mark document as unchanged;
+    :Delete draft (REQ-024);
   case (conflict)
-    :Show M-07;
+    :Show M-07, keep text read-only;
     |Writer|
-    if (Choice?) then (keep a copy)
-      |Editor|
-      :Download writer's version;
-    else (load latest)
-      |Editor|
-      :Discard changes after confirmation;
-      :Reload document;
-    endif
+    :Keep a copy of my text (optional);
+    :Load the latest version and confirm;
+    |Editor|
+    :Delete draft, discard changes;
+    :Reload document;
+  case (token invalid / document gone (8f))
+    :Show M-03 or M-02;
+    :Keep text read-only, offer a copy;
+    stop
+  case (too large (8g))
+    :Show M-12;
   case (remote unreachable / connection lost)
     |Editor|
     :Show M-08;
@@ -195,8 +275,8 @@ Stakeholders and interests::
 * *Developer:* the backend never publishes their unshared work.
 
 Preconditions::
-* The project directory is a Git working copy.
-* Pushing works without interactive input (credential helper or SSH agent).
+* `git` is installed.
+* Pushing works without interactive input (credential helper or SSH agent). The backend cannot check this at start; a failing push shows M-08 or M-09.
 
 Minimal guarantees::
 * The backend never starts on a network interface other than loopback (BR-14).
@@ -223,7 +303,7 @@ Success guarantees (postconditions)::
 1b. The given document path is not an allowed AsciiDoc file inside the project (BR-15):::
 . The backend prints the reason and exits with code 1.
 
-2a. The directory is not a Git working copy, or the current branch tracks no remote branch:::
+2a. `git` is missing, the directory is not the top-level directory of a Git working copy, or the current branch tracks no remote branch:::
 . The backend prints the reason and exits with code 2.
 
 3a. The current branch has commits missing on the remote branch:::

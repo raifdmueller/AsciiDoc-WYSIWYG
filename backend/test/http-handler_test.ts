@@ -1,0 +1,380 @@
+// SUC-01, SUC-02, BR-14, REQ-032, REQ-040: the HTTP API, tested behind its Request -> Response interface.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { createHandler, type HandlerConfig, MAX_BODY_BYTES } from "../src/http/handler.ts";
+import { DocumentService } from "../src/domain/document-service.ts";
+import { FakeWorkingCopy } from "./fake-working-copy.ts";
+
+const PORT = 50123;
+const TOKEN = "t".repeat(43);
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+
+function setup(overrides: Partial<HandlerConfig> = {}) {
+  const log: string[] = [];
+  const handler = createHandler({
+    port: PORT,
+    token: TOKEN,
+    status: { version: "0.1.0", mode: "wiki", projectName: "my-docs" },
+    assets: {
+      get: (name) =>
+        Promise.resolve(
+          name === "index.html"
+            ? { body: new TextEncoder().encode("<!doctype html>"), contentType: "text/html" }
+            : null,
+        ),
+    },
+    documents: new DocumentService(
+      new FakeWorkingCopy(
+        new Map([
+          ["index.adoc", new TextEncoder().encode("= Title\n")],
+          ["latin1.adoc", new Uint8Array([0xf6])],
+        ]),
+      ),
+    ),
+    log: (line) => log.push(line),
+    ...overrides,
+  });
+  return { handler, log };
+}
+
+function request(
+  path: string,
+  opts: { host?: string | null; origin?: string; auth?: string | null; method?: string } = {},
+) {
+  const headers = new Headers();
+  const host = opts.host === undefined ? `127.0.0.1:${PORT}` : opts.host;
+  if (host !== null) headers.set("host", host);
+  if (opts.origin) headers.set("origin", opts.origin);
+  const auth = opts.auth === undefined ? `Bearer ${TOKEN}` : opts.auth;
+  if (auth !== null) headers.set("authorization", auth);
+  return new Request(`http://127.0.0.1:${PORT}${path}`, { method: opts.method ?? "GET", headers });
+}
+
+async function errorCode(res: Response): Promise<string> {
+  return (await res.json()).code;
+}
+
+Deno.test("api-security.feature: Requests failing the access checks are rejected", async (t) => {
+  const { handler } = setup();
+  const path = "/api/v1/document?path=index.adoc";
+  const cases: [string, Parameters<typeof request>[1], number, string][] = [
+    ["no Authorization header", { auth: null }, 401, "UNAUTHORIZED"],
+    ["a wrong token", { auth: "Bearer wrong" }, 401, "UNAUTHORIZED"],
+    ['Host header "evil.example:8080"', { host: "evil.example:8080" }, 403, "FORBIDDEN_HOST"],
+    [
+      'Origin header "https://evil.example"',
+      { origin: "https://evil.example" },
+      403,
+      "FORBIDDEN_ORIGIN",
+    ],
+  ];
+  for (const [variation, opts, status, code] of cases) {
+    await t.step(variation, async () => {
+      const res = await handler(request(path, opts));
+      assertEquals(res.status, status);
+      assertEquals(await errorCode(res), code);
+    });
+  }
+});
+
+Deno.test("REQ-032: the Host check comes before the token check", async () => {
+  const { handler } = setup();
+  const res = await handler(request("/api/v1/status", { host: "evil.example", auth: null }));
+  assertEquals(res.status, 403);
+  assertEquals(await errorCode(res), "FORBIDDEN_HOST");
+});
+
+Deno.test("VR-08: Host must name the backend's own port; localhost is allowed", async (t) => {
+  const { handler } = setup();
+  const cases: [string | null, number][] = [
+    [`localhost:${PORT}`, 200],
+    [`LOCALHOST:${PORT}`, 200],
+    [`127.0.0.1:${PORT + 1}`, 403],
+    ["127.0.0.1", 403],
+    [`127.0.0.1.nip.io:${PORT}`, 403],
+    [null, 403],
+  ];
+  for (const [host, status] of cases) {
+    await t.step(String(host), async () => {
+      const res = await handler(request("/api/v1/status", { host }));
+      assertEquals(res.status, status);
+      await res.body?.cancel();
+    });
+  }
+});
+
+Deno.test("VR-09: Origin may be absent or the backend's own", async (t) => {
+  const { handler } = setup();
+  const cases: [string, number][] = [
+    [ORIGIN, 200],
+    [`http://localhost:${PORT}`, 200],
+    ["null", 403],
+    [`https://127.0.0.1:${PORT}`, 403],
+    [`http://127.0.0.1:${PORT + 1}`, 403],
+  ];
+  for (const [origin, status] of cases) {
+    await t.step(origin, async () => {
+      const res = await handler(request("/api/v1/status", { origin }));
+      assertEquals(res.status, status);
+      await res.body?.cancel();
+    });
+  }
+});
+
+Deno.test("SUC-02: status returns version, mode and project name", async () => {
+  const { handler } = setup();
+  const res = await handler(request("/api/v1/status"));
+  assertEquals(res.status, 200);
+  assertStringIncludes(res.headers.get("content-type") ?? "", "application/json");
+  assertEquals(await res.json(), { version: "0.1.0", mode: "wiki", project: { name: "my-docs" } });
+});
+
+Deno.test("SEC-12: the editor page needs Host and Origin checks but no token", async () => {
+  const { handler } = setup();
+  const ok = await handler(request("/", { auth: null }));
+  assertEquals(ok.status, 200);
+  assertEquals(await ok.text(), "<!doctype html>");
+  const evil = await handler(request("/", { auth: null, host: "evil.example" }));
+  assertEquals(evil.status, 403);
+  await evil.body?.cancel();
+});
+
+Deno.test("api-security.feature: Every response carries the security headers", async (t) => {
+  const { handler } = setup();
+  for (
+    const path of [
+      "/",
+      "/api/v1/status",
+      "/api/v1/document?path=a.adoc",
+      "/nope",
+      "/api/v1/status?x",
+    ]
+  ) {
+    for (const opts of [{}, { auth: null }, { host: "evil.example" }]) {
+      await t.step(`${path} ${JSON.stringify(opts)}`, async () => {
+        const res = await handler(request(path, opts));
+        assertEquals(
+          res.headers.get("content-security-policy"),
+          "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+        );
+        assertEquals(res.headers.get("referrer-policy"), "no-referrer");
+        assertEquals(res.headers.get("x-content-type-options"), "nosniff");
+        assertEquals(res.headers.get("access-control-allow-origin"), null);
+        await res.body?.cancel();
+      });
+    }
+  }
+});
+
+Deno.test("SUC-02: unknown routes and methods are answered without detail", async () => {
+  const { handler } = setup();
+  const unknown = await handler(request("/api/v1/unknown"));
+  assertEquals(unknown.status, 404);
+  assertEquals(await errorCode(unknown), "NOT_FOUND");
+  const post = await handler(request("/api/v1/status", { method: "POST" }));
+  assertEquals(post.status, 405);
+  assertEquals(await errorCode(post), "INVALID_REQUEST");
+  assertEquals(post.headers.get("allow"), "GET");
+  const del = await handler(request("/api/v1/document?path=index.adoc", { method: "DELETE" }));
+  assertEquals(del.status, 405);
+  assertEquals(del.headers.get("allow"), "GET, PUT");
+});
+
+Deno.test("SEC-17: rejected requests are logged with reason, never with the token", async () => {
+  const { handler, log } = setup();
+  await (await handler(request("/api/v1/status", { auth: `Bearer ${TOKEN}x` }))).body?.cancel();
+  assertEquals(log.length, 1);
+  assertStringIncludes(log[0], "401 UNAUTHORIZED");
+  assertStringIncludes(log[0], "GET /api/v1/status");
+  assert(!log.join("\n").includes(TOKEN));
+});
+
+Deno.test("SUC-03: GET /api/v1/document returns path, content and revision", async () => {
+  const { handler } = setup();
+  const res = await handler(request("/api/v1/document?path=index.adoc"));
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("cache-control"), "no-store");
+  const body = await res.json();
+  assertEquals(body.path, "index.adoc");
+  assertEquals(body.content, "= Title\n");
+  assert(/^sha256:[0-9a-f]{64}$/.test(body.revision), body.revision);
+});
+
+Deno.test("SUC-03: errors map to status codes", async (t) => {
+  const { handler } = setup();
+  const cases: [string, number, string][] = [
+    ["/api/v1/document", 400, "INVALID_PATH"],
+    ["/api/v1/document?path=", 400, "INVALID_PATH"],
+    ["/api/v1/document?path=..%2Fx.adoc", 400, "INVALID_PATH"],
+    ["/api/v1/document?path=missing.adoc", 404, "NOT_FOUND"],
+    ["/api/v1/document?path=latin1.adoc", 422, "UNSUPPORTED_ENCODING"],
+  ];
+  for (const [path, status, code] of cases) {
+    await t.step(path, async () => {
+      const res = await handler(request(path));
+      assertEquals(res.status, status);
+      assertEquals(await errorCode(res), code);
+    });
+  }
+});
+
+function put(path: string, body: string, extra: { length?: string } = {}) {
+  const r = request(`/api/v1/document?path=${encodeURIComponent(path)}`, { method: "PUT" });
+  const headers = new Headers(r.headers);
+  headers.set("content-type", "application/json");
+  if (extra.length) headers.set("content-length", extra.length);
+  return new Request(r.url, { method: "PUT", headers, body });
+}
+
+const INDEX_REVISION = async () => {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode("= Title\n")),
+  );
+  return "sha256:" + [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+Deno.test("SUC-04: PUT /api/v1/document saves and returns the new revision", async () => {
+  const { handler, log } = setup();
+  const content = "= Title\n\nNew.\n";
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content })),
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.unchanged, false);
+  assert(/^sha256:[0-9a-f]{64}$/.test(body.revision));
+  assertEquals(log.length, 1);
+  assert(/^save "index\.adoc" 200 SAVED \d+ms$/.test(log[0]), log[0]);
+});
+
+Deno.test("api-security.feature: Every save attempt is logged", async () => {
+  const { handler, log } = setup();
+  const base = await INDEX_REVISION();
+  for (
+    const body of [JSON.stringify({ baseRevision: base, content: "= Title\n\nx\n" }), "{", "[]"]
+  ) {
+    await (await handler(put("index.adoc", body))).body?.cancel();
+  }
+  assertEquals(log.map((l) => l.replace(/\d+ms$/, "")), [
+    'save "index.adoc" 200 SAVED ',
+    'save "index.adoc" 400 INVALID_REQUEST ',
+    'save "index.adoc" 400 INVALID_REQUEST ',
+  ]);
+});
+
+Deno.test("api-security.feature: Token and contents never appear in the log", async () => {
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  fake.failOn = "push";
+  const { handler, log } = setup({ documents: new DocumentService(fake) });
+  const secret = "Secret paragraph text";
+  await handler(request("/api/v1/document?path=index.adoc"));
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content: secret })),
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await errorCode(res), "INTERNAL");
+  assertEquals(log.length, 2);
+  assertStringIncludes(log[1], "detail: push failed");
+  assert(!log.join("\n").includes(secret));
+  assert(!log.join("\n").includes(TOKEN));
+});
+
+Deno.test("SUC-04: save errors map to status codes", async (t) => {
+  const base = await INDEX_REVISION();
+  const cases: [string, string, string, number, string][] = [
+    [
+      "bad path",
+      "../x.adoc",
+      JSON.stringify({ baseRevision: base, content: "x" }),
+      400,
+      "INVALID_PATH",
+    ],
+    ["bad JSON", "index.adoc", "not json", 400, "INVALID_REQUEST"],
+    ["missing field", "index.adoc", JSON.stringify({ content: "x" }), 400, "INVALID_REQUEST"],
+    [
+      "bad revision",
+      "index.adoc",
+      JSON.stringify({ baseRevision: "x", content: "x" }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "missing file",
+      "nope.adoc",
+      JSON.stringify({ baseRevision: base, content: "x" }),
+      404,
+      "NOT_FOUND",
+    ],
+    [
+      "outdated base",
+      "index.adoc",
+      JSON.stringify({ baseRevision: "sha256:" + "0".repeat(64), content: "x" }),
+      409,
+      "CHANGED_ON_DISK",
+    ],
+  ];
+  for (const [name, path, body, status, code] of cases) {
+    await t.step(name, async () => {
+      const { handler } = setup();
+      const res = await handler(put(path, body));
+      assertEquals(res.status, status);
+      assertEquals(await errorCode(res), code);
+    });
+  }
+});
+
+Deno.test("SEC-11: a body above the cap is refused before it is read", async () => {
+  const { handler } = setup();
+  const res = await handler(put("index.adoc", "{}", { length: String(MAX_BODY_BYTES + 1) }));
+  assertEquals(res.status, 413);
+  assertEquals(await errorCode(res), "TOO_LARGE");
+});
+
+Deno.test("OWASP review F-5: a full save queue answers 503 BUSY before reading the body", async () => {
+  let bodyRead = false;
+  const busy = {
+    load: () => Promise.reject(new Error("unused")),
+    save: () => Promise.reject(new Error("must not be called")),
+    isBusy: true,
+  };
+  const { handler } = setup({ documents: busy });
+  const stream = new ReadableStream({
+    pull(c) {
+      bodyRead = true;
+      c.close();
+    },
+  }, { highWaterMark: 0 });
+  const r = put("index.adoc", "");
+  const res = await handler(
+    new Request(r.url, { method: "PUT", headers: r.headers, body: stream }),
+  );
+  assertEquals(res.status, 503);
+  assertEquals(res.headers.get("retry-after"), "5");
+  assertEquals(await errorCode(res), "BUSY");
+  assert(!bodyRead);
+});
+
+Deno.test("OWASP review F-4: a Host header that is no valid authority gets 403, not 500", async () => {
+  const { handler, log } = setup();
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, handler);
+  try {
+    const conn = await Deno.connect({ hostname: "127.0.0.1", port: server.addr.port });
+    await conn.write(
+      new TextEncoder().encode(
+        `GET /api/v1/status HTTP/1.1\r\nHost: 127.0.0.1:${PORT}.\r\nConnection: close\r\n\r\n`,
+      ),
+    );
+    let answer = "";
+    const buf = new Uint8Array(4096);
+    for (let n; (n = await conn.read(buf)) !== null;) {
+      answer += new TextDecoder().decode(buf.subarray(0, n));
+    }
+    conn.close();
+    assertStringIncludes(answer.split("\r\n")[0], "403");
+    assertStringIncludes(answer, "FORBIDDEN_HOST");
+    assert(log.some((l) => l.includes("FORBIDDEN_HOST")));
+  } finally {
+    await server.shutdown();
+  }
+});
