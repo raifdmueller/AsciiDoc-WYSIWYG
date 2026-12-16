@@ -268,7 +268,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Not used: one user, one save at a time, every save started by the writer.
 
 |Error mapping
-|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-11. No raw `git` output reaches the writer (BR-06).
+|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-13. No raw `git` output reaches the writer (BR-06).
 |===
 
 [[source-preservation]]
@@ -285,6 +285,6 @@ The editor never parses AsciiDoc into a tree and prints it again. It keeps the s
 [[wording]]
 == Wording: the writer never reads a Git term
 
-* Visible texts come only from the message catalogue M-01 to M-11 and the fixed labels of the specification (REQ-020).
+* Visible texts come only from the message catalogue M-01 to M-13 and the fixed labels of the specification (REQ-020).
 * A unit test scans all texts for the forbidden words of BR-06.
 * The UI language is English in R0; texts live in one catalogue so that translations can follow (PRD, open questions).

@@ -17,7 +17,7 @@ plantuml::generated/sequence-start-and-open.puml[target=bs-start-and-open,format
 plantuml::generated/sequence-save-wiki-mode.puml[target=bs-save-wiki-mode,format=svg]
 
 * Step 3 compares the file's SHA-256 with `baseRevision` and checks that the working copy has no foreign changes (BR-10, BR-11). Failures end with `409` and messages M-07 or M-10.
-* Step 4 fetches; if new remote commits touch the document, the save ends with `409 CHANGED_BY_OTHERS` (M-07). Other remote changes are taken over by fast-forward.
+* Step 4 fetches; if new remote commits touch the document, the save ends with `409 CHANGED_BY_OTHERS` (M-07) after a fast-forward, so that "Load the latest version" reads the newer text. Other remote changes are taken over by fast-forward before the commit.
 * Step 5 commits only the document with the message `Update <path>` (BR-07).
 * Step 6: a rejected push restores the working copy and retries once from step 4 (REQ-034). Any other failure restores file and branch (REQ-035).
 * An unchanged document ends after step 3 with `unchanged: true` and no commit (BR-01, BR-12).

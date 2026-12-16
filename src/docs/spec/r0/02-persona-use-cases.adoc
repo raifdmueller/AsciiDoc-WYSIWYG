@@ -60,8 +60,8 @@ The writer repeats steps 4 to 9 until done.
 . The editor shows M-11 and asks for another path.
 
 2e. A draft with unsaved changes exists for this document (REQ-022):::
-. The editor offers "Restore unsaved changes" and "Discard".
-.. The writer restores: the editor applies the draft and marks the document as having unsaved changes. If the document changed since the draft was made, the editor shows M-07 and offers "Keep a copy of my text" instead (BR-10).
+. The editor shows M-13 and offers "Restore unsaved changes" and "Discard". The text stays read-only until the writer chooses.
+.. The writer restores: the editor applies the draft and marks the document as having unsaved changes. If the document changed since the draft was made, the editor shows M-07 and offers "Keep a copy of my text" (the draft) and "Discard" instead (BR-10, REQ-023).
 .. The writer discards: the editor deletes the draft.
 
 3a. The document contains no editable paragraph:::
@@ -100,8 +100,8 @@ The writer repeats steps 4 to 9 until done.
 . The writer retries at step 6. A save that already went through counts as success (BR-12).
 
 8a. The file changed on disk or in the remote repository since it was loaded:::
-. The backend changes nothing and reports the conflict.
-. The editor shows M-07 with the actions "Keep a copy of my text" and "Load the latest version".
+. The backend commits nothing and reports the conflict. It takes over newer remote commits when it can, so the latest version is on disk.
+. The editor shows M-07 with the actions "Keep a copy of my text" and "Load the latest version". The text stays read-only (SPEC-08).
 .. The writer selects "Keep a copy of my text": the editor downloads the writer's version as a file. The writer stays at step 8a2.
 .. The writer selects "Load the latest version" and confirms: the editor discards the writer's changes. The use case resumes at step 2.
 
@@ -120,6 +120,14 @@ The writer repeats steps 4 to 9 until done.
 8e. Any other backend failure:::
 . The backend restores the working copy, logs the details and reports a generic error.
 . The editor shows M-09 and keeps the writer's text.
+
+8f. The access token is no longer valid, or the document is gone:::
+. The backend changes nothing.
+. The editor shows M-03 or M-02, keeps the text read-only and offers "Keep a copy of my text". The use case ends.
+
+8g. The text exceeds the size limit (VR-05):::
+. The backend changes nothing.
+. The editor shows M-12 and keeps the writer's text editable.
 
 Business rules:: BR-01 to BR-13
 Frequency:: Several times a day per writer.
@@ -148,6 +156,28 @@ if (Editable paragraph present?) then (no)
   stop
 else (yes)
 endif
+if (Draft exists? (2e)) then (yes)
+  :Show M-13, keep text read-only;
+  |Writer|
+  if (Choice?) then (restore)
+    |Editor|
+    if (Draft based on loaded revision?) then (yes)
+      :Apply draft;
+      :Mark document as unsaved;
+    else (no)
+      :Show M-07 (REQ-023);
+      |Writer|
+      :Keep a copy of the draft (optional);
+      :Discard;
+      |Editor|
+      :Delete draft;
+    endif
+  else (discard)
+    |Editor|
+    :Delete draft;
+  endif
+else (no)
+endif
 repeat
   repeat
     |Writer|
@@ -157,8 +187,10 @@ repeat
     case (text inside one paragraph)
       if (Text differs from loaded version?) then (yes)
         :Mark document as unsaved;
+        :Store draft within 1 s (REQ-021);
       else (no)
         :Mark document as unchanged (4e);
+        :Delete draft;
       endif
     case (read-only part or\nacross blocks (4b))
       :Leave document unchanged;
@@ -197,17 +229,21 @@ repeat
   case (saved)
     :Show "Saved";
     :Mark document as unchanged;
+    :Delete draft (REQ-024);
   case (conflict)
-    :Show M-07;
+    :Show M-07, keep text read-only;
     |Writer|
-    if (Choice?) then (keep a copy)
-      |Editor|
-      :Download writer's version;
-    else (load latest)
-      |Editor|
-      :Discard changes after confirmation;
-      :Reload document;
-    endif
+    :Keep a copy of my text (optional);
+    :Load the latest version and confirm;
+    |Editor|
+    :Delete draft, discard changes;
+    :Reload document;
+  case (token invalid / document gone (8f))
+    :Show M-03 or M-02;
+    :Keep text read-only, offer a copy;
+    stop
+  case (too large (8g))
+    :Show M-12;
   case (remote unreachable / connection lost)
     |Editor|
     :Show M-08;

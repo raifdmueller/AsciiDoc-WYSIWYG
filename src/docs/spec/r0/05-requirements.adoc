@@ -73,11 +73,11 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |UC-01 step 9
 
 |REQ-017
-|If a save fails, then the editor shall keep the writer's text, show the message mapped from the error code and make the text editable again.
-|UC-01 7a, 8a–8e
+|If a save fails, then the editor shall keep the writer's text and show the message mapped from the error code (SM-01). After a conflict, an invalid token or a missing document, the text shall stay read-only and the editor shall offer "Keep a copy of my text"; after any other failure the text shall be editable again.
+|UC-01 7a, 8a–8g; decisions SPEC-07 and SPEC-08 (2026-12-16)
 
 |REQ-018
-|When the writer selects "Keep a copy of my text", the editor shall download the written-back source as a file named like the document. The action is available while the document has unsaved changes.
+|When the writer selects "Keep a copy of my text", the editor shall download the written-back source, or the offered draft (REQ-023), as a file named like the document. The action is available while the document has unsaved changes and after a draft could not be applied.
 |UC-01 5a, 8a
 
 |REQ-019
@@ -89,7 +89,7 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |BR-06
 
 |REQ-021
-|While the document has unsaved changes, the editor shall store the written-back source as a draft in the browser's local storage, keyed by project, path and base revision, at most one second after the last change.
+|While the document has unsaved changes, the editor shall store the written-back source as a draft in the browser's local storage, keyed by project and path and stored with its base revision, at most one second after the last change. When the source equals the loaded one again, it shall delete the draft.
 |UC-01 minimal guarantees; decision ARCH-01 (2026-12-15)
 
 |REQ-022
@@ -97,7 +97,7 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |UC-01 2e
 
 |REQ-023
-|If the writer restores a draft whose base revision differs from the loaded revision, then the editor shall not apply the draft, show M-07 and offer "Keep a copy of my text".
+|If the writer restores a draft whose base revision differs from the loaded revision, then the editor shall not apply the draft, show M-07 and offer "Keep a copy of my text" and "Discard".
 |UC-01 2e, BR-10
 
 |REQ-024
@@ -178,4 +178,8 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-042
 |When `--port` is not given, the backend shall listen on a port derived from the absolute, symlink-free project path: `49152 + (first 4 bytes of SHA-256(path) as unsigned integer mod 16384)`.
 |REQ-021; browser drafts are bound to the origin, which includes the port
+
+|REQ-046
+|When the fragment of an open editor page changes to one with an access token, the editor shall load the page again with that token.
+|UC-01 1, REQ-021; a new editor URL in the same tab differs only in its fragment
 |===

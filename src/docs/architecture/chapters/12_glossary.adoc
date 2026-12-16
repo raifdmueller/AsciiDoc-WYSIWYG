@@ -26,7 +26,7 @@ The same terms appear in specification, code and tests.
 |The port through which the Session loads and saves documents (`DocumentStore`). The API Client implements it with the local backend; in R6 a Git host adapter implements it in the browser (ADR-006).
 
 |Draft
-|Unsaved text the editor keeps in the browser's local storage, keyed by project, path and base revision, until a save succeeds (REQ-021 to REQ-024). Not to be confused with a saved but unpublished change in Git mode (R3).
+|Unsaved text the editor keeps in the browser's local storage, keyed by project and path and stored with its base revision, until a save succeeds (REQ-021 to REQ-024). Not to be confused with a saved but unpublished change in Git mode (R3).
 
 |Escape form
 |The source text the serializer writes for typed markup characters: `pass:[++…++]` around a word, `+{plus}+` for `pass:[+]`, `+{empty}+` at a line start (ADR-003).

@@ -68,7 +68,7 @@ Feature: Save in Wiki mode
     When the writer changes a paragraph and selects Save
     Then the editor shows the message M-07
     And the writer's text is still in the editor
-    And the working copy is unchanged
+    And the working copy holds the developer's version of "guide.adoc"
 
   @BR-10
   Scenario: Changes on disk stop the save

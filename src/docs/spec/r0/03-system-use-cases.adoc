@@ -193,7 +193,7 @@ The backend processes at most one save at a time; further saves wait (REQ-031).
 . *Working copy check (BR-11):* if the file has uncommitted changes or is not tracked (SPEC-21), or the branch has commits missing on the remote branch, return `409 WORKING_COPY_NOT_READY`.
 . Fetch the remote branch. On failure or after 30 seconds (REQ-045) return `503 REMOTE_UNREACHABLE`.
 . If the remote branch has new commits:
-.. If any of them changes the document, return `409 CHANGED_BY_OTHERS` (BR-10).
+.. If any of them changes the document, fast-forward the branch if possible, so that "Load the latest version" reads the newer version (REQ-019), and return `409 CHANGED_BY_OTHERS` (BR-10). The writer's text is not committed.
 .. Otherwise fast-forward the branch. On failure return `409 WORKING_COPY_NOT_READY`.
 . If `content` equals the current file content, return `200` with `"unchanged": true` (BR-01).
 . Resolve the path again (SEC-09), write `content` to the file and create one commit containing only this file (BR-07). Without a commit identity in the working copy: restore and return `409 WORKING_COPY_NOT_READY`.
@@ -275,6 +275,7 @@ repeat :Fetch remote branch;
   endif
   if (Remote has new commits?) then (yes)
     if (They change the document?) then (yes)
+      :Fast-forward if possible (REQ-019);
       :409 CHANGED_BY_OTHERS;
       stop
     endif
