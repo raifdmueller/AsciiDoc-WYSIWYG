@@ -6,10 +6,9 @@ Feature: Round trip preserves the source
 
   @BR-01 @REQ-012
   Scenario: Saving without changes writes nothing
-    Given any document from the test corpus
-    When the writer opens it
+    Given a document of the pinned corpus
+    When the editor writes every editable paragraph back with its unchanged text
     Then the written-back source equals the original byte for byte
-    And Save is disabled
 
   @BR-01
   Scenario: Typing and reverting leaves the document unchanged

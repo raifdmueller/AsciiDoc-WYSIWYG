@@ -142,7 +142,7 @@ Target numbers are proposals for review, not agreed values.
 
 |SC-1
 |Opening and saving a file without edits changes nothing.
-|Zero-byte diff on 100 % of the test corpus (docToolchain docs, arc42 template, Asciidoctor user manual).
+|Zero-byte diff on 100 % of the pinned test corpus (docToolchain docs, arc42 template, Asciidoctor documentation; `corpus/sources.json`).
 
 |SC-2
 |Editing one paragraph changes only that paragraph.

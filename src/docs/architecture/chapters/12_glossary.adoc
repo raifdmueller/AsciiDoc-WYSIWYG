@@ -20,7 +20,7 @@ The same terms appear in specification, code and tests.
 |The rules C-01 to C-09 (SUC-05) that decide the kind of each block and whether a paragraph is plain.
 
 |Corpus
-|The set of real AsciiDoc files every build round-trips (spike S-1: 561 files; spike S-5: 580 files).
+|The real AsciiDoc files every CI run round-trips and checks with the oracle: the sources pinned by commit in `corpus/sources.json` (arc42 template, Asciidoctor, docToolchain documentation) plus this repository's documentation, 583 files on 2026-12-16.
 
 |Document store
 |The port through which the Session loads and saves documents (`DocumentStore`). The API Client implements it with the local backend; in R6 a Git host adapter implements it in the browser (ADR-006).

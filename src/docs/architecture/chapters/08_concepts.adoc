@@ -180,7 +180,7 @@ skinparam rectangleBorderColor #555555
 rectangle "Manual test charter\nIME, screen reader, usability (SC-4)" as manual #FFFFFF
 rectangle "Acceptance: Gherkin features, Playwright against the real binary\nUC-01, UC-02, BR tags" as acc #EEEEEE
 rectangle "Integration: backend against real git with a local bare remote\nSUC-01 to SUC-04, AD-03" as int #DDDDDD
-rectangle "Corpus and fuzz: 561 files round trip, Asciidoctor oracle, escape fuzzing\nBR-01 to BR-05, SUC-05, ADR-002, ADR-003" as corpus #CCCCCC
+rectangle "Corpus and fuzz: pinned corpus round trip, Asciidoctor oracle, escape fuzzing\nBR-01 to BR-05, SUC-05, ADR-002, ADR-003" as corpus #CCCCCC
 rectangle "Unit: Document Model, Serializer, Document Service with fake WorkingCopy\nBR, REQ, VR" as unit #BBBBBB
 manual -[hidden]down- acc
 acc -[hidden]down- int
@@ -216,9 +216,9 @@ corpus -[hidden]down- unit
 
 Traceability:: Every test names the IDs it verifies in its title or tags, e.g. `BR-05: unchanged line stays byte-identical`. Feature files carry tags like `@UC-01 @BR-08`. A test without an ID is a smell.
 Specification as data:: A test compares the pattern table of SUC-05 with the classifier's patterns character for character, so the specification cannot drift from the code.
-Oracle:: `web/test/oracle.ts` loads each test source with Asciidoctor.js 3.0.4 and checks that every paragraph the classifier calls editable is a top-level paragraph with identical lines that renders no markup. It runs over an adversarial set and this repository's documentation; the pinned external corpus follows in #10.
+Oracle:: `web/test/oracle.ts` loads each test source with Asciidoctor.js 3.0.4 and checks that every paragraph the classifier calls editable is a top-level paragraph with identical lines that renders no markup. It runs over the adversarial set (`web/test/adversarial.ts`, each case named after the finding it comes from) and the whole corpus in every CI run. A weekly workflow cross-checks the corpus with Ruby Asciidoctor 2.0.26, the reference implementation (`deno task oracle:ruby`, ARCH-13).
 Fuzz:: `web/test/serializer-oracle_test.ts` writes 2,000 seeded random texts back (ADR-003) and checks with the oracle that each renders literally and stays an editable paragraph with the same words. A fixed seed makes every failure reproducible.
-Corpus:: The corpus from spike S-1 (arc42 template, Asciidoctor documentation, 561 files) plus every file that ever caused a bug.
+Corpus:: `corpus/sources.json` pins the arc42 template, the Asciidoctor repository and the docToolchain documentation by commit, the revisions of spikes S-1 and S-5. `deno task corpus:fetch` downloads only their `.adoc` files into `.corpus/`. With this repository's documentation that makes 583 files. CI fails if the corpus is missing (`CORPUS=required`); measures refer to "100 % of the pinned corpus", so a new revision is a deliberate change (ARCH-14). Hostile cases go into the adversarial set, not into the corpus.
 
 [[observability]]
 == Observability: local logs and the Git history are enough

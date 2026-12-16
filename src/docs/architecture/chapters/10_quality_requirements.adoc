@@ -49,7 +49,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, Serializer
 |Normal operation, any corpus file
 |Editor reports no unsaved changes; no request, no commit
-|0 bytes changed on 561 of 561 corpus files (BR-01, SC-1)
+|0 bytes changed on 100 % of the pinned corpus, 583 files on 2026-12-16 (BR-01, SC-1)
 |QG-1
 
 |QS-02
@@ -166,7 +166,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Reader, Document Model, Serializer, Editor View
 |Next release
 |Change limited to the three blocks; corpus test proves fidelity
-|No change in HTTP API or backend; corpus round trip stays at 561 of 561 files
+|No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus
 |derived
 
 |QS-15
