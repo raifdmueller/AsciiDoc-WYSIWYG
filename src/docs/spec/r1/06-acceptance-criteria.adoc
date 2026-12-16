@@ -1,0 +1,47 @@
+= Acceptance criteria are executable Gherkin features
+
+As in R0, the features live as separate `.feature` files, and tags link each scenario to the IDs it verifies.
+The R0 features stay in force, except the scenarios for R0 rules that chapter 1 lists as replaced (REQ-004, REQ-005, REQ-008, REQ-044) or changed (REQ-002 for lists and inline markup, REQ-006, REQ-007). The story that changes a rule rewrites its R0 scenarios in the same commit.
+The corpus scenarios run against the pinned corpus; the simulations of spikes S-6 and S-7 become permanent tests.
+
+== Structure text with paragraphs and headings
+
+[source,gherkin]
+----
+include::features/structure-text.feature[]
+----
+
+== Format text
+
+[source,gherkin]
+----
+include::features/format-text.feature[]
+----
+
+== Edit a list
+
+[source,gherkin]
+----
+include::features/edit-list.feature[]
+----
+
+== Open another document
+
+[source,gherkin]
+----
+include::features/open-from-tree.feature[]
+----
+
+== Merge changes of others on save
+
+[source,gherkin]
+----
+include::features/auto-merge.feature[]
+----
+
+== Round trip preserves the source in R1
+
+[source,gherkin]
+----
+include::features/round-trip-r1.feature[]
+----

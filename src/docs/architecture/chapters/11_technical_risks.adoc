@@ -17,7 +17,7 @@
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
 |high
 |high
-|Known cases fixed in #5 and kept as adversarial tests against Asciidoctor.js 3.0.4; new cases found there (paragraphs continue across preprocessor directives) and in #7 (four or more `'` form a thematic break) are fixed too. Every CI run checks the pinned corpus (583 files) and the adversarial set against Asciidoctor.js; a weekly run cross-checks with Ruby Asciidoctor 2.0.26 (ARCH-13). On 2026-12-16 both agree on all 1,021 editable paragraphs. Every bug report adds its case to the adversarial set (ADR-002).
+|Known cases fixed in #5 and kept as adversarial tests against Asciidoctor.js 3.0.4; new cases found there (paragraphs continue across preprocessor directives) and in #7 (four or more `'` form a thematic break) are fixed too. Every CI run checks the pinned corpus (596 files) and the adversarial set against Asciidoctor.js; a weekly run cross-checks with Ruby Asciidoctor 2.0.26 (ARCH-13). On 2026-12-16 both agree on all 1,021 editable paragraphs. Every bug report adds its case to the adversarial set (ADR-002).
 
 |R-03
 |Asciidoctor.js 4.x reports wrong source lines after a true single-line conditional. If the oracle upgrades unnoticed, its results become wrong.
@@ -35,7 +35,7 @@
 |docToolchain v4 is not released; it is installed from a branch, and `generateHTML` flattens the output (docToolchain#1757).
 |high
 |low
-|Integration task waits for R1; unique entry file names in this repository.
+|The integration task is a separate contribution to docToolchain after R1 (decision 2026-12-16); unique entry file names in this repository.
 
 |R-06
 |The display time for large documents is not specified. The timeout for `git fetch` and `git push` is 30 seconds (REQ-045, decided 2026-12-16), so a hanging remote blocks the save queue for at most a minute per save.
@@ -47,7 +47,7 @@
 |A crash between file write and push leaves the change in the working copy. BR-11 then blocks every further save until someone repairs the working copy.
 |low
 |medium
-|Message M-10 sends the writer to the administrator; R1 adds recovery (offer to push or restore the pending change).
+|Message M-10 sends the writer to the administrator. Recovery (offer to push or restore the pending change) is not in R1; it is a backlog item (R1 specification review, A-12).
 
 |R-08
 |A Bausteinsicht `sync` can silently truncate descriptions and clear technologies in the model (BS-10).
@@ -59,7 +59,7 @@
 |Unsigned binaries: macOS Gatekeeper blocks them, Windows SmartScreen warns, antivirus software may quarantine them. The binaries have not run on Windows or macOS yet.
 |high
 |medium
-|Smoke test on Windows and macOS in CI (story #4); decide on signing and notarisation before R1, when docToolchain installs the binary.
+|Smoke test on Windows and macOS in CI (story #4); decide on signing and notarisation before docToolchain installs the binary (separate contribution after R1).
 
 |R-10
 |`PUT /api/v1/document` combines write, commit and push. Git mode (R3) separates drafts from publishing, which breaks the contract of `/api/v1`.
@@ -81,15 +81,45 @@
 
 |R-13
 |The R0 edit model records paragraph texts by block index. Structural edits in R1 (split, merge, lists) and inline marks do not fit it; the change reaches Session, view model, editing guard, serializer and classifier at once (ATAM review 2026-12-16, RK1, RK2).
+|low
 |high
-|high
-|Two spikes before R1: an edit model with stable block ids (#14) and inline formatting with minimal diffs (#15).
+|Spike S-6 (#14) found an edit model: region write-back between anchors, block ids as hints (ADR-007), 0 defects in 2,466 structural writes. Spike S-7 (#15) found inline write-back by units (ADR-008): 0 reader disagreements, 0 wrong outputs in 12,868 mark edits; 85 % of paragraphs and 53 % of lists become editable. Remaining: atoms are checked by a placeholder approximation; the writer fuzz set must run in CI.
 
 |R-14
 |The storage port and the HTTP API assume one file, one save, Wiki mode. Git mode (R3), several files per change (R2, R4) and browser-only mode (R6) each change them (ATAM review 2026-12-16, RK3, RK4, RK8).
 |high
 |medium
-|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17).
+|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10).
+
+|R-15
+|The merge (SUC-08) has no spike evidence. A wrong merge could lose, duplicate or misplace a block, and ambiguous blank lines make line differences depend on the algorithm (R1 specification review A-04, F-08, S-05).
+|medium
+|high
+|The writer sees and saves every merged text (OQ-R1-2); Myers differences with a fixed tie rule; a post-check that compares the whole block sequence; a property test over corpus pairs is the first task of the merge story. Until it is green, the merge stays off and R0's conflict applies.
+
+|R-16
+|R1 adds write-back, self-check and alignment to every keystroke. On large documents the tab may become slow or freeze (A-06, F-21, S-06).
+|medium
+|high
+|Limits decided by the product owner (OQ-R1-4, REQ-082 to REQ-086): region-local self-check, per-block fallback of the aligner, read-only blocks over 64 KiB, paste and merge limits; QS-16 measured in CI from the first editing story.
+
+|R-17
+|Section IDs (BR-29) are derived in the browser without Asciidoctor. An ID that differs from Asciidoctor's silently breaks cross references, also from other documents (A-07, F-16).
+|medium
+|medium
+|VR-16 derives only certain IDs and makes other headings read-only; a corpus test compares every certain ID with Asciidoctor.js. R4 (includes, attributes) must revisit VR-16.
+
+|R-18
+|The editor's own reader checks the canonical writer's output, so a reader bug can approve its own mistake (A-13).
+|medium
+|high
+|The Asciidoctor.js oracle and the writer fuzz set run on every pull request and are part of the definition of done of the formatting story; the weekly Ruby cross-check covers runs too.
+
+|R-19
+|Browser storage holds about 5 MB per origin. Large drafts or several drafts do not fit, and drafts of an older revision cannot be merged (S-03, A-05).
+|medium
+|medium
+|BR-30 and M-20 keep the writer on a document whose draft could not be stored; outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
 |===
 
 == Technical debt

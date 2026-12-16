@@ -11,12 +11,17 @@
 *** QS-01 identity round trip
 *** QS-02 minimal diff
 *** QS-03 literal text
+*** QS-17 structural edit stays local
+*** QS-19 only savable edits
 ** Compatibility
 *** QS-04 developer edits survive
+*** QS-20 section IDs stay
 ** Reliability
 *** QS-05 failed push
 *** QS-06 concurrent change
 *** QS-07 crash during save
+*** QS-18 merge of other changes
+*** QS-23 switching keeps text
 ** Usability
 *** QS-08 no Git words
 *** QS-09 first save without help
@@ -24,9 +29,12 @@
 *** QS-10 foreign web page
 *** QS-11 path traversal
 *** QS-12 network access
+*** QS-21 hostile link target
 left side
 ** Performance efficiency
 *** QS-13 open a large document
+*** QS-16 keystroke latency
+*** QS-22 document list
 ** Maintainability
 *** QS-14 new editable construct
 ** Portability
@@ -49,7 +57,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, Serializer
 |Normal operation, any corpus file
 |Editor reports no unsaved changes; no request, no commit
-|0 bytes changed on 100 % of the pinned corpus, 583 files on 2026-12-16 (BR-01, SC-1)
+|0 bytes changed on 100 % of the pinned corpus, 596 files on 2026-12-16 (BR-01, SC-1)
 |QG-1
 
 |QS-02
@@ -75,8 +83,8 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Opens a file the editor saved, in a text editor
 |Document source
 |After any number of writer edits
-|Unsupported constructs, headings and blank lines are unchanged
-|Bytes outside edited paragraphs identical in 100 % of round-trip tests (BR-03, SC-3)
+|Unsupported constructs and every block outside the changed regions are unchanged. Inside a changed unit, the editor may write formatting delimiters in canonical form (R1, ADR-008)
+|Bytes outside changed regions identical in 100 % of round-trip tests (BR-03, BR-16, SC-3)
 |QG-1
 
 |QS-05
@@ -93,7 +101,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Pushes a change to the same document while the writer edits
 |Document Service
 |Save in Wiki mode
-|Save refused; writer sees M-07 and can download the text
+|Save refused; writer sees M-07 and can download the text. From R1 only if both changed the same block; otherwise QS-18
 |0 overwritten remote commits; 100 % of the writer's text available (BR-10, REQ-018)
 |QG-2
 
@@ -121,7 +129,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Whole editor
 |Usability test
 |Task completed without help
-|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task)
+|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task). R1 adds a task with a new paragraph, a bold word and a list
 |QG-3
 
 |QS-10
@@ -165,8 +173,8 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Makes a new construct editable (e.g. a list in R1), or replaces the classifier with another reader behind the `Reader` port (ADR-002)
 |Reader, Document Model, Serializer, Editor View; for structural edits also Session, view model and editing guard
 |Next release
-|A new construct within paragraph text stays inside Reader, Document Model, Serializer and Editor View; structural edits (lists, splitting paragraphs) also change the Session's edit model, which today records paragraph texts by block index (ATAM review 2026-12-16, RK1). Corpus test proves fidelity
-|No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus
+|A new construct within paragraph text stays inside Reader, Document Model, Serializer and Editor View. A new structural construct adds a node type and, if needed, a token kind for the region write-back (break and marker tokens, ADR-007); a new inline construct adds a reader rule and a mark or atom kind to the run model (ADR-008); Session and HTTP API stay unchanged. R1 replaces the Session's index-based edit map with the final block sequence once (ATAM review 2026-12-16, RK1; spike S-6). Corpus test proves fidelity
+|No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus; structural-edit simulation on the corpus without defects (S-6: 2,466 writes); reader without disagreement and mark edits without wrong output (S-7: 2,413 paragraphs, 12,868 writes)
 |derived
 
 |QS-15
@@ -177,4 +185,76 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |One download, no runtime besides `git`
 |6 platform binaries per release, each at most 35 MB compressed (ADR-005, S-4: 29–34 MB)
 |derived
+
+|QS-16
+|Writer
+|Types in a large document
+|Browser Editor, write-back, self-check
+|Normal operation, 1 MiB document, current desktop computer
+|Display updated after each keystroke
+|Median at most 50 ms, 99th percentile at most 200 ms (REQ-082, decision OQ-R1-4, 2026-12-16)
+|QG-3
+
+|QS-17
+|Writer
+|Splits, joins, inserts or deletes a paragraph and saves
+|Region write-back (ADR-007)
+|Normal operation, any corpus file
+|Only the lines next to the change differ
+|Split at most 3 changed lines, join 2, insertion 2, deletion 9 (S-6); 0 bytes changed outside the changed region in the corpus simulation (BR-16)
+|QG-1
+
+|QS-18
+|Developer
+|Pushes a change to one paragraph while the writer edits another and saves
+|Merge in the editor (SUC-08, ADR-009)
+|Save in Wiki mode
+|Editor shows the merged text with M-14; the writer saves it
+|Both changes present; 0 commits of merged text the writer has not seen; 0 merges that lose, duplicate or reorder a block in the corpus property test (BR-26). Merge success rate on corpus pairs reported by the merge story (_proposed_)
+|QG-2
+
+|QS-19
+|Writer
+|Formats text in a way the canonical writer cannot express
+|Canonical writer, self-check (VR-15)
+|Normal operation
+|Edit refused with M-19; document as before
+|0 saved sources that read back differently in the writer fuzz set (5,000 sequences) and the corpus mark edits, checked by Asciidoctor.js on every CI run (BR-19)
+|QG-1
+
+|QS-20
+|Writer
+|Changes a heading's text that other documents link to
+|Section ID derivation (VR-16), write-back
+|Normal operation
+|The old ID stays through an anchor line; cross references still resolve
+|Derived IDs equal Asciidoctor.js for 100 % of certain headings of the pinned corpus; headings with uncertain IDs are read-only (BR-29)
+|QG-1
+
+|QS-21
+|Collaborator
+|Commits a document with `link:javascript:…[x]` or a file named `<b>x</b>.adoc`
+|Editor View, folder tree
+|Writer opens the project
+|Shown as text; nothing navigable or executable
+|0 elements with `href`, `src` or `action` taken from document content; 0 uses of HTML insertion for document content and file names (REQ-081, REQ-087, T-017)
+|QG-4
+
+|QS-22
+|Writer
+|Opens the folder tree in a project with many files
+|Document List endpoint (SUC-06)
+|Normal operation
+|List shown or a clear error
+|At most 10,000 paths; `git ls-files` limited to 60 s; at most one listing at a time (REQ-079)
+|derived
+
+|QS-23
+|Browser
+|Refuses to store the draft (quota full or storage blocked) while the writer switches documents
+|Session, Draft Store
+|Normal operation
+|Writer stays on the document and sees M-20
+|0 lost texts in the switching tests (BR-30)
+|QG-2
 |===

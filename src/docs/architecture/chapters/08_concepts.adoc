@@ -91,9 +91,25 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |I
 |Hosted mode (R6) keeps a Git host token in the browser, where injected script or extensions can read it.
 |Browser Editor (from R6)
+
+|T-017
+|T, E
+|A collaborator commits a link target such as `link:javascript:…[x]` or a data URL; the editor renders it as a clickable link, or link text hides its real target (R1).
+|Browser Editor (from R1)
+
+|T-018
+|D
+|A crafted or merely huge document makes the inline reader, the alignment or the merge run for a long time and freezes the browser tab (R1).
+|Browser Editor (from R1)
+
+|T-019
+|S, T
+|A collaborator commits a file whose name carries markup, invisible characters or `&token=`; the folder tree renders it as HTML, or the name changes the address fragment (R1).
+|Browser Editor (from R1)
 |===
 
-T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from a known threat.
+T-015 and T-016 do not apply to R0 and R1. They are listed so that R2 and R6 start from a known threat.
+R1 adds two data paths, the document list and the `latest` version in a conflict answer. Both pass the same three access checks and path rules as every other request.
 
 [[security]]
 == Security: every request passes three checks before any file access
@@ -166,12 +182,25 @@ T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from
 |T-005, T-011 (second line of defence); not T-004, T-013
 |ADR-005
 
+|Render link targets never as navigable elements; insert content, targets, tooltips and file names only as text nodes or attributes through the DOM API; build the folder tree with a `Map`; encode the path in the address fragment.
+|T-007, T-017, T-019
+|REQ-081, REQ-087, REQ-070
+
+|Limit work in the browser: blocks over 64 KiB are read-only, a paste is at most 1 MiB and 5,000 lines, the merge only runs up to 2 MiB and 1,000 differing lines, the inline reader runs in linear time, the aligner falls back per block above 20,000 words.
+|T-018
+|REQ-083, REQ-084, REQ-086, SUC-07, SUC-08
+
+|Drop listed paths that are not valid UTF-8 or carry C1 controls or line separators; check cheap rules before file access; one listing at a time.
+|T-012, T-019
+|BR-27, SUC-06
+
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014
 |ADR-005
 |===
 
 Accepted risk:: Any process running as the writer's own user can read the working copy and the Git credentials anyway. The backend does not try to protect against it.
+Accepted risk (R1):: Document paths appear in the browser history (REQ-070), which the browser may sync. Drafts are keyed by project folder name and path, so two projects with the same folder name on the same port share drafts; a draft is only applied if its revision fits (REQ-023).
 
 [[test-concept]]
 == Test: the corpus round trip is the most important test
@@ -198,11 +227,11 @@ corpus -[hidden]down- unit
 |Level |What and how |Tools
 
 |Unit
-|Classifier rules C-01 to C-09, serializer line rules, escape forms; path and revision rules; save workflow with a fake `WorkingCopy` (Chicago style, few mocks).
+|Classifier rules C-01 to C-10, serializer line rules, escape forms, inline reader and canonical writer, final sequence, merge, section IDs; path and revision rules; save workflow with a fake `WorkingCopy` (Chicago style, few mocks).
 |`deno test`
 
 |Corpus and fuzz
-|Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003).
+|Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003). From R1: the structural-edit simulation of S-6 and the mark-edit simulation of S-7 as permanent tests, the writer fuzz set, the merge property test over corpus pairs, the section-ID oracle and a changed-lines budget (QS-17, QS-19, QS-18, QS-20).
 |`deno test`, Asciidoctor.js 3.x
 
 |Integration
@@ -222,7 +251,7 @@ Traceability:: Every test names the IDs it verifies in its title or tags, e.g. `
 Specification as data:: A test compares the pattern table of SUC-05 with the classifier's patterns character for character, so the specification cannot drift from the code.
 Oracle:: `web/test/oracle.ts` loads each test source with Asciidoctor.js 3.0.4 and checks that every paragraph the classifier calls editable is a top-level paragraph with identical lines that renders no markup. It runs over the adversarial set (`web/test/adversarial.ts`, each case named after the finding it comes from) and the whole corpus in every CI run. A weekly workflow cross-checks the corpus with Ruby Asciidoctor 2.0.26, the reference implementation (`deno task oracle:ruby`, ARCH-13).
 Fuzz:: `web/test/serializer-oracle_test.ts` writes 2,000 seeded random texts back (ADR-003) and checks with the oracle that each renders literally and stays an editable paragraph with the same words. A fixed seed makes every failure reproducible.
-Corpus:: `corpus/sources.json` pins the arc42 template, the Asciidoctor repository and the docToolchain documentation by commit, the revisions of spikes S-1 and S-5. `deno task corpus:fetch` downloads only their `.adoc` files into `.corpus/`. With this repository's documentation that makes 583 files. CI fails if the corpus is missing (`CORPUS=required`); measures refer to "100 % of the pinned corpus", so a new revision is a deliberate change (ARCH-14). Hostile cases go into the adversarial set, not into the corpus.
+Corpus:: `corpus/sources.json` pins the arc42 template, the Asciidoctor repository and the docToolchain documentation by commit, the revisions of spikes S-1 and S-5. `deno task corpus:fetch` downloads only their `.adoc` files into `.corpus/`. With this repository's documentation that makes 596 files. CI fails if the corpus is missing (`CORPUS=required`); measures refer to "100 % of the pinned corpus", so a new revision is a deliberate change (ARCH-14). Hostile cases go into the adversarial set, not into the corpus.
 
 [[observability]]
 == Observability: local logs and the Git history are enough
@@ -262,33 +291,40 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Retry
 |Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034). No other automatic retries: a second rejection or a network error goes back to the writer.
 
+|Merge (R1)
+|On a conflict with `latest`, the editor merges block by block (SUC-08). A successful merge is shown to the writer, who saves it; it is not an automatic retry. A failed merge falls back to the R0 conflict (M-07, REQ-073).
+
+|Refuse (R1)
+|An edit whose source would not read back as shown is refused at once with M-19 (REQ-075); the document never holds text that cannot be saved.
+
 |Timeout
 |Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The timeout is 30 seconds (REQ-045, decision 2026-12-16). HTTP(S) transfers also stop after 30 seconds without progress, so a transport helper left behind by a killed `git` ends by itself. Local `git` commands give up after 60 seconds.
 
 |Fallback
-|The browser keeps the writer's text after every failure. After a conflict, "Keep a copy of my text" downloads the written-back source (REQ-018).
+|The browser keeps the writer's text after every failure. After a conflict, "Keep a copy of my text" downloads the written-back source (REQ-018). If the draft cannot be stored, the editor does not switch documents (BR-30, M-20).
 
 |Circuit breaker
 |Not used: one user, one save at a time, every save started by the writer.
 
 |Error mapping
-|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-13. No raw `git` output reaches the writer (BR-06).
+|The Working Copy Adapter translates `git` results into domain errors; the HTTP API maps them to error codes; the API Client maps codes to messages M-01 to M-21. No raw `git` output reaches the writer (BR-06).
 |===
 
 [[source-preservation]]
 == Source preservation: the source is the model, the editor is a view on it
 
-The editor never parses AsciiDoc into a tree and prints it again. It keeps the source text and a list of blocks with exact source ranges.
+The editor never parses AsciiDoc into a tree and prints it again. It keeps the source text and a list of blocks with exact source ranges. R1 widens what it writes, not how it treats the rest.
 
 * *Classify, then protect.* Each block is a heading, an editable plain paragraph, a read-only block or a hidden block (SUC-05). Read-only and hidden blocks are never written (BR-03).
-* *Write back by splicing.* The serializer replaces only the source range of an edited paragraph and keeps every other byte (BR-02). Inside a paragraph, unchanged lines stay byte-identical (BR-05). A word alignment that changes the fewest lines decides where new words go (SUC-05, AD-05).
-* *Escape what the writer types.* Passthrough per word keeps typed text literal (BR-04, ADR-003).
+* *Write back by splicing.* In R0 the serializer replaces only the source range of an edited paragraph and keeps every other byte (BR-02). From R1 it rewrites only the regions between unchanged blocks (anchors, ADR-007, BR-16). Inside a region, unchanged units keep their bytes (BR-05, BR-19). A word alignment that changes the fewest lines decides where new words go (SUC-05, AD-05).
+* *Escape what the writer types.* Passthrough per word keeps typed text literal (BR-04, ADR-003). Formatting the writer chooses is written canonically and read back before it is accepted (ADR-008, VR-15).
+* *Add only what keeps meaning.* The editor adds source the writer did not type in two cases: an anchor line that keeps a heading's ID (BR-29) and a `//-` line that keeps two lists apart (BR-25).
 * *Keep file conventions.* Line endings, byte order mark and final newline survive (BR-13).
 * *Grow the editable set carefully.* A construct becomes editable only after the corpus test proves that the editor reads and writes it without loss.
 
 [[wording]]
 == Wording: the writer never reads a Git term
 
-* Visible texts come only from the message catalogue M-01 to M-13 and the fixed labels of the specification (REQ-020).
+* Visible texts come only from the message catalogue M-01 to M-21 and the fixed labels of the specification (REQ-020). The scan covers the R1 messages, toolbar labels and tree labels too.
 * A unit test scans all texts for the forbidden words of BR-06.
 * The UI language is English in R0; texts live in one catalogue so that translations can follow (PRD, open questions).

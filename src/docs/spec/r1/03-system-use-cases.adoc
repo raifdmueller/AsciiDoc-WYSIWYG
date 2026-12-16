@@ -1,0 +1,290 @@
+= System use cases define the interfaces R1 adds or changes
+
+R1 adds one API request (<<SUC-06>>), changes the conflict answer of the save request (<<SUC-04-R1>>), widens the AsciiDoc subset (<<SUC-07>>) and adds a merge function in the editor (<<SUC-08>>).
+SUC-01 to SUC-03 and the common rules for API requests stay as in R0.
+
+[[SUC-04-R1]]
+== SUC-04 in R1: PUT /api/v1/document returns the latest version on a conflict
+
+Only the conflict answers change; processing and all other answers stay as in R0.
+
+[cols="1,1,3"]
+|===
+|Status |Code |Body in R1
+
+|409 |`CHANGED_ON_DISK`
+|`{"code", "message", "latest": {"content", "revision"}}`. `latest` is the file on disk, and only if the working copy has no other uncommitted change (R0 step 4); otherwise `latest` is absent (review A-09).
+
+|409 |`CHANGED_BY_OTHERS`
+|As above. `latest` is the file after the fast-forward of R0 step 6a. If the fast-forward failed, `latest` is absent.
+|===
+
+`latest` is produced by the same function that answers `GET /api/v1/document` (BR-15, VR-01 to VR-05), so the same path and file checks apply.
+`latest` is absent whenever that function would not answer `200`, and when the file is larger than 2 MiB, the merge limit (REQ-086).
+`revision` is the SHA-256 of exactly the bytes whose UTF-8 decoding is `content`.
+The backend never logs `latest` (REQ-037).
+The editor treats a missing `latest` as an unresolvable conflict (UC-01 in R1, 8a2).
+
+The writer saves the merged document as an ordinary save with `latest.revision` as `baseRevision`.
+The backend needs no merge logic (ADR-009).
+
+[[SUC-06]]
+== SUC-06: GET /api/v1/documents
+
+[horizontal]
+Purpose:: List the documents the writer may open.
+Used by:: <<UC-06>> step 2
+
+=== Input
+
+No parameters. Access checks as for every request (BR-14).
+At most one listing runs at a time; a second request while one runs gets `503 BUSY`.
+
+=== Processing
+
+. Run access checks.
+. Ask Git for the files of the working copy's index (`git ls-files -z`, with the options of REQ-039 and REQ-041).
+. Decode each path as strict UTF-8; drop paths that are not valid UTF-8.
+. Drop paths that fail the checks without file access first: the extension (BR-15), VR-01 to VR-03, and BR-27.
+. Sort the remaining paths by Unicode code points (not by UTF-16 code units).
+. In that order, check VR-04 for each path (regular file, real path inside the project and outside `.git`) and drop those that fail, until 10,001 paths are accepted. Drops are silent.
+. Return the first 10,000 accepted paths (REQ-071).
+
+=== Output
+
+`200 OK`:
+
+[source,json]
+----
+{
+  "documents": [ { "path": "README.adoc" }, { "path": "src/docs/index.adoc" } ],
+  "truncated": false
+}
+----
+
+`truncated` is `true` if more paths satisfied the rules than were returned.
+
+=== Errors
+
+[cols="1,1,3"]
+|===
+|Status |Code |When
+
+|401 |`UNAUTHORIZED` |Token missing or wrong.
+|403 |`FORBIDDEN_HOST`, `FORBIDDEN_ORIGIN` |Access checks failed.
+|500 |`INTERNAL` |`git ls-files` failed or ran longer than 60 seconds (REQ-045).
+|503 |`BUSY` |Another listing is running.
+|===
+
+=== Activity diagram
+
+[plantuml, ad-10-list-documents, svg]
+----
+@startuml
+title AD-10: List documents (SUC-06)
+start
+if (Access checks pass?) then (no)
+  :401 / 403;
+  stop
+endif
+:git ls-files -z;
+if (Succeeded within 60 s?) then (no)
+  :500 INTERNAL;
+  stop
+endif
+repeat :Next path;
+  if (Valid UTF-8, extension,\nVR-01 to VR-03, BR-27?) then (yes)
+    :Keep candidate;
+  else (no)
+    :Drop path;
+  endif
+repeat while (More paths?) is (yes)
+:Sort candidates by code points;
+repeat :Next candidate;
+  if (VR-04 holds?) then (yes)
+    :Accept;
+  else (no)
+    :Drop;
+  endif
+repeat while (Fewer than 10,001 accepted\nand candidates left?) is (yes)
+if (10,001 accepted?) then (yes)
+  :Keep the first 10,000,\ntruncated = true;
+endif
+:200 documents;
+stop
+@enduml
+----
+
+[[SUC-07]]
+== SUC-07: Read and write AsciiDoc (R1 subset)
+
+[horizontal]
+Interface:: AsciiDoc file format
+Used by:: <<UC-01-R1>> steps 3 and 7, <<UC-03>>, <<UC-04>>, <<UC-05>>
+Decisions:: ADR-007 (regions between anchors), ADR-008 (units and runs)
+
+The classification of R0 (SUC-05) stays, with the changes below.
+The rule stays too: when in doubt, a block is read-only.
+
+=== Processing: classification
+
+[cols="1,3,1,1"]
+|===
+|Rule |Source pattern |Block kind |Display
+
+|C-07 (R1)
+|Section title: a line matching `P-SECTION`. Level = number of `=` or `#` minus one.
+|Heading
+|Editable if the title text passes the inline reader (VR-14), the level is 1 to 5, the line has no closing `=` or `#` markers (`== Title ==`), the line is at most 64 KiB, and, when BR-29 could apply, VR-16 derives the ID with certainty. Style changes only without block metadata (C-06), except that an anchor-only metadata line allows level changes (BR-29). Otherwise read-only.
+
+|C-07b (R1)
+|Two-line section title, as in R0.
+|Heading
+|Read-only
+
+|C-09 (R1)
+|Any other group, which is a paragraph.
+|Paragraph
+|Editable if its text passes the inline reader (VR-14) and its source is at most 64 KiB. Otherwise read-only.
+
+|C-10
+|Simple list: a line matching `P-ITEM`, the lines after it while each is an item line or a continuation line, and further items after a single blank line. Continuation lines are non-blank, do not start with whitespace and match none of the C-08 patterns. The list is *simple* if all of these hold: no block metadata (C-06); one marker family (`+*+` and `-` for bulleted, `.` for numbered); `-` appears only at level 1; the first item is at level 1 and each item is at most one level deeper than the item before it; the list source is at most 64 KiB; no item text starts with a checkbox (`[ ]`, `[x]`, `[*]`); every item text passes the inline reader (VR-14). Level = number of marker characters, `-` counts as 1.
+|List
+|Simple: editable. Otherwise: unsupported (read-only, as in R0).
+|===
+
+C-10 is checked before C-08; a group that fails C-10 falls through to C-08 as in R0.
+
+.Pattern added in R1
+[source,text]
+----
+P-ITEM           ^(\*{1,5}|-|\.{1,5})[ \t]+\S
+----
+
+=== Processing: inline content
+
+The inline reader (VR-14) turns the text of a paragraph, heading or list item into *units* (ADR-008).
+A unit is the source between two whitespace characters outside formatted spans, with its source range and its *runs*: text with marks.
+Marks are `strong`, `emphasis`, `monospace`, `link` (with target) and `atom` (with source).
+
+The display shows runs with their formatting; inline atoms appear as read-only pieces that show their source text (REQ-061).
+The display text of R0 (SUC-05) stays the text of a unit without marks.
+
+=== Processing: writing back
+
+The editor builds the *final sequence* from its document: read-only blocks by id, hidden blocks by id (they have no node in the editor but keep their place between their neighbours), editable blocks with their origin id (or none) and their content (ADR-007).
+
+. *Anchors.* Read-only and hidden blocks are anchors. So is every editable block whose content is unchanged and whose id appears for the first time and in source order.
+. *Regions.* The lines between two neighbouring anchors form a region. A region without changes keeps its bytes (BR-01, BR-02).
+. *Tokens.* A changed region becomes one token stream: units, a break token for each run of blank lines (attached to the line after it), a metadata token for each block metadata line of a heading (its bytes), a heading token with the level and its source marker (`=` or `#`), and an item token with kind and level.
+. *Alignment.* The R0 word aligner aligns old and new tokens (SUC-05 steps 3 and 4). A kept unit keeps its bytes. A new or changed unit is written canonically (VR-15).
+. *Lines.* A rebuilt line is cut at every break token into lines with one blank line between them. Metadata tokens are written as their bytes, each on its own line, directly above their heading; the anchor line of BR-29 follows them. A heading token starts a heading line: its source marker repeated level + 1 times, a space, and all units of the heading on that one line (a paragraph turned into a heading loses its line breaks). An item token starts an item line (BR-25); a `//-` separator is written between lists of different kinds. Every other written line gets the line guard of VR-11 rule 3; the first line of a paragraph also gets the two-line title guard.
+. *Empty blocks.* An empty paragraph, heading or list item is not written (BR-18).
+. *Self-check.* The editor reads the written source of each changed region again, together with one neighbouring block on each side. If any block does not read back as the editor shows it (kind, level, text, marks, metadata), ignoring empty blocks and treating same-kind lists that only empty blocks separate as one list, the editor refuses the edit (BR-19, REQ-075). Before a save it checks the whole document the same way.
+. A byte order mark, line endings and the final newline stay as in R0 (BR-13).
+. *After a save.* The saved source becomes the new base. The editor reads it again and gives every block of its document the id of the block at the same place with the same content; the editor document and its undo history stay (BR-28). A block without such a partner keeps no origin id (review A-08, F-12).
+
+The aligner works on one region at a time. If a region holds more than 20,000 words, the editor aligns its blocks one by one by origin id and rewrites a block without an origin as a whole (review F-21).
+
+[plantuml, ad-11-write-back-regions, svg]
+----
+@startuml
+title AD-11: Write back the final sequence (SUC-07)
+start
+:Build final sequence from the editor document;
+:Mark anchors: read-only blocks,\nunchanged editable blocks in source order;
+repeat :Next region between two anchors;
+  if (Region changed?) then (no)
+    :Keep its bytes;
+  else (yes)
+    :Tokens: units, breaks, metadata,\nheading and item tokens;
+    :Align old and new tokens (R0 aligner);
+    :Kept units: source bytes;\nnew units: canonical (VR-15);
+    :Cut lines at break tokens;
+    :Metadata lines, anchor line (BR-29);
+    :Heading and item lines with markers,\n//- between lists of other kinds;\nother lines with line guard;
+    :Drop empty paragraphs and items;
+  endif
+repeat while (More regions?) is (yes)
+:Keep BOM, line endings, final newline;
+:Read changed regions and\ntheir neighbours again;
+if (Reads back as shown?) then (yes)
+  :Accept the edit, use as new source;
+else (no)
+  :Refuse the edit,\nshow M-19 (REQ-075);
+endif
+stop
+@enduml
+----
+
+=== Output
+
+The new document content as a string, sent with SUC-04.
+
+[[SUC-08]]
+== SUC-08: Merge the writer's version with the latest version
+
+[horizontal]
+Interface:: Function in the editor domain (ADR-009)
+Used by:: <<UC-01-R1>> extension 8a
+Decision:: Merge unit is the block (issue #18)
+
+=== Input
+
+[cols="1,3"]
+|===
+|Input |Meaning
+
+|`base`
+|The source of the editor's base revision: the loaded source, or the source of the last successful save or merge. A restored draft does not change it.
+
+|`ours`
+|The source the editor wrote back from the writer's edits.
+
+|`theirs`
+|`latest.content` from the conflict answer (<<SUC-04-R1>>). The editor first computes the SHA-256 of its UTF-8 bytes; if that differs from `latest.revision`, the merge fails.
+|===
+
+=== Processing
+
+. Read `base` with the Reader into blocks with source ranges.
+. If `base`, `ours` or `theirs` is larger than 2 MiB, the merge fails (REQ-086).
+. Compare `ours` with `base` and `theirs` with `base` line by line with the Myers difference algorithm. Where several minimal differences exist, take the one that places deletions and insertions as late in the file as possible, so a run of identical blank lines always yields the same result. If either comparison needs more than 1,000 differing lines, the merge fails.
+. Each difference covers a range of `base` lines; an insertion covers the position between two lines. Assign each difference to the blocks of `base` it touches. A difference in the blank lines between two blocks, or an insertion between them, touches both neighbours.
+. If a block is touched by differences from both sides, the merge fails, unless both differences are identical; then the change is taken once.
+. Otherwise apply the differences of both sides to `base`. The result is `merged`.
+. Read `base`, `ours`, `theirs` and `merged` with the Reader. The block sequence of `merged` must equal, in order, the base sequence with the block changes of `ours` and of `theirs` applied: every block that `ours` changed or added reads as in `ours`, every block that `theirs` changed or added reads as in `theirs`, every other block reads as in `base`, no block is missing or duplicated, and every read-only block is byte-identical to `base` or `theirs`. Otherwise the merge fails, for example when two changes next to each other join into one paragraph (BR-26, review S-05).
+
+=== Output
+
+`merged` and the list of blocks that came from `theirs`, or "merge failed".
+
+=== Activity diagram
+
+[plantuml, ad-12-merge, svg]
+----
+@startuml
+title AD-12: Merge with the latest version (SUC-08)
+start
+if (A version larger than 2 MiB\nor revision mismatch?) then (yes)
+  :Merge failed;
+  stop
+endif
+:Read base into blocks;
+:Diff ours against base (Myers);
+:Diff theirs against base;
+:Map each difference to the base blocks it touches;
+if (A block touched by both sides\nwith different changes?) then (yes)
+  :Merge failed;
+  stop
+endif
+:Apply both sides' differences to base;
+:Read merged;
+if (Block sequence equals base with\nboth sides' changes applied?) then (yes)
+  :Return merged;
+else (no)
+  :Merge failed;
+endif
+stop
+@enduml
+----

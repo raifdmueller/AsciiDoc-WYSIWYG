@@ -1,0 +1,127 @@
+= R1 lets writers shape text the way they do in Word
+
+R0 proved that a writer can change words without breaking the file.
+R1 turns that into everyday writing: new paragraphs, headings, bold and italic text, links and lists, undo, and a way to find the next document.
+The developer's promise stays: a save changes only what the writer touched.
+
+== In scope
+
+* Split, merge, insert and delete paragraphs (ADR-007).
+* Edit heading text; turn a paragraph into a heading and back (decision 2026-12-16).
+* Bold, italic, monospace and links in paragraphs, headings and list items (ADR-008).
+* Show cross references, attribute references, footnotes and similar inline constructs as read-only pieces (inline atoms).
+* Edit simple bulleted and numbered lists, nested up to five levels.
+* Undo and redo every edit.
+* A toolbar and keyboard shortcuts as in Word.
+* Open any document of the project from a folder tree (decision 2026-12-16).
+* Merge non-overlapping changes of others on save; the writer sees the merged text and saves it (ADR-009, issue #18).
+
+== Out of scope (later releases)
+
+[cols="3,1"]
+|===
+|Feature |Release
+
+|Side-by-side choice when the writer and someone else changed the same block
+|R2
+
+|Tables, images, admonitions, code blocks
+|R2
+
+|Git mode (drafts, publish)
+|R3
+
+|Insert cross references, edit attributes, include preview
+|R4
+
+|Formatting kept when pasting from Word or a web page
+|later (R2 proposed)
+
+|Creating, renaming or deleting documents
+|later
+
+|docToolchain task that starts the backend
+|separate contribution to docToolchain (decision 2026-12-16)
+
+|Merging a draft that belongs to an older revision (the draft is refused with M-07 as in R0)
+|R3, where drafts live in Git (decision 2026-12-16)
+|===
+
+== R0 rules this specification replaces
+
+[cols="1,4"]
+|===
+|R0 rule |In R1
+
+|BR-02 Minimal diff
+|Extended by BR-16 for structural edits and BR-19 for formatting. Text-only edits still change exactly the lines BR-02 allows.
+
+|BR-03 Untouchable content
+|Headings, simple lists and paragraphs with supported formatting become editable. Everything else stays untouchable (BR-17).
+
+|BR-04 Literal text
+|Typed text still never creates markup. Formatting comes only from toolbar buttons and shortcuts (BR-20).
+
+|BR-09 Empty paragraph
+|Extended by BR-18: an empty paragraph in the editor is never written.
+
+|BR-10 No silent overwrite
+|Refined by BR-26: changes of others in other blocks are merged instead of refused.
+
+|REQ-001, REQ-002
+|Extended: headings, editable paragraphs with formatting and simple lists are shown as formatted text; read-only means "not editable in R1" (<<SUC-07>>).
+
+|REQ-006, M-04
+|Narrowed: M-04 shows only when the document has no editable block and no place where a paragraph can be typed (REQ-051). Every document body has at least one such place, so M-04 remains for documents that consist only of a header.
+
+|REQ-007
+|Replaced by BR-19 and REQ-075: every written block reads back as the editor shows it.
+
+|REQ-008
+|Replaced by REQ-052: pasted line breaks start new paragraphs.
+
+|REQ-014
+|Unchanged: kbd:[Ctrl+S] starts a save only while *Save* is enabled.
+
+|C-07, C-09 (SUC-05)
+|Replaced by C-07, C-09 and the new C-10 of <<SUC-07>>.
+
+|REQ-004
+|Replaced by REQ-050: edits across editable blocks are allowed; edits that touch a read-only block are not.
+
+|REQ-005, M-06
+|Removed: kbd:[Enter] splits a paragraph (REQ-048).
+
+|REQ-044
+|Removed: kbd:[Backspace] and kbd:[Delete] merge blocks at their boundaries (REQ-049).
+|===
+
+== Assumptions
+
+* All R0 assumptions hold.
+* A project holds at most 10,000 documents; larger projects show the first 10,000 (REQ-071).
+* Writers use a keyboard; touch devices are not a target of R1.
+* Limits keep the editor responsive (REQ-082 to REQ-086). They are the product owner's decision of 2026-12-16 and are checked by the performance scenario QS-16.
+
+== Decided questions
+
+[cols="1,4,2"]
+|===
+|ID |Question |Decision
+
+|OQ-R1-1
+|Asciidoctor derives a section's ID from its title (`_my_title`) unless the source sets one. When the writer changes a heading's text, cross references to the old ID break, also from other documents. Should the editor keep the old ID?
+|Yes: the editor writes the old ID as an anchor above the heading (BR-29). Product owner, 2026-12-16.
+
+|OQ-R1-2
+|After a merge, should the editor save the merged text at once, or show it and let the writer save it (review F-01, S-02)?
+|Show it; the writer saves it (BR-26, REQ-072). Product owner, 2026-12-16.
+
+|OQ-R1-3
+|Should a draft of an older revision be merged when the writer returns (review A-05, F-25)?
+|No, not in R1. The draft is refused as in R0 (REQ-023). R3 keeps drafts in Git, where merging them is natural. Product owner, 2026-12-16.
+
+|OQ-R1-4
+|Which limits keep the editor responsive (review A-06, S-06, F-21)?
+|Keystroke to updated display: median at most 50 ms, 99th percentile at most 200 ms in a 1 MiB document. Paste at most 1 MiB and 5,000 lines. A block over 64 KiB is read-only. Undo keeps 200 steps. A merge only for versions up to 2 MiB. Product owner, 2026-12-16.
+|===

@@ -16,14 +16,35 @@ The same terms appear in specification, code and tests.
 |Block
 |A part of the document source with an exact source range: header, heading, paragraph, unsupported block or hidden block.
 
+|Anchor
+|A block the region write-back keeps as it is: a read-only or hidden block, or an unchanged editable block in source order (ADR-007).
+
+|Canonical writer
+|Writes a new or changed unit from its runs in one fixed form and reads it back before it is accepted (VR-15, ADR-008).
+
 |Classifier
-|The rules C-01 to C-09 (SUC-05) that decide the kind of each block and whether a paragraph is plain.
+|The rules C-01 to C-10 (SUC-05, SUC-07) that decide the kind of each block and whether a paragraph is plain.
 
 |Corpus
-|The real AsciiDoc files every CI run round-trips and checks with the oracle: the sources pinned by commit in `corpus/sources.json` (arc42 template, Asciidoctor, docToolchain documentation) plus this repository's documentation, 583 files on 2026-12-16.
+|The real AsciiDoc files every CI run round-trips and checks with the oracle: the sources pinned by commit in `corpus/sources.json` (arc42 template, Asciidoctor, docToolchain documentation) plus this repository's documentation, 596 files on 2026-12-16.
 
 |Document store
 |The port through which the Session loads and saves documents (`DocumentStore`). The API Client implements it with the local backend; in R6 a Git host adapter implements it in the browser (ADR-006).
+
+|Final sequence
+|The blocks of the editor document in order, read-only and hidden blocks by id, editable blocks with their origin id and content; the input of the write-back (SUC-07).
+
+|Inline atom
+|A piece of inline source the editor shows read-only and deletes only as a whole: cross references, attribute references, footnotes and similar macros (BR-23).
+
+|Latest version
+|The content and revision of the file that a conflict answer carries (`latest`, SUC-04 in R1).
+
+|Merge
+|Combining the writer's version and the latest version block by block; it succeeds only if no block was touched by both (SUC-08, BR-26).
+
+|Origin id
+|The id of the block an editable block came from; a hint for the write-back, never needed for correctness (ADR-007).
 
 |Draft
 |Unsaved text the editor keeps in the browser's local storage, keyed by project and path and stored with its base revision, until a save succeeds (REQ-021 to REQ-024). Not to be confused with a saved but unpublished change in Git mode (R3).
@@ -33,6 +54,21 @@ The same terms appear in specification, code and tests.
 
 |Hidden block
 |A block that produces no visible output, such as a comment; not shown, never changed.
+
+|Region
+|The source between two neighbouring anchors; a changed region is written back as one token stream (ADR-007).
+
+|Run
+|Text with the same marks (strong, emphasis, monospace, link, atom) inside a unit (ADR-008).
+
+|Section ID
+|The ID of a heading that cross references use; derived by VR-16 or written explicitly (BR-29).
+
+|Self-check
+|Reading the written source of an edit again; the edit is refused if it does not read back as the editor shows it (BR-19, REQ-075).
+
+|Unit
+|The source between two whitespace characters outside formatted spans, with its runs; a unit without changed runs keeps its bytes (ADR-008).
 
 |Plain paragraph
 |A paragraph without inline markup and without block attributes; the only block type editable in R0.
@@ -59,7 +95,7 @@ The same terms appear in specification, code and tests.
 |Start and end offset and line of a block in the original source.
 
 |Transaction guard
-|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004).
+|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004). From R1 it rejects edits that remove, duplicate or reorder read-only blocks or touch an atom's inside (BR-17, REQ-050).
 
 |Stable port
 |The port the backend uses without `--port`, derived from the project path, so that drafts stay reachable across restarts (REQ-042).

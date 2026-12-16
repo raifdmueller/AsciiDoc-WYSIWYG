@@ -1,0 +1,69 @@
+= ADR-008: Keep the Reader contract a domain model, with inline runs written back unit by unit
+
+[horizontal]
+Status:: Accepted (product owner, 2026-12-16, with the editor rules below)
+Date:: 2026-12-16
+Evidence:: Spike S-7 (0 reader disagreements on 2,413 paragraphs, 12,868 mark edits and 2,745 fuzz sequences without a wrong output, 2,928 text edits identical to R0)
+Risks:: R-13 (arc42 chapter 11), QS-14
+
+== Context
+
+R1 makes bold, italic, monospace and links editable.
+R0's Reader port returns `Block[]` with source ranges; paragraph text is plain.
+ADR-003 escapes typed markup word by word, and `mapWords` aligns plain words.
+Spike S-5 showed that an Asciidoctor-driven reader (tiptap-asciidoc) reads far more constructs and returns ProseMirror JSON.
+The developer's rule stays: a save changes only what the writer touched (G-2, BR-01).
+
+Candidates for the Reader contract:
+
+A. `Block[]` with source ranges; paragraphs and list items carry inline *units*, each with its source range and its *runs* (text with marks). Plain data, no editor types (baseline).
+B. ProseMirror JSON, as tiptap-asciidoc produces it.
+C. The Asciidoctor AST with `sourcemap`, passed to the editor.
+
+== Pugh matrix
+
+[cols="4,1,1,1"]
+|===
+|Criterion |A: blocks with units |B: ProseMirror JSON |C: Asciidoctor AST
+
+|Gives the source bytes of each unchanged unit, so a save keeps them (G-2)
+|0 |-1 |-1
+
+|Keeps the domain model free of the editor engine (ADR-004, layer boundaries)
+|0 |-1 |0
+
+|Lets an Asciidoctor-based reader replace the line-based one later (S-5)
+|0 |+1 |+1
+
+|Runs without a browser and without Asciidoctor in the page (ADR-002)
+|0 |0 |-1
+
+|*Sum*
+|*0* |*-1* |*-1*
+|===
+
+== Decision
+
+The Reader contract stays a domain model (A).
+
+* *Model.* A paragraph's inline content is a list of units. A unit has a source range and runs; a run has text and marks (`strong`, `em`, `code`, `link` with target, `atom` with source). The Editor View maps runs to ProseMirror marks and back; no ProseMirror type crosses the port. An Asciidoctor-based reader later sits behind the same port with an anti-corruption mapping.
+* *Reader.* The line-based reader accepts strong, emphasis and monospace (constrained and unconstrained), `+url[text]+`, `+link:target[text]+`, bare URLs at the start of a word, and the R0 escapes. Inline atoms cover cross references, attribute references, `+{attribute}[text]+` links, footnotes, `kbd:`, `btn:`, `menu:`, `image:`, `pass:` and anchors: they are shown, kept byte for byte and deletable as a whole, never edited. Anything else, including a quote character that opens no span, keeps the paragraph read-only.
+* *Write-back.* `mapWords` aligns units as it aligns words in R0 and regions in ADR-007. A kept unit keeps its bytes; any other unit is written canonically:
+** The mark that runs longest is the outer span.
+** Each span uses the constrained form where the unit reads back the same, else the unconstrained form.
+** `+{empty}+` goes after a link that is followed by anything but a space or punctuation, and between a backtick and a quote.
+** Text is escaped as in ADR-003.
+* *Self-check.* The writer reads its own output back and refuses to write a unit that does not read back as intended. The editor refuses the edit itself and shows hint M-19 (R1 REQ-075); it prevents the known cases with rules such as plain link text. (Amended after the R1 specification review, F-22.)
+* *Editor rules.* Link text is plain text without markup characters; a link starts at a word.
+* *Tests.* The corpus oracle compares the reader's runs with Asciidoctor.js for every accepted paragraph. The writer fuzz set runs in CI next to the adversarial set.
+
+== Consequences
+
+* Good: 85 % of corpus paragraphs become editable instead of 36 %; 53 % of lists instead of 15 % (S-6 rules).
+* Good: text-only edits stay byte-identical to R0; a mark edit changes one line, at most two (S-7).
+* Good: ADR-002 stands: no Asciidoctor in the browser; Asciidoctor remains the test oracle.
+* Bad: the writer of a changed unit normalises its delimiters. A unit written `+**bold**+` that the writer edits comes back as `+*bold*+`.
+* Bad: 15 % of paragraphs stay read-only, mostly for stray quote characters, square brackets and plus signs outside the subset. The product owner accepts this for R1.
+* Bad: link text cannot hold markup characters, and links glued to preceding text cannot be created. Both are editor rules the writer would otherwise refuse. The product owner accepts both.
+* The writer may delete an inline atom as a whole; undo restores it (product owner decision).
+* Bad: atoms are checked by a placeholder approximation; an atom that changes how its neighbours parse is not covered. The adversarial set needs cases for every atom kind.

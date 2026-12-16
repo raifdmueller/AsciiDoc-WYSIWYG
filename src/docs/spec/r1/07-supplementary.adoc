@@ -1,0 +1,267 @@
+= Supplementary specifications
+
+[[entity-model]]
+== Entity model: blocks carry units, units carry runs
+
+The Reader contract stays a domain model of plain data (ADR-008).
+No ProseMirror type crosses the Reader port; the Editor View maps runs to marks and back.
+
+[plantuml, em-02-entity-model, svg]
+----
+@startuml
+!pragma layout smetana
+title EM-02: Entity model R1 (changes to EM-01)
+hide empty methods
+
+package "Editor domain" {
+  abstract class Block {
+    id : String
+    range : SourceRange
+  }
+  class HeadingBlock {
+    level : 0..5
+    marker : "=" | "#"
+    metadata : String [*]
+    editable : Boolean
+    styleFixed : Boolean
+  }
+  class HiddenBlock {
+  }
+  class ParagraphBlock {
+    editable : Boolean
+  }
+  class ListBlock {
+    kind : bulleted | numbered
+  }
+  class ListItem {
+    level : 1..5
+    marker : String
+    range : SourceRange
+  }
+  class Unit {
+    range : SourceRange
+  }
+  class Run {
+    text : String
+  }
+  class Mark {
+    kind : strong | emphasis | monospace | link | atom
+    target : String [0..1]
+    source : String [0..1]
+  }
+  class FinalSequence {
+    writeBack() : String
+  }
+  class FinalItem {
+    origin : Block id [0..1]
+  }
+  class MergeResult {
+    merged : String [0..1]
+    failed : Boolean
+  }
+}
+
+package "API transfer objects" {
+  class DocumentListDto {
+    documents : DocumentEntryDto [*]
+    truncated : Boolean
+  }
+  class DocumentEntryDto {
+    path : String
+  }
+  class ConflictDto {
+    code : CHANGED_ON_DISK | CHANGED_BY_OTHERS
+    message : String
+    latest : VersionDto [0..1]
+  }
+  class VersionDto {
+    content : String
+    revision : String
+  }
+}
+
+Block <|-- HeadingBlock
+Block <|-- ParagraphBlock
+Block <|-- ListBlock
+Block <|-- HiddenBlock
+ListBlock "1" *-- "1..*" ListItem
+HeadingBlock "1" *-- "*" Unit
+ParagraphBlock "1" *-- "*" Unit
+ListItem "1" *-- "*" Unit
+Unit "1" *-- "1..*" Run
+Run "1" o-- "*" Mark
+FinalSequence "1" *-- "*" FinalItem
+FinalItem ..> Block : anchor or origin
+DocumentListDto "1" *-- "*" DocumentEntryDto
+ConflictDto "1" *-- "0..1" VersionDto
+ConflictDto ..> MergeResult : latest feeds
+@enduml
+----
+
+[[state-machine]]
+== The editor session gains merging and switching documents
+
+SM-02 extends SM-01. Unchanged transitions of SM-01 are not repeated.
+
+[plantuml, sm-02-editor-session, svg]
+----
+@startuml
+!pragma layout smetana
+title SM-02: Editor session in R1 (changes to SM-01)
+state Switching : current document stays shown\nand read-only while the chosen one loads
+Clean --> Switching : open another document\n/ set fragment
+Dirty --> Switching : open another document\n[draft stored]\n/ set fragment
+Dirty --> Dirty : open another document\n[draft not stored]\n/ show M-20
+DraftOffered --> Switching : open another document\n/ set fragment
+Blocked --> Switching : open another document\n/ set fragment
+Saving --> Saving : open another document\n/ remember the choice
+Saving --> Switching : save ends in Clean\n[a document was chosen]
+Switching --> Loading : chosen document loaded\n/ replace the editor document
+Switching --> Clean : load failed [was Clean]\n/ show the message, restore fragment
+Switching --> Dirty : load failed [was Dirty]\n/ show the message, restore fragment
+Saving --> Merging : 409 CHANGED_* with latest
+Merging --> Dirty : merge succeeded\n/ show merged text and M-14,\nempty undo history,\nbase revision = latest.revision,\nstore draft
+Merging --> Conflict : merge failed\n/ show M-07
+Saving --> Conflict : 409 CHANGED_* without latest\n/ show M-07
+Merging : text read-only\n"Saving…"
+@enduml
+----
+
+*Open* is disabled in Loading, Conflict, DraftOutdated, Merging and Switching.
+A save that ends in any state but Clean forgets the chosen document; the writer stays on the current one.
+Back and Forward in the browser change the fragment; the editor treats that as "open another document" and, if it cannot switch, restores the fragment.
+Before switching, the editor stores the draft at once instead of waiting up to one second (REQ-021).
+The Loading state of SM-01 then continues as for a newly opened editor (draft offer, Clean).
+
+[[validation-rules]]
+== Validation rules
+
+[cols="1,2,4"]
+|===
+|ID |Subject |Rule
+
+|VR-12
+|Link address
+|Matches `+++^https?://[A-Za-z0-9._~:/?#@!&()%,;=-]+$+++` (scheme case-insensitive), at most 2048 characters, with at most one `#`. Characters that Asciidoctor would read as markup or substitute (`+++\ * ` ^ + ' { } $+++`, the vertical bar, spaces and controls) are refused (M-15). The writer (VR-15) percent-encodes `+_+` and `+~+` (`%5F`, `%7E`), which RFC 3986 treats as the same address, so no `+_+` or `+~+` reaches the source. (Review F-04, S-10.)
+
+|VR-13
+|Link text
+|Not empty after trimming; one line in one block; contains none of `+* _ ` # + { } [ ] < > \ \| ^ ~ @ & = "+`, no `://`, no control characters and no bidirectional control characters (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C).
+
+|VR-14
+|Inline reader
+a|Reads the text of a paragraph, heading or list item from left to right. The text passes if every character is read by one of these rules:
+
+. *R0 escapes* (VR-11): `pass:[++part++]`, `+{plus}+`, `+{empty}+`.
+. *Inline atoms* (BR-23): `+<<…>>+`; `+{name}+` and `+{name}…[text]+`; the macros `+xref:+`, `+footnote:+`, `+kbd:+`, `+btn:+`, `+menu:+`, `+image:+`, `+pass:+`, `+anchor:+` with a target and a bracketed text on one line; `+[[id]]+`; a hard line break (a space and `pass:[+]` at the end of a line).
+. *Links* at the start of a word: `+http(s)://target[text]+`, `+link:target[text]+`, or a bare URL `+https?://+` ending before a space, `+[+`, `+]+`, `+<+` and not with `+,+`, `+.+`, `+?+`, `+!+` or `+)+`. The text passes VR-13. The target contains none of the characters VR-12 refuses, `+_+` and `+~+` included, and at most one `+#+`; otherwise the unit fails, because Asciidoctor would change the target.
+. *Spans:* `+**…**+`, `+__…__+` and ``+``…``+`` anywhere; `+*…*+`, `+_…_+` and `pass:[`…`]` constrained, that is the opening mark follows the start, whitespace or punctuation other than `;`, `:` and `}`, the content starts and ends with a non-space, and the closing mark is not followed by a letter, digit or `_`. Span contents are read by these rules again; a span cannot contain a span of the same kind.
+. *Text:* any character except `+* _ ` + { } [ ] \ # ^ ~ @ \| $+`, a `&` that starts an entity reference, and the pairs `+<<+`, `+>>+`, `+((+`, `+))+`. A backtick next to `'` or `"` fails (curved quotes).
+
+Every rule agrees with Asciidoctor.js 3.0.4 on the pinned corpus (S-7). New corpus revisions and every bug report add cases to the adversarial set.
+
+|VR-15
+|Canonical writer
+a|A new or changed unit is written from its runs:
+
+. The mark that runs longest from the current position is the outer span.
+. Strong is `+*…*+`, emphasis `+_…_+`, monospace `pass:[`…`]`. Each mark uses the constrained form unless the unit then reads back differently (VR-14); then the unconstrained form (`+**…**+`).
+. A link is `+target[text]+` for web targets and `+link:target[text]+` for others; `+target[]+` if the text equals the target. A new or changed web target has `+_+` and `+~+` percent-encoded (VR-12).
+. A link followed in the same unit by anything but a space or `.`, `,`, `;`, `:`, `!`, `?`, `)` gets `+{empty}+` after it.
+. A backtick next to `'` or `"` gets `+{empty}+` between them.
+. Text is escaped per word as in VR-11 rules 1 and 2. Atoms are written as their source.
+
+The writer reads each unit back (VR-14). A unit that does not read back as its runs refuses the edit (REQ-075).
+
+|VR-16
+|Section ID
+a|Derives the ID Asciidoctor gives a heading without an explicit ID:
+
+. No ID if the header sets `:sectids!:`.
+. `idprefix` and `idseparator` come from the header; their defaults are `_` and `_`.
+. The title's display text (marks removed) is lowercased; every character other than a letter, a digit, `-`, `.` and the separator becomes the separator; repeated separators collapse to one; a separator at the end is removed; the prefix is put in front.
+. If the ID is already taken by an earlier section, `_2`, `_3` and so on are appended (with `idseparator` instead of `_` if set).
+
+The ID is *uncertain*, and the heading's text read-only (BR-29), if the title contains an inline atom or a link, if any attribute entry or preprocessor directive appears after the header, or if the source contains `[[`, `[#`, `id=` or `anchor:` text that could claim the same ID.
+VR-16 assumes that no attribute from outside the document (command line, build configuration) changes `idprefix`, `idseparator` or `sectids`.
+A corpus test compares every certain ID with Asciidoctor.js (review A-07, F-16).
+|===
+
+[[message-catalogue]]
+== Message catalogue
+
+All texts comply with BR-06. M-06 is removed; all other R0 messages stay.
+
+[cols="1,4,2"]
+|===
+|ID |Text |Shown for
+
+|M-14
+|Someone else changed other parts of this document meanwhile. Their changes are now included in your text. Please check it and save again.
+|Successful merge (REQ-072)
+
+|M-15
+|Please enter a web address that starts with http:// or https:// and has no spaces or special characters such as * ' { }.
+|Link dialog, VR-12 fails
+
+|M-16
+|Link text cannot contain special characters such as * _ [ ] { }. Please use plain words.
+|Link dialog, VR-13 fails; typing such a character into link text (REQ-059)
+
+|M-17
+|This project contains no documents you can open.
+|Empty document list
+
+|M-18
+|Only the first 10,000 documents of this project are listed. To open another one, ask your administrator for its link.
+|`truncated: true` (REQ-071)
+
+|M-19
+|This change is not possible here yet. Your text stays as it was.
+|Self-check refuses an edit (REQ-075)
+
+|M-20
+|Your unsaved changes could not be kept in this browser. Please save them or keep a copy before you open another document. +
+Action: "Keep a copy of my text"
+|Draft could not be stored before switching (REQ-069, BR-30)
+
+|M-21
+|This text is too long to paste at once. Please paste at most 5,000 lines.
+|Paste over the limit (REQ-083)
+|===
+
+[[keyboard-map]]
+== Keyboard map
+
+The editor handles these keys while the focus is in the editor (REQ-088). kbd:[Cmd] replaces kbd:[Ctrl] on macOS. The editor suppresses the browser's own meaning of every shortcut it uses, where the browser allows it; where it does not (kbd:[Ctrl+Shift+M] in Firefox), the toolbar button remains.
+
+[cols="2,5"]
+|===
+|Key |Effect
+
+|kbd:[Enter] |Split or insert a block (REQ-048, REQ-064).
+|kbd:[Shift+Enter] |As kbd:[Enter]; R1 creates no hard line breaks.
+|kbd:[Backspace], kbd:[Delete] |Delete a character, a selection or a whole inline atom; join blocks at their boundaries (REQ-049, REQ-061, REQ-067).
+|kbd:[Ctrl+Backspace], kbd:[Ctrl+Delete] |Delete a word, with the rules of kbd:[Backspace] and kbd:[Delete] at block boundaries.
+|kbd:[Tab], kbd:[Shift+Tab] |Indent and outdent in lists (REQ-065); elsewhere the browser's focus movement.
+|kbd:[Esc] |Leave the editor's key handling, so the next kbd:[Tab] moves the focus on.
+|kbd:[Ctrl+B], kbd:[Ctrl+I], kbd:[Ctrl+Shift+M] |Bold, Italic, Monospace (REQ-058).
+|kbd:[Ctrl+K] |Link (REQ-059).
+|kbd:[Ctrl+Z], kbd:[Ctrl+Y], kbd:[Ctrl+Shift+Z] |Undo, Redo (REQ-062).
+|kbd:[Ctrl+S] |Save (R0 REQ-014).
+|kbd:[Ctrl+O] |Open (REQ-068).
+|kbd:[Ctrl+X], kbd:[Ctrl+C], kbd:[Ctrl+V] |Cut and copy as plain text; cut follows the rules of kbd:[Delete] on the selection; paste follows REQ-052.
+|Drag and drop |Ignored, also inside the document (R0 REQ-009).
+|Input method composition |Takes effect when the composition ends, as one edit.
+|===
+
+.Fixed labels added in R1
+`Open`, `Find a document`, `Undo`, `Redo`, `Normal text`, `Heading 1` to `Heading 5`, `Bold`, `Italic`, `Monospace`, `Link`, `Web address`, `Link text`, `Remove link`, `OK`, `Cancel`, `Bulleted list`, `Numbered list`, `Empty paragraphs are not saved.`, `This part cannot be edited yet.`
+
+[[openapi]]
+== Interface contract: OpenAPI
+
+[source,yaml]
+----
+include::api/openapi.yaml[]
+----

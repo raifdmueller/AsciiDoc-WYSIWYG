@@ -1,0 +1,216 @@
+= Requirements in EARS syntax make R1 behaviour testable
+
+EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcut.
+
+== Editor: structure
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-048
+|When the writer presses kbd:[Enter] in an editable paragraph or heading, the editor shall split the block at the cursor. The part before the cursor keeps the block's kind; the part after it becomes a paragraph. At the end of a block, the new part is an empty paragraph. At the start of a non-empty block, the editor shall instead insert an empty paragraph before the block, which keeps its kind.
+|UC-03 1, 1a, 1b; BR-16
+
+|REQ-049
+|When the writer presses kbd:[Backspace] at the start or kbd:[Delete] at the end of an editable block, the editor shall join the two blocks into the first one, if they are neighbours (BR-17) and each is an editable paragraph, heading or list item. A paragraph joined to a list joins its last item. The editor shall leave the document unchanged and show M-05 if the join would remove a heading with block metadata or break BR-24. Otherwise the document stays unchanged.
+|UC-03 6, 6a, 6b, 7a
+
+|REQ-050
+|If an edit would change, remove or move a read-only or hidden block or an inline atom's inside, then the editor shall leave the document unchanged and show hint M-05. An edit across several editable blocks that are neighbours (BR-17) replaces the selection and joins the remaining parts, with the limits of REQ-049.
+|UC-03 1c, 1d; BR-17; replaces R0 REQ-004
+
+|REQ-051
+|The editor shall let the writer place the cursor before the first block, after the last block, in an empty document body, and between two shown blocks that are not both editable text blocks or that a hidden block separates. When the writer types there, the editor shall create a paragraph at that place, directly before the next shown block (after any hidden blocks of the gap), or at the end of the document.
+|UC-03 1e
+
+|REQ-052
+|When the writer pastes, the editor shall insert the clipboard's plain text. It first turns `\r\n` and `\r` into line breaks, treats U+0085, U+2028, U+2029, vertical tab and form feed as line breaks, drops other control characters and the bidirectional control characters of VR-13. In a paragraph, the first line goes at the cursor, each further non-empty line becomes a new paragraph, and the text after the cursor follows the last pasted line. In a list item, further lines become items of the same level. In a heading or in link text, the lines are joined with spaces. Formatting from the clipboard is dropped; dropped content stays ignored (REQ-009).
+|UC-03 3b; BR-20; replaces R0 REQ-008; review S-09, F-17
+
+|REQ-053
+|While a paragraph is empty, the editor shall show the placeholder "Empty paragraphs are not saved." in it.
+|UC-03 3a; BR-18
+
+|REQ-054
+|When an edit leaves two blocks with the same origin id, the editor shall treat the later one as a new block.
+|ADR-007; BR-16
+
+|REQ-055
+|The editor shall offer a style menu with "Normal text" and "Heading 1" to "Heading 3" (`==` to `====`). Choosing a style turns the paragraph or heading at the cursor into a paragraph or a heading of that level; a paragraph of several lines becomes a heading of one line. A heading of level 4 or 5 shows "Heading 4" or "Heading 5" as its current style. In a list item, the style menu is disabled.
+|UC-03 4, 5, 5a
+
+|REQ-056
+|The style menu shall disable every level, and "Normal text", that would create a new break of BR-24 for the heading or the heading after it.
+|UC-03 4a; BR-24
+
+|REQ-057
+|The editor shall show the document title, two-line headings and headings with closing markers read-only, and disable the style menu for them and for headings with block metadata. For a heading whose only metadata is an anchor line, the menu offers the heading levels but not "Normal text" (BR-29).
+|UC-03 4b, 4c; C-07, C-07b; BR-29
+
+|REQ-080
+|When the editor writes back a heading whose text the writer changed, it shall add the anchor line of BR-29 if BR-29 applies.
+|UC-03 3c; BR-29
+|===
+
+== Editor: limits and safety
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-081
+|The editor shall never render a link target as a navigable element (`a[href]`, `src`, `action`). A link shows as styled text; its target appears as a tooltip set as a text attribute.
+|BR-21; threat T-017; review S-01, A-11
+
+|REQ-082
+|The editor shall update the display within 50 ms (median) and 200 ms (99th percentile) of a keystroke in a 1 MiB document of the test corpus, the self-check included.
+|QS-16; decision OQ-R1-4; review A-06
+
+|REQ-083
+|If the writer pastes more than 1 MiB or more than 5,000 lines, then the editor shall leave the document unchanged and show M-21.
+|REQ-052; decision OQ-R1-4; review S-06
+
+|REQ-084
+|The editor shall show a paragraph, heading or list whose source is larger than 64 KiB read-only.
+|SUC-07 C-07, C-09, C-10; decision OQ-R1-4
+
+|REQ-085
+|The editor shall keep at most the last 200 edits in its undo history.
+|BR-28; decision OQ-R1-4
+
+|REQ-086
+|If the loaded, the written or the latest version is larger than 2 MiB, then the editor shall not merge and shall continue as in REQ-073.
+|SUC-08; decision OQ-R1-4
+
+|REQ-087
+|The editor shall insert document content, link targets, tooltips and file names into the page only as text nodes or as attributes set through the DOM API, never as HTML. It shall build the folder tree with keys that cannot collide with object properties (for example a `Map`).
+|Extends R0 REQ-043; threat T-007; review S-07
+
+|REQ-088
+|The editor shall handle the keys of the keyboard map (chapter 7) as listed there.
+|UC-03 to UC-06; review F-24
+|===
+
+== Editor: formatting
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-058
+|When the writer chooses Bold (kbd:[Ctrl+B]), Italic (kbd:[Ctrl+I]) or Monospace (kbd:[Ctrl+Shift+M]), the editor shall apply the formatting to the selection, or remove it if the whole selection has it already. Without a selection, the formatting applies to the text typed next. While the cursor or selection touches link text, these controls are disabled (BR-22).
+|UC-04 1–3, 1a, 2a, 2b; BR-22
+
+|REQ-059
+|When the writer chooses Link (kbd:[Ctrl+K]), the editor shall extend the selection to the start of its first word and ask for the web address; without a selection, it shall ask for the link text too. Inside an existing link, it shall show the address for editing and offer "Remove link". The link is applied only if the address passes VR-12 and the text passes VR-13; otherwise the dialog stays open with M-15 or M-16. Applying a link removes other formatting from its text. Link is disabled while the selection spans several blocks or contains an inline atom. Typing a character that VR-13 forbids inside link text is refused with hint M-16.
+|UC-04 4–7, 4a–4d, 6a–6c, 7a, *c; BR-21, BR-22
+
+|REQ-060
+|When Bold, Italic or Monospace applies to a selection that contains an inline atom, the editor shall apply it around the whole atom.
+|BR-23
+
+|REQ-061
+|The editor shall show an inline atom as a read-only piece with its source text and the tooltip "This part cannot be edited yet.". kbd:[Backspace] directly after it and kbd:[Delete] directly before it remove the whole atom; typing inside it shows hint M-05.
+|UC-04 *a, *b; BR-23
+
+|REQ-062
+|When the writer chooses Undo (kbd:[Ctrl+Z]) or Redo (kbd:[Ctrl+Y] or kbd:[Ctrl+Shift+Z]), the editor shall undo or redo the last edit, including structure and formatting changes. Undo and Redo are disabled when there is nothing to undo or redo. The history keeps the last 200 edits (REQ-085).
+|UC-01 in R1 step 4; BR-28
+|===
+
+== Editor: lists
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-063
+|When the writer chooses Bulleted list or Numbered list, the editor shall turn the selected paragraphs into items of that kind at level 1, or turn the selected items back into paragraphs if they are already items of that kind. Selected items of the other kind change their kind together with their nested items; the list splits around them, with `//-` separators (BR-25).
+|UC-05 1, 2, 1a–1c
+
+|REQ-064
+|When the writer presses kbd:[Enter] in a list item, the editor shall split it into two items at the same level; nested items stay with the second item. At the start of a non-empty item, it shall insert an empty item before it. In an empty item at level 1, it shall end the list and turn the item into a paragraph; in an empty nested item, it shall outdent the item by one level. A new item takes the spacing of the list: a blank line before it only if the items around it have one.
+|UC-05 3, 4, 7, 8, 7a
+
+|REQ-065
+|While the cursor is in a list item, kbd:[Tab] shall indent the item by one level and kbd:[Shift+Tab] outdent it, keeping each item at most one level deeper than the item before it and at most five levels deep. Nested items move with their item. kbd:[Shift+Tab] at level 1 turns the item into a paragraph and its nested items into a list after it, starting at level 1. Outside lists, both keys keep their browser meaning; kbd:[Esc] followed by kbd:[Tab] always leaves the editor.
+|UC-05 5, 6, 5a, 5b; BR-25
+
+|REQ-066
+|When two lists of the same kind become neighbours, or only empty blocks or a `//-` separator line lie between them, the editor shall join them into one list and remove the separator. When two lists of different kinds become neighbours, the editor shall keep them apart as BR-25 describes. A comment other than `//-`, or any other hidden block, keeps lists apart as it is.
+|UC-05 8a
+
+|REQ-067
+|When the writer presses kbd:[Backspace] at the start of a list item, the editor shall outdent a nested item by one level and turn an item at level 1 into a paragraph, with the rules of REQ-065 for nested items. kbd:[Delete] at the end of the last item joins the next paragraph into it (REQ-049).
+|UC-05 *a, *b
+|===
+
+== Editor: opening documents
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-068
+|When the writer chooses Open (kbd:[Ctrl+O]), the editor shall show the documents of <<SUC-06>> as a folder tree, folders first, then documents, each sorted by name. Folders are collapsed except those leading to the current document; documents with a draft are marked "Unsaved changes"; a filter field shows only listed documents whose path contains the typed text, ignoring case, and opens the folders that lead to them. The tree can be used with the keyboard alone.
+|UC-06 1–4, 3c, 4a
+
+|REQ-069
+|When the writer selects a document in the tree or goes Back or Forward in the browser, the editor shall follow SM-02: wait for a running save to end, store unsaved text as a draft at once, load the chosen document while the current one stays shown, and replace the current document only when the chosen one has loaded. If the draft cannot be stored, it shall stay on the current document and show M-20 (BR-30). If the chosen document cannot be loaded, it shall show the message of UC-01 2a to 2d and keep the current document.
+|UC-06 5, 5a–5d; SM-02; review F-10, S-03
+
+|REQ-070
+|When the editor opens a document from the tree, it shall set the address fragment to `doc=` followed by the path encoded with `encodeURIComponent`, and add a browser history entry, so that a reload opens the same document and Back opens the previous one.
+|UC-06 postconditions; review S-08
+
+|REQ-071
+|If the backend returns `truncated: true`, then the editor shall show M-18 above the tree.
+|UC-06 3b
+|===
+
+== Editor: saving and merging
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-072
+|When a save ends with `409 CHANGED_ON_DISK` or `409 CHANGED_BY_OTHERS` and the answer carries `latest`, the editor shall merge (<<SUC-08>>). If the merge succeeds, it shall show the merged document as editable text with unsaved changes, show M-14, take `latest` as its new base and base revision, start an empty undo history and store the merged text as the draft. The writer saves it as any other change.
+|UC-01 in R1 8a1; BR-26, BR-28
+
+|REQ-073
+|If the merge fails or the answer carries no `latest`, then the editor shall continue as in R0 for the conflict (M-07, SM-01).
+|UC-01 in R1 8a2; BR-10
+
+|REQ-074
+|While the editor merges, it shall keep the text read-only and show "Saving…".
+|SM-02
+
+|REQ-075
+|When an edit's written-back source fails the self-check of <<SUC-07>>, the editor shall refuse the edit, so the document stays as it was before it, and show hint M-19.
+|UC-01 in R1 4i; BR-19; review F-09
+
+|REQ-076
+|The editor shall show a toolbar with Open, Save, Undo, Redo, the style menu, Bold, Italic, Monospace, Link, Bulleted list and Numbered list. Each control has a tooltip with its name and shortcut and shows whether its formatting applies at the cursor.
+|UC-03 to UC-06
+
+|REQ-077
+|While the cursor is in a read-only block or the text is read-only (SM-02), the editor shall disable the style menu and the formatting and list controls. It shall disable Open in the states SM-02 names.
+|BR-17; SM-02
+|===
+
+== Backend
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-078
+|When the backend answers a save with `409 CHANGED_ON_DISK` or `409 CHANGED_BY_OTHERS`, it shall include `latest` with the current content and revision of the file, read by the same function as `GET /api/v1/document`, unless <<SUC-04-R1>> says it is absent.
+|SUC-04 in R1; ADR-009
+
+|REQ-079
+|The backend shall answer `GET /api/v1/documents` as in <<SUC-06>>, returning at most 10,000 paths.
+|SUC-06; BR-27
+|===

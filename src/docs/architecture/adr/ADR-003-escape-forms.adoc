@@ -1,7 +1,7 @@
 = ADR-003: Escape typed markup characters with passthrough per word
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16; R0 builds on it)
 Date:: 2026-12-15
 Evidence:: link:../spikes/S-1-source-preserving-asciidoc.adoc[Spike S-1]
 Closes:: VR-11 (open item of the R0 spec)

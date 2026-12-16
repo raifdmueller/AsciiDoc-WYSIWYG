@@ -1,7 +1,7 @@
 [[section-runtime-view]]
 = Runtime view
 
-The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification] cover every alternative and error path.
+The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification] and AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] cover every alternative and error path. Sequence diagrams for opening from the tree, a structural save with its self-check and the merge follow with their stories (R1 specification review, A-21).
 
 == Start the backend and open a document
 

@@ -87,3 +87,38 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.
 Tests replace the adapter with an in-memory fake (chapter 8.3).
 Browser and backend share TypeScript code only through `shared/`: DTO types generated from the OpenAPI contract. The backend does not classify documents in R0, so the Document Model stays in the browser.
+
+== R1 adds building blocks inside the browser and one endpoint
+
+This chapter describes the code as built (R0). The R1 specification adds the following blocks; each story updates the Bausteinsicht model (`model/architecture.jsonc`) and this chapter when it builds its block (R1 specification review, A-20).
+
+[cols="1,3,1"]
+|===
+|Block |Responsibility |Place
+
+|Inline Reader and Canonical Writer
+|Reads units and runs, writes changed units canonically and reads them back (ADR-008, VR-14, VR-15).
+|`web/src/model/`
+
+|Region Writer
+|Builds the final sequence and writes back changed regions between anchors (ADR-007, SUC-07).
+|`web/src/model/`
+
+|Merge
+|Merges the writer's version with the latest version block by block (ADR-009, SUC-08).
+|`web/src/model/`
+
+|Section IDs
+|Derives section IDs for the anchor line (VR-16, BR-29).
+|`web/src/model/`
+
+|Toolbar, Commands, Folder Tree
+|Style menu, formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06).
+|`web/src/`
+
+|Document List
+|`GET /api/v1/documents` in the HTTP API and a `list` call of the `WorkingCopy` port (SUC-06).
+|`backend/src/`
+|===
+
+The pure functions sit in `web/src/model/` with their own tests; the Session stays a thin orchestrator of SM-02 (A-15). The `DocumentStore` port gains `list()` and an optional `latest` in its conflict outcome (R-14, A-10).

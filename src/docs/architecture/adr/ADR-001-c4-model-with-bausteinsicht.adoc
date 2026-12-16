@@ -1,7 +1,7 @@
 = ADR-001: Maintain the C4 model with Bausteinsicht
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16; R0 builds on it)
 Date:: 2026-12-15
 
 == Context

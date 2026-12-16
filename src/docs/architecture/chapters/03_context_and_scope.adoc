@@ -29,12 +29,12 @@ plantuml::generated/context.puml[target=bs-context,format=svg]
 |New commits of others (fetch).
 |The writer's commit (push).
 
-|docToolchain (from R1)
+|docToolchain (planned, separate contribution)
 |Starts the backend from a task.
 |—
 |===
 
-Dashed arrows are planned for R1. The browser-only mode of R6 talks to the Git host directly; it is not modelled yet (chapter 11, R-04).
+Dashed arrows are planned for a later release; the docToolchain task is a separate contribution to docToolchain (decision 2026-12-16). The browser-only mode of R6 talks to the Git host directly; it is not modelled yet (chapter 11, R-04).
 
 == Technical context: one HTTP API, one command line, Git
 

@@ -1,6 +1,7 @@
 = Spike S-2: Editor engine for the R0 editing rules
 :toc: left
 :icons: font
+:experimental:
 
 [horizontal]
 Status:: Done (2026-12-15)

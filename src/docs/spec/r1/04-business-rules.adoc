@@ -1,0 +1,84 @@
+= Business rules keep structure and formatting honest
+
+The R0 rules BR-01 to BR-15 stay in force, with the changes listed in chapter 1.
+
+[cols="1,2,4,1"]
+|===
+|ID |Name |Rule |Verified by
+
+|[[BR-16]]BR-16
+|Local structural diff
+|A save changes only the lines between the nearest unchanged blocks around each change (ADR-007). Within those lines, a line whose units are all kept stays byte-identical (BR-05). A split ends the first block's line at the cursor, drops the whitespace at the cut, and starts the second block on a new line after one blank line. A join removes the blank lines between the two blocks and keeps the second block's lines as they are, so the joined text reads with one space at the join; the editor shows that space. A new paragraph adds its lines and one blank line before it (after it, if it is the first block of the body). A deleted block takes its lines and the run of blank lines before it; the first block of the body takes the run after it.
+|round-trip-r1.feature, structure-text.feature
+
+|[[BR-17]]BR-17
+|Fixed read-only blocks
+|Editing never removes, duplicates or reorders a read-only block (unsupported, hidden, header, read-only heading, paragraph or list). Its bytes stay identical. Two editable blocks are *neighbours* only if no read-only block, hidden ones included, lies between them in the source; joins (REQ-049) and edits across blocks (REQ-050) need neighbours. The one exception is a list separator line `//-` that the editor itself manages (BR-25).
+|structure-text.feature
+
+|[[BR-18]]BR-18
+|Empty blocks vanish
+|An empty paragraph, heading or list item in the editor is not written. The blank lines around it follow BR-16. A heading with block metadata (C-06) cannot become empty: the edit is refused with M-05, because its metadata would lose its block. Lists of the same kind that only empty blocks separate are one list (REQ-066). (Decision of the product owner, 2026-12-16, ADR-007.)
+|structure-text.feature
+
+|[[BR-19]]BR-19
+|Honest formatting
+|A unit whose runs are unchanged keeps its bytes. A changed or new unit is written canonically (VR-15). The editor accepts only edits whose source reads back exactly as it shows the document: same blocks, levels, texts, marks and block metadata, ignoring empty blocks (BR-18). An edit that fails this check is refused at once (REQ-075), so the editor never shows text it could not save.
+|format-text.feature, round-trip-r1.feature
+
+|[[BR-20]]BR-20
+|Literal typing
+|Typed and pasted text appears literally, as in BR-04. Formatting, headings and lists come only from toolbar buttons, the style menu and shortcuts; the editor never turns typed characters such as `+*+`, `+#+` or `+-+` into formatting.
+|format-text.feature
+
+|[[BR-21]]BR-21
+|Web links only
+|New and changed link targets start with `http://` or `https://` and pass VR-12. Existing links with other targets (`link:` with a relative path) keep their target; the writer can change their text and remove them. The editor never makes a link target navigable (REQ-081).
+|format-text.feature
+
+|[[BR-22]]BR-22
+|Plain link text
+|Link text contains none of the characters of VR-13, lies in one block, has no other formatting and contains no inline atom, and a link starts at the start of a word. (Decision of the product owner, 2026-12-16, ADR-008.)
+|format-text.feature
+
+|[[BR-23]]BR-23
+|Inline atoms
+|Cross references, attribute references, footnotes, `kbd:`, `btn:`, `menu:`, `image:`, `pass:` and anchor macros, and hard line breaks are inline atoms. They keep their bytes, can be deleted as a whole and are never edited. (Decision of the product owner, 2026-12-16.)
+|format-text.feature
+
+|[[BR-24]]BR-24
+|Section sequence
+|A heading's level is at most one deeper than the level of the heading before it. No edit may create a new violation: the style menu offers only levels that keep this true for the heading and the heading after it, and *Normal text*, a join or a deletion that would leave the next heading too deep is refused with M-05. Violations that the loaded document already has are left alone. Level 1 is `==`; the document title (`=`) stays read-only.
+|structure-text.feature
+
+|[[BR-25]]BR-25
+|List markers
+|A kept item keeps its marker bytes. A new or re-levelled item gets the marker of its list kind and level: bulleted `*` repeated level times, except that a list whose first marker is `-` keeps `-` at level 1; numbered `.` repeated level times. A list split off another list uses that list's markers. Lists have at most five levels. Two neighbouring lists of different kinds are separated by the line `//-` with a blank line before and after it, because Asciidoctor would otherwise nest the second list in the first. The editor adds this line when two lists of different kinds become neighbours and removes a `//-` line between two lists that it joins (REQ-066). The first item of a list is at level 1; an edit that would leave a deeper first item, or an item more than one level deeper than the item before it, moves the following items up with it (REQ-065).
+|edit-list.feature
+
+|[[BR-26]]BR-26
+|Merge by block
+|When a save finds that the document changed meanwhile, the editor merges only if no block of the loaded version was *touched* by both the writer and someone else, with different changes (SUC-08 defines touched: a change in the blank lines between two blocks or an insertion between them touches both). The merged document contains every change of both sides, in order, and each block reads as in the version that changed it. The writer sees the merged document and saves it; the editor never saves merged text on its own (decision of the product owner, 2026-12-16). Otherwise BR-10 applies.
+|auto-merge.feature
+
+|[[BR-27]]BR-27
+|Listed documents
+|The document list shows only files that Git tracks, that satisfy BR-15 and VR-01 to VR-04, whose path is valid UTF-8 without C1 controls, line or paragraph separators, and has no segment starting with `.`. BR-27 hides files; it is not an access control: BR-15 alone decides what may be opened.
+|open-from-tree.feature
+
+|[[BR-28]]BR-28
+|Undo history
+|Undo and redo cover the last 200 edits since the document was loaded, also across saves. Loading a document, also the latest version, and a merge (REQ-072) start an empty history. The history is not part of the draft.
+|structure-text.feature
+
+|[[BR-29]]BR-29
+|Stable section IDs
+|When the writer changes the text of a heading that keeps being a heading and has no explicit ID, the editor writes `+[[old-id]]+` on its own line directly above the heading line, below any other metadata lines. `old-id` is the ID derived by VR-16 from the loaded text. The anchor makes the ID explicit, so later text changes add nothing. A heading whose text returns to the loaded text gets no anchor line. If VR-16 cannot derive the ID with certainty, the heading's text is read-only. An anchor-only metadata line does not fix the heading's style: its level can change, but it cannot become *Normal text*. (Decision of the product owner, 2026-12-16, OQ-R1-1; review A-07, F-16.)
+|structure-text.feature
+
+|[[BR-30]]BR-30
+|No text lost by switching
+|Opening another document never discards text that is neither saved nor stored as a draft. If the draft cannot be stored, the editor stays on the current document (REQ-069). (Review S-03.)
+|open-from-tree.feature
+
+|===

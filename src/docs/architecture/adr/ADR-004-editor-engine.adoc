@@ -1,7 +1,7 @@
 = ADR-004: Build the browser editor with ProseMirror and TypeScript
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16; R0 builds on it)
 Date:: 2026-12-15
 Evidence:: link:../spikes/S-2-editor-engine.adoc[Spike S-2]
 Risks:: R-01 (arc42 chapter 11)

@@ -9,22 +9,22 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-001-c4-model-with-bausteinsicht.adoc[ADR-001]
 |Maintain the C4 model with Bausteinsicht.
-|Proposed
+|Accepted
 |Bausteinsicht evaluation, link:evaluation/bausteinsicht-findings.md[findings]
 
 |link:adr/ADR-002-line-based-classifier.adoc[ADR-002]
 |Classify AsciiDoc with an own line-based classifier; use Asciidoctor as test oracle.
-|Proposed
+|Accepted
 |Spike S-1
 
 |link:adr/ADR-003-escape-forms.adoc[ADR-003]
 |Escape typed markup characters with passthrough per word.
-|Proposed
+|Accepted
 |Spike S-1
 
 |link:adr/ADR-004-editor-engine.adoc[ADR-004]
 |Build the browser editor with ProseMirror and TypeScript.
-|Proposed
+|Accepted
 |Spike S-2
 
 |link:adr/ADR-005-backend-single-binary.adoc[ADR-005]
@@ -34,6 +34,21 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-006-git-access-via-cli.adoc[ADR-006]
 |Access Git through the `git` command line behind a Working Copy port.
-|Proposed
+|Accepted
 |Review 2026-12-15 (SEC-01), spike S-3 before R3
+
+|link:adr/ADR-007-edit-model.adoc[ADR-007]
+|Write structural edits back by regions between anchors, with block ids as hints.
+|Accepted
+|Spike S-6
+
+|link:adr/ADR-008-inline-model-and-reader-contract.adoc[ADR-008]
+|Keep the Reader contract a domain model, with inline runs written back unit by unit.
+|Accepted
+|Spike S-7
+
+|link:adr/ADR-009-merge-in-the-editor.adoc[ADR-009]
+|Merge concurrent changes in the editor, block by block.
+|Accepted
+|Issue #18, specification R1 (SUC-08)
 |===

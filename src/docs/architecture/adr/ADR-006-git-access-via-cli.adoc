@@ -1,7 +1,7 @@
 = ADR-006: Access Git through the `git` command line behind a Working Copy port
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16; R0 builds on it)
 Date:: 2026-12-15
 Evidence:: Spike S-4 (process start and argument passing), review 2026-12-15 (ARCH-04, SEC-01, SEC-05, SEC-10)
 Risks:: R-04 (arc42 chapter 11), threat T-013

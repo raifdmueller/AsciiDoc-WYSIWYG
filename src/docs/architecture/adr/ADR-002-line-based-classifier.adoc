@@ -1,7 +1,7 @@
 = ADR-002: Classify AsciiDoc with an own line-based classifier; use Asciidoctor as test oracle
 
 [horizontal]
-Status:: Proposed
+Status:: Accepted (product owner, 2026-12-16; R0 builds on it)
 Date:: 2026-12-15
 Evidence:: link:../spikes/S-1-source-preserving-asciidoc.adoc[Spike S-1], link:../spikes/S-5-tiptap-asciidoc.adoc[Spike S-5]
 Revisit:: When R1 adds formatted text or lists, or R2 renders read-only blocks; both need Asciidoctor in the browser.
