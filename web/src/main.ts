@@ -20,6 +20,7 @@ const el = {
   editor: document.getElementById("editor")!,
   status: document.getElementById("status")!,
   save: document.getElementById("save") as HTMLButtonElement,
+  copy: document.getElementById("copy") as HTMLButtonElement,
 };
 let editor: EditorView | null = null;
 
@@ -29,6 +30,18 @@ el.form.addEventListener("submit", async (event) => {
   if (path === "") return;
   document.body.dataset.state = "loading";
   render(await session.open(path));
+});
+
+// REQ-018: the writer keeps the written-back source as a file.
+el.copy.addEventListener("click", () => {
+  const copy = session.copy();
+  if (copy === null) return;
+  const url = URL.createObjectURL(new Blob([copy.content], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = copy.fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 // REQ-013: leaving the page with unsaved changes asks for confirmation.
@@ -43,6 +56,7 @@ render(await session.start(launch.token, launch.doc));
 function showDirty(dirty: boolean) {
   el.status.textContent = dirty ? "Unsaved changes" : "";
   el.save.disabled = !dirty;
+  el.copy.hidden = !dirty;
 }
 
 function render(state: ViewState) {

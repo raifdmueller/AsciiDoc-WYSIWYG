@@ -46,7 +46,7 @@ jobs:
       - name: Browser tests in ${{ matrix.browser }}
         env:
           BROWSER: ${{ matrix.browser }}
-        run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts
+        run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts e2e/keep-copy_test.ts
 
   build:
     needs: test

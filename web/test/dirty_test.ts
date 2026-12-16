@@ -26,6 +26,27 @@ Deno.test("REQ-012: typing the loaded text back makes the document unchanged", a
   assertEquals(s.openDocument!.edits.size, 0);
 });
 
+Deno.test("round-trip.feature: Typing and reverting leaves the document unchanged", async () => {
+  const s = await opened();
+  assertEquals(s.edit(new Map([[0, "First paragraph. again"]])), true);
+  assertEquals(s.edit(new Map([[0, "First paragraph."]])), false);
+});
+
+Deno.test("round-trip.feature: Whitespace between words is not content (REQ-012)", async () => {
+  const s = await opened();
+  assertEquals(s.edit(new Map([[0, " First  paragraph. "]])), false);
+  assertEquals(s.copy()!.content, "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n");
+});
+
+Deno.test("REQ-018: the copy is the written-back source, named like the document", async () => {
+  const store = new FakeStore();
+  store.files.set("docs/guide.adoc", "Old text.\n");
+  const s = new Session(store);
+  await s.start("tok", "docs/guide.adoc");
+  s.edit(new Map([[0, "New *text*."]]));
+  assertEquals(s.copy(), { fileName: "guide.adoc", content: "New ++*text*.++\n" });
+});
+
 Deno.test("SM-01: opening another document starts clean", async () => {
   const s = await opened();
   s.edit(new Map([[0, "Changed."]]));

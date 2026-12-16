@@ -6,6 +6,7 @@ import type { DocumentStore, LoadOutcome } from "./document-store.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
+import { writeBack } from "./model/serializer.ts";
 import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 export type ViewState =
@@ -26,6 +27,14 @@ export interface OpenDocument {
   blocks: Block[];
   /** Paragraph texts that differ from the loaded text, by block id. */
   edits: Map<number, string>;
+  /** The source as it would be saved now (SUC-05 writing back). */
+  written: string;
+}
+
+/** REQ-018: what "Keep a copy of my text" downloads. */
+export interface DocumentCopy {
+  fileName: string;
+  content: string;
 }
 
 const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], MessageId> = {
@@ -48,9 +57,15 @@ export class Session {
     return this.current;
   }
 
-  /** SM-01 Clean <-> Dirty (REQ-010, REQ-012). */
+  /** SM-01 Clean <-> Dirty: unsaved means the written-back source differs (REQ-010, REQ-012). */
   get isDirty(): boolean {
-    return (this.current?.edits.size ?? 0) > 0;
+    return this.current !== null && this.current.written !== this.current.source;
+  }
+
+  /** REQ-018: the written-back source, named like the document. */
+  copy(): DocumentCopy | null {
+    if (this.current === null) return null;
+    return { fileName: this.current.path.split("/").pop()!, content: this.current.written };
   }
 
   /** UC-01 step 4: records the current paragraph texts; returns whether the document is unsaved. */
@@ -63,6 +78,7 @@ export class Session {
       if (text === block.text) doc.edits.delete(id);
       else doc.edits.set(id, text);
     }
+    doc.written = writeBack(doc.source, doc.blocks, doc.edits);
     return this.isDirty;
   }
 
@@ -90,7 +106,7 @@ export class Session {
     }
     const { content, revision } = outcome.document;
     const blocks = this.reader.read(content);
-    this.current = { path, revision, source: content, blocks, edits: new Map() };
+    this.current = { path, revision, source: content, blocks, edits: new Map(), written: content };
     const view = toViewBlocks(content, blocks);
     const state: ViewState = {
       kind: "document",
