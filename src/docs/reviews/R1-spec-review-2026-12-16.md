@@ -88,7 +88,7 @@ No finding was rejected. Three needed a product decision (below). The rest were 
 | ATAM A-20 chapter 5 lacks R1 | drift | Fixed in text; each story updates the Bausteinsicht model when it builds its block; checked in #35 |
 | ATAM A-21 chapter 6 | drift | R1 activity diagrams linked; sequence diagrams follow with their stories |
 | ATAM A-22 chapter 8 | drift | Fixed: threats, mitigations, error handling, source preservation, wording, test concept; glossary in chapter 12 |
-| ATAM A-23 ADR status | drift | ADR-007 and ADR-008 amended. ADR-001 to ADR-004 and ADR-006 are still "Proposed" although R0 builds on them: question to the product owner |
+| ATAM A-23 ADR status | drift | ADR-007 and ADR-008 amended. ADR-001 to ADR-004 and ADR-006 accepted by the product owner, 2026-12-16 |
 | ATAM A-24 chapters 1.1, 3, 7 | drift | Fixed |
 | ATAM A-25 code against spec | drift | Expected: R1 is not built yet; the stories replace the R0 guards |
 
