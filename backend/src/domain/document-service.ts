@@ -1,6 +1,6 @@
 /** Document Service, the domain core (arc42 chapter 5): SUC-03 load and SUC-04 save. */
 import { checkDocumentPath } from "./document-path.ts";
-import type { SavingWorkingCopy, Snapshot, WorkingCopy } from "./working-copy.ts";
+import type { SavingWorkingCopy, Snapshot } from "./working-copy.ts";
 import { WorkingCopyFailure } from "./working-copy.ts";
 
 /** VR-05, decision 2026-12-16. */
@@ -24,6 +24,7 @@ export type SaveError =
   | "WORKING_COPY_NOT_READY"
   | "REMOTE_REJECTED"
   | "REMOTE_UNREACHABLE"
+  | "BUSY"
   | "INTERNAL";
 
 export type SaveResult =
@@ -36,7 +37,12 @@ export class DocumentService {
   private queue: Promise<unknown> = Promise.resolve();
   private waiting = 0;
 
-  constructor(private readonly workingCopy: WorkingCopy | SavingWorkingCopy) {}
+  constructor(private readonly workingCopy: SavingWorkingCopy) {}
+
+  /** ARCH-12: no further save fits into the queue; checked before the request body is read. */
+  get isBusy(): boolean {
+    return this.waiting >= MAX_WAITING_SAVES;
+  }
 
   async load(path: string): Promise<LoadResult> {
     if (!checkDocumentPath(path).ok) return { ok: false, error: "INVALID_PATH" };
@@ -58,9 +64,7 @@ export class DocumentService {
     if (bytes.length > MAX_DOCUMENT_BYTES) {
       return Promise.resolve({ ok: false, error: "TOO_LARGE" });
     }
-    if (this.waiting >= MAX_WAITING_SAVES) {
-      return Promise.resolve({ ok: false, error: "INTERNAL", detail: "save queue full" });
-    }
+    if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     this.waiting++;
     const run = this.queue.then(() => {
       this.waiting--;
@@ -71,7 +75,7 @@ export class DocumentService {
   }
 
   private async saveNow(path: string, base: string, bytes: Uint8Array): Promise<SaveResult> {
-    const wc = this.workingCopy as SavingWorkingCopy;
+    const wc = this.workingCopy;
     try {
       const disk = await wc.readDocument(path, MAX_DOCUMENT_BYTES);
       if (disk.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
@@ -84,7 +88,7 @@ export class DocumentService {
       }
       if (await revisionOf(disk.bytes) !== base) return { ok: false, error: "CHANGED_ON_DISK" };
       if (status !== "clean" || unshared) return { ok: false, error: "WORKING_COPY_NOT_READY" };
-      return await this.publish(wc, path, bytes);
+      return await this.publish(wc, path, base, bytes);
     } catch (e) {
       return { ok: false, error: "INTERNAL", detail: detailOf(e) };
     }
@@ -94,6 +98,7 @@ export class DocumentService {
   private async publish(
     wc: SavingWorkingCopy,
     path: string,
+    base: string,
     bytes: Uint8Array,
   ): Promise<SaveResult> {
     for (let attempt = 1;; attempt++) {
@@ -108,8 +113,15 @@ export class DocumentService {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
       }
       const current = await wc.readDocument(path, MAX_DOCUMENT_BYTES);
-      if (current.kind === "found" && equal(current.bytes, bytes)) {
+      if (current.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
+      if (current.kind === "too-large") return { ok: false, error: "CHANGED_ON_DISK" };
+      if (equal(current.bytes, bytes)) {
         return { ok: true, revision: await revisionOf(current.bytes), unchanged: true };
+      }
+      // Fagan F-02: fetch and fast-forward took time; check disk and branch again right before writing.
+      if (await revisionOf(current.bytes) !== base) return { ok: false, error: "CHANGED_ON_DISK" };
+      if (await wc.documentStatus(path) !== "clean" || await wc.hasUnsharedCommits()) {
+        return { ok: false, error: "WORKING_COPY_NOT_READY" };
       }
       const snapshot = await wc.snapshot();
       const outcome = await this.commitAndPush(wc, snapshot, path, bytes);
@@ -118,32 +130,51 @@ export class DocumentService {
     }
   }
 
+  /** SUC-04 steps 8 and 9; every failure restores (BR-08), but never over a commit made meanwhile. */
   private async commitAndPush(
     wc: SavingWorkingCopy,
     snapshot: Snapshot,
     path: string,
     bytes: Uint8Array,
   ): Promise<SaveResult | "outdated"> {
-    const failed = async (result: SaveResult | "outdated") => {
-      await wc.restore(snapshot, path);
-      return result;
-    };
+    let committed: { commit: string; parent: string } | null = null;
+    let result: SaveResult | "outdated";
     try {
       const commit = await wc.writeAndCommit(path, bytes, `Update ${path}`);
-      if (commit === "no-identity") {
-        return await failed({ ok: false, error: "WORKING_COPY_NOT_READY" });
+      if (commit.kind === "no-identity") result = { ok: false, error: "WORKING_COPY_NOT_READY" };
+      else if (commit.kind === "not-found") result = { ok: false, error: "NOT_FOUND" };
+      else {
+        committed = commit;
+        result = commit.parent === snapshot.head ? await this.push(wc, commit.commit, bytes) : {
+          ok: false,
+          error: "WORKING_COPY_NOT_READY",
+          detail: "the branch moved during the save",
+        };
+        if (result !== "outdated" && result.ok) return result;
       }
-      if (commit === "not-found") return await failed({ ok: false, error: "NOT_FOUND" });
-      const push = await wc.push();
-      if (push === "accepted") {
-        return { ok: true, revision: await revisionOf(new Uint8Array(bytes)), unchanged: false };
-      }
-      if (push === "outdated") return await failed("outdated");
-      if (push === "unreachable") return await failed({ ok: false, error: "REMOTE_UNREACHABLE" });
-      return await failed({ ok: false, error: "REMOTE_REJECTED" });
     } catch (e) {
-      return await failed({ ok: false, error: "INTERNAL", detail: detailOf(e) });
+      result = { ok: false, error: "INTERNAL", detail: detailOf(e) };
     }
+    try {
+      await wc.restore(path, committed?.parent ?? snapshot.head, committed?.commit ?? null);
+    } catch (e) {
+      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: `not restored: ${detailOf(e)}` };
+    }
+    return result;
+  }
+
+  private async push(
+    wc: SavingWorkingCopy,
+    commit: string,
+    bytes: Uint8Array,
+  ): Promise<SaveResult | "outdated"> {
+    const push = await wc.push(commit);
+    if (push === "accepted") {
+      return { ok: true, revision: await revisionOf(new Uint8Array(bytes)), unchanged: false };
+    }
+    if (push === "outdated") return "outdated";
+    if (push === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
+    return { ok: false, error: "REMOTE_REJECTED" };
   }
 }
 

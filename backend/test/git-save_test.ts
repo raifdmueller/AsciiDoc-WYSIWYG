@@ -23,7 +23,10 @@ interface Setup {
 /** A clone with guide.adoc committed and pushed; git runs with an empty HOME, like a fresh machine. */
 async function withSetup(
   fn: (s: Setup) => Promise<void>,
-  options: { wc?: (git: GitCli, clone: string, log: (l: string) => void) => GitWorkingCopy } = {},
+  options: {
+    wc?: (git: GitCli, clone: string, log: (l: string) => void) => GitWorkingCopy;
+    env?: Record<string, string>;
+  } = {},
 ) {
   const f = await createFixture();
   const home = await Deno.makeTempDir({ prefix: "aw-home-" });
@@ -31,6 +34,7 @@ async function withSetup(
     PATH: Deno.env.get("PATH") ?? "",
     HOME: home,
     XDG_CONFIG_HOME: home,
+    ...options.env,
   });
   try {
     await Deno.writeTextFile(`${f.clone}/guide.adoc`, GUIDE);
@@ -166,12 +170,12 @@ class RacingWorkingCopy extends GitWorkingCopy {
   ) {
     super(git, clone, log);
   }
-  override async push(): Promise<PushResult> {
+  override async push(commit: string): Promise<PushResult> {
     if (!this.raced) {
       this.raced = true;
       await developerPushes(this.f(), "other.adoc", "Racing developer.\n");
     }
-    const r = await super.push();
+    const r = await super.push(commit);
     this.results.push(r);
     return r;
   }
@@ -312,3 +316,93 @@ Deno.test("SEC-07: credentials in URLs are redacted before logging", () => {
   );
   assertEquals(redact("ssh://writer:secret@host/x"), "ssh://***@host/x");
 });
+
+Deno.test("OWASP review F-3: everything up to the last @ of a URL is hidden", () => {
+  assertEquals(redact("https://user:p@ss@github.com/x"), "https://***@github.com/x");
+  assertEquals(redact("https://user:pa/ss@host/x"), "https://***@host/x");
+  assertEquals(
+    redact("see https://host/x and ssh://a:b@c/d"),
+    "see https://host/x and ssh://***@c/d",
+  );
+});
+
+Deno.test("Fagan F-02: restore never moves the branch over a commit made meanwhile", () =>
+  withSetup(async (s) => {
+    const before = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const commit = await s.wc.writeAndCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    assert(commit.kind === "committed");
+    assertEquals(commit.parent, before);
+    await Deno.writeTextFile(`${s.f.clone}/mine.txt`, "colleague\n");
+    s.f.git(s.f.clone, "add", "mine.txt");
+    s.f.git(s.f.clone, "commit", "--quiet", "-m", "colleague local commit");
+    const colleague = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    let failed = false;
+    await s.wc.restore("guide.adoc", commit.parent, commit.commit).catch(() => (failed = true));
+    assert(failed);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), colleague);
+  }));
+
+Deno.test("Fagan F-02: push sends the named commit even if HEAD moved on", () =>
+  withSetup(async (s) => {
+    const commit = await s.wc.writeAndCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    assert(commit.kind === "committed");
+    s.f.git(s.f.clone, "commit", "--quiet", "--allow-empty", "-m", "colleague local commit");
+    assertEquals(await s.wc.push(commit.commit), "accepted");
+    assertEquals(s.remoteHead(), commit.commit);
+  }));
+
+Deno.test("Fagan F-06: the document is replaced atomically and keeps its mode", () =>
+  withSetup(async (s) => {
+    if (Deno.build.os !== "windows") await Deno.chmod(`${s.f.clone}/guide.adoc`, 0o640);
+    s.f.git(s.f.clone, "config", "core.fileMode", "false");
+    const commit = await s.wc.writeAndCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    assertEquals(commit.kind, "committed");
+    assertEquals(await Deno.readTextFile(`${s.f.clone}/guide.adoc`), CHANGED);
+    if (Deno.build.os !== "windows") {
+      assertEquals((await Deno.stat(`${s.f.clone}/guide.adoc`)).mode! & 0o777, 0o640);
+    }
+    const left = [...Deno.readDirSync(s.f.clone)].filter((e) => e.name.endsWith(".tmp"));
+    assertEquals(left, []);
+  }));
+
+Deno.test("OWASP review F-2: local git commands time out too", async () => {
+  const git = await GitCli.create("git", { PATH: Deno.env.get("PATH") ?? "" }, 300);
+  try {
+    const started = Date.now();
+    // Waits for input that never comes.
+    const r = await git.run(Deno.cwd(), ["hash-object", "--stdin"]);
+    assert(r.timedOut);
+    assert(Date.now() - started < 5_000);
+  } finally {
+    await git.dispose();
+  }
+});
+
+Deno.test("Fagan F-04: an HTTP transport helper gives up by itself when the remote stalls", () =>
+  withSetup(async (s) => {
+    const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+    const closed = new Promise<void>((resolve) => {
+      (async () => {
+        for await (const conn of listener) {
+          const buf = new Uint8Array(65536);
+          try {
+            while ((await conn.read(buf)) !== null) { /* stall: never answer */ }
+          } catch { /* reset */ }
+          resolve();
+        }
+      })();
+    });
+    s.f.git(
+      s.f.clone,
+      "remote",
+      "set-url",
+      "origin",
+      `http://127.0.0.1:${(listener.addr as Deno.NetAddr).port}/x`,
+    );
+    const wc = new GitWorkingCopy(s.git, s.f.clone, () => {}, 1000);
+    assertEquals(await wc.fetch(), "unreachable");
+    // The killed git's helper closes its connection within the stall limit, not never.
+    const limit = new Promise<string>((r) => setTimeout(() => r("still open"), 5_000));
+    assertEquals(await Promise.race([closed.then(() => "closed"), limit]), "closed");
+    listener.close();
+  }, { env: { NO_PROXY: "*", no_proxy: "*" } }));

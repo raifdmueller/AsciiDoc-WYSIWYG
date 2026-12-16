@@ -225,8 +225,57 @@ Deno.test("SUC-04 ARCH-12: the queue of waiting saves is bounded", async () => {
     () => service.save("guide.adoc", base, CHANGED),
   );
   const refused = await service.save("guide.adoc", base, CHANGED);
-  assertEquals(refused, { ok: false, error: "INTERNAL", detail: "save queue full" });
+  assert(service.isBusy);
+  // OWASP review F-5: a full queue is a temporary condition, not an internal error.
+  assertEquals(refused, { ok: false, error: "BUSY" });
   release();
   assert((await running).ok);
   await Promise.all(waiting);
+});
+
+Deno.test("Fagan F-02: a hand edit while fetching stops the save before anything is written", async () => {
+  const { wc, base, service } = await setup();
+  wc.afterFetch = () => wc.files.set("guide.adoc", enc("= Guide\n\nHand edit.\n"));
+  assertEquals(await service.save("guide.adoc", base, CHANGED), {
+    ok: false,
+    error: "CHANGED_ON_DISK",
+  });
+  assertEquals(wc.history.length, 1);
+  assertEquals(wc.pushed, []);
+});
+
+Deno.test("Fagan F-02: a local commit while fetching stops the save (BR-11)", async () => {
+  const { wc, base, service } = await setup();
+  wc.afterFetch = () => (wc.unshared = true);
+  assertEquals(await service.save("guide.adoc", base, CHANGED), {
+    ok: false,
+    error: "WORKING_COPY_NOT_READY",
+  });
+  assertEquals(wc.pushed, []);
+});
+
+Deno.test("Fagan F-02: a commit by others right before ours is neither pushed nor dropped", async () => {
+  const { wc, base, service } = await setup();
+  wc.beforeCommit = () => wc.commitByOthers("colleague");
+  const result = await service.save("guide.adoc", base, CHANGED);
+  assertEquals(result.ok ? "saved" : result.error, "WORKING_COPY_NOT_READY");
+  assertEquals(wc.pushed, []);
+  assertEquals(wc.history.map((c) => c.message), ["init", "colleague"]);
+  assertEquals(new TextDecoder().decode(wc.files.get("guide.adoc")), ORIGINAL);
+});
+
+Deno.test("Fagan F-02: a commit by others during the push survives the restore", async () => {
+  const { wc, base, service } = await setup();
+  wc.pushResults = ["outdated"];
+  wc.beforePush = () => Promise.resolve(wc.commitByOthers("colleague"));
+  const result = await service.save("guide.adoc", base, CHANGED);
+  assertEquals(result.ok ? "saved" : result.error, "WORKING_COPY_NOT_READY");
+  assertEquals(wc.history.map((c) => c.message), ["init", "Update guide.adoc", "colleague"]);
+  assertEquals(wc.pushed, []);
+});
+
+Deno.test("Fagan F-02: the push names our commit, not whatever HEAD is", async () => {
+  const { wc, base, service } = await setup();
+  assert((await service.save("guide.adoc", base, CHANGED)).ok);
+  assertEquals(wc.pushedCommits, ["2"]);
 });

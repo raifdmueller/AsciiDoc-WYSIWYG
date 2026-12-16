@@ -40,6 +40,7 @@ export type ErrorCode =
   | "WORKING_COPY_NOT_READY"
   | "REMOTE_REJECTED"
   | "REMOTE_UNREACHABLE"
+  | "BUSY"
   | "INTERNAL";
 
 export interface ErrorDto {

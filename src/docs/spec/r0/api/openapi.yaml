@@ -90,7 +90,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
-          description: Remote not reachable; working copy unchanged or restored.
+          description: >-
+            REMOTE_UNREACHABLE: remote not reachable; working copy unchanged or restored.
+            BUSY: the save queue is full; try again after Retry-After seconds.
+          headers:
+            Retry-After:
+              description: Only with BUSY.
+              schema: { type: integer }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -175,6 +181,7 @@ components:
             - WORKING_COPY_NOT_READY
             - REMOTE_REJECTED
             - REMOTE_UNREACHABLE
+            - BUSY
             - INTERNAL
         message:
           type: string

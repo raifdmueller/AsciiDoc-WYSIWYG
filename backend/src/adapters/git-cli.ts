@@ -12,20 +12,28 @@ export interface GitResult {
   timedOut: boolean;
 }
 
+/** OWASP review F-2: local `git` commands give up after one minute, so a hang cannot block saves. */
+export const LOCAL_TIMEOUT_MS = 60_000;
+
 export class GitCli {
   private constructor(
     readonly executable: string,
     private readonly env: Record<string, string>,
     private readonly emptyHooksDir: string,
+    private readonly localTimeoutMs: number,
   ) {}
 
-  static async create(executable: string, inheritedEnv: Record<string, string>): Promise<GitCli> {
+  static async create(
+    executable: string,
+    inheritedEnv: Record<string, string>,
+    localTimeoutMs = LOCAL_TIMEOUT_MS,
+  ): Promise<GitCli> {
     const emptyHooksDir = await Deno.makeTempDir({ prefix: "aw-no-hooks-" });
-    return new GitCli(executable, scrubEnvironment(inheritedEnv), emptyHooksDir);
+    return new GitCli(executable, scrubEnvironment(inheritedEnv), emptyHooksDir, localTimeoutMs);
   }
 
   /** Paths in `args` must follow a `--` separator; `--literal-pathspecs` disables pathspec magic. */
-  run(cwd: string, args: string[], timeoutMs = 0): Promise<GitResult> {
+  run(cwd: string, args: string[], timeoutMs = this.localTimeoutMs): Promise<GitResult> {
     const fixed = [
       "-c",
       `core.hooksPath=${this.emptyHooksDir}`,

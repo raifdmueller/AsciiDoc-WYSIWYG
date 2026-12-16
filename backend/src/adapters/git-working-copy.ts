@@ -83,7 +83,7 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     const { remote } = await this.upstream();
     const r = await this.git.run(
       await this.root(),
-      ["fetch", "--quiet", remote],
+      [...this.stallLimit(), "fetch", "--quiet", remote],
       this.networkTimeoutMs,
     );
     if (r.code === 0) return "fetched";
@@ -125,8 +125,8 @@ export class GitWorkingCopy implements SavingWorkingCopy {
 
   async writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult> {
     const doc = await this.resolve(path); // SEC-09: again, right before writing
-    if (doc === null) return "not-found";
-    await Deno.writeFile(doc.real, bytes);
+    if (doc === null) return { kind: "not-found" };
+    await writeAtomically(doc.real, bytes);
     const r = await this.git.run(doc.root, [
       "commit",
       "--quiet",
@@ -136,18 +136,25 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       "--",
       doc.relative,
     ]);
-    if (r.code === 0) return "committed";
-    if (/tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)) {
-      return "no-identity";
+    if (r.code !== 0) {
+      if (
+        /tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)
+      ) {
+        return { kind: "no-identity" };
+      }
+      throw failure("commit", r);
     }
-    throw failure("commit", r);
+    const ids = await this.git.run(doc.root, ["rev-parse", "HEAD", "HEAD^"]);
+    if (ids.code !== 0) throw failure("rev-parse", ids);
+    const [commit, parent] = ids.stdout.trim().split("\n");
+    return { kind: "committed", commit, parent };
   }
 
-  async push(): Promise<PushResult> {
+  async push(commit: string): Promise<PushResult> {
     const { remote, ref } = await this.upstream();
     const r = await this.git.run(
       await this.root(),
-      ["push", "--porcelain", remote, `HEAD:${ref}`],
+      [...this.stallLimit(), "push", "--porcelain", remote, `${commit}:${ref}`],
       this.networkTimeoutMs,
     );
     if (r.code === 0) return "accepted";
@@ -163,13 +170,25 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       : "unreachable";
   }
 
-  async restore(snapshot: Snapshot, path: string): Promise<void> {
+  async restore(path: string, to: string, commit: string | null): Promise<void> {
     const root = await this.root();
     const relative = (await this.resolve(path))?.relative ?? path;
-    const moved = await this.git.run(root, ["update-ref", "-m", "restore", "HEAD", snapshot.head]);
-    if (moved.code !== 0) throw failure("update-ref", moved);
-    const file = await this.git.run(root, ["checkout", snapshot.head, "--", relative]);
+    if (commit !== null) {
+      // The old value makes update-ref refuse if the branch no longer points at our commit.
+      const moved = await this.git.run(root, ["update-ref", "-m", "restore", "HEAD", to, commit]);
+      if (moved.code !== 0) throw failure("update-ref", moved);
+    }
+    const file = await this.git.run(root, ["checkout", to, "--", relative]);
     if (file.code !== 0) throw failure("checkout", file);
+  }
+
+  /**
+   * Fagan F-04: a killed `git` leaves its transport helper running. An HTTP(S) helper gives up by
+   * itself once the transfer stalls for the network timeout. SSH helpers follow the user's SSH settings.
+   */
+  private stallLimit(): string[] {
+    const seconds = Math.max(1, Math.round(this.networkTimeoutMs / 1000));
+    return ["-c", "http.lowSpeedLimit=1", "-c", `http.lowSpeedTime=${seconds}`];
   }
 
   private async upstream(): Promise<{ remote: string; ref: string }> {
@@ -219,9 +238,27 @@ export class GitWorkingCopy implements SavingWorkingCopy {
   }
 }
 
-/** SEC-07: credentials in URLs never reach the log; output is cut to a sane length. */
+/**
+ * SEC-07: credentials in URLs never reach the log; output is cut to a sane length. Everything up to
+ * the last `@` of a URL is hidden, because a password may contain `@` or `/` (OWASP review F-3).
+ */
 export function redact(text: string): string {
-  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1***@").trim().slice(0, 2000);
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1***@").trim().slice(0, 2000);
+}
+
+/** Fagan F-06: a reader never sees a half-written document; mode bits are kept. */
+async function writeAtomically(target: string, bytes: Uint8Array): Promise<void> {
+  const slash = Math.max(target.lastIndexOf("/"), target.lastIndexOf("\\"));
+  const temp = `${target.slice(0, slash + 1)}.aw-${crypto.randomUUID()}.tmp`;
+  try {
+    const mode = (await Deno.stat(target)).mode;
+    await Deno.writeFile(temp, bytes, { createNew: true });
+    if (mode !== null && Deno.build.os !== "windows") await Deno.chmod(temp, mode & 0o7777);
+    await Deno.rename(temp, target);
+  } catch (e) {
+    await Deno.remove(temp).catch(() => {});
+    throw e;
+  }
 }
 
 function describe(r: GitResult): string {

@@ -330,3 +330,51 @@ Deno.test("SEC-11: a body above the cap is refused before it is read", async () 
   assertEquals(res.status, 413);
   assertEquals(await errorCode(res), "TOO_LARGE");
 });
+
+Deno.test("OWASP review F-5: a full save queue answers 503 BUSY before reading the body", async () => {
+  let bodyRead = false;
+  const busy = {
+    load: () => Promise.reject(new Error("unused")),
+    save: () => Promise.reject(new Error("must not be called")),
+    isBusy: true,
+  };
+  const { handler } = setup({ documents: busy });
+  const stream = new ReadableStream({
+    pull(c) {
+      bodyRead = true;
+      c.close();
+    },
+  }, { highWaterMark: 0 });
+  const r = put("index.adoc", "");
+  const res = await handler(
+    new Request(r.url, { method: "PUT", headers: r.headers, body: stream }),
+  );
+  assertEquals(res.status, 503);
+  assertEquals(res.headers.get("retry-after"), "5");
+  assertEquals(await errorCode(res), "BUSY");
+  assert(!bodyRead);
+});
+
+Deno.test("OWASP review F-4: a Host header that is no valid authority gets 403, not 500", async () => {
+  const { handler, log } = setup();
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, handler);
+  try {
+    const conn = await Deno.connect({ hostname: "127.0.0.1", port: server.addr.port });
+    await conn.write(
+      new TextEncoder().encode(
+        `GET /api/v1/status HTTP/1.1\r\nHost: 127.0.0.1:${PORT}.\r\nConnection: close\r\n\r\n`,
+      ),
+    );
+    let answer = "";
+    const buf = new Uint8Array(4096);
+    for (let n; (n = await conn.read(buf)) !== null;) {
+      answer += new TextDecoder().decode(buf.subarray(0, n));
+    }
+    conn.close();
+    assertStringIncludes(answer.split("\r\n")[0], "403");
+    assertStringIncludes(answer, "FORBIDDEN_HOST");
+    assert(log.some((l) => l.includes("FORBIDDEN_HOST")));
+  } finally {
+    await server.shutdown();
+  }
+});

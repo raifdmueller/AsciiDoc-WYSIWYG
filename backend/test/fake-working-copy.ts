@@ -27,8 +27,12 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   identity = true;
   pushResults: PushResult[] = [];
   failOn: string | null = null;
-  /** Called before each push; lets a test act while a save runs. */
+  /** Called before each push, commit or fetch; lets a test act while a save runs. */
   beforePush: () => Promise<void> = () => Promise.resolve();
+  beforeCommit: () => void = () => {};
+  afterFetch: () => void = () => {};
+  /** Commit ids pushed, in order. */
+  readonly pushedCommits: string[] = [];
   restores = 0;
 
   constructor(readonly files: Map<string, Bytes> = new Map()) {
@@ -70,6 +74,7 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
 
   fetch(): Promise<FetchResult> {
     this.check("fetch");
+    this.afterFetch();
     return Promise.resolve(this.reachable ? "fetched" : "unreachable");
   }
 
@@ -89,28 +94,43 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     return Promise.resolve({ head: String(this.history.length) });
   }
 
+  /** A commit made by someone else in the same working copy. */
+  commitByOthers(message: string) {
+    this.history.push({ message, files: new Map(this.head) });
+  }
+
   writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult> {
+    this.beforeCommit();
     this.check("commit");
     this.files.set(path, new Uint8Array(bytes));
-    if (!this.identity) return Promise.resolve("no-identity");
+    if (!this.identity) return Promise.resolve({ kind: "no-identity" });
     const files = new Map(this.head);
     files.set(path, new Uint8Array(bytes));
     this.history.push({ message, files });
-    return Promise.resolve("committed");
+    const commit = String(this.history.length);
+    return Promise.resolve({ kind: "committed", commit, parent: String(this.history.length - 1) });
   }
 
-  async push(): Promise<PushResult> {
+  async push(commit: string): Promise<PushResult> {
     await this.beforePush();
     this.check("push");
     const result = this.pushResults.shift() ?? "accepted";
-    if (result === "accepted") this.pushed.push(this.history[this.history.length - 1].message);
+    if (result === "accepted") {
+      this.pushed.push(this.history[Number(commit) - 1].message);
+      this.pushedCommits.push(commit);
+    }
     return result;
   }
 
-  restore(snapshot: Snapshot, path: string): Promise<void> {
+  restore(path: string, to: string, commit: string | null): Promise<void> {
     this.restores++;
-    this.history.length = Number(snapshot.head);
-    const committed = this.head.get(path);
+    if (commit !== null) {
+      if (String(this.history.length) !== commit) {
+        return Promise.reject(new WorkingCopyFailure("update-ref: branch moved"));
+      }
+      this.history.length = Number(to);
+    }
+    const committed = this.history[Number(to) - 1].files.get(path);
     if (committed) this.files.set(path, committed);
     return Promise.resolve();
   }

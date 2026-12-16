@@ -45,7 +45,12 @@ export class ApiClient implements DocumentStore {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (res === null || res.status === 503) return { ok: false, reason: "unreachable" };
+    if (res === null) return { ok: false, reason: "unreachable" };
+    if (res.status === 503) {
+      // A full save queue is no connection problem: M-09 asks to try again later.
+      const dto = await json<ErrorDto>(res);
+      return { ok: false, reason: dto?.code === "BUSY" ? "failed" : "unreachable" };
+    }
     if (res.ok) {
       // Fagan F-08: an answer that is not ours (a proxy page) leaves the text unsaved and editable.
       const dto = await json<SaveResultDto>(res);

@@ -150,7 +150,7 @@ T-015 and T-016 do not apply to R0. They are listed so that R2 and R6 start from
 |T-007
 |REQ-043, REQ-040
 
-|Limit file and content size to 10 MiB and the request body to six times that, for worst-case JSON escaping (SEC-11); process one save at a time and queue at most 8 more (ARCH-12).
+|Limit file and content size to 10 MiB and the request body to six times that, for worst-case JSON escaping (SEC-11); process one save at a time and queue at most 8 more; a further save gets `503 BUSY` before its body is read (ARCH-12).
 |T-012
 |VR-05, REQ-031
 
@@ -259,7 +259,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034). No other automatic retries: a second rejection or a network error goes back to the writer.
 
 |Timeout
-|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The timeout is 30 seconds (REQ-045, decision 2026-12-16).
+|Every `git` call that uses the network gets a timeout and is cancelled when it expires; the save then fails with `503 REMOTE_UNREACHABLE`. The timeout is 30 seconds (REQ-045, decision 2026-12-16). HTTP(S) transfers also stop after 30 seconds without progress, so a transport helper left behind by a killed `git` ends by itself. Local `git` commands give up after 60 seconds.
 
 |Fallback
 |The browser keeps the writer's text after every failure. After a conflict, "Keep a copy of my text" downloads the written-back source (REQ-018).

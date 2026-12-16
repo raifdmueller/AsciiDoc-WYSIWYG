@@ -268,7 +268,7 @@ Confirmation: "Your changes will be lost. Load the latest version?"
 
 |M-09
 |Your changes could not be saved. Your text is still here. Please try again later or ask your administrator.
-|`400 INVALID_*` on save, `502 REMOTE_REJECTED`, `500 INTERNAL`, any unknown error
+|`400 INVALID_*` on save, `502 REMOTE_REJECTED`, `503 BUSY`, `500 INTERNAL`, any unknown error
 
 |M-10
 |Your changes cannot be saved right now because of a setup problem. Your text is still here. Please ask your administrator.

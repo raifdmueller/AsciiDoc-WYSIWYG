@@ -105,6 +105,7 @@ Deno.test("SUC-04, SPEC-07: save errors map to outcomes for M-02, M-03 and M-07 
     [409, { code: "CHANGED_BY_OTHERS" }, "conflict"],
     [409, { code: "WORKING_COPY_NOT_READY" }, "not-ready"],
     [503, { code: "REMOTE_UNREACHABLE" }, "unreachable"],
+    [503, { code: "BUSY" }, "failed"],
     [502, { code: "REMOTE_REJECTED" }, "failed"],
     [500, { code: "INTERNAL" }, "failed"],
     [401, { code: "UNAUTHORIZED" }, "rejected"],

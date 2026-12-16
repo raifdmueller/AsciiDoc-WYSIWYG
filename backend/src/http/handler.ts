@@ -39,6 +39,8 @@ export interface BackendStatus {
 export interface Documents {
   load(path: string): Promise<LoadResult>;
   save(path: string, baseRevision: string, content: string): Promise<SaveResult>;
+  /** No further save fits into the queue (ARCH-12). */
+  readonly isBusy: boolean;
 }
 
 /** SEC-11: JSON escaping can make the body up to six times the content (`\u0000`). */
@@ -67,7 +69,14 @@ const STATIC_ROUTES: Record<string, string> = {
 
 export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Response> {
   return async (req) => {
-    const url = new URL(req.url);
+    let url: URL;
+    try {
+      url = new URL(req.url);
+    } catch {
+      // OWASP review F-4: a Host header that is no valid authority cannot be ours (REQ-032).
+      cfg.log(`rejected ${req.method} (invalid host) 403 FORBIDDEN_HOST`);
+      return error(403, "FORBIDDEN_HOST", "access denied");
+    }
     const isApi = url.pathname.startsWith("/api/");
     const access = checkAccess(
       {
@@ -112,6 +121,7 @@ const SAVE_STATUS: Record<SaveError, number> = {
   INTERNAL: 500,
   REMOTE_REJECTED: 502,
   REMOTE_UNREACHABLE: 503,
+  BUSY: 503,
 };
 
 /** SUC-04; logs one line per attempt with path, status, code and duration (REQ-036, never content, REQ-037). */
@@ -124,6 +134,9 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   const ms = Math.round(performance.now() - started);
   cfg.log(`save ${JSON.stringify(path)} ${status} ${code} ${ms}ms`);
   if (!result.ok && result.detail) cfg.log(`save ${JSON.stringify(path)} detail: ${result.detail}`);
+  if (!result.ok && result.error === "BUSY") {
+    return error(status, result.error, "document not saved", { "retry-after": "5" });
+  }
   if (!result.ok) return error(status, result.error, "document not saved");
   const dto: SaveResultDto = { revision: result.revision, unchanged: result.unchanged };
   return json(200, dto);
@@ -132,6 +145,8 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
 async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Promise<SaveResult> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY_BYTES) return { ok: false, error: "TOO_LARGE" };
+  // OWASP review F-5: a full queue refuses before the body is read.
+  if (cfg.documents.isBusy) return { ok: false, error: "BUSY" };
   const text = await readLimited(req, MAX_BODY_BYTES);
   if (text === null) return { ok: false, error: "TOO_LARGE" };
   let body: unknown;

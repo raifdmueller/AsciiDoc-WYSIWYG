@@ -31,7 +31,11 @@ export interface Incoming {
   commits: number;
   touchesDocument: boolean;
 }
-export type CommitResult = "committed" | "no-identity" | "not-found";
+/** `commit` is the new commit, `parent` the commit the branch pointed to before it. */
+export type CommitResult =
+  | { kind: "committed"; commit: string; parent: string }
+  | { kind: "no-identity" }
+  | { kind: "not-found" };
 export type PushResult = "accepted" | "outdated" | "rejected" | "unreachable";
 /** State before writing, for the restore of BR-08. */
 export interface Snapshot {
@@ -59,7 +63,12 @@ export interface SavingWorkingCopy extends WorkingCopy {
   snapshot(): Promise<Snapshot>;
   /** SEC-09: resolves the path again right before writing; commits only this file (BR-07, REQ-039). */
   writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult>;
-  push(): Promise<PushResult>;
-  /** ARCH-08: moves the branch back and checks out only the document. */
-  restore(snapshot: Snapshot, path: string): Promise<void>;
+  /** Pushes exactly this commit to the upstream branch (Fagan F-02: never whatever HEAD is by then). */
+  push(commit: string): Promise<PushResult>;
+  /**
+   * ARCH-08, BR-08: undoes a save. With `commit`, moves the branch back to `to` only if it still
+   * points at `commit`, and throws otherwise (Fagan F-02: a commit made meanwhile is never dropped).
+   * Then checks out only the document from `to`.
+   */
+  restore(path: string, to: string, commit: string | null): Promise<void>;
 }

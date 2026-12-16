@@ -172,7 +172,7 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |Threat T-013 (arc42 8.1); decision SEC-01 (2026-12-15)
 
 |REQ-045
-|If `git fetch` or `git push` runs longer than 30 seconds, then the backend shall stop it and treat the remote as unreachable.
+|If `git fetch` or `git push` runs longer than 30 seconds, then the backend shall stop it and treat the remote as unreachable. If any other `git` command runs longer than 60 seconds, then the backend shall stop it and treat the save as failed. HTTP(S) transfers shall give up after 30 seconds without progress.
 |SPEC-10, R-06; decision 2026-12-16
 
 |REQ-042
