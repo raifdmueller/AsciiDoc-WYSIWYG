@@ -58,7 +58,7 @@ Deno.test("SUC-04 VR-05: the size limit counts UTF-8 bytes", async () => {
 Deno.test("SUC-04 BR-10: a file changed on disk since loading stops the save", async () => {
   const { wc, service } = await setup();
   const r = await service.save("guide.adoc", await revisionOf(enc("older")), CHANGED);
-  assertEquals(r, { ok: false, error: "CHANGED_ON_DISK" });
+  assertEquals(r.ok ? "saved" : r.error, "CHANGED_ON_DISK");
   assertEquals(text(wc), ORIGINAL);
 });
 
@@ -106,10 +106,8 @@ Deno.test("SUC-04 BR-10: remote commits to the document stop the save; others ar
   const touching = await setup();
   touching.wc.incomingCommits = 1;
   touching.wc.incomingTouches = true;
-  assertEquals(await touching.service.save("guide.adoc", touching.base, CHANGED), {
-    ok: false,
-    error: "CHANGED_BY_OTHERS",
-  });
+  const touched = await touching.service.save("guide.adoc", touching.base, CHANGED);
+  assertEquals(touched.ok ? "saved" : touched.error, "CHANGED_BY_OTHERS");
   assertEquals(touching.wc.incomingCommits, 0, "REQ-019: the newer version is taken over");
   assertEquals(touching.wc.pushed, []);
   const stuck = await setup();
@@ -209,7 +207,8 @@ Deno.test("SUC-04 REQ-031: saves run one after the other in arrival order", asyn
   const second = service.save("guide.adoc", base, "= Guide\n\nOther text.\n")
     .then((r) => (order.push("second"), r));
   assertEquals((await first).ok, true);
-  assertEquals(await second, { ok: false, error: "CHANGED_ON_DISK" });
+  const late = await second;
+  assertEquals(late.ok ? "saved" : late.error, "CHANGED_ON_DISK");
   assertEquals(order, ["first", "second"]);
   assertEquals(wc.pushed.length, 1);
 });

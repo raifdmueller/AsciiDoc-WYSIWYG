@@ -48,7 +48,7 @@ plantuml::generated/browser-editor-components.puml[target=bs-browser-editor-comp
 |ProseMirror schema, view and transaction guard. Shows heading, paragraph and read-only blocks; accepts only text changes inside one paragraph (REQ-001 to REQ-009). Shows read-only blocks as source text in a box (REQ-002), the status and the message texts from the catalogue.
 
 |Session
-|The application core of the browser. Owns the editor states (SM-01) and the use-case flow: open, edit, save, restore a draft. Decides which message M-01 to M-13 the writer sees. Owns the `DocumentStore` port (in its own module, `document-store.ts`) (load, save) and depends on no DTO.
+|The application core of the browser. Owns the editor states (SM-01) and the use-case flow: open, edit, save, restore a draft. Decides which message M-01 to M-13 the writer sees. Owns the `DocumentStore` port (in its own module, `document-store.ts`) (connect, load, save with an optional `latest` on a conflict, list) and depends on no DTO.
 
 |Document Model
 |Splits the source into blocks with exact source ranges and classifies them by rules C-01 to C-09 (SUC-05, ADR-002). The splitting sits behind a Reader interface, so R1 can swap in another reader (ADR-004). Keeps line ending, byte order mark and final newline (BR-13). Pure TypeScript, no DOM.
@@ -78,10 +78,10 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 |Serves the embedded editor and `/api/v1`. Checks Host, Origin and token before anything else (BR-14, REQ-032). Maps JSON DTOs to commands of the Document Service and results back; DTOs never leave this block.
 
 |Document Service
-|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), restore on failure (REQ-035). Depends only on the ports it defines: `WorkingCopy` for reading and its extension `SavingWorkingCopy` for the save workflow.
+|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), restore on failure (REQ-035), the latest version in a conflict answer (SUC-04 in R1) and the document list, one listing at a time (SUC-06, BR-27). Depends only on the ports it defines: `WorkingCopy` for reading and its extension `SavingWorkingCopy` for the save workflow.
 
 |Working Copy Adapter
-|Implements the `WorkingCopy` port with the file system and the `git` command line: read, write, status, fetch, fast-forward, commit one file, push, restore. Anti-corruption layer: no Git output or exit code passes it untranslated.
+|Implements the `WorkingCopy` port with the file system and the `git` command line: list tracked files as raw bytes, read, write, status, fetch, fast-forward, commit one file, push, restore. Anti-corruption layer: no Git output or exit code passes it untranslated.
 |===
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.
@@ -116,9 +116,9 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |Style menu, formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06).
 |`web/src/`
 
-|Document List
-|`GET /api/v1/documents` in the HTTP API and a `list` call of the `WorkingCopy` port (SUC-06).
+|Document List (built, #27)
+|`GET /api/v1/documents` in the HTTP API and a `listDocuments` call of the `WorkingCopy` port (SUC-06).
 |`backend/src/`
 |===
 
-The pure functions sit in `web/src/model/` with their own tests; the Session stays a thin orchestrator of SM-02 (A-15). The `DocumentStore` port gains `list()` and an optional `latest` in its conflict outcome (R-14, A-10).
+The pure functions sit in `web/src/model/` with their own tests; the Session stays a thin orchestrator of SM-02 (A-15). The `DocumentStore` port has `list()` and an optional `latest` in its conflict outcome since #27 (R-14, A-10).

@@ -31,6 +31,32 @@ function hasValidSyntax(path: string): boolean {
   return path.split("/").every((s) => s !== "" && s !== "." && s !== "..");
 }
 
+// BR-27: names the tree would show wrongly: C1 controls, line and paragraph separators.
+// deno-lint-ignore no-control-regex
+const UNLISTED_CHARACTERS = /[\u0080-\u009f\u2028\u2029]/u;
+
+/**
+ * BR-27: a tracked path the document list shows. It hides files; it is no access control,
+ * because BR-15 alone decides what may be opened.
+ */
+export function isListable(path: string): boolean {
+  return checkDocumentPath(path).ok && !UNLISTED_CHARACTERS.test(path) &&
+    !path.split("/").some((segment) => segment.startsWith("."));
+}
+
+/** SUC-06: order by Unicode code points; JavaScript's `<` compares UTF-16 code units. */
+export function compareCodePoints(a: string, b: string): number {
+  const x = a[Symbol.iterator]();
+  const y = b[Symbol.iterator]();
+  for (;;) {
+    const p = x.next();
+    const q = y.next();
+    if (p.done || q.done) return p.done && q.done ? 0 : p.done ? -1 : 1;
+    const d = p.value.codePointAt(0)! - q.value.codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+}
+
 /** Windows ignores trailing dots and spaces, so `.git.` and `.git ` name `.git` there. */
 export function isGitSegment(segment: string): boolean {
   return segment.replace(/[. ]+$/, "").toLowerCase() === ".git";

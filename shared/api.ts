@@ -1,4 +1,4 @@
-/** DTOs of /api/v1 (src/docs/spec/r0/api/openapi.yaml). Only the HTTP API and the API Client use them. */
+/** DTOs of /api/v1 (src/docs/spec/r1/api/openapi.yaml). Only the HTTP API and the API Client use them. */
 
 export type Mode = "wiki";
 
@@ -46,4 +46,21 @@ export type ErrorCode =
 export interface ErrorDto {
   code: ErrorCode;
   message: string;
+}
+
+/** SUC-04 in R1: content and revision of a file, without its path. */
+export interface VersionDto {
+  content: string;
+  revision: string;
+}
+
+/** A 409 answer; `latest` only with CHANGED_ON_DISK and CHANGED_BY_OTHERS (REQ-078). */
+export interface ConflictDto extends ErrorDto {
+  latest?: VersionDto;
+}
+
+/** Answer of GET /api/v1/documents (SUC-06). */
+export interface DocumentListDto {
+  documents: { path: string }[];
+  truncated: boolean;
 }

@@ -1,10 +1,14 @@
 /** Document Service, the domain core (arc42 chapter 5): SUC-03 load and SUC-04 save. */
-import { checkDocumentPath } from "./document-path.ts";
+import { checkDocumentPath, compareCodePoints, isListable } from "./document-path.ts";
 import type { SavingWorkingCopy, Snapshot } from "./working-copy.ts";
 import { WorkingCopyFailure } from "./working-copy.ts";
 
 /** VR-05, decision 2026-12-16. */
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+/** REQ-086, decision OQ-R1-4: the editor merges only versions up to this size. */
+export const MAX_MERGE_BYTES = 2 * 1024 * 1024;
+/** REQ-079: the document list holds at most this many paths. */
+export const MAX_LISTED_DOCUMENTS = 10_000;
 /** ARCH-12: saves waiting behind the running one. */
 export const MAX_WAITING_SAVES = 8;
 
@@ -27,15 +31,26 @@ export type SaveError =
   | "BUSY"
   | "INTERNAL";
 
+/** SUC-04 in R1: the file as `GET /document` would return it; `revision` belongs to exactly these bytes. */
+export interface Version {
+  content: string;
+  revision: string;
+}
+
+export type ListResult =
+  | { ok: true; paths: string[]; truncated: boolean }
+  | { ok: false; error: "BUSY" | "INTERNAL"; detail?: string };
+
 export type SaveResult =
   | { ok: true; revision: string; unchanged: boolean }
-  | { ok: false; error: SaveError; detail?: string };
+  | { ok: false; error: SaveError; detail?: string; latest?: Version };
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
 
 export class DocumentService {
   private queue: Promise<unknown> = Promise.resolve();
   private waiting = 0;
+  private listing = false;
 
   constructor(private readonly workingCopy: SavingWorkingCopy) {}
 
@@ -52,6 +67,41 @@ export class DocumentService {
     const content = decode(file.bytes);
     if (content === null) return { ok: false, error: "UNSUPPORTED_ENCODING" };
     return { ok: true, path, content, revision: await revisionOf(file.bytes) };
+  }
+
+  /**
+   * SUC-06: tracked documents the writer may open. Checks without file access come first; VR-04
+   * runs in path order only until one path more than the limit is accepted (OWASP review S-11).
+   */
+  async list(): Promise<ListResult> {
+    if (this.listing) return { ok: false, error: "BUSY" };
+    this.listing = true;
+    try {
+      const strict = new TextDecoder("utf-8", { fatal: true });
+      const candidates: string[] = [];
+      for (const raw of await this.workingCopy.listDocuments()) {
+        let path: string;
+        try {
+          path = strict.decode(raw);
+        } catch {
+          continue; // S-07: a name that is not UTF-8 could be listed but never opened
+        }
+        if (isListable(path)) candidates.push(path);
+      }
+      candidates.sort(compareCodePoints);
+      const paths: string[] = [];
+      for (const path of candidates) {
+        if (await this.workingCopy.resolveDocument(path) !== "found") continue;
+        paths.push(path);
+        if (paths.length > MAX_LISTED_DOCUMENTS) break;
+      }
+      const truncated = paths.length > MAX_LISTED_DOCUMENTS;
+      return { ok: true, paths: paths.slice(0, MAX_LISTED_DOCUMENTS), truncated };
+    } catch (e) {
+      return { ok: false, error: "INTERNAL", detail: detailOf(e) };
+    } finally {
+      this.listing = false;
+    }
   }
 
   /** SUC-04: validates, then runs the save behind every earlier one (REQ-031). */
@@ -86,7 +136,9 @@ export class DocumentService {
       if (equal(disk.bytes, bytes) && status === "clean" && !unshared) {
         return { ok: true, revision: await revisionOf(disk.bytes), unchanged: true };
       }
-      if (await revisionOf(disk.bytes) !== base) return { ok: false, error: "CHANGED_ON_DISK" };
+      if (await revisionOf(disk.bytes) !== base) {
+        return await this.conflict(path, "CHANGED_ON_DISK", status === "clean" && !unshared);
+      }
       if (status !== "clean" || unshared) return { ok: false, error: "WORKING_COPY_NOT_READY" };
       return await this.publish(wc, path, base, bytes);
     } catch (e) {
@@ -106,8 +158,12 @@ export class DocumentService {
       const incoming = await wc.incoming(path);
       if (incoming.touchesDocument) {
         // REQ-019: take the newer version over where possible, so "Load the latest version" reads it.
-        await wc.fastForward();
-        return { ok: false, error: "CHANGED_BY_OTHERS" };
+        const forwarded = await wc.fastForward();
+        return await this.conflict(
+          path,
+          "CHANGED_BY_OTHERS",
+          forwarded && await this.isClean(path),
+        );
       }
       if (incoming.commits > 0 && !(await wc.fastForward())) {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
@@ -119,7 +175,9 @@ export class DocumentService {
         return { ok: true, revision: await revisionOf(current.bytes), unchanged: true };
       }
       // Fagan F-02: fetch and fast-forward took time; check disk and branch again right before writing.
-      if (await revisionOf(current.bytes) !== base) return { ok: false, error: "CHANGED_ON_DISK" };
+      if (await revisionOf(current.bytes) !== base) {
+        return await this.conflict(path, "CHANGED_ON_DISK", await this.isClean(path));
+      }
       if (await wc.documentStatus(path) !== "clean" || await wc.hasUnsharedCommits()) {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
       }
@@ -128,6 +186,29 @@ export class DocumentService {
       if (outcome !== "outdated") return outcome;
       if (attempt === 2) return { ok: false, error: "REMOTE_REJECTED" };
     }
+  }
+
+  /**
+   * SUC-04 in R1, REQ-078: a conflict carries the latest version, read by `load` (BR-15, VR-01 to
+   * VR-05), only if a save of a merged version could pass the working copy rules (A-09) and the
+   * editor would merge it (REQ-086).
+   */
+  private async conflict(
+    path: string,
+    error: "CHANGED_ON_DISK" | "CHANGED_BY_OTHERS",
+    mergeable: boolean,
+  ): Promise<SaveResult> {
+    if (!mergeable) return { ok: false, error };
+    const loaded = await this.load(path);
+    if (!loaded.ok || new TextEncoder().encode(loaded.content).length > MAX_MERGE_BYTES) {
+      return { ok: false, error };
+    }
+    return { ok: false, error, latest: { content: loaded.content, revision: loaded.revision } };
+  }
+
+  private async isClean(path: string): Promise<boolean> {
+    const wc = this.workingCopy;
+    return await wc.documentStatus(path) === "clean" && !(await wc.hasUnsharedCommits());
   }
 
   /** SUC-04 steps 8 and 9; every failure restores (BR-08), but never over a commit made meanwhile. */

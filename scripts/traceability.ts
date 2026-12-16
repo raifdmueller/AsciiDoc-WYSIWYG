@@ -29,15 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#27", "auto-merge.feature", [
-    "The conflict answer carries the latest version",
-    "No latest version while the working copy has other changes",
-  ]),
-  ...waitFor("#27", "open-from-tree.feature", [
-    "The list holds tracked documents only",
-    "Paths that are not valid UTF-8 are not listed",
-    "The document list needs the access token",
-  ]),
   ...waitFor("#28", "format-text.feature", [
     "Editing text next to formatting keeps the formatting's bytes",
     "A link target is never navigable",

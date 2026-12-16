@@ -20,6 +20,8 @@ export type DocumentFile =
 export interface WorkingCopy {
   /** SUC-01 steps 2 and 3, without network access. */
   readiness(): Promise<Readiness>;
+  /** SUC-06: the paths of the files Git tracks, relative to the project, as raw bytes (`git ls-files -z`). */
+  listDocuments(): Promise<Uint8Array[]>;
   /** VR-04: does a syntactically valid path name a regular file inside the project, outside `.git`? */
   resolveDocument(path: string): Promise<"found" | "not-found">;
   /** Reads the resolved real file (VR-04); files above `maxBytes` are not read (VR-05). */
