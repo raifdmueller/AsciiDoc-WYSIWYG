@@ -162,9 +162,11 @@ function mountBlocks(blocks: ViewBlock[]) {
   editor?.destroy();
   editor = mountEditor(el.editor, blocks, {
     onHint: (hint) => show(el.hint, hint),
-    onTextChange: (texts) => {
-      show(el.hint, undefined);
-      showDirty(session.edit(texts));
+    onContentChange: (contents) => {
+      const result = session.edit(contents);
+      if (result.accepted) show(el.hint, undefined);
+      showDirty(result.dirty);
+      return result.accepted;
     },
   });
   refreshEditable();

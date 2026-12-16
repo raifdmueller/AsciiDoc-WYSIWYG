@@ -1,12 +1,13 @@
 // REQ-001, REQ-002, REQ-043: the view model becomes a ProseMirror document of text nodes only.
 import { assertEquals } from "@std/assert";
 import { toProseMirror } from "../src/editor-view.ts";
+import { para } from "./runs.ts";
 
 Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () => {
   const doc = toProseMirror([
     { type: "title", text: "Guide" },
     { type: "heading", level: 1, text: "Start" },
-    { type: "paragraph", id: 3, text: "Text <b>not bold</b> & more" },
+    para(3, "Text <b>not bold</b> & more"),
     { type: "readonly", id: 4, source: "* item" },
   ]);
   assertEquals(doc.childCount, 4);

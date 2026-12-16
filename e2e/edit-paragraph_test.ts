@@ -1,7 +1,7 @@
 // UC-01 step 4, REQ-004 to REQ-013, REQ-044, R-01: edit-paragraph.feature in a real browser.
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
 
 const DOC = "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n";
 
@@ -24,33 +24,6 @@ const snapshot = (page: Page) =>
   page.$$eval(".ProseMirror > *", (els) => els.map((e) => e.textContent).join("\n"));
 const status = (page: Page) => page.textContent("#status");
 const hint = (page: Page) => page.getAttribute("#hint", "data-message");
-
-/** Puts the caret (or a selection) into the editor via the DOM, as a mouse would. */
-async function select(page: Page, from: [string, number], to?: [string, number]) {
-  await page.evaluate(([from, to]) => {
-    const find = ([text, offset]: [string, number]) => {
-      const walker = document.createTreeWalker(
-        document.querySelector(".ProseMirror")!,
-        NodeFilter.SHOW_TEXT,
-      );
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const i = n.textContent!.indexOf(text);
-        if (i >= 0) return { node: n, offset: i + offset };
-      }
-      throw new Error(`text not found: ${text}`);
-    };
-    const a = find(from);
-    const b = to ? find(to) : a;
-    (document.querySelector(".ProseMirror") as HTMLElement).focus();
-    const range = document.createRange();
-    range.setStart(a.node, a.offset);
-    range.setEnd(b.node, b.offset);
-    const sel = getSelection()!;
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }, [from, to] as const);
-  await page.waitForTimeout(50);
-}
 
 /** Real clipboard round trip: copy from a scratch element with Ctrl+C, paste into the selection with Ctrl+V. */
 async function paste(

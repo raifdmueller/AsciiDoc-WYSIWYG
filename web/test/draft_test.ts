@@ -3,6 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import { type Draft, type DraftStore, LocalStorageDraftStore } from "../src/draft-store.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
+import { para, textEdits } from "./runs.ts";
 
 const SOURCE = "= Guide\n\nFirst paragraph.\n";
 const REVISION = "sha256:" + "0".repeat(64);
@@ -44,8 +45,8 @@ async function opened(draft?: Draft) {
 
 Deno.test("REQ-021: unsaved text is stored as a draft after a change, once per burst", async () => {
   const { drafts, clock, session } = await opened();
-  session.edit(new Map([[1, "First paragraph. More"]]));
-  session.edit(new Map([[1, "First paragraph. More."]]));
+  session.edit(textEdits([[1, "First paragraph. More"]]));
+  session.edit(textEdits([[1, "First paragraph. More."]]));
   assertEquals(clock.tasks.length, 1);
   assertEquals(drafts.drafts.size, 0);
   clock.run();
@@ -57,9 +58,9 @@ Deno.test("REQ-021: unsaved text is stored as a draft after a change, once per b
 
 Deno.test("REQ-021: undoing every change deletes the draft", async () => {
   const { drafts, clock, session } = await opened();
-  session.edit(new Map([[1, "Other."]]));
+  session.edit(textEdits([[1, "Other."]]));
   clock.run();
-  session.edit(new Map([[1, "First paragraph."]]));
+  session.edit(textEdits([[1, "First paragraph."]]));
   clock.run();
   assertEquals(drafts.drafts.size, 0);
 });
@@ -76,16 +77,12 @@ Deno.test("edit-paragraph.feature: Unsaved text survives reloading the page (Ses
   assert(!session.isDirty);
   assertEquals(session.restoreDraft(), {
     ok: true,
-    blocks: [{ type: "title", text: "Guide" }, {
-      type: "paragraph",
-      id: 1,
-      text: "First paragraph. More.",
-    }],
+    blocks: [{ type: "title", text: "Guide" }, para(1, "First paragraph. More.")],
   });
   assert(session.isDirty);
   assert(!session.isReadOnly);
   // Further edits are written back onto the restored text.
-  session.edit(new Map([[1, "First paragraph. More!"]]));
+  session.edit(textEdits([[1, "First paragraph. More!"]]));
   assertEquals(session.openDocument!.written, "= Guide\n\nFirst paragraph. More!\n");
 });
 
@@ -140,7 +137,7 @@ Deno.test("REQ-022: a draft equal to the loaded text is deleted, not offered", a
 Deno.test("REQ-021: a change saved before its draft was written still gets a draft on a conflict", async () => {
   const { store, drafts, clock, session } = await opened();
   store.saveOutcome = { ok: false, reason: "conflict" };
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   await session.save();
   clock.run();
   assertEquals(drafts.load("docs", "guide.adoc"), {
@@ -151,7 +148,7 @@ Deno.test("REQ-021: a change saved before its draft was written still gets a dra
 
 Deno.test("REQ-024: a draft write scheduled before a successful save does not bring the draft back", async () => {
   const { drafts, clock, session } = await opened();
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   await session.save();
   clock.run();
   assertEquals(drafts.drafts.size, 0);
@@ -160,18 +157,14 @@ Deno.test("REQ-024: a draft write scheduled before a successful save does not br
 Deno.test("save-wiki-mode.feature: The writer loads the latest version after a conflict (Session)", async () => {
   const { store, drafts, clock, session } = await opened();
   store.saveOutcome = { ok: false, reason: "conflict" };
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   clock.run();
   await session.save();
   store.files.set("guide.adoc", "= Guide\n\nTheir text.\n");
   const result = await session.loadLatest();
   assert(result?.ok);
   const view = result.state;
-  assertEquals(view.kind === "document" && view.blocks[1], {
-    type: "paragraph",
-    id: 1,
-    text: "Their text.",
-  });
+  assertEquals(view.kind === "document" && view.blocks[1], para(1, "Their text."));
   assert(!session.isDirty);
   assert(!session.isReadOnly);
   assertEquals(drafts.drafts.size, 0); // REQ-024
@@ -180,7 +173,7 @@ Deno.test("save-wiki-mode.feature: The writer loads the latest version after a c
 Deno.test("save-wiki-mode.feature: The writer keeps a copy after a conflict (Session)", async () => {
   const { store, session } = await opened();
   store.saveOutcome = { ok: false, reason: "conflict" };
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   await session.save();
   assertEquals(session.copy(), { fileName: "guide.adoc", content: "= Guide\n\nChanged.\n" });
   assert(session.isReadOnly);
@@ -232,7 +225,7 @@ Deno.test("ARCH-01: broken or blocked storage never breaks the editor", () => {
 Deno.test("REQ-019, Fagan F-05: loading the latest version fails without losing the text or draft", async () => {
   const { store, drafts, clock, session } = await opened();
   store.saveOutcome = { ok: false, reason: "conflict" };
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   clock.run();
   await session.save();
   store.failures.set("guide.adoc", "unreachable");

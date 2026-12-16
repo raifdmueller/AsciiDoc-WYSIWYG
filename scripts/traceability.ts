@@ -29,25 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#28", "format-text.feature", [
-    "Editing text next to formatting keeps the formatting's bytes",
-    "A link target is never navigable",
-    "An inline atom is shown read-only and deleted as a whole",
-    "Typing inside an inline atom is refused",
-    "Typed markup stays text",
-    "Writer fuzz set",
-  ]),
-  ...waitFor("#28", "round-trip-r1.feature", [
-    "Every corpus document reads and writes back unchanged",
-    "The inline reader agrees with Asciidoctor",
-    "The canonical writer survives fuzzing",
-    "Text-only edits are byte-identical to R0",
-    "The inline reader runs in linear time",
-  ]),
-  ...waitFor("#28", "structure-text.feature", [
-    "An edit that would not read back is refused",
-    "A paragraph larger than 64 KiB is read-only",
-  ]),
   ...waitFor("#20", "round-trip-r1.feature", [
     "Keystrokes stay fast in a large document",
   ]),

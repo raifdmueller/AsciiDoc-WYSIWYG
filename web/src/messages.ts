@@ -1,4 +1,4 @@
-/** Message catalogue (spec R0, chapter 7). Only these texts reach the writer (BR-06). */
+/** Message catalogue (spec R0 and R1, chapter 7). Only these texts reach the writer (BR-06). */
 export const MESSAGES = {
   "M-01": "The editor cannot reach the document server. Please ask your administrator to start it.",
   "M-02": "This document cannot be found.",
@@ -17,6 +17,7 @@ export const MESSAGES = {
   "M-11": "The editor cannot open this document.",
   "M-12": "Your text is too large to be saved. Please shorten it or keep a copy.",
   "M-13": "You have unsaved changes from an earlier visit.",
+  "M-19": "This change is not possible here yet. Your text stays as it was.",
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;

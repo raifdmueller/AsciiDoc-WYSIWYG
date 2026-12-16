@@ -1,5 +1,5 @@
 /**
- * Editable coverage per corpus (ARCH-07, risk R-11): how much of a document set R0 can edit.
+ * Editable coverage per corpus (ARCH-07, risk R-11): how much of a document set the editor can edit.
  * Usage: deno task coverage <dir> [<dir> ...]
  */
 import { classify } from "../web/src/model/classifier.ts";
@@ -22,7 +22,7 @@ for (const dir of Deno.args) {
       blocks++;
       if (b.kind === "paragraph") {
         paragraphs++;
-        if (b.plain) editable++;
+        if (b.content !== null) editable++;
       }
     }
   }

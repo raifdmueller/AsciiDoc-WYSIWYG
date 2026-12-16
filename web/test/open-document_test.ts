@@ -3,6 +3,8 @@ import { assert, assertEquals } from "@std/assert";
 import { Session, type ViewState } from "../src/session.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 import { FakeStore } from "./fake-store.ts";
+import { para } from "./runs.ts";
+import { runText } from "../src/model/inline.ts";
 
 async function open(content: string, path = "index.adoc"): Promise<ViewState> {
   const store = new FakeStore();
@@ -16,7 +18,9 @@ function blocks(state: ViewState): ViewBlock[] {
 }
 
 const editable = (s: ViewState) =>
-  blocks(s).filter((b) => b.type === "paragraph").map((b) => b.type === "paragraph" ? b.text : "");
+  blocks(s).filter((b) => b.type === "paragraph").map((b) =>
+    b.type === "paragraph" ? runText(b.runs) : ""
+  );
 const readonly = (s: ViewState) =>
   blocks(s).filter((b) => b.type === "readonly").map((b) => b.type === "readonly" ? b.source : "");
 
@@ -27,7 +31,7 @@ Deno.test("open-document.feature: Title, headings and plain paragraphs are shown
   assertEquals(blocks(s), [
     { type: "title", text: "User Guide" },
     { type: "heading", level: 1, text: "Getting started" },
-    { type: "paragraph", id: 2, text: "Install the tool first. Then start it." },
+    para(2, "Install the tool first. Then start it."),
   ]);
 });
 
@@ -42,18 +46,26 @@ Deno.test("open-document.feature: Unsupported blocks are shown read-only", async
   ]);
 });
 
-Deno.test("open-document.feature: Paragraphs with inline markup are read-only", async (t) => {
-  for (
-    const p of [
-      "This is *important*.",
-      "Use the `run` command.",
-      "See https://example.org for more.",
-      "Mail me at writer@example.org.",
-      "The value is {version}.",
-      "See <<intro>>.",
-      "A footnote.footnote:[Details]",
-    ]
-  ) {
+Deno.test("open-document.feature: Paragraphs with formatting the editor reads are editable", async (t) => {
+  const cases: [string, string][] = [
+    ["This is *important*.", "This is important."],
+    ["Use the `run` command.", "Use the run command."],
+    ["See https://example.org for more.", "See https://example.org for more."],
+    ["The value is {version}.", "The value is {version}."],
+    ["See <<intro>>.", "See <<intro>>."],
+    ["A footnote.footnote:[Details]", "A footnote.footnote:[Details]"],
+  ];
+  for (const [p, shown] of cases) {
+    await t.step(p, async () => {
+      const s = await open(p);
+      assertEquals(editable(s), [shown]);
+      assertEquals(readonly(s), []);
+    });
+  }
+});
+
+Deno.test("open-document.feature: Paragraphs with other inline markup are read-only", async (t) => {
+  for (const p of ["Mail me at writer@example.org.", "E = mc^2^ and #marked#", "A lone * star"]) {
     await t.step(p, async () => {
       const s = await open(p);
       assertEquals(readonly(s), [p]);
@@ -111,7 +123,7 @@ Deno.test("open-document.feature: An unknown path in the path field is reported"
 
 Deno.test("open-document.feature: Comments and attribute entries are hidden", async () => {
   const s = await open("// internal note\n:experimental:\n\nVisible text.\n");
-  assertEquals(blocks(s), [{ type: "paragraph", id: 2, text: "Visible text." }]);
+  assertEquals(blocks(s), [para(2, "Visible text.")]);
 });
 
 Deno.test("open-document.feature: A document without plain paragraphs is read-only", async () => {

@@ -41,21 +41,33 @@ Feature: Open a document
     And the editor shows 2 read-only blocks labelled "not editable yet"
     And the read-only blocks show their source text unchanged in a monospace box
 
-  @REQ-002
-  Scenario Outline: Paragraphs with inline markup are read-only
+  # Rewritten by R1 (#28, VR-14): supported formatting and inline atoms are editable.
+  @REQ-002 @VR-14
+  Scenario Outline: Paragraphs with formatting the editor reads are editable
+    Given the document "index.adoc" contains the paragraph "<paragraph>"
+    When the writer opens "index.adoc"
+    Then the paragraph is shown editable as "<shown>"
+
+    Examples:
+      | paragraph                          | shown                              |
+      | This is *important*.               | This is important.                 |
+      | Use the `run` command.             | Use the run command.               |
+      | See https://example.org for more.  | See https://example.org for more.  |
+      | The value is {version}.            | The value is {version}.            |
+      | See <<intro>>.                     | See <<intro>>.                     |
+      | A footnote.footnote:[Details]      | A footnote.footnote:[Details]      |
+
+  @REQ-002 @VR-14
+  Scenario Outline: Paragraphs with other inline markup are read-only
     Given the document "index.adoc" contains the paragraph "<paragraph>"
     When the writer opens "index.adoc"
     Then the paragraph is shown read-only
 
     Examples:
       | paragraph                          |
-      | This is *important*.               |
-      | Use the `run` command.             |
-      | See https://example.org for more.  |
       | Mail me at writer@example.org.     |
-      | The value is {version}.            |
-      | See <<intro>>.                     |
-      | A footnote.footnote:[Details]      |
+      | E = mc^2^ and #marked#             |
+      | A lone * star                      |
 
   @REQ-001
   Scenario: Two-line section titles are shown as headings

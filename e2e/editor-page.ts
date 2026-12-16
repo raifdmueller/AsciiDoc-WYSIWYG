@@ -51,3 +51,30 @@ export async function withEditorPage(
 
 export const e2eTest = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, sanitizeResources: false, sanitizeOps: false, fn });
+
+/** Puts the caret (or a selection) into the editor via the DOM, as a mouse would. */
+export async function select(page: Page, from: [string, number], to?: [string, number]) {
+  await page.evaluate(([from, to]) => {
+    const find = ([text, offset]: [string, number]) => {
+      const walker = document.createTreeWalker(
+        document.querySelector(".ProseMirror")!,
+        NodeFilter.SHOW_TEXT,
+      );
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = n.textContent!.indexOf(text);
+        if (i >= 0) return { node: n, offset: i + offset };
+      }
+      throw new Error(`text not found: ${text}`);
+    };
+    const a = find(from);
+    const b = to ? find(to) : a;
+    (document.querySelector(".ProseMirror") as HTMLElement).focus();
+    const range = document.createRange();
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset);
+    const sel = getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }, [from, to] as const);
+  await page.waitForTimeout(50);
+}

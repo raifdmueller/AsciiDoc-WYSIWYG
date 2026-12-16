@@ -7,6 +7,8 @@ import type { Draft, DraftStore } from "./draft-store.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
+import { type Run, toUnits, unitKey } from "./model/inline.ts";
+import { readBack } from "./model/self-check.ts";
 import { writeBack } from "./model/serializer.ts";
 import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
@@ -62,10 +64,16 @@ export interface OpenDocument {
   /** The source the blocks were read from: `source`, or a restored draft. */
   base: string;
   blocks: Block[];
-  /** Paragraph texts that differ from the base, by block id. */
-  edits: Map<number, string>;
+  /** Paragraph contents that differ from the base, by block id. */
+  edits: Map<number, readonly Run[]>;
   /** The source as it would be saved now (SUC-05 writing back). */
   written: string;
+}
+
+/** UC-01 step 4: whether the edit was taken over (REQ-075) and whether the document is unsaved. */
+export interface EditResult {
+  accepted: boolean;
+  dirty: boolean;
 }
 
 /** REQ-018: what "Keep a copy of my text" downloads. */
@@ -80,6 +88,13 @@ const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], Message
   "unreadable": "M-11",
   "unreachable": "M-01",
 };
+
+/** Same units, so the same source (whitespace between units is not content). */
+function sameUnits(a: readonly Run[], b: readonly Run[]): boolean {
+  const x = toUnits(a).map(unitKey);
+  const y = toUnits(b).map(unitKey);
+  return x.length === y.length && x.every((k, i) => k === y[i]);
+}
 
 const NO_DRAFTS: DraftStore = { load: () => null, save: () => {}, delete: () => {} };
 
@@ -113,20 +128,29 @@ export class Session {
     return this.saving || this.phase !== "editing";
   }
 
-  /** UC-01 step 4: records the current paragraph texts; returns whether the document is unsaved. */
-  edit(texts: Map<number, string>): boolean {
+  /**
+   * UC-01 step 4: records the current paragraph contents. An edit whose source would not read back
+   * as the editor shows it is refused and changes nothing (BR-19, REQ-075).
+   */
+  edit(contents: ReadonlyMap<number, readonly Run[]>): EditResult {
     const doc = this.current;
     // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
-    if (doc === null || this.isReadOnly) return this.isDirty;
-    for (const [id, text] of texts) {
+    if (doc === null || this.isReadOnly) return { accepted: true, dirty: this.isDirty };
+    const edits = new Map(doc.edits);
+    for (const [id, runs] of contents) {
       const block = doc.blocks[id];
-      if (block?.kind !== "paragraph") continue;
-      if (text === block.text) doc.edits.delete(id);
-      else doc.edits.set(id, text);
+      if (block?.kind !== "paragraph" || block.content === null) continue;
+      if (sameUnits(runs, block.content.runs)) edits.delete(id);
+      else edits.set(id, runs);
     }
-    doc.written = writeBack(doc.base, doc.blocks, doc.edits);
+    const written = writeBack(doc.base, doc.blocks, edits);
+    if (written === null || readBack(this.reader, doc.base, doc.blocks, edits, written) === null) {
+      return { accepted: false, dirty: this.isDirty };
+    }
+    doc.edits = edits;
+    doc.written = written;
     this.storeDraftSoon();
-    return this.isDirty;
+    return { accepted: true, dirty: this.isDirty };
   }
 
   /** SM-01 Dirty -> Saving -> Clean, Dirty, Conflict or blocked (REQ-015 to REQ-017). Null: nothing to save. */

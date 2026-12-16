@@ -2,7 +2,7 @@
  * Editing rules of R0 (ADR-004): one transaction guard enforces what the writer may change,
  * whatever the input path (keyboard, paste, drop, IME). Only the text inside paragraphs may change.
  */
-import { baseKeymap } from "prosemirror-commands";
+import { baseKeymap, chainCommands } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import type { Node as PMNode } from "prosemirror-model";
@@ -13,17 +13,24 @@ export type HintSink = (hint: MessageId) => void;
 
 export function editingPlugins(opts: { onHint: HintSink }): Plugin[] {
   const enter = refuseEnter(opts.onHint);
+  const backward = chainCommands(deleteAtom("backward"), guardBoundaryKey("backward"));
+  const forward = chainCommands(deleteAtom("forward"), guardBoundaryKey("forward"));
+  const nothing: Command = () => true;
   return [
     history(),
     keymap({
       "Enter": enter,
       "Shift-Enter": enter,
       "Mod-Enter": enter,
-      "Backspace": guardBoundaryKey("backward"),
-      "Mod-Backspace": guardBoundaryKey("backward"),
-      "Shift-Backspace": guardBoundaryKey("backward"),
-      "Delete": guardBoundaryKey("forward"),
-      "Mod-Delete": guardBoundaryKey("forward"),
+      "Backspace": backward,
+      "Mod-Backspace": backward,
+      "Shift-Backspace": backward,
+      "Delete": forward,
+      "Mod-Delete": forward,
+      // The browser's own formatting would bypass the model; formatting comes with #31.
+      "Mod-b": nothing,
+      "Mod-i": nothing,
+      "Mod-u": nothing,
       "Mod-z": undo,
       "Mod-y": redo,
       "Shift-Mod-z": redo,
@@ -92,6 +99,19 @@ function onlyParagraphTextChanged(before: PMNode, after: PMNode): boolean {
 export function refuseEnter(onHint: HintSink): Command {
   return () => {
     onHint("M-06");
+    return true;
+  };
+}
+
+/** REQ-061: Backspace directly after an inline atom and Delete directly before it remove it whole. */
+export function deleteAtom(direction: "backward" | "forward"): Command {
+  return (state, dispatch) => {
+    const { empty, $from } = state.selection;
+    if (!empty || $from.parent.type.name !== "paragraph") return false;
+    const node = direction === "backward" ? $from.nodeBefore : $from.nodeAfter;
+    if (node?.type.name !== "atom") return false;
+    const from = direction === "backward" ? $from.pos - node.nodeSize : $from.pos;
+    dispatch?.(state.tr.delete(from, from + node.nodeSize).scrollIntoView());
     return true;
   };
 }

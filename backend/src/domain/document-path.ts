@@ -32,7 +32,6 @@ function hasValidSyntax(path: string): boolean {
 }
 
 // BR-27: names the tree would show wrongly: C1 controls, line and paragraph separators.
-// deno-lint-ignore no-control-regex
 const UNLISTED_CHARACTERS = /[\u0080-\u009f\u2028\u2029]/u;
 
 /**

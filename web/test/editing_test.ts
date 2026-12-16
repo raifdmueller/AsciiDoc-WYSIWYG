@@ -4,6 +4,7 @@ import { assert, assertEquals } from "@std/assert";
 import { undo } from "prosemirror-history";
 import { EditorState, NodeSelection, TextSelection, type Transaction } from "prosemirror-state";
 import {
+  deleteAtom,
   editingPlugins,
   guardBoundaryKey,
   pastedText,
@@ -11,14 +12,15 @@ import {
   selectionInOneParagraph,
 } from "../src/editing.ts";
 import { toProseMirror } from "../src/editor-view.ts";
+import { para } from "./runs.ts";
 
 function setup() {
   const hints: string[] = [];
   const doc = toProseMirror([
     { type: "title", text: "Guide" },
-    { type: "paragraph", id: 1, text: "First paragraph." },
+    para(1, "First paragraph."),
     { type: "readonly", id: 2, source: "----\ncode\n----" },
-    { type: "paragraph", id: 3, text: "Second paragraph." },
+    para(3, "Second paragraph."),
   ]);
   let state = EditorState.create({
     doc,
@@ -114,9 +116,12 @@ Deno.test("REQ-044: inside a paragraph Backspace and Delete keep working", () =>
   assertEquals(guardBoundaryKey("forward")(e.state), false);
 });
 
-Deno.test("REQ-007 BR-04: the schema has no marks, so text never carries formatting", () => {
+Deno.test("BR-20: typed text is text without marks; markup characters stay characters", () => {
   const e = setup();
-  assertEquals(Object.keys(e.state.schema.marks), []);
+  e.apply(e.state.tr.insertText(" *not bold*", e.pos("First paragraph.", 16)));
+  const p = e.state.doc.child(1);
+  assertEquals(p.textContent, "First paragraph. *not bold*");
+  p.forEach((n) => assertEquals(n.marks, []));
 });
 
 Deno.test("UC-01 4e: undo restores the loaded text", () => {
@@ -141,7 +146,60 @@ Deno.test("REQ-004: only a text selection inside one paragraph allows typing", (
 
 Deno.test("REQ-008, BR-13: pasted line and page breaks become spaces, control characters vanish", () => {
   assertEquals(pastedText("a\r\nb\rc\nd"), "a b c d");
-  assertEquals(pastedText("a \u000b b\u000cc\u0085d e f"), "a b c d e f");
+  assertEquals(pastedText("a \u000b b\u000cc\u0085d\u2028e\u2029f"), "a b c d e f");
   assertEquals(pastedText("x\u0000y\u0007z\u007f"), "xyz");
   assertEquals(pastedText("tab\tstays"), "tab\tstays");
+});
+
+function withAtom() {
+  const doc = toProseMirror([{
+    type: "paragraph",
+    id: 1,
+    runs: [{ text: "see ", marks: {} }, { atom: "<<intro>>", marks: {} }, {
+      text: " and",
+      marks: {},
+    }],
+  }]);
+  let state = EditorState.create({ doc, plugins: editingPlugins({ onHint: () => {} }) });
+  const atomAt = 1 + "see ".length;
+  const at = (
+    pos: number,
+  ) => (state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos))));
+  const run = (cmd: ReturnType<typeof deleteAtom>) => cmd(state, (tr) => (state = state.apply(tr)));
+  return {
+    at,
+    run,
+    atomAt,
+    get state() {
+      return state;
+    },
+  };
+}
+
+Deno.test("REQ-061: Backspace directly after an inline atom removes it whole", () => {
+  const e = withAtom();
+  e.at(e.atomAt + 1);
+  assert(e.run(deleteAtom("backward")));
+  assertEquals(e.state.doc.child(0).textContent, "see  and");
+  assertEquals(e.state.doc.child(0).childCount, 1);
+});
+
+Deno.test("REQ-061: Delete directly before an inline atom removes it whole", () => {
+  const e = withAtom();
+  e.at(e.atomAt);
+  assert(e.run(deleteAtom("forward")));
+  assertEquals(e.state.doc.child(0).textContent, "see  and");
+});
+
+Deno.test("REQ-061: away from an atom, Backspace and Delete stay ordinary", () => {
+  const e = withAtom();
+  e.at(e.atomAt - 1);
+  assertEquals(e.run(deleteAtom("backward")), false);
+  assertEquals(e.run(deleteAtom("forward")), false);
+});
+
+Deno.test("REQ-061: a selected atom is not a place to type", () => {
+  const e = withAtom();
+  const state = e.state.apply(e.state.tr.setSelection(NodeSelection.create(e.state.doc, e.atomAt)));
+  assertEquals(selectionInOneParagraph(state), false);
 });

@@ -143,4 +143,8 @@
 |TD-04
 |Links between documents break in the HTML build, because docToolchain v4 puts all output files into one directory (docToolchain#1757).
 |Fixed upstream; no change needed here.
+
+|TD-05
+|The self-check (REQ-075) re-reads the whole document on every edit, not only the changed region (REQ-082). The corpus suggests about 55 ms per 1 MiB on top of each keystroke (R-16).
+|Story #20 restricts the read-back to the changed region and measures QS-16 in CI.
 |===

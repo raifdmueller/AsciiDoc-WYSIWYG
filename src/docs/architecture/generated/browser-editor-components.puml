@@ -7,10 +7,13 @@ Container(editor_local_backend, "Local Backend", "TypeScript, Deno binary", "Ser
 Person(writer, "Writer", "Non-technical author, used MS Word or Confluence before")
 Container_Boundary(editor_browser_editor, "Browser Editor") {
   Component(editor_browser_editor_api_client, "API Client", "fetch", "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes")
+  Component(editor_browser_editor_canonical_writer, "Canonical Writer", "TypeScript", "Writes a new or changed unit from its runs and reads it back (VR-15)")
   Component(editor_browser_editor_document_model, "Document Model", "TypeScript", "Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)")
   Component(editor_browser_editor_draft_store, "Draft Store", "localStorage", "Keeps unsaved text per project, path and base revision (REQ-021 to REQ-024)")
-  Component(editor_browser_editor_editor_view, "Editor View", "ProseMirror", "Shows blocks and messages, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)")
+  Component(editor_browser_editor_editor_view, "Editor View", "ProseMirror", "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraph text; one transaction guard enforces the editing rules (ADR-004)")
+  Component(editor_browser_editor_inline_reader, "Inline Reader", "TypeScript", "Reads a block's text into units and runs in Asciidoctor's substitution order; refuses what it cannot read (ADR-008, VR-14)")
   Component(editor_browser_editor_serializer, "Serializer", "TypeScript", "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)")
+  Component(editor_browser_editor_self_check, "Self-Check", "TypeScript", "Reads the written document back and refuses an edit that would read differently (REQ-075)")
   Component(editor_browser_editor_session, "Session", "TypeScript", "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port")
 }
 
@@ -19,6 +22,11 @@ Rel(editor_browser_editor_editor_view, editor_browser_editor_session, "open, tex
 Rel(editor_browser_editor_session, editor_browser_editor_document_model, "parses source, applies text edits")
 Rel(editor_browser_editor_session, editor_browser_editor_serializer, "writes source back")
 Rel(editor_browser_editor_serializer, editor_browser_editor_document_model, "reads blocks and source ranges")
+Rel(editor_browser_editor_document_model, editor_browser_editor_inline_reader, "reads inline content")
+Rel(editor_browser_editor_serializer, editor_browser_editor_canonical_writer, "writes changed units")
+Rel(editor_browser_editor_canonical_writer, editor_browser_editor_inline_reader, "reads each unit back")
+Rel(editor_browser_editor_session, editor_browser_editor_self_check, "checks the written document")
+Rel(editor_browser_editor_self_check, editor_browser_editor_document_model, "reads the document again")
 Rel(editor_browser_editor_session, editor_browser_editor_draft_store, "keeps, restores, deletes drafts")
 Rel(editor_browser_editor_session, editor_browser_editor_api_client, "load, save (DocumentStore port)")
 Rel(editor_browser_editor_api_client, editor_local_backend, "loads and saves documents", "HTTP/JSON /api/v1")

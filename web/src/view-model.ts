@@ -1,10 +1,11 @@
-/** What the Editor View shows (REQ-001 to REQ-003), derived from the Document Model. */
+/** What the Editor View shows (REQ-001 to REQ-003, REQ-061), derived from the Document Model. */
 import type { Block } from "./model/document.ts";
+import type { Run } from "./model/inline.ts";
 
 export type ViewBlock =
   | { type: "title"; text: string }
   | { type: "heading"; level: number; text: string }
-  | { type: "paragraph"; id: number; text: string }
+  | { type: "paragraph"; id: number; runs: readonly Run[] }
   | { type: "readonly"; id: number; source: string };
 
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
@@ -20,8 +21,8 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
         view.push({ type: "heading", level: b.level, text: b.text });
         return;
       case "paragraph":
-        if (b.plain) {
-          view.push({ type: "paragraph", id, text: b.text });
+        if (b.content !== null) {
+          view.push({ type: "paragraph", id, runs: b.content.runs });
           return;
         }
     }

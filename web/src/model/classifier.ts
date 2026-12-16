@@ -4,11 +4,21 @@
  */
 import type { Block, Reader } from "./document.ts";
 import { endsGroup, isDirective, startsBlockSyntax } from "./block-syntax.ts";
-import { decodeLine, neutralise } from "./escapes.ts";
+import { decodeLine } from "./escapes.ts";
+import { readInline, runText } from "./inline.ts";
 import { P, setextLevel } from "./patterns.ts";
 import { SourceLines } from "./source-lines.ts";
 
 export const classifier: Reader = { read: classify };
+
+/** REQ-084: a larger block is read-only. */
+export const MAX_BLOCK_BYTES = 64 * 1024;
+
+const encoder = new TextEncoder();
+
+function utf8Length(text: string): number {
+  return text.length * 3 <= MAX_BLOCK_BYTES ? text.length : encoder.encode(text).length;
+}
 
 export function classify(source: string): Block[] {
   const lines = new SourceLines(source);
@@ -33,6 +43,8 @@ class Scan {
   private i = 0;
   private metaStart: number | null = null;
   private headerChecked = false;
+  /** After a level-0 title: in a book, blocks before the next section form the part intro. */
+  private inPartIntro = false;
 
   constructor(private readonly lines: SourceLines) {
     this.n = lines.normalised;
@@ -124,14 +136,23 @@ class Scan {
     const groupLines = this.n.slice(this.i, end + 1);
     if (
       this.metaStart !== null || groupLines.some(startsBlockSyntax) ||
-      this.touchesDirective(this.i, end)
+      this.touchesDirective(this.i, end) || this.followsEmptyTerm(this.i) || this.inPartIntro
     ) {
       return this.pushBlock("unsupported", this.i, end);
     }
-    const plain = !groupLines.some((l) => P.INLINE.test(neutralise(l)) || P.HARDBREAK.test(l));
-    const text = groupLines.map(decodeLine).join(" ");
-    this.blocks.push({ kind: "paragraph", range: this.lines.range(this.i, end), plain, text });
+    const range = this.lines.range(this.i, end);
+    const small = utf8Length(this.lines.source.slice(range.start, range.end)) <= MAX_BLOCK_BYTES;
+    const content = small ? readInline(groupLines) : null;
+    const text = content ? runText(content.runs) : groupLines.map(decodeLine).join(" ");
+    this.blocks.push({ kind: "paragraph", range, content, text });
     this.i = end + 1;
+  }
+
+  /** C-08: a description list term without text takes the next block, across blank lines and comments. */
+  private followsEmptyTerm(start: number): boolean {
+    let j = start - 1;
+    while (j >= 0 && (this.lines.isBlank(j) || P.COMMENT.test(this.n[j]))) j--;
+    return j >= 0 && P.EMPTY_TERM.test(this.n[j]);
   }
 
   /** Asciidoctor removes directives before parsing; a paragraph continues across them. */
@@ -146,6 +167,7 @@ class Scan {
   }
 
   private pushHeading(start: number, end: number, level: number, text: string): void {
+    this.inPartIntro = level === 0;
     const from = this.takeMeta(start);
     this.blocks.push({ kind: "heading", range: this.lines.range(from, end), level, text });
     this.i = end + 1;

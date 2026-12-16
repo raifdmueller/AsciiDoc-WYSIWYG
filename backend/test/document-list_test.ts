@@ -33,9 +33,9 @@ Deno.test("SUC-06 BR-27: paths that fail the path rules or carry hidden segments
     "a:b.adoc",
     "tab\there.adoc",
     "c1\u0085.adoc",
-    "line sep.adoc",
-    "para sep.adoc",
-    "bidi‮.adoc",
+    "line\u2028sep.adoc",
+    "para\u2029sep.adoc",
+    "bidi\u202e.adoc",
     "upper.ADOC",
     "other.asciidoc",
   ]);

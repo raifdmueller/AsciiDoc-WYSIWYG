@@ -14,6 +14,8 @@ export const P = {
   SETEXT: /^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$/,
   LIST: /^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s/,
   DLIST: /(::|:::|::::|;;)(\s|$)/,
+  EMPTY_TERM: /\S(::|:::|::::|;;)$/,
+  CALLOUT: /^<(\d+|\.)>\s/,
   ADMONITION: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s/,
   MACRO: /^[a-z][a-z0-9_-]*::\S*\[.*\]$/,
   BREAK: /^('{3,}|<{3,}|-{3}|\*{3})$/,

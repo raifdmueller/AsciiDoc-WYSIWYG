@@ -72,7 +72,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |REQ-052; decision OQ-R1-4; review S-06
 
 |REQ-084
-|The editor shall show a paragraph, heading or list whose source is larger than 64 KiB read-only.
+|The editor shall show a paragraph, heading or list whose source is larger than 64 KiB, counted in UTF-8 bytes, read-only.
 |SUC-07 C-07, C-09, C-10; decision OQ-R1-4
 
 |REQ-085

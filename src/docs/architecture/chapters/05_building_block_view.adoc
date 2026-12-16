@@ -96,9 +96,17 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |===
 |Block |Responsibility |Place
 
-|Inline Reader and Canonical Writer
-|Reads units and runs, writes changed units canonically and reads them back (ADR-008, VR-14, VR-15).
-|`web/src/model/`
+|Inline Reader (built in #28)
+|Reads a block's text into units and runs in Asciidoctor's substitution order, in linear time; refuses what it cannot read (ADR-008, VR-14).
+|`web/src/model/inline.ts`
+
+|Canonical Writer (built in #28)
+|Writes a new or changed unit from its runs with the fewest unconstrained spans and reads it back (VR-15).
+|`web/src/model/canonical-writer.ts`
+
+|Self-Check (built in #28)
+|Reads the written document back and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, TD-05).
+|`web/src/model/self-check.ts`
 
 |Region Writer
 |Builds the final sequence and writes back changed regions between anchors (ADR-007, SUC-07).

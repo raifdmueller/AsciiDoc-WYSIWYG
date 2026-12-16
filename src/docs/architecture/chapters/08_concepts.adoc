@@ -231,7 +231,7 @@ corpus -[hidden]down- unit
 |`deno test`
 
 |Corpus and fuzz
-|Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003). From R1: the structural-edit simulation of S-6 and the mark-edit simulation of S-7 as permanent tests, the writer fuzz set, the merge property test over corpus pairs, the section-ID oracle and a changed-lines budget (QS-17, QS-19, QS-18, QS-20).
+|Round trip of every corpus file must be byte-identical (BR-01). Every paragraph the classifier calls editable must be an identical top-level paragraph for Asciidoctor (oracle). Fuzzed text, escaped and rendered, must appear literally and classify as plain (ADR-003). From R1: the structural-edit simulation of S-6 and the mark-edit simulation of S-7 as permanent tests, the writer fuzz set, the merge property test over corpus pairs, the section-ID oracle and a changed-lines budget (QS-17, QS-19, QS-18, QS-20). The runs oracle renders each editable paragraph with Asciidoctor.js and compares its formatted runs with the reader's; inline atoms are replaced by placeholders that keep their bracket structure, so the comparison stays exact. A frozen copy of the R0 writer proves that text-only edits stay byte-identical to R0. The weekly Ruby cross-check runs in three stages: Deno lists the paragraphs, Ruby Asciidoctor renders them, Deno compares the runs. A source-hygiene test refuses bidirectional and invisible characters in source files (Trojan Source).
 |`deno test`, Asciidoctor.js 3.x
 
 |Integration

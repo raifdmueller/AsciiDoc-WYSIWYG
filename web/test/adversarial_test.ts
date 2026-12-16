@@ -4,7 +4,7 @@ import { ADVERSARIAL } from "./adversarial.ts";
 import { disagreements } from "./oracle.ts";
 import { roundTripProblems } from "./round-trip.ts";
 
-Deno.test("SUC-05 oracle: adversarial cases", async (t) => {
+Deno.test("round-trip-r1.feature: The inline reader agrees with Asciidoctor (adversarial cases)", async (t) => {
   for (const { origin, source } of ADVERSARIAL) {
     await t.step(origin, () => assertEquals(disagreements(source), []));
   }

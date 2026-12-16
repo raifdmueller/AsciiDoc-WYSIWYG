@@ -145,7 +145,7 @@ The rule stays too: when in doubt, a block is read-only.
 |C-09 (R1)
 |Any other group, which is a paragraph.
 |Paragraph
-|Editable if its text passes the inline reader (VR-14) and its source is at most 64 KiB. Otherwise read-only.
+|Editable if its text passes the inline reader (VR-14) and its source is at most 64 KiB (UTF-8 bytes). Read-only if it follows a description list term without text (`P-EMPTY-TERM`, across blank and comment lines), because Asciidoctor makes it the term's description, or if it lies in the intro of a part (after a level-0 heading). Otherwise read-only.
 
 |C-10
 |Simple list: a line matching `P-ITEM`, the lines after it while each is an item line or a continuation line, and further items after a single blank line. Continuation lines are non-blank, do not start with whitespace and match none of the C-08 patterns. The list is *simple* if all of these hold: no block metadata (C-06); one marker family (`+*+` and `-` for bulleted, `.` for numbered); `-` appears only at level 1; the first item is at level 1 and each item is at most one level deeper than the item before it; the list source is at most 64 KiB; no item text starts with a checkbox (`[ ]`, `[x]`, `[*]`); every item text passes the inline reader (VR-14). Level = number of marker characters, `-` counts as 1.
@@ -159,7 +159,11 @@ C-10 is checked before C-08; a group that fails C-10 falls through to C-08 as in
 [source,text]
 ----
 P-ITEM           ^(\*{1,5}|-|\.{1,5})[ \t]+\S
+P-EMPTY-TERM     \S(::|:::|::::|;;)$
+P-CALLOUT        ^<(\d+|\.)>\s
 ----
+
+A line matching `P-CALLOUT` is block syntax (C-08): it starts a callout list, which stays read-only.
 
 === Processing: inline content
 
