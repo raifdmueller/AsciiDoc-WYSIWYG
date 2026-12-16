@@ -244,3 +244,23 @@ main {
   gap: 0.5rem;
   justify-content: flex-end;
 }
+
+/* REQ-081: a link is styled text, never a navigable element; its target is the tooltip. */
+.ProseMirror .link {
+  color: #0b57d0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: text;
+}
+
+/* REQ-061: an inline atom is a read-only piece that keeps its source. */
+.ProseMirror .atom {
+  background: #eef0f3;
+  border: 1px solid #d5d9de;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  color: #59636e;
+  cursor: default;
+}

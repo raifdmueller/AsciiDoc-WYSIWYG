@@ -235,3 +235,21 @@ e2eTest(
       assertEquals(second, "the site.");
     }),
 );
+
+e2eTest(
+  `REQ-081, REQ-061: links and inline atoms stand out from the text around them (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page) => {
+      const style = (selector: string) =>
+        page.$eval(selector, (e) => {
+          const s = getComputedStyle(e);
+          return { color: s.color, line: s.textDecorationLine, background: s.backgroundColor };
+        });
+      const text = await style("p.editable");
+      const link = await style(".ProseMirror .link");
+      assert(link.line.includes("underline"), JSON.stringify(link));
+      assert(link.color !== text.color, JSON.stringify({ link, text }));
+      const atom = await style(".ProseMirror .atom");
+      assert(atom.background !== text.background, JSON.stringify({ atom, text }));
+    }),
+);
