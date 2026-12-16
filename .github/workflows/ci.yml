@@ -28,6 +28,26 @@ jobs:
       - run: npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium
       - run: deno task test:e2e
 
+  browsers:
+    # The acceptance criteria of #6 ask for Chromium, Firefox and WebKit; the test job covers Chromium.
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - run: npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps ${{ matrix.browser }}
+      - run: deno task build:web
+      - name: Browser tests in ${{ matrix.browser }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts
+
   build:
     needs: test
     runs-on: ubuntu-latest
