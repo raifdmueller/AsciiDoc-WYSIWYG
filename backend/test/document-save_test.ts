@@ -110,6 +110,16 @@ Deno.test("SUC-04 BR-10: remote commits to the document stop the save; others ar
     ok: false,
     error: "CHANGED_BY_OTHERS",
   });
+  assertEquals(touching.wc.incomingCommits, 0, "REQ-019: the newer version is taken over");
+  assertEquals(touching.wc.pushed, []);
+  const stuck = await setup();
+  stuck.wc.incomingCommits = 1;
+  stuck.wc.incomingTouches = true;
+  stuck.wc.fastForwardWorks = false;
+  assertEquals(await stuck.service.save("guide.adoc", stuck.base, CHANGED), {
+    ok: false,
+    error: "CHANGED_BY_OTHERS",
+  });
   const other = await setup();
   other.wc.incomingCommits = 2;
   assertEquals((await other.service.save("guide.adoc", other.base, CHANGED)).ok, true);

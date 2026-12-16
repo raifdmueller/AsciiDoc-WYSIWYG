@@ -99,7 +99,11 @@ export class DocumentService {
     for (let attempt = 1;; attempt++) {
       if (await wc.fetch() === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
       const incoming = await wc.incoming(path);
-      if (incoming.touchesDocument) return { ok: false, error: "CHANGED_BY_OTHERS" };
+      if (incoming.touchesDocument) {
+        // REQ-019: take the newer version over where possible, so "Load the latest version" reads it.
+        await wc.fastForward();
+        return { ok: false, error: "CHANGED_BY_OTHERS" };
+      }
       if (incoming.commits > 0 && !(await wc.fastForward())) {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
       }

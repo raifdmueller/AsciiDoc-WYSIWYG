@@ -137,7 +137,11 @@ Deno.test("save-wiki-mode.feature: Remote changes to the same document stop the 
       ok: false,
       error: "CHANGED_BY_OTHERS",
     });
-    unchanged(s, head);
+    // REQ-019: the working copy holds the developer's version and no commit of the writer.
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), s.f.git(s.f.remote, "rev-parse", "main"));
+    assert(s.f.git(s.f.clone, "rev-parse", "HEAD") !== head);
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), "= Guide\n\nDeveloper text.\n");
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
   }));
 
 Deno.test("save-wiki-mode.feature: Changes on disk stop the save (backend)", () =>
