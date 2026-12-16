@@ -78,6 +78,18 @@
 |low
 |medium
 |Stable default port per project (REQ-042); the backend prints a warning when it must fall back to another port.
+
+|R-13
+|The R0 edit model records paragraph texts by block index. Structural edits in R1 (split, merge, lists) and inline marks do not fit it; the change reaches Session, view model, editing guard, serializer and classifier at once (ATAM review 2026-12-16, RK1, RK2).
+|high
+|high
+|Two spikes before R1: an edit model with stable block ids (#14) and inline formatting with minimal diffs (#15).
+
+|R-14
+|The storage port and the HTTP API assume one file, one save, Wiki mode. Git mode (R3), several files per change (R2, R4) and browser-only mode (R6) each change them (ATAM review 2026-12-16, RK3, RK4, RK8).
+|high
+|medium
+|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17).
 |===
 
 == Technical debt

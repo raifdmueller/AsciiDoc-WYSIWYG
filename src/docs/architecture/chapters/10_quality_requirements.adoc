@@ -163,9 +163,9 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |QS-14
 |Developer of this project
 |Makes a new construct editable (e.g. a list in R1), or replaces the classifier with another reader behind the `Reader` port (ADR-002)
-|Reader, Document Model, Serializer, Editor View
+|Reader, Document Model, Serializer, Editor View; for structural edits also Session, view model and editing guard
 |Next release
-|Change limited to the three blocks; corpus test proves fidelity
+|A new construct within paragraph text stays inside Reader, Document Model, Serializer and Editor View; structural edits (lists, splitting paragraphs) also change the Session's edit model, which today records paragraph texts by block index (ATAM review 2026-12-16, RK1). Corpus test proves fidelity
 |No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus
 |derived
 

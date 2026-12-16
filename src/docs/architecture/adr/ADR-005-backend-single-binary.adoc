@@ -75,7 +75,7 @@ Why E over B, at equal scores:
 == Consequences
 
 * Good: one download, no runtime besides `git`; the same binary serves docToolchain users and everyone else.
-* Good: one language and one test stack (Vitest) for browser and backend; the OpenAPI contract (SUC-02 to SUC-04) types both sides.
+* Good: one language and one test stack (`deno test`; the original text said Vitest, amended 2026-12-16) for browser and backend; the OpenAPI contract (SUC-02 to SUC-04) types both sides.
 * Good: the runtime refuses network access beyond `127.0.0.1` and refuses to start programs other than `git`.
 * Limit: `git` starts helpers, credential helpers, SSH and, unless disabled, hooks with the backend's full rights. REQ-041 disables hooks and `core.fsmonitor`; credential helpers and `core.sshCommand` from the user's own configuration remain trusted (T-013).
 * Bad: binaries are 29 to 34 MB compressed and use about 50 MB RAM (S-4).
