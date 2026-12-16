@@ -17,7 +17,13 @@ export type LoadOutcome =
   | { ok: true; document: StoredDocument }
   | { ok: false; reason: "not-found" | "rejected" | "unreadable" | "unreachable" };
 
+export type SaveOutcome =
+  | { ok: true; revision: string }
+  | { ok: false; reason: "conflict" | "not-ready" | "unreachable" | "rejected" | "failed" };
+
 export interface DocumentStore {
   connect(): Promise<Connection>;
   load(path: string): Promise<LoadOutcome>;
+  /** SUC-04: saves `content`, written against `baseRevision`. */
+  save(path: string, baseRevision: string, content: string): Promise<SaveOutcome>;
 }

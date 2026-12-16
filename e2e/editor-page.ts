@@ -24,11 +24,13 @@ export async function withEditorPage(
   files: Record<string, string>,
   args: string[],
   fn: (c: EditorPage) => Promise<void>,
+  setup: (f: Fixture) => Promise<void> = () => Promise.resolve(),
 ) {
   const f = await createFixture();
   for (const [name, content] of Object.entries(files)) {
     await Deno.writeTextFile(`${f.clone}/${name}`, content);
   }
+  await setup(f);
   const b = await startBackend(["serve", "--project", f.clone, "--port", "0", ...args]);
   let browser: Browser | null = null;
   try {

@@ -1,6 +1,12 @@
 /** API Client: implements the DocumentStore port with /api/v1. The only browser module that sees DTOs. */
-import type { DocumentDto, StatusDto } from "../../shared/api.ts";
-import type { Connection, DocumentStore, LoadOutcome } from "./document-store.ts";
+import type {
+  DocumentDto,
+  ErrorDto,
+  SaveRequestDto,
+  SaveResultDto,
+  StatusDto,
+} from "../../shared/api.ts";
+import type { Connection, DocumentStore, LoadOutcome, SaveOutcome } from "./document-store.ts";
 
 export class ApiClient implements DocumentStore {
   constructor(
@@ -28,9 +34,40 @@ export class ApiClient implements DocumentStore {
     return { ok: true, document: { path: dto.path, content: dto.content, revision: dto.revision } };
   }
 
-  private async get(url: string): Promise<Response | null> {
+  async save(path: string, baseRevision: string, content: string): Promise<SaveOutcome> {
+    const body: SaveRequestDto = { baseRevision, content };
+    const res = await this.request(`/api/v1/document?path=${encodeURIComponent(path)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res === null || res.status === 503) return { ok: false, reason: "unreachable" };
+    if (res.ok) {
+      const dto: SaveResultDto = await res.json();
+      return { ok: true, revision: dto.revision };
+    }
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
+    if (res.status === 409) {
+      const dto: ErrorDto = await res.json().catch(() => ({ code: "INTERNAL", message: "" }));
+      if (dto.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };
+      if (dto.code === "CHANGED_ON_DISK" || dto.code === "CHANGED_BY_OTHERS") {
+        return { ok: false, reason: "conflict" };
+      }
+    }
+    return { ok: false, reason: "failed" };
+  }
+
+  private get(url: string): Promise<Response | null> {
+    return this.request(url, {});
+  }
+
+  private async request(url: string, init: RequestInit): Promise<Response | null> {
+    const headers = {
+      ...init.headers as Record<string, string>,
+      authorization: `Bearer ${this.token}`,
+    };
     try {
-      return await this.fetchFn(url, { headers: { authorization: `Bearer ${this.token}` } });
+      return await this.fetchFn(url, { ...init, headers });
     } catch {
       return null;
     }

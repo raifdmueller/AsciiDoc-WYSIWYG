@@ -11,18 +11,19 @@ const FEATURES = [
   "open-document.feature",
   "edit-paragraph.feature",
   "round-trip.feature",
+  "save-wiki-mode.feature",
 ];
 const FEATURE_DIR = new URL("../src/docs/spec/r0/features/", import.meta.url);
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
 const PENDING: Record<string, string> = {
-  "start-backend.feature: Stopping waits for a running save": "#8",
-  "api-security.feature: Token and contents never appear in the log": "#8",
-  "api-security.feature: Every save attempt is logged": "#8",
   "edit-paragraph.feature: Unsaved text survives reloading the page": "#9",
   "edit-paragraph.feature: Unsaved text survives a backend restart": "#9",
   "edit-paragraph.feature: A draft for an outdated version is not applied": "#9",
   "edit-paragraph.feature: Discarding a draft deletes it": "#9",
+  "save-wiki-mode.feature: A successful save deletes the draft": "#9",
+  "save-wiki-mode.feature: The writer keeps a copy after a conflict": "#9",
+  "save-wiki-mode.feature: The writer loads the latest version after a conflict": "#9",
 };
 
 const scenarios: string[] = [];

@@ -5,6 +5,7 @@ import { mountEditor } from "./editor-view.ts";
 import { readLaunch } from "./launch.ts";
 import { MESSAGES } from "./messages.ts";
 import { Session, type ViewState } from "./session.ts";
+import type { ViewBlock } from "./view-model.ts";
 
 const launch = readLaunch(location.hash, sessionStorage);
 history.replaceState(null, "", location.pathname + launch.cleanFragment);
@@ -44,6 +45,15 @@ el.copy.addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+// UC-01 step 6 and REQ-014: Save button, Ctrl+S or Cmd+S; the browser's own dialog never opens.
+el.save.addEventListener("click", () => void saveNow());
+addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    void saveNow();
+  }
+});
+
 // REQ-013: leaving the page with unsaved changes asks for confirmation.
 addEventListener("beforeunload", (event) => {
   if (!session.isDirty) return;
@@ -59,6 +69,47 @@ function showDirty(dirty: boolean) {
   el.copy.hidden = !dirty;
 }
 
+/** SM-01 Saving: read-only text and "Saving…" (REQ-015); then "Saved" or a message (REQ-016, REQ-017). */
+async function saveNow() {
+  if (!session.isDirty || session.isReadOnly) return;
+  show(el.message, undefined);
+  const pending = session.save();
+  el.status.textContent = "Saving…";
+  el.save.disabled = true;
+  el.copy.hidden = true;
+  refreshEditable();
+  const view = await pending;
+  if (view === null) return;
+  if (view.ok) {
+    const scroll = scrollY;
+    mountBlocks(view.blocks);
+    scrollTo(0, scroll);
+    showDirty(false);
+    el.status.textContent = "Saved";
+    return;
+  }
+  show(el.message, view.message);
+  showDirty(session.isDirty);
+  refreshEditable();
+  if (session.isReadOnly) el.save.disabled = true;
+}
+
+function mountBlocks(blocks: ViewBlock[]) {
+  editor?.destroy();
+  editor = mountEditor(el.editor, blocks, {
+    onHint: (hint) => show(el.hint, hint),
+    onTextChange: (texts) => {
+      show(el.hint, undefined);
+      showDirty(session.edit(texts));
+    },
+  });
+  refreshEditable();
+}
+
+function refreshEditable() {
+  editor?.setProps({ editable: () => !session.isReadOnly });
+}
+
 function render(state: ViewState) {
   show(el.message, "message" in state ? state.message : undefined);
   show(el.hint, state.kind === "document" ? state.hint : undefined);
@@ -69,13 +120,7 @@ function render(state: ViewState) {
   el.path.textContent = "";
   if (state.kind === "document") {
     el.path.textContent = state.path;
-    editor = mountEditor(el.editor, state.blocks, {
-      onHint: (hint) => show(el.hint, hint),
-      onTextChange: (texts) => {
-        show(el.hint, undefined);
-        showDirty(session.edit(texts));
-      },
-    });
+    mountBlocks(state.blocks);
     history.replaceState(null, "", `${location.pathname}#doc=${encodeURIComponent(state.path)}`);
   }
   el.save.hidden = state.kind !== "document";

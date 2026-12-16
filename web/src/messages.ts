@@ -6,6 +6,14 @@ export const MESSAGES = {
   "M-04": "This document contains nothing you can edit yet.",
   "M-05": "This part cannot be edited yet.",
   "M-06": "New paragraphs will be possible in a later version.",
+  "M-07":
+    "Someone else changed this document while you were editing. Your changes are not saved yet.",
+  "M-08":
+    "Your changes could not be saved because the connection failed. Your text is still here. Please try again.",
+  "M-09":
+    "Your changes could not be saved. Your text is still here. Please try again later or ask your administrator.",
+  "M-10":
+    "Your changes cannot be saved right now because of a setup problem. Your text is still here. Please ask your administrator.",
   "M-11": "The editor cannot open this document.",
 } as const;
 

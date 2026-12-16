@@ -2,7 +2,7 @@
  * Session: the browser's application core (arc42 chapter 5, ARCH-10).
  * Owns the editor states of SM-01 and decides which message the writer sees.
  */
-import type { DocumentStore, LoadOutcome } from "./document-store.ts";
+import type { DocumentStore, LoadOutcome, SaveOutcome } from "./document-store.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
@@ -19,6 +19,19 @@ export type ViewState =
     blocks: ViewBlock[];
     hint?: MessageId;
   };
+
+/** UC-01 step 9 or the message of extensions 7a and 8a to 8d. */
+export type SaveView =
+  | { ok: true; blocks: ViewBlock[] }
+  | { ok: false; message: MessageId };
+
+const SAVE_MESSAGE: Record<Extract<SaveOutcome, { ok: false }>["reason"], MessageId> = {
+  conflict: "M-07",
+  unreachable: "M-08",
+  failed: "M-09",
+  "not-ready": "M-10",
+  rejected: "M-03",
+};
 
 export interface OpenDocument {
   path: string;
@@ -47,6 +60,8 @@ const LOAD_MESSAGE: Record<Exclude<LoadOutcome, { ok: true }>["reason"], Message
 export class Session {
   private projectName = "";
   private current: OpenDocument | null = null;
+  private saving = false;
+  private conflict = false;
 
   constructor(
     private readonly store: DocumentStore,
@@ -60,6 +75,38 @@ export class Session {
   /** SM-01 Clean <-> Dirty: unsaved means the written-back source differs (REQ-010, REQ-012). */
   get isDirty(): boolean {
     return this.current !== null && this.current.written !== this.current.source;
+  }
+
+  /** SM-01 Saving and Conflict: the text is read-only (REQ-015). */
+  get isReadOnly(): boolean {
+    return this.saving || this.conflict;
+  }
+
+  /** SM-01 Dirty -> Saving -> Clean, Dirty or Conflict (REQ-015 to REQ-017). Null: nothing to save. */
+  async save(): Promise<SaveView | null> {
+    const doc = this.current;
+    if (doc === null || !this.isDirty || this.isReadOnly) return null;
+    this.saving = true;
+    let outcome: SaveOutcome;
+    try {
+      outcome = await this.store.save(doc.path, doc.revision, doc.written);
+    } finally {
+      this.saving = false;
+    }
+    if (!outcome.ok) {
+      this.conflict = outcome.reason === "conflict";
+      return { ok: false, message: SAVE_MESSAGE[outcome.reason] };
+    }
+    // REQ-016: the saved source becomes the loaded one, with its revision as the new base.
+    const blocks = this.reader.read(doc.written);
+    this.current = {
+      ...doc,
+      revision: outcome.revision,
+      source: doc.written,
+      blocks,
+      edits: new Map(),
+    };
+    return { ok: true, blocks: toViewBlocks(doc.written, blocks) };
   }
 
   /** REQ-018: the written-back source, named like the document. */
@@ -98,6 +145,7 @@ export class Session {
   /** SM-01 Loading -> Clean, or a message; the path field stays available. */
   async open(path: string): Promise<ViewState> {
     this.current = null;
+    this.conflict = false;
     const outcome = await this.store.load(path);
     if (!outcome.ok) {
       const message = LOAD_MESSAGE[outcome.reason];

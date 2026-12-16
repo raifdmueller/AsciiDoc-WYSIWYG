@@ -212,7 +212,7 @@ e2eTest(`R-01: IME composition inserts text into a paragraph (${BROWSER})`, asyn
 });
 
 e2eTest(
-  `REQ-013: leaving the page with unsaved changes asks for confirmation (${BROWSER})`,
+  `save-wiki-mode.feature: Leaving with unsaved changes asks for confirmation (${BROWSER})`,
   () =>
     withDoc(async (page) => {
       // Headless browsers show no beforeunload dialog; the browser contract is the cancelled event.

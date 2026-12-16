@@ -1,6 +1,7 @@
 // SUC-02: the API Client maps HTTP outcomes to connections; DTOs stay inside.
 import { assertEquals } from "@std/assert";
 import { ApiClient } from "../src/api-client.ts";
+import type { SaveOutcome } from "../src/document-store.ts";
 
 const respond = (status: number, body: unknown = {}): typeof fetch => (_input, init) => {
   assertEquals(new Headers(init?.headers).get("authorization"), "Bearer tok");
@@ -70,4 +71,55 @@ Deno.test("SUC-03: the path is sent URL-encoded", async () => {
   };
   await new ApiClient("tok", capture).load("a b/ä&x.adoc");
   assertEquals(url, "/api/v1/document?path=a%20b%2F%C3%A4%26x.adoc");
+});
+
+Deno.test("SUC-04: save sends PUT with the DTO and maps the new revision", async () => {
+  let seen: { url: string; method?: string; type: string | null; body: unknown } | null = null;
+  const fetchFn: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    assertEquals(headers.get("authorization"), "Bearer tok");
+    seen = {
+      url: String(input),
+      method: init?.method,
+      type: headers.get("content-type"),
+      body: JSON.parse(String(init?.body)),
+    };
+    return Promise.resolve(
+      new Response(JSON.stringify({ revision: "sha256:r", unchanged: false })),
+    );
+  };
+  const outcome = await new ApiClient("tok", fetchFn).save("docs/a b.adoc", "sha256:b", "text");
+  assertEquals(outcome, { ok: true, revision: "sha256:r" });
+  assertEquals(seen, {
+    url: "/api/v1/document?path=docs%2Fa%20b.adoc",
+    method: "PUT",
+    type: "application/json",
+    body: { baseRevision: "sha256:b", content: "text" },
+  });
+});
+
+Deno.test("SUC-04: save errors map to outcomes for M-03 and M-07 to M-10", async (t) => {
+  type Reason = Extract<SaveOutcome, { ok: false }>["reason"];
+  const cases: [number, unknown, Reason][] = [
+    [409, { code: "CHANGED_ON_DISK" }, "conflict"],
+    [409, { code: "CHANGED_BY_OTHERS" }, "conflict"],
+    [409, { code: "WORKING_COPY_NOT_READY" }, "not-ready"],
+    [503, { code: "REMOTE_UNREACHABLE" }, "unreachable"],
+    [502, { code: "REMOTE_REJECTED" }, "failed"],
+    [500, { code: "INTERNAL" }, "failed"],
+    [401, { code: "UNAUTHORIZED" }, "rejected"],
+  ];
+  for (const [status, body, reason] of cases) {
+    await t.step(`${status} ${JSON.stringify(body)}`, async () => {
+      assertEquals(await new ApiClient("tok", respond(status, body)).save("a.adoc", "r", "c"), {
+        ok: false,
+        reason,
+      });
+    });
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).save("a.adoc", "r", "c"), {
+    ok: false,
+    reason: "unreachable",
+  });
 });
