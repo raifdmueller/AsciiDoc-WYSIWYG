@@ -31,7 +31,15 @@ Deno.test("open-document.feature: Title, headings and plain paragraphs are shown
   );
   assertEquals(blocks(s), [
     { type: "title", id: 0, text: "User Guide", attached: true },
-    { type: "heading", id: 1, level: 1, text: "Getting started" },
+    {
+      type: "heading",
+      id: 1,
+      level: 1,
+      text: "Getting started",
+      // REQ-057: an editable heading carries its runs and what the style menu may do.
+      runs: [{ text: "Getting started", marks: {} }],
+      style: "all",
+    },
     para(2, "Install the tool first. Then start it."),
   ]);
 });

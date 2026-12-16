@@ -131,9 +131,15 @@ Deno.test("BR-18: an empty paragraph passes the self-check and is not written", 
 Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
   const a = { paragraph: 1, runs: textRuns("A.") };
   const b = { paragraph: null, runs: textRuns("B.") };
-  const previous = { anchors: [0, 2], regions: [[], [a], []] };
-  assertEquals(changedRegions(previous, { anchors: [0, 2], regions: [[], [a, b], []] }), [1]);
-  assertEquals(changedRegions(previous, { anchors: [0, 2], regions: [[], [b, a], []] }), [1]);
+  const previous = { anchors: [0, 2], regions: [[], [a], []], headings: new Map() };
+  assertEquals(
+    changedRegions(previous, { anchors: [0, 2], regions: [[], [a, b], []], headings: new Map() }),
+    [1],
+  );
+  assertEquals(
+    changedRegions(previous, { anchors: [0, 2], regions: [[], [b, a], []], headings: new Map() }),
+    [1],
+  );
   assertEquals(changedRegions(previous, previous), []);
 });
 

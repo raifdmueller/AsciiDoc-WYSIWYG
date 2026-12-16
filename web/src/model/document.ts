@@ -11,7 +11,19 @@ export interface SourceRange {
 
 export type Block =
   | { kind: "header"; range: SourceRange; title: string | null }
-  | { kind: "heading"; range: SourceRange; level: number; text: string }
+  /**
+   * A section title (C-07) with its metadata lines above it. `titleLine` is the title's line;
+   * `atx` is false for a two-line title (C-07b); `content` is the title read by the inline reader.
+   */
+  | {
+    kind: "heading";
+    range: SourceRange;
+    level: number;
+    text: string;
+    titleLine: number;
+    atx: boolean;
+    content: Inline | null;
+  }
   /** `content` is null for a read-only paragraph (C-09: the inline reader refused it, or too large). */
   | { kind: "paragraph"; range: SourceRange; content: Inline | null; text: string }
   | { kind: "unsupported"; range: SourceRange }
@@ -36,7 +48,13 @@ export interface Reader {
 
 /**
  * ADR-007, SUC-07: what the editor shows, in order. A fixed item is a read-only or hidden block of
- * the base; a paragraph carries the id of the block it came from (a hint, or null) and its runs.
+ * the base; a paragraph or a heading carries the id of the block it came from (a hint, or null) and
+ * its runs; a heading also its level (1 is `==`).
  */
-export type SequenceItem = { fixed: number } | { paragraph: number | null; runs: readonly Run[] };
+export type SequenceItem =
+  | { fixed: number }
+  | { paragraph: number | null; runs: readonly Run[] }
+  | { heading: number | null; level: number; runs: readonly Run[] };
+/** An item the writer may change: a paragraph or a heading. */
+export type TextItem = Exclude<SequenceItem, { fixed: number }>;
 export type FinalSequence = readonly SequenceItem[];

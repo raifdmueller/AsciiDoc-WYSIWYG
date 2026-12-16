@@ -195,7 +195,16 @@ class Scan {
   private pushHeading(start: number, end: number, level: number, text: string): void {
     this.inPartIntro = level === 0;
     const from = this.takeMeta(start);
-    this.blocks.push({ kind: "heading", range: this.lines.range(from, end), level, text });
+    const content = utf8Length(text) <= MAX_BLOCK_BYTES ? readInline([text]) : null;
+    this.blocks.push({
+      kind: "heading",
+      range: this.lines.range(from, end),
+      level,
+      text,
+      titleLine: start,
+      atx: start === end,
+      content,
+    });
     this.i = end + 1;
   }
 

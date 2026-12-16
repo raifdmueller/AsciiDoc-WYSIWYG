@@ -109,12 +109,19 @@ function isSequence(change: unknown): change is FinalSequence {
 
 /** The sequence in editor keys as block ids; a fixed block without a block id breaks BR-17. */
 function inBlockIds(shown: FinalSequence, origins: ReadonlyMap<number, number>): FinalSequence {
-  return shown.map((item) =>
-    "fixed" in item ? { fixed: origins.get(item.fixed) ?? -1 } : {
-      paragraph: item.paragraph === null ? null : origins.get(item.paragraph) ?? null,
-      runs: item.runs,
+  const origin = (key: number | null) => key === null ? null : origins.get(key) ?? null;
+  return shown.map((item) => {
+    if ("fixed" in item) return { fixed: origins.get(item.fixed) ?? -1 };
+    if ("heading" in item) {
+      return { heading: origin(item.heading), level: item.level, runs: item.runs };
     }
-  );
+    return { paragraph: origin(item.paragraph), runs: item.runs };
+  });
+}
+
+/** The editor key of an item. */
+function keyOf(item: FinalSequence[number]): number | null {
+  return "fixed" in item ? item.fixed : "heading" in item ? item.heading : item.paragraph;
 }
 
 /**
@@ -126,7 +133,7 @@ function savedOrigins(shown: FinalSequence): Map<number, number> {
   let id = 0;
   for (const item of shown) {
     if ("runs" in item && toUnits(item.runs).length === 0) continue;
-    const key = "fixed" in item ? item.fixed : item.paragraph;
+    const key = keyOf(item);
     if (key !== null) origins.set(key, id);
     id++;
   }

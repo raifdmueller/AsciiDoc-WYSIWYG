@@ -3,7 +3,8 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, Reader } from "./document.ts";
+import type { Block, Reader, TextItem } from "./document.ts";
+import { metadataLines } from "./headings.ts";
 import { type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
 
@@ -25,7 +26,7 @@ export function readBack(
       }
       return;
     }
-    expected.push(shape(b, base));
+    expected.push(blockShape(b, base));
   });
   const reread = reader.read(written);
   const actual = reread.map((b) => blockShape(b, written));
@@ -51,8 +52,8 @@ export function contextBounds(
 
 /**
  * REQ-082: the regions of `next` that differ from `previous`. A region is known by its two anchors;
- * it is unchanged if it holds the same paragraphs with the same runs. A new pair of anchors counts
- * as changed.
+ * it is unchanged if it holds the same paragraphs and headings with the same runs. A new pair of
+ * anchors counts as changed, and so does the region before a heading anchor that changed.
  */
 export function changedRegions(previous: Plan, next: Plan): number[] {
   const key = (p: Plan, k: number) => `${k === 0 ? -1 : p.anchors[k - 1]}:${p.anchors[k] ?? "end"}`;
@@ -61,10 +62,20 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
   next.regions.forEach((items, k) => {
     const old = before.get(key(next, k));
     const same = old !== undefined && old.length === items.length &&
-      old.every((o, i) => o.paragraph === items[i].paragraph && o.runs === items[i].runs);
-    if (!same) changed.push(k);
+      old.every((o, i) => sameItem(o, items[i]));
+    const heading = k < next.anchors.length ? next.headings.get(next.anchors[k]) : undefined;
+    const was = heading === undefined ? undefined : previous.headings.get(next.anchors[k]);
+    const headingChanged = heading !== undefined &&
+      (was === undefined || was.runs !== heading.runs || was.level !== heading.level);
+    if (!same || headingChanged) changed.push(k);
   });
   return changed;
+}
+
+function sameItem(a: TextItem, b: TextItem): boolean {
+  if (a.runs !== b.runs) return false;
+  if ("paragraph" in a) return "paragraph" in b && a.paragraph === b.paragraph;
+  return "heading" in b && a.heading === b.heading && a.level === b.level;
 }
 
 /**
@@ -102,6 +113,7 @@ export function readsBackAround(
       first,
       last,
       (id) => blockShape(baseRead[id - firstBlock], before),
+      writer,
     );
     const actual = reader.read(after, context).map((b) => blockShape(b, after));
     if (!same(actual, expected)) return false;
@@ -124,29 +136,52 @@ export function readsBackWhole(
     -1,
     plan.anchors.length,
     (id) => blockShape(blocks[id], base),
+    writer,
   );
   return same(reader.read(written).map((b) => blockShape(b, written)), expected);
 }
 
-/** Anchors as `anchorShape` gives them, and between them each region's non-empty paragraphs. */
+/**
+ * Anchors as `anchorShape` gives them, heading anchors as the editor shows them, and between them
+ * each region's non-empty paragraphs and headings.
+ */
 function expectedShapes(
   plan: Plan,
   first: number,
   last: number,
   anchorShape: (id: number) => string,
+  writer: SourceWriter,
 ): string[] {
   const expected: string[] = [];
   for (let k = first; k <= last; k++) {
     if (k > first) {
       for (const item of plan.regions[k]) {
-        const units = toUnits(item.runs);
-        if (units.length > 0) expected.push(`paragraph:${JSON.stringify(units.map(unitKey))}`);
+        const units = toUnits(item.runs).map(unitKey);
+        if (units.length === 0) continue;
+        expected.push(
+          "heading" in item ? headingShape(item.level, [], units) : paragraphShape(units),
+        );
       }
     }
-    if (k >= 0 && k < plan.anchors.length) expected.push(anchorShape(plan.anchors[k]));
+    if (k < 0 || k >= plan.anchors.length) continue;
+    const id = plan.anchors[k];
+    const heading = plan.headings.get(id);
+    expected.push(
+      heading === undefined ? anchorShape(id) : headingShape(
+        heading.level,
+        writer.headingMetadata(id, heading.runs),
+        toUnits(heading.runs).map(unitKey),
+      ),
+    );
   }
   return expected;
 }
+
+const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`;
+
+/** A heading as the writer sees it: level, metadata lines and units (BR-18, BR-29). */
+const headingShape = (level: number, metadata: readonly string[], units: string[]) =>
+  `heading:${level}:${JSON.stringify(metadata)}:${JSON.stringify(units)}`;
 
 function same(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
@@ -176,11 +211,19 @@ function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [numb
   return out;
 }
 
-/** What the writer sees of a block: an editable paragraph's units, else kind and source bytes. */
+/**
+ * What the writer sees of a block: an editable paragraph's units; a one-line heading's level,
+ * metadata and units; else kind and source bytes.
+ */
 export function blockShape(b: Block, source: string): string {
-  return b.kind === "paragraph" && b.content !== null
-    ? `paragraph:${JSON.stringify(b.content.units.map((u) => unitKey(u.runs)))}`
-    : shape(b, source);
+  if (b.kind === "paragraph" && b.content !== null) {
+    return paragraphShape(b.content.units.map((u) => unitKey(u.runs)));
+  }
+  if (b.kind === "heading" && b.atx && b.content !== null) {
+    const units = b.content.units.map((u) => unitKey(u.runs));
+    return headingShape(b.level, metadataLines(source, b), units);
+  }
+  return shape(b, source);
 }
 
 /** A block that is not editable text: its kind and its source bytes. */

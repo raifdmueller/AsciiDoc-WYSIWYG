@@ -4,6 +4,7 @@
  * (ADR-007). `id` is the block's id in the document that was read.
  */
 import type { Block } from "./model/document.ts";
+import { editableHeadings, type HeadingStyle } from "./model/headings.ts";
 import type { Run } from "./model/inline.ts";
 
 /**
@@ -12,12 +13,22 @@ import type { Run } from "./model/inline.ts";
  */
 export type ViewBlock =
   | { type: "title"; id: number; text: string; attached?: boolean }
-  | { type: "heading"; id: number; level: number; text: string; attached?: boolean }
+  /** `runs` and `style` only for an editable heading (REQ-057). */
+  | {
+    type: "heading";
+    id: number;
+    level: number;
+    text: string;
+    attached?: boolean;
+    runs?: readonly Run[];
+    style?: HeadingStyle;
+  }
   | { type: "paragraph"; id: number; runs: readonly Run[] }
   | { type: "readonly"; id: number; source: string; attached?: boolean }
   | { type: "hidden"; id: number };
 
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
+  const headings = editableHeadings(source, blocks);
   return blocks.map((b, id): ViewBlock => {
     const attached = b.kind === "header" ||
         (id > 0 && b.range.startLine === blocks[id - 1].range.endLine + 1)
@@ -30,8 +41,13 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
         return b.title === null
           ? { type: "hidden", id }
           : { type: "title", id, text: b.title, ...attached };
-      case "heading":
-        return { type: "heading", id, level: b.level, text: b.text, ...attached };
+      case "heading": {
+        const info = headings.get(id);
+        const editable = info === undefined || b.content === null
+          ? {}
+          : { runs: b.content.runs, style: info.style };
+        return { type: "heading", id, level: b.level, text: b.text, ...attached, ...editable };
+      }
       case "paragraph":
         if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }

@@ -51,7 +51,7 @@ type Para = Extract<SequenceItem, { paragraph: number | null }>;
 const isPara = (i: SequenceItem | undefined): i is Para => i !== undefined && "paragraph" in i;
 
 const blockOf = (i: SequenceItem | undefined): number | null =>
-  i === undefined ? null : "fixed" in i ? i.fixed : i.paragraph;
+  i === undefined ? null : "fixed" in i ? i.fixed : "heading" in i ? i.heading : i.paragraph;
 
 /** One random edit of `kind` on the base sequence; null if the document has no place for it. */
 function edit(

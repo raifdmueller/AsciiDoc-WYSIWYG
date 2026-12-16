@@ -42,7 +42,15 @@ export const schema = new Schema({
     heading: {
       group: "block",
       atom: true,
-      attrs: { blockId: {}, level: { default: 1 }, text: {}, attached: { default: false } },
+      attrs: {
+        blockId: {},
+        level: { default: 1 },
+        text: {},
+        attached: { default: false },
+        /** An editable heading's runs and style menu (REQ-057); null for a read-only one. */
+        runs: { default: null },
+        style: { default: null },
+      },
       toDOM: (node) => [
         `h${Math.min(node.attrs.level + 1, 6)}`,
         { contenteditable: "false" },
@@ -159,7 +167,14 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
         case "title":
           return schema.node("title", { blockId: b.id, text: b.text, attached });
         case "heading":
-          return schema.node("heading", { blockId: b.id, level: b.level, text: b.text, attached });
+          return schema.node("heading", {
+            blockId: b.id,
+            level: b.level,
+            text: b.text,
+            attached,
+            runs: b.runs ?? null,
+            style: b.style ?? null,
+          });
         case "paragraph": {
           const node = schema.node("paragraph", { blockId: b.id }, inlineNodes(b.runs));
           runsOfNode.set(node, b.runs);
@@ -178,6 +193,11 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
 export function editorSequence(doc: PMNode): SequenceItem[] {
   const items: SequenceItem[] = [];
   doc.forEach((node) => {
+    if (node.type.name === "heading" && node.attrs.runs !== null) {
+      const { blockId, level, runs } = node.attrs;
+      items.push({ heading: blockId, level, runs });
+      return;
+    }
     if (node.type.name !== "paragraph") {
       items.push({ fixed: node.attrs.blockId });
       return;
