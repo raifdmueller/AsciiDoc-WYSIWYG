@@ -1,6 +1,7 @@
 // REQ-001, REQ-002, REQ-043: the view model becomes a ProseMirror document of text nodes only.
 import { assertEquals } from "@std/assert";
-import { toProseMirror } from "../src/editor-view.ts";
+import { EditorState } from "prosemirror-state";
+import { changedContents, toProseMirror } from "../src/editor-view.ts";
 import { para } from "./runs.ts";
 
 Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () => {
@@ -18,4 +19,14 @@ Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () =
   assertEquals(doc.child(2).textContent, "Text <b>not bold</b> & more");
   assertEquals(doc.child(2).attrs.blockId, 3);
   assertEquals(doc.child(3).attrs.source, "* item");
+});
+
+Deno.test("REQ-082: only paragraphs whose content changed are reported", () => {
+  const before = toProseMirror([para(1, "One."), para(2, "Two."), para(3, "Three.")]);
+  const second = before.child(1);
+  const tr = EditorState.create({ doc: before }).tr.insertText("!", second.nodeSize + 1 + 4);
+  const changed = changedContents(before, tr.doc);
+  assertEquals([...changed.keys()], [2]);
+  assertEquals(changed.get(2), [{ text: "Two.!", marks: {} }]);
+  assertEquals(changedContents(before, before).size, 0);
 });

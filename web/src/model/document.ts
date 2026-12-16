@@ -17,7 +17,19 @@ export type Block =
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 
+/**
+ * The reader's state at the first block of a region (SUC-07 self-check): whether the document
+ * header was already looked for, and whether the region lies in the intro of a part.
+ */
+export interface ReadContext {
+  afterHeader: boolean;
+  inPartIntro: boolean;
+}
+
 /** Reader port (ARCH-02): turns source into blocks with source ranges. Implemented by the classifier and the inline reader (ADR-008). */
 export interface Reader {
-  read(source: string): Block[];
+  /** Reads a whole document, or with `context` a region of one that starts at a block. */
+  read(source: string, context?: ReadContext): Block[];
+  /** The state in which the reader reaches block `index` of `blocks`, read from `source`. */
+  contextAt(source: string, blocks: readonly Block[], index: number): ReadContext;
 }

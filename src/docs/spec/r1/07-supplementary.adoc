@@ -228,6 +228,11 @@ Action: "Keep a copy of my text"
 |M-21
 |This text is too long to paste at once. Please paste at most 5,000 lines.
 |Paste over the limit (REQ-083)
+
+|M-22
+|Your text cannot be saved safely. Please keep a copy of your text and report the problem. +
+Action: "Keep a copy of my text"
+|The whole-document self-check before a save fails (SUC-07); nothing is sent
 |===
 
 [[keyboard-map]]

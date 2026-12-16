@@ -8,8 +8,8 @@ import type { MessageId } from "./messages.ts";
 import type { Block, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
 import { type Run, toUnits, unitKey } from "./model/inline.ts";
-import { readBack } from "./model/self-check.ts";
-import { writeBack } from "./model/serializer.ts";
+import { readBack, readsBackAround } from "./model/self-check.ts";
+import { SourceWriter } from "./model/serializer.ts";
 import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 /** Actions the writer can take on a notice (UC-01 2e and 8a). */
@@ -68,6 +68,8 @@ export interface OpenDocument {
   edits: Map<number, readonly Run[]>;
   /** The source as it would be saved now (SUC-05 writing back). */
   written: string;
+  /** Writes edits into `base` (REQ-082). */
+  writer: SourceWriter;
 }
 
 /** UC-01 step 4: whether the edit was taken over (REQ-075) and whether the document is unsaved. */
@@ -137,14 +139,21 @@ export class Session {
     // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
     if (doc === null || this.isReadOnly) return { accepted: true, dirty: this.isDirty };
     const edits = new Map(doc.edits);
+    const changed: number[] = [];
     for (const [id, runs] of contents) {
       const block = doc.blocks[id];
       if (block?.kind !== "paragraph" || block.content === null) continue;
+      const before = edits.get(id);
       if (sameUnits(runs, block.content.runs)) edits.delete(id);
       else edits.set(id, runs);
+      if (edits.get(id) !== before) changed.push(id);
     }
-    const written = writeBack(doc.base, doc.blocks, edits);
-    if (written === null || readBack(this.reader, doc.base, doc.blocks, edits, written) === null) {
+    if (changed.length === 0) return { accepted: true, dirty: this.isDirty };
+    const written = doc.writer.write(edits);
+    if (
+      written === null ||
+      !readsBackAround(this.reader, doc.base, doc.blocks, doc.writer, edits, changed)
+    ) {
       return { accepted: false, dirty: this.isDirty };
     }
     doc.edits = edits;
@@ -157,6 +166,10 @@ export class Session {
   async save(): Promise<Outcome | null> {
     const doc = this.current;
     if (doc === null || !this.isDirty || this.isReadOnly) return null;
+    // SUC-07: before a save the whole document must read back as shown.
+    if (readBack(this.reader, doc.base, doc.blocks, doc.edits, doc.written) === null) {
+      return { ok: false, notice: { message: "M-22", actions: ["keep-copy"] } };
+    }
     this.saving = true;
     const sent = doc.written;
     let outcome: SaveOutcome;
@@ -278,7 +291,17 @@ export class Session {
 
   private document(path: string, revision: string, source: string): OpenDocument {
     const blocks = this.reader.read(source);
-    return { path, revision, source, base: source, blocks, edits: new Map(), written: source };
+    const writer = new SourceWriter(source, blocks);
+    return {
+      path,
+      revision,
+      source,
+      base: source,
+      blocks,
+      edits: new Map(),
+      written: source,
+      writer,
+    };
   }
 
   /** REQ-021: stores the written-back source while it differs; deletes the draft once it does not. */

@@ -25,27 +25,81 @@ export function writeBack(
   blocks: readonly Block[],
   edits: ReadonlyMap<number, readonly Run[]>,
 ): string | null {
-  if (edits.size === 0) return source;
-  const bom = source.startsWith(BOM) ? BOM : "";
-  const lines = toLines(source.slice(bom.length));
-  const finalNewline = lines.length === 0 || lines[lines.length - 1].eol !== "";
-  const paragraphs = [...edits]
-    .map(([id, runs]) => ({ block: blocks[id], runs }))
-    .filter((p): p is { block: Extract<Block, { kind: "paragraph" }>; runs: readonly Run[] } =>
-      p.block?.kind === "paragraph" && p.block.content !== null
-    )
-    .sort((x, y) => y.block.range.startLine - x.block.range.startLine);
-  for (const { block, runs } of paragraphs) {
-    const { startLine, endLine } = block.range;
-    const after = lines[endLine + 1]?.text;
-    const old = lines.slice(startLine, endLine + 1);
-    const written = rewriteParagraph(old, block.content!, runs, after);
-    if (written === null) return null;
-    if (written.length > 0) lines.splice(startLine, endLine - startLine + 1, ...written);
-    else removeParagraph(lines, startLine, endLine);
+  return new SourceWriter(source, blocks).write(edits);
+}
+
+type EditableParagraph = Extract<Block, { kind: "paragraph" }> & { content: Inline };
+
+/**
+ * Writes edits into one base source (REQ-082): the base is split into lines once, and each
+ * paragraph's rewrite is kept until its runs change, so a keystroke rewrites one paragraph.
+ */
+export class SourceWriter {
+  private readonly bom: string;
+  private readonly lines: readonly Line[];
+  private readonly finalNewline: boolean;
+  private readonly rewritten = new Map<number, { runs: readonly Run[]; lines: Line[] | null }>();
+
+  constructor(private readonly source: string, private readonly blocks: readonly Block[]) {
+    this.bom = source.startsWith(BOM) ? BOM : "";
+    this.lines = toLines(source.slice(this.bom.length));
+    this.finalNewline = this.lines.length === 0 || this.lines[this.lines.length - 1].eol !== "";
   }
-  if (!finalNewline && lines.length > 0) lines[lines.length - 1].eol = "";
-  return bom + lines.map((l) => l.text + l.eol).join("");
+
+  get lineCount(): number {
+    return this.lines.length;
+  }
+
+  /** The whole edited source; null if an edited unit cannot be written. */
+  write(edits: ReadonlyMap<number, readonly Run[]>): string | null {
+    if (edits.size === 0) return this.source;
+    const lines = this.apply(0, this.lines.length - 1, edits);
+    if (lines === null) return null;
+    const last = lines.length - 1;
+    if (!this.finalNewline && last >= 0) lines[last] = { text: lines[last].text, eol: "" };
+    return this.bom + join(lines);
+  }
+
+  /** Base lines `from` to `to` with the edits inside them; null if an edited unit cannot be written. */
+  region(from: number, to: number, edits: ReadonlyMap<number, readonly Run[]>): string | null {
+    const lines = this.apply(from, to, edits);
+    return lines === null ? null : join(lines);
+  }
+
+  private apply(from: number, to: number, edits: ReadonlyMap<number, readonly Run[]>) {
+    const lines = this.lines.slice(from, to + 1);
+    const paragraphs: { id: number; block: EditableParagraph; runs: readonly Run[] }[] = [];
+    for (const [id, runs] of edits) {
+      const block = this.blocks[id];
+      if (block?.kind !== "paragraph" || block.content === null) continue;
+      if (block.range.startLine < from || block.range.endLine > to) continue;
+      paragraphs.push({ id, block: block as EditableParagraph, runs });
+    }
+    paragraphs.sort((x, y) => y.block.range.startLine - x.block.range.startLine);
+    for (const { id, block, runs } of paragraphs) {
+      const written = this.rewrite(id, block, runs);
+      if (written === null) return null;
+      const start = block.range.startLine - from;
+      const end = block.range.endLine - from;
+      if (written.length > 0) lines.splice(start, end - start + 1, ...written);
+      else removeParagraph(lines, start, end);
+    }
+    return lines;
+  }
+
+  private rewrite(id: number, block: EditableParagraph, runs: readonly Run[]): Line[] | null {
+    const cached = this.rewritten.get(id);
+    if (cached?.runs === runs) return cached.lines;
+    const { startLine, endLine } = block.range;
+    const old = this.lines.slice(startLine, endLine + 1);
+    const lines = rewriteParagraph(old, block.content, runs, this.lines[endLine + 1]?.text);
+    this.rewritten.set(id, { runs, lines });
+    return lines;
+  }
+}
+
+function join(lines: readonly Line[]): string {
+  return lines.map((l) => l.text + l.eol).join("");
 }
 
 function toLines(body: string): Line[] {
@@ -62,7 +116,7 @@ function toLines(body: string): Line[] {
 
 /** BR-05, BR-19 and VR-11 for one paragraph; an empty result means every unit was deleted. */
 function rewriteParagraph(
-  old: Line[],
+  old: readonly Line[],
   content: Inline,
   runs: readonly Run[],
   after: string | undefined,

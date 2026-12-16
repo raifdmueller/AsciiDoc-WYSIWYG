@@ -104,8 +104,8 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |Writes a new or changed unit from its runs with the fewest unconstrained spans and reads it back (VR-15).
 |`web/src/model/canonical-writer.ts`
 
-|Self-Check (built in #28)
-|Reads the written document back and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, TD-05).
+|Self-Check (built in #28 and #20)
+|While typing, reads back the changed region with its neighbours and context blocks and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, REQ-082). Before a save it reads back the whole document. Built in #28, made region-local in #20.
 |`web/src/model/self-check.ts`
 
 |Region Writer

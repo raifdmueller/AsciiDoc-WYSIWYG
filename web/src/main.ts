@@ -114,8 +114,10 @@ addEventListener("beforeunload", (event) => {
 
 render(await session.start(launch.token, launch.doc));
 
+/** Writes only what changes: each keystroke calls this, and every DOM write costs layout (REQ-082). */
 function showDirty(dirty: boolean) {
-  el.status.textContent = dirty ? "Unsaved changes" : "";
+  const status = dirty ? "Unsaved changes" : "";
+  if (el.status.textContent !== status) el.status.textContent = status;
   el.save.disabled = !dirty || session.isReadOnly;
   el.copy.hidden = !dirty || el.actions.querySelector('[data-action="keep-copy"]') !== null;
 }
@@ -197,6 +199,7 @@ function render(state: ViewState) {
 }
 
 function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined) {
+  if (message === undefined && target.hidden) return;
   target.hidden = message === undefined;
   target.textContent = message === undefined ? "" : MESSAGES[message];
   if (message !== undefined) target.dataset.message = message;

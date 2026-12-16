@@ -2,14 +2,14 @@
  * Classifier (SUC-05, ADR-002): implements the Reader port with rules C-00 to C-09.
  * Conservative by design: when in doubt, a block is read-only.
  */
-import type { Block, Reader } from "./document.ts";
+import type { Block, ReadContext, Reader } from "./document.ts";
 import { endsGroup, isDirective, startsBlockSyntax } from "./block-syntax.ts";
 import { decodeLine } from "./escapes.ts";
 import { readInline, runText } from "./inline.ts";
 import { P, setextLevel } from "./patterns.ts";
 import { SourceLines } from "./source-lines.ts";
 
-export const classifier: Reader = { read: classify };
+export const classifier: Reader = { read: classify, contextAt };
 
 /** REQ-084: a larger block is read-only. */
 export const MAX_BLOCK_BYTES = 64 * 1024;
@@ -20,12 +20,36 @@ function utf8Length(text: string): number {
   return text.length * 3 <= MAX_BLOCK_BYTES ? text.length : encoder.encode(text).length;
 }
 
-export function classify(source: string): Block[] {
+/**
+ * Reads a whole document; with `context`, a region that starts at a block in that state. A region
+ * skips C-00, which looks at the whole document.
+ */
+export function classify(source: string, context?: ReadContext): Block[] {
   const lines = new SourceLines(source);
-  if (isWholeDocumentUnsupported(lines)) {
+  if (context === undefined && isWholeDocumentUnsupported(lines)) {
     return [{ kind: "unsupported", range: lines.range(0, lines.lastNonBlank()) }];
   }
-  return new Scan(lines).run();
+  return new Scan(lines, context).run();
+}
+
+/** Lines the scan handles before it looks for the header (see `Scan.step`). */
+const BEFORE_HEADER = [P.PREPROC, P.INCLUDE, P.COMMENT, P.DELIM];
+
+/** SUC-07: the scan's state when it reaches block `index`. */
+export function contextAt(source: string, blocks: readonly Block[], index: number): ReadContext {
+  const afterHeader = blocks.slice(0, index).some((b) => {
+    const first = source.slice(b.range.start, b.range.end).replace(/^\ufeff/, "").split("\n", 1)[0];
+    return !BEFORE_HEADER.some((p) => p.test(first.trimEnd()));
+  });
+  let inPartIntro = false;
+  for (let i = index - 1; i >= 0; i--) {
+    const b = blocks[i];
+    if (b.kind === "heading") {
+      inPartIntro = b.level === 0;
+      break;
+    }
+  }
+  return { afterHeader, inPartIntro };
 }
 
 /** C-00: man pages and compat mode give plain-looking text a special meaning (SPEC-02). */
@@ -46,8 +70,10 @@ class Scan {
   /** After a level-0 title: in a book, blocks before the next section form the part intro. */
   private inPartIntro = false;
 
-  constructor(private readonly lines: SourceLines) {
+  constructor(private readonly lines: SourceLines, context?: ReadContext) {
     this.n = lines.normalised;
+    this.headerChecked = context?.afterHeader ?? false;
+    this.inPartIntro = context?.inPartIntro ?? false;
   }
 
   run(): Block[] {

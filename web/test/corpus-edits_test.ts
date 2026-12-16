@@ -5,8 +5,8 @@ import { assert, assertEquals } from "@std/assert";
 import { classify } from "../src/model/classifier.ts";
 import type { Block } from "../src/model/document.ts";
 import { isMarked, type Marks, type Run, toUnits } from "../src/model/inline.ts";
-import { readBack } from "../src/model/self-check.ts";
-import { writeBack } from "../src/model/serializer.ts";
+import { readBack, readsBackAround } from "../src/model/self-check.ts";
+import { SourceWriter, writeBack } from "../src/model/serializer.ts";
 import { classifier } from "../src/model/classifier.ts";
 import { corpusFiles, corpusRoots } from "./corpus.ts";
 import { renderAlone, runsDisagreement } from "./oracle.ts";
@@ -179,6 +179,7 @@ Deno.test("format-text.feature: Writer fuzz set", async () => {
   const counts = { accepted: 0, refused: 0 };
   for await (const { name, source } of corpusFiles(roots)) {
     const blocks = classify(source);
+    const writer = new SourceWriter(source, blocks);
     blocks.forEach((b, id) => {
       if (b.kind !== "paragraph" || b.content === null) return;
       const kind = KINDS[Math.floor(next() * KINDS.length)];
@@ -189,6 +190,12 @@ Deno.test("format-text.feature: Writer fuzz set", async () => {
       const written = writeBack(source, blocks, edits);
       // REQ-075: the editor refuses what the writer cannot write or what does not read back.
       const reread = written === null ? null : readBack(classifier, source, blocks, edits, written);
+      // REQ-082: the region check while typing decides as the whole-document check does.
+      const around = writer.write(edits) === written &&
+        readsBackAround(classifier, source, blocks, writer, edits, [id]);
+      if (around !== (written !== null && reread !== null)) {
+        failures.push(`${name}:${b.range.startLine + 1} ${kind}: region check says ${around}`);
+      }
       if (written === null || reread === null) {
         counts.refused++;
         return;

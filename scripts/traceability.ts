@@ -29,9 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#20", "round-trip-r1.feature", [
-    "Keystrokes stay fast in a large document",
-  ]),
   ...waitFor("#29", "round-trip-r1.feature", [
     "Random structural edits stay local and correct",
     "Changed lines stay within the budget",

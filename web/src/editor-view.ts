@@ -172,7 +172,7 @@ export function mountEditor(
       // A transaction the guard rejected leaves the document object unchanged.
       const changed = next.doc !== previous.doc;
       view.updateState(next);
-      if (changed && !cb.onContentChange(paragraphContents(next.doc))) {
+      if (changed && !cb.onContentChange(changedContents(previous.doc, next.doc))) {
         // The browser may already show the change: draw it, then go back to the state before.
         view.updateState(previous);
         cb.onHint("M-19");
@@ -180,6 +180,21 @@ export function mountEditor(
     },
   });
   return view;
+}
+
+/**
+ * REQ-082: the contents of the paragraphs a transaction changed. ProseMirror keeps the node of an
+ * unchanged block, so comparing nodes finds them without reading every paragraph.
+ */
+export function changedContents(before: PMNode, after: PMNode): Map<number, Run[]> {
+  if (before.childCount !== after.childCount) return paragraphContents(after);
+  const contents = new Map<number, Run[]>();
+  after.forEach((n, _, i) => {
+    if (n !== before.child(i) && n.type.name === "paragraph") {
+      contents.set(n.attrs.blockId, paragraphRuns(n));
+    }
+  });
+  return contents;
 }
 
 export function paragraphContents(doc: PMNode): Map<number, Run[]> {

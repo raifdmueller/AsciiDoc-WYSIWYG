@@ -89,7 +89,7 @@
             },
             "self-check": {
               "kind": "component", "title": "Self-Check", "technology": "TypeScript",
-              "description": "Reads the written document back and refuses an edit that would read differently (REQ-075)"
+              "description": "Reads the changed region back while typing and the whole document before a save; refuses an edit that would read differently (REQ-075, REQ-082)"
             },
             "api-client": {
               "kind": "component", "title": "API Client", "technology": "fetch",

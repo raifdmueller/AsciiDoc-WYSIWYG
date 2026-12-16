@@ -145,6 +145,6 @@
 |Fixed upstream; no change needed here.
 
 |TD-05
-|The self-check (REQ-075) re-reads the whole document on every edit, not only the changed region (REQ-082). The corpus suggests about 55 ms per 1 MiB on top of each keystroke (R-16).
-|Story #20 restricts the read-back to the changed region and measures QS-16 in CI.
+|The self-check (REQ-075) re-read the whole document on every edit, not only the changed region (REQ-082). The corpus suggested about 55 ms per 1 MiB on top of each keystroke (R-16).
+|Repaid in #20: region read-back while typing, whole document before a save; QS-16 measured in CI.
 |===

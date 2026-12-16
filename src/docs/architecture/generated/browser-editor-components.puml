@@ -13,7 +13,7 @@ Container_Boundary(editor_browser_editor, "Browser Editor") {
   Component(editor_browser_editor_editor_view, "Editor View", "ProseMirror", "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraph text; one transaction guard enforces the editing rules (ADR-004)")
   Component(editor_browser_editor_inline_reader, "Inline Reader", "TypeScript", "Reads a block's text into units and runs in Asciidoctor's substitution order; refuses what it cannot read (ADR-008, VR-14)")
   Component(editor_browser_editor_serializer, "Serializer", "TypeScript", "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)")
-  Component(editor_browser_editor_self_check, "Self-Check", "TypeScript", "Reads the written document back and refuses an edit that would read differently (REQ-075)")
+  Component(editor_browser_editor_self_check, "Self-Check", "TypeScript", "Reads the changed region back while typing and the whole document before a save; refuses an edit that would read differently (REQ-075, REQ-082)")
   Component(editor_browser_editor_session, "Session", "TypeScript", "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port")
 }
 

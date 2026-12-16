@@ -18,6 +18,8 @@ export const MESSAGES = {
   "M-12": "Your text is too large to be saved. Please shorten it or keep a copy.",
   "M-13": "You have unsaved changes from an earlier visit.",
   "M-19": "This change is not possible here yet. Your text stays as it was.",
+  "M-22":
+    "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;

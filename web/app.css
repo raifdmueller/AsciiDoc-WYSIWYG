@@ -107,6 +107,11 @@ main {
 .editor .ProseMirror {
   outline: none;
 }
+/* REQ-082: blocks out of view skip layout and paint, which keeps typing fast in large documents. */
+.editor .ProseMirror > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3em;
+}
 .editor p.editable:focus-within,
 .editor p.editable:hover {
   background: #f6fff8;
