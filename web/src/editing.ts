@@ -223,10 +223,10 @@ export function headingsWithMetadataKept(before: PMNode, after: PMNode): boolean
  */
 function sectionBreaks(doc: PMNode): Set<string> {
   const breaks = new Set<string>();
+  // The document title comes first: the sequence starts at level 0.
   let previous = 0;
   doc.forEach((node) => {
     const name = node.type.name;
-    if (name === "title") previous = 0;
     if (name !== "heading" && name !== "fixedHeading") return;
     if (node.attrs.level > previous + 1) breaks.add(`${node.attrs.blockId}:${node.attrs.level}`);
     previous = node.attrs.level;

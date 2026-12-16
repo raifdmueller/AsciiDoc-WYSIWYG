@@ -55,13 +55,11 @@ export function editableHeadings(
   return result;
 }
 
+/** The classifier reads one-line titles of levels 0 to 5 (`P.SECTION`), never an empty one. */
 function editable(source: string, b: Heading): boolean {
-  if (!b.atx || b.level < 1 || b.level > MAX_LEVEL) return false;
-  if (b.content === null || b.content.units.length === 0) return false;
-  const line = titleLine(source, b);
-  const marker = line.match(/^=+/)?.[0];
-  if (marker === undefined || marker.length !== b.level + 1) return false;
-  return !b.text.endsWith(" " + marker);
+  if (!b.atx || b.level < 1 || b.content === null) return false;
+  if (!titleLine(source, b).startsWith("=")) return false;
+  return !b.text.endsWith(" " + marker(b.level));
 }
 
 /** The lines of a block, without line ends. */
