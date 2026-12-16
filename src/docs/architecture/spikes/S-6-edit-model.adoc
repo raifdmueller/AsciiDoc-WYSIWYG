@@ -32,7 +32,7 @@ The serializer writes that sequence back in four steps:
 . *Alignment.* `mapWords` from R0 aligns old and new tokens. A rebuilt line is cut at every break token into lines with a blank line between them. New lines get the R0 line guard and setext guard.
 
 Lists use the same mechanism with one more token: a marker token that carries the depth.
-A kept marker keeps its source form (`*`, `**`, `.`, `-`); a new one takes the list's marker style for that depth.
+A kept marker keeps its source form (`+*+`, `+**+`, `.`, `-`); a new one takes the list's marker style for that depth.
 
 == Results
 
@@ -89,7 +89,7 @@ The largest region needed 17,292 DP cells and 2.6 ms; the slowest single write t
 
 === Typed block syntax stays text: 225 cases, 0 defects
 
-25 texts that look like block syntax (`== Neu`, `* Punkt`, `----`, `[source]`, `include::x[]`, `:attr: x`, `NOTE: hi`, `a +`, `|===`, `Term:: def`, `.Titel` and more) were inserted as a new paragraph, as the left and as the right half of a split.
+25 texts that look like block syntax (`== Neu`, `* Punkt`, `----`, `[source]`, `include::x[]`, `:attr: x`, `NOTE: hi`, `a +`, `|===`, `.Titel`, a description-list term and more) were inserted as a new paragraph, as the left and as the right half of a split.
 The classifier and the oracle read every result as the paragraphs the writer typed; no read-only block changed.
 
 === Lists: the tree works, but only 16 % of lists are plain enough

@@ -14,11 +14,13 @@ inputFiles = [
     [file: 'architecture/adr/ADR-005-backend-single-binary.adoc', formats: ['html']],
     [file: 'architecture/adr/ADR-006-git-access-via-cli.adoc', formats: ['html']],
     [file: 'architecture/adr/ADR-007-edit-model.adoc', formats: ['html']],
+    [file: 'architecture/adr/ADR-008-inline-model-and-reader-contract.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-1-source-preserving-asciidoc.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-2-editor-engine.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-4-backend-single-binary.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-5-tiptap-asciidoc.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-6-edit-model.adoc', formats: ['html']],
+    [file: 'architecture/spikes/S-7-inline-formatting.adoc', formats: ['html']],
     [file: 'test/charter-r0-editing.adoc', formats: ['html']],
 ]
 

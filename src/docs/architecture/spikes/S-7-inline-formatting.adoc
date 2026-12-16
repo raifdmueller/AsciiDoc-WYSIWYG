@@ -1,0 +1,127 @@
+= Spike S-7: Inline formatting written back unit by unit keeps R0's minimal diffs and makes 85 % of paragraphs editable
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can bold, italic, monospace and links become editable while unchanged inline source stays byte for byte and new marks are written canonically? Which Reader contract carries that?
+Timebox:: One working session. Harness thrown away; this report keeps the lessons.
+Feeds:: ADR-008, QS-14, R-13, issue #15
+Date:: 2026-12-16
+
+== Setup
+
+* The R0 model code unchanged: classifier for block boundaries, `mapWords`, escapes, line guard (`web/src/model`).
+* A throwaway inline reader for a small subset and a canonical writer, about 250 lines.
+* The pinned corpus: 2,825 paragraphs in 585 files. 68 of them are excluded because Asciidoctor does not read them as a top-level paragraph with the same lines.
+* The oracle is Asciidoctor.js 3.0.4. The harness turns its HTML for a paragraph into runs (text plus marks: `strong`, `em`, `code`, link with target), undoes typographic replacements as the R0 oracle does, and compares the runs with the reader's.
+
+== The model under test
+
+*Runs.* A paragraph is a sequence of runs: text with a set of marks.
+
+*Units.* The source of a paragraph splits into units at whitespace outside formatted spans.
+`+see *bold text*, now+` gives three units: `see`, `+*bold text*,+` and `now`.
+A unit's identity is its runs.
+A plain word is a unit without marks, so R0's words are a special case.
+
+*Write-back.* R0's `mapWords` aligns old and new units, as it aligns words today.
+A kept unit keeps its bytes.
+A new or changed unit is written canonically:
+
+* The mark that runs longest is the outer span.
+* Each span uses the constrained form (`+*x*+`) where it reads back the same, else the unconstrained form (`+**x**+`).
+* Text is escaped as in ADR-003.
+* A link is `+url[text]+` (`+link:target[text]+` for other targets), or `+url[]+` if the text is the URL.
+
+*Reader.* A line-based reader recognises:
+
+* strong, emphasis and monospace in both forms;
+* `+url[text]+`, `+link:target[text]+` and bare URLs at the start of a word;
+* the R0 escapes.
+
+Any other inline construct, or a quote character that opens no span, keeps the paragraph read-only.
+An optional extension reads some constructs as *inline atoms*: read-only pieces kept byte for byte, such as `+<<xref>>+`, `+xref:+`, `+{attribute}+`, `+{attribute}[text]+`, footnotes, `+kbd:+`, `+image:+` and anchors.
+
+== Results
+
+=== The reader agrees with Asciidoctor on every paragraph it accepts
+
+[cols="3,1,1,1"]
+|===
+|Reader |Paragraphs read |Of those with markup |Disagreements with Asciidoctor
+
+|R0 (plain paragraphs only) |1,028 of 2,825 (36 %) |0 of 1,797 |0
+|Subset |2,114 (75 %) |1,086 (60 %) |0
+|Subset with inline atoms |2,413 (85 %) |1,385 (77 %) |0
+|===
+
+Atoms were checked by replacing each with a placeholder word in the source and in the runs, so Asciidoctor checks all markup around them.
+
+The rest stays read-only. The commonest reasons are a stray `+_+` (80), `+[+` outside a link (78) and `+++` outside the R0 escapes (75).
+
+A lenient variant read a stray quote character as text. It gained 79 paragraphs but misread one paragraph and produced two wrong writes, because a stray `+_+` paired with a newly typed one. The reader stays strict.
+
+=== 12,868 mark edits, 0 wrong outputs
+
+Nine kinds of random edits ran on every paragraph the strict reader accepts (with atoms). After each write, the reader read the paragraph back and Asciidoctor rendered it; both had to give the expected runs.
+
+[cols="3,1,1"]
+|===
+|Edit |Writes |Changed lines median / max
+
+|Make a plain word bold |2,005 |1 / 2
+|Remove all marks from a formatted unit |1,045 |1 / 2
+|Change a word inside a formatted span |1,044 |1 / 2
+|Italic inside a word (`+W__or__t+`) |1,862 |1 / 2
+|Insert a new link |2,413 |1 / 2
+|Type markup inside a formatted span: `+a*b_c+`, a backtick span, `+{x}+`, `+<<y>>+` |1,042 (2 refused) |1 / 2
+|Delete a formatted unit |642 |1 / 2
+|Type plain words and `+*kein*+` before a formatted unit |1,045 |1 / 2
+|Make two plain words italic |1,770 |1 / 2
+|===
+
+The two refusals are link texts with markup characters (see below).
+
+=== Text-only edits stay byte-identical to R0
+
+2,928 random word edits on plain paragraphs: unit write-back and R0's `writeBack` give the same bytes in all 2,928 cases.
+75 further cases in files with CRLF line endings differed only because the harness joined lines with LF; they are a harness defect.
+
+=== Fuzzing the canonical writer found four rules
+
+5,000 random run sequences were written and rendered with Asciidoctor.
+They mix 33 tokens, most of them markup characters, with nested marks and links.
+The first runs produced 257 wrong outputs. Four writer rules brought them to 0.
+
+[cols="2,3"]
+|===
+|Rule |Why
+
+|The mark that runs longest is the outer span |Fixed nesting split `+_**a** {attr}_+` into several spans
+|Delimiter form per mark, chosen by reading back |`+_**x**_+`: a constrained `+*+` after `+_+` does not open
+|`+{empty}+` after a link that is followed by anything but a space or punctuation |A link directly followed by an escaped word misparses
+|`+{empty}+` between a backtick and a quote |A backtick followed by an apostrophe forms curved-quote syntax
+|===
+
+With these rules, all 2,745 writable sequences rendered as expected.
+The writer refused 2,255 sequences rather than write them wrong. In 2,246 of them, link text contained markup characters: Asciidoctor cannot escape inside link text. In the other 9, a link was glued to the preceding text.
+
+=== Lists follow the paragraphs
+
+[cols="3,1"]
+|===
+|Lists in the corpus (counted with the same filter for all three rows) |450
+|Editable with plain item text (S-6) |68 (15 %)
+|Editable with the inline subset |189 (42 %)
+|Editable with the inline subset and atoms |239 (53 %)
+|===
+
+== Lessons
+
+* *The unit is the word of R1.* Grouping a formatted span with the characters glued to it lets R0's word alignment carry marks unchanged. Text-only edits stay byte-identical to R0, so R0's tests keep their meaning.
+* *Strict reading is the safety net.* The reader accepts a paragraph only if every inline character is understood. A stray delimiter that is harmless today can pair with a newly typed one tomorrow.
+* *The writer checks itself with the reader.* It tries delimiter forms until its output reads back as the intended runs. Asciidoctor is needed only in tests, not in the browser, so ADR-002's payload argument still holds.
+* *Fuzzing finds the rules that the corpus does not show.* No corpus edit hit the link and backtick rules; random sequences did. The fuzz set belongs in CI next to the adversarial set.
+* *Link text is plain text.* Nothing escapes inside link text. The editor must keep markup characters out of link text and start links at a word.
+* *Atoms add 17 percentage points.* Cross references and attribute references are common in documentation. As read-only inline pieces they unlock paragraphs the writer would otherwise not touch.
+* *The Reader contract stays a domain model.* Runs and units with source ranges are plain data. ProseMirror JSON has no source ranges, and the Asciidoctor AST has no inline positions. Both would need this model anyway (ADR-008).

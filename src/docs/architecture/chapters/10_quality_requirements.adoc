@@ -49,7 +49,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, Serializer
 |Normal operation, any corpus file
 |Editor reports no unsaved changes; no request, no commit
-|0 bytes changed on 100 % of the pinned corpus, 585 files on 2026-12-16 (BR-01, SC-1)
+|0 bytes changed on 100 % of the pinned corpus, 587 files on 2026-12-16 (BR-01, SC-1)
 |QG-1
 
 |QS-02
@@ -165,8 +165,8 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Makes a new construct editable (e.g. a list in R1), or replaces the classifier with another reader behind the `Reader` port (ADR-002)
 |Reader, Document Model, Serializer, Editor View; for structural edits also Session, view model and editing guard
 |Next release
-|A new construct within paragraph text stays inside Reader, Document Model, Serializer and Editor View. A new structural construct adds a node type and, if needed, a token kind for the region write-back (break and marker tokens, ADR-007); Session and HTTP API stay unchanged. R1 replaces the Session's index-based edit map with the final block sequence once (ATAM review 2026-12-16, RK1; spike S-6). Corpus test proves fidelity
-|No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus; structural-edit simulation on the corpus without defects (S-6: 2,466 writes)
+|A new construct within paragraph text stays inside Reader, Document Model, Serializer and Editor View. A new structural construct adds a node type and, if needed, a token kind for the region write-back (break and marker tokens, ADR-007); a new inline construct adds a reader rule and a mark or atom kind to the run model (ADR-008); Session and HTTP API stay unchanged. R1 replaces the Session's index-based edit map with the final block sequence once (ATAM review 2026-12-16, RK1; spike S-6). Corpus test proves fidelity
+|No change in HTTP API or backend; corpus round trip stays at 100 % of the pinned corpus; structural-edit simulation on the corpus without defects (S-6: 2,466 writes); reader without disagreement and mark edits without wrong output (S-7: 2,413 paragraphs, 12,868 writes)
 |derived
 
 |QS-15

@@ -41,4 +41,9 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 |Write structural edits back by regions between anchors, with block ids as hints.
 |Accepted
 |Spike S-6
+
+|link:adr/ADR-008-inline-model-and-reader-contract.adoc[ADR-008]
+|Keep the Reader contract a domain model, with inline runs written back unit by unit.
+|Proposed
+|Spike S-7
 |===
