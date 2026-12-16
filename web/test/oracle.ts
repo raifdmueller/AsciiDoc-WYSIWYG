@@ -42,3 +42,32 @@ export function disagreements(source: string): Disagreement[] {
   }
   return result;
 }
+
+/** Text of the top-level paragraphs as Asciidoctor renders them, typographic replacements undone (BR-04). */
+export function renderedParagraphs(source: string): string[] {
+  const doc = asciidoctor.load(source, { safe: "safe" });
+  // deno-lint-ignore no-explicit-any
+  return (doc.getBlocks() as any[])
+    .map((b) => b.getContext() === "paragraph" ? toText(b.getContent()) : `<${b.getContext()}>`);
+}
+
+const TYPOGRAPHY: [RegExp, string][] = [
+  [/&#8217;/g, "'"],
+  [/&#8230;&#8203;/g, "..."],
+  [/&#8201;&#8212;&#8201;/g, " -- "],
+  [/&#8212;&#8203;/g, "--"],
+  [/&#8212;/g, "--"],
+  [/&#169;/g, "(C)"],
+  [/&#174;/g, "(R)"],
+  [/&#8482;/g, "(TM)"],
+  [/&#8592;/g, "<-"],
+  [/&#8656;/g, "<="],
+];
+
+function toText(html: string): string {
+  if (/<[a-z]/i.test(html)) return `<markup> ${html}`;
+  let text = html;
+  for (const [pattern, plain] of TYPOGRAPHY) text = text.replace(pattern, plain);
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#43;/g, "+")
+    .replace(/&#8203;/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
