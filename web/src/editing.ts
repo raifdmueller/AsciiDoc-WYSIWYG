@@ -84,6 +84,9 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
 }
 
 const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
+/** A block with text the writer edits: a paragraph or an editable heading. */
+export const isText = (node: PMNode | null | undefined) =>
+  node?.type.name === "paragraph" || node?.type.name === "heading";
 
 /**
  * REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable and not
@@ -139,9 +142,9 @@ export function selectionEditable(state: EditorState): boolean {
   const sel = state.selection;
   if (sel instanceof GapCursor) return true;
   if (!(sel instanceof TextSelection)) return false;
-  if (!isParagraph(sel.$from.parent) || !isParagraph(sel.$to.parent)) return false;
+  if (!isText(sel.$from.parent) || !isText(sel.$to.parent)) return false;
   for (let i = sel.$from.index(0); i <= sel.$to.index(0); i++) {
-    if (!isParagraph(state.doc.child(i))) return false;
+    if (!isText(state.doc.child(i))) return false;
   }
   return true;
 }
@@ -171,27 +174,80 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
   });
 }
 
-/** BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block. */
+/**
+ * BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block;
+ * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
+ * skip a level where none did.
+ */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
     filterTransaction(tr, state) {
-      if (!tr.docChanged || fixedBlocksKept(state.doc, tr.doc)) return true;
+      if (!tr.docChanged) return true;
+      const before = state.doc;
+      const after = tr.doc;
+      if (
+        fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after) &&
+        !breaksSectionSequence(before, after)
+      ) {
+        return true;
+      }
       onHint("M-05");
       return false;
     },
   });
 }
 
-/** The blocks other than paragraphs are the same, in the same order. */
+/** BR-18, REQ-057: every heading with metadata is still a heading with text, at a level it may have. */
+export function headingsWithMetadataKept(before: PMNode, after: PMNode): boolean {
+  const kept = new Map<number, PMNode>();
+  after.forEach((node) => {
+    if (node.type.name === "heading" && node.attrs.blockId !== null) {
+      kept.set(node.attrs.blockId, node);
+    }
+  });
+  let ok = true;
+  before.forEach((node) => {
+    if (node.type.name !== "heading" || node.attrs.style === "all") return;
+    const now = kept.get(node.attrs.blockId);
+    if (now === undefined || now.content.size === 0) ok = false;
+    else if (node.attrs.style === "none" && now.attrs.level !== node.attrs.level) ok = false;
+  });
+  return ok;
+}
+
+/**
+ * BR-24: the headings whose level is more than one deeper than the heading before them (the
+ * document title is level 0), by their place among the headings and their key.
+ */
+function sectionBreaks(doc: PMNode): Set<string> {
+  const breaks = new Set<string>();
+  let previous = 0;
+  doc.forEach((node) => {
+    const name = node.type.name;
+    if (name === "title") previous = 0;
+    if (name !== "heading" && name !== "fixedHeading") return;
+    if (node.attrs.level > previous + 1) breaks.add(`${node.attrs.blockId}:${node.attrs.level}`);
+    previous = node.attrs.level;
+  });
+  return breaks;
+}
+
+/** BR-24: `after` has a heading that skips a level which did not skip it in `before`. */
+export function breaksSectionSequence(before: PMNode, after: PMNode): boolean {
+  const old = sectionBreaks(before);
+  return [...sectionBreaks(after)].some((b) => !old.has(b));
+}
+
+/** The blocks other than paragraphs and editable headings are the same, in the same order. */
 export function fixedBlocksKept(before: PMNode, after: PMNode): boolean {
   let j = 0;
   const nextFixed = () => {
-    while (j < after.childCount && isParagraph(after.child(j))) j++;
+    while (j < after.childCount && isText(after.child(j))) j++;
     return j < after.childCount ? after.child(j++) : null;
   };
   for (let i = 0; i < before.childCount; i++) {
     const a = before.child(i);
-    if (isParagraph(a)) continue;
+    if (isText(a)) continue;
     const b = nextFixed();
     if (b === null || (a !== b && !a.eq(b))) return false;
   }
@@ -208,9 +264,9 @@ export function refuseOutside(onHint: HintSink): Command {
 }
 
 /**
- * REQ-048, BR-16: Enter splits the paragraph at the cursor and drops the whitespace at the cut; at
- * its end the new part is an empty paragraph. At the start of a non-empty paragraph, an empty
- * paragraph goes before it instead.
+ * REQ-048, BR-16: Enter splits the paragraph or heading at the cursor and drops the whitespace at
+ * the cut; at its end the new part is an empty paragraph. The part after the cut of a heading is a
+ * paragraph. At the start of a non-empty block, an empty paragraph goes before it instead.
  */
 export const splitParagraph: Command = (state, dispatch) => {
   const sel = state.selection;
@@ -230,7 +286,12 @@ export const splitParagraph: Command = (state, dispatch) => {
   let to = from;
   while (from > 0 && /\s/.test(text[from - 1])) from--;
   while (to < text.length && /\s/.test(text[to])) to++;
-  tr.delete(start + from, start + to).split(start + from);
+  const heading = $cut.parent.type.name === "heading";
+  tr.delete(start + from, start + to).split(
+    start + from,
+    1,
+    heading ? [{ type: state.schema.nodes.paragraph }] : undefined,
+  );
   dispatch(tr.setSelection(TextSelection.create(tr.doc, start + from + 2)).scrollIntoView());
   return true;
 };
@@ -239,7 +300,7 @@ export const splitParagraph: Command = (state, dispatch) => {
 export function deleteAtom(direction: "backward" | "forward"): Command {
   return (state, dispatch) => {
     const { empty, $from } = state.selection;
-    if (!empty || !isParagraph($from.parent)) return false;
+    if (!empty || !isText($from.parent)) return false;
     const node = direction === "backward" ? $from.nodeBefore : $from.nodeAfter;
     if (node?.type.name !== "atom") return false;
     const from = direction === "backward" ? $from.pos - node.nodeSize : $from.pos;
@@ -249,14 +310,15 @@ export function deleteAtom(direction: "backward" | "forward"): Command {
 }
 
 /**
- * REQ-049, BR-16, BR-17: Backspace at the start and Delete at the end of a paragraph join it with
- * the paragraph next to it; the joined text reads with one space at the join. Next to any other
- * block, hidden ones included, nothing happens.
+ * REQ-049, BR-16, BR-17: Backspace at the start and Delete at the end of a paragraph or heading
+ * join it with the paragraph or heading next to it, into the first of the two; the joined text
+ * reads with one space at the join. Next to any other block, hidden ones included, nothing happens.
+ * The transaction guard refuses a join that removes a heading with metadata or breaks BR-24.
  */
 export function joinParagraphs(direction: "backward" | "forward"): Command {
   return (state, dispatch) => {
     const sel = state.selection;
-    if (!(sel instanceof TextSelection) || !sel.empty || !isParagraph(sel.$from.parent)) {
+    if (!(sel instanceof TextSelection) || !sel.empty || !isText(sel.$from.parent)) {
       return false;
     }
     const { $from } = sel;
@@ -264,7 +326,7 @@ export function joinParagraphs(direction: "backward" | "forward"): Command {
     if ($from.parentOffset !== (backward ? 0 : $from.parent.content.size)) return false;
     const index = $from.index(0) + (backward ? -1 : 1);
     const other = state.doc.maybeChild(index);
-    if (!isParagraph(other)) return true;
+    if (!isText(other)) return true;
     if (dispatch) {
       const [first, second] = backward ? [other!, $from.parent] : [$from.parent, other!];
       const boundary = backward ? $from.before() : $from.after();
@@ -305,7 +367,7 @@ function settle(doc: PMNode, pos: number, dir: 1 | -1): Selection {
   let start = 0;
   for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
   const node = doc.child(index);
-  if (isParagraph(node)) {
+  if (isText(node)) {
     return TextSelection.create(doc, dir > 0 ? start + 1 : start + node.nodeSize - 1);
   }
   return NodeSelection.create(doc, start);
@@ -367,7 +429,7 @@ export function uniqueKeys(firstFree: number): Plugin {
       let pos = 0;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        if (isParagraph(node) && (id === null || seen.has(id))) {
+        if (isText(node) && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);
         } else if (id !== null) seen.add(id);
         pos += node.nodeSize;

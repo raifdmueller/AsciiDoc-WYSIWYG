@@ -16,7 +16,7 @@ import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
-import { type Marks, normaliseRuns, type Run } from "./model/inline.ts";
+import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 /** REQ-061: the tooltip of an inline atom. */
@@ -39,22 +39,35 @@ export const schema = new Schema({
       attrs: { blockId: {}, text: {}, attached: { default: false } },
       toDOM: (node) => ["h1", { class: "doc-title", contenteditable: "false" }, node.attrs.text],
     },
-    heading: {
+    /** A heading the writer cannot edit (REQ-057): shown with its text, never changed. */
+    fixedHeading: {
       group: "block",
       atom: true,
-      attrs: {
-        blockId: {},
-        level: { default: 1 },
-        text: {},
-        attached: { default: false },
-        /** An editable heading's runs and style menu (REQ-057); null for a read-only one. */
-        runs: { default: null },
-        style: { default: null },
-      },
+      attrs: { blockId: {}, level: { default: 1 }, text: {}, attached: { default: false } },
       toDOM: (node) => [
         `h${Math.min(node.attrs.level + 1, 6)}`,
         { contenteditable: "false" },
         node.attrs.text,
+      ],
+    },
+    /**
+     * An editable heading (REQ-055): its text like a paragraph's, its level (1 is `==`), and what
+     * the style menu may do with it (`all`, `levels` or `none`, REQ-057).
+     */
+    heading: {
+      group: "block",
+      content: "inline*",
+      marks: "_",
+      attrs: {
+        blockId: { default: null },
+        level: { default: 1 },
+        style: { default: "all" },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        `h${Math.min(node.attrs.level + 1, 6)}`,
+        { class: "editable", "data-block": String(node.attrs.blockId) },
+        0,
       ],
     },
     /** `blockId` null: a new paragraph that has no key yet (editing.ts gives it one). */
@@ -146,7 +159,7 @@ function inlineNodes(runs: readonly Run[]): PMNode[] {
  */
 const runsOfNode = new WeakMap<PMNode, readonly Run[]>();
 
-/** The runs of a paragraph node (ADR-008: no ProseMirror type leaves the Editor View). */
+/** The runs of a paragraph or heading node (ADR-008: no ProseMirror type leaves the Editor View). */
 export function paragraphRuns(node: PMNode): Run[] {
   const runs: Run[] = [];
   node.forEach((child) => {
@@ -166,15 +179,20 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
       switch (b.type) {
         case "title":
           return schema.node("title", { blockId: b.id, text: b.text, attached });
-        case "heading":
-          return schema.node("heading", {
-            blockId: b.id,
-            level: b.level,
-            text: b.text,
-            attached,
-            runs: b.runs ?? null,
-            style: b.style ?? null,
-          });
+        case "heading": {
+          if (b.runs === undefined) {
+            return schema.node("fixedHeading", {
+              blockId: b.id,
+              level: b.level,
+              text: b.text,
+              attached,
+            });
+          }
+          const attrs = { blockId: b.id, level: b.level, style: b.style, attached };
+          const node = schema.node("heading", attrs, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
         case "paragraph": {
           const node = schema.node("paragraph", { blockId: b.id }, inlineNodes(b.runs));
           runsOfNode.set(node, b.runs);
@@ -193,12 +211,8 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
 export function editorSequence(doc: PMNode): SequenceItem[] {
   const items: SequenceItem[] = [];
   doc.forEach((node) => {
-    if (node.type.name === "heading" && node.attrs.runs !== null) {
-      const { blockId, level, runs } = node.attrs;
-      items.push({ heading: blockId, level, runs });
-      return;
-    }
-    if (node.type.name !== "paragraph") {
+    const name = node.type.name;
+    if (name !== "paragraph" && name !== "heading") {
       items.push({ fixed: node.attrs.blockId });
       return;
     }
@@ -207,7 +221,11 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
       runs = paragraphRuns(node);
       runsOfNode.set(node, runs);
     }
-    items.push({ paragraph: node.attrs.blockId, runs });
+    items.push(
+      name === "heading"
+        ? { heading: node.attrs.blockId, level: node.attrs.level, runs }
+        : { paragraph: node.attrs.blockId, runs },
+    );
   });
   return items;
 }
@@ -251,4 +269,23 @@ export function mountEditor(
   });
   cb.onState?.(view.state);
   return view;
+}
+
+/**
+ * BR-28, REQ-057: after a save the editor keeps its nodes; what the style menu may do with each
+ * heading follows the saved source (a changed heading got an anchor line, BR-29). The written
+ * blocks are the editor's blocks without the empty paragraphs and headings, in order.
+ */
+export function syncHeadingStyles(view: EditorView, blocks: readonly ViewBlock[]): void {
+  const tr = view.state.tr;
+  let next = 0;
+  view.state.doc.forEach((node, pos) => {
+    const text = node.type.name === "paragraph" || node.type.name === "heading";
+    if (text && toUnits(paragraphRuns(node)).length === 0) return;
+    const block = blocks[next++];
+    if (node.type.name !== "heading" || block?.type !== "heading") return;
+    const style = block.style ?? "none";
+    if (node.attrs.style !== style) tr.setNodeAttribute(pos, "style", style);
+  });
+  if (tr.docChanged) view.dispatch(tr.setMeta("addToHistory", false));
 }

@@ -3,11 +3,12 @@ import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { ApiClient } from "./api-client.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
-import { mountEditor } from "./editor-view.ts";
+import { mountEditor, syncHeadingStyles } from "./editor-view.ts";
 import { readLaunch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
 import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
+import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
 import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -68,6 +69,18 @@ for (const control of CONTROLS) {
     editor.focus();
   });
 }
+
+/** REQ-055: the style menu turns the block at the cursor into a paragraph or a heading. */
+const styleSelect = controls.get("style") as HTMLSelectElement;
+styleSelect.addEventListener("change", () => {
+  if (editor === null) return;
+  const value = styleSelect.value;
+  const choice: StyleChoice = value === "normal" ? "normal" : Number(value);
+  const tr = applyStyle(editor.state, choice);
+  if (tr !== null) editor.dispatch(tr);
+  else drawToolbar(editor.state);
+  editor.focus();
+});
 
 /** Fixed labels of the notice actions (BR-06). */
 const ACTION_LABEL: Record<Action, string> = {
@@ -223,8 +236,10 @@ async function saveNow() {
   if (view === null) return;
   if (view.ok) {
     // BR-28: the editor stays, with its undo history, unless its blocks had to be read anew.
-    if (view.kept === true) refreshEditable();
-    else {
+    if (view.kept === true) {
+      if (editor !== null) syncHeadingStyles(editor, view.blocks);
+      refreshEditable();
+    } else {
       const scroll = scrollY;
       mountBlocks(view.blocks);
       scrollTo(0, scroll);
@@ -274,6 +289,23 @@ function drawToolbar(state: EditorState) {
     ) {
       element.setAttribute("aria-pressed", String(active));
     }
+  }
+  drawStyleMenu(state);
+}
+
+/** REQ-055, REQ-056: the current style, and which styles are shown and enabled. */
+function drawStyleMenu(state: EditorState) {
+  const menu = styleMenu(state);
+  const value = menu.current === null ? "normal" : String(menu.current);
+  if (styleSelect.value !== value) styleSelect.value = value;
+  for (const option of menu.options) {
+    const element = styleSelect.querySelector<HTMLOptionElement>(
+      `option[value="${option.value}"]`,
+    )!;
+    // The current style stays selectable, so that the menu shows it.
+    const disabled = !option.enabled && option.value !== menu.current;
+    if (element.disabled !== disabled) element.disabled = disabled;
+    if (element.hidden === option.shown) element.hidden = !option.shown;
   }
 }
 

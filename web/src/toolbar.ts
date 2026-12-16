@@ -7,6 +7,7 @@ import type { MarkType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { formattable, toggleFormat } from "./editing.ts";
 import { linkContext } from "./link.ts";
+import { styleMenu } from "./styles.ts";
 
 export type ControlId =
   | "open"
@@ -35,7 +36,7 @@ export const CONTROLS: readonly Control[] = [
   { id: "save", label: "Save", shortcut: "Mod+S" },
   { id: "undo", label: "Undo", shortcut: "Mod+Z" },
   { id: "redo", label: "Redo", shortcut: "Mod+Y" },
-  { id: "style", label: "Normal text" },
+  { id: "style", label: "Style" },
   { id: "bold", label: "Bold", shortcut: "Mod+B" },
   { id: "italic", label: "Italic", shortcut: "Mod+I" },
   { id: "monospace", label: "Monospace", shortcut: "Mod+Shift+M" },
@@ -44,8 +45,8 @@ export const CONTROLS: readonly Control[] = [
   { id: "numbered", label: "Numbered list" },
 ];
 
-/** Controls whose function their own story brings: style #32, lists #33, open #34. */
-const LATER: ReadonlySet<ControlId> = new Set(["open", "style", "bulleted", "numbered"]);
+/** Controls whose function their own story brings: lists #33, open #34. */
+const LATER: ReadonlySet<ControlId> = new Set(["open", "bulleted", "numbered"]);
 
 /** The mark each formatting control sets (editor-view.ts schema). */
 const MARKS: Partial<Record<ControlId, string>> = {
@@ -99,6 +100,7 @@ export function toolbarState(
     let active = mark !== undefined && markActive(state, mark);
     if (mark !== undefined) enabled = format;
     if (id === "link") [enabled, active] = [link !== "none", link === "edit"];
+    if (id === "style") enabled = !readOnly && styleMenu(state).enabled;
     if (id === "undo") enabled = !readOnly && undoDepth(state) > 0;
     if (id === "redo") enabled = !readOnly && redoDepth(state) > 0;
     result[id] = { enabled, active };

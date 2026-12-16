@@ -8,6 +8,7 @@ import { editingPlugins, gapAllowed } from "../src/editing.ts";
 import { editorSequence, toProseMirror } from "../src/editor-view.ts";
 import { applyLink, type LinkContext, removeLink, startLink } from "../src/link.ts";
 import type { MessageId } from "../src/messages.ts";
+import { applyStyle, type StyleChoice, styleMenu } from "../src/styles.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
 
@@ -100,8 +101,10 @@ export async function openedInEditor(source: string) {
         f(fakeView(), event as KeyboardEvent);
       if (prop("handleKeyDown", run)) return;
       const { from, empty } = state.selection;
-      if (key === "Backspace" && empty) dispatch(state.tr.delete(from - 1, from));
-      else if (key === "Delete" && empty) dispatch(state.tr.delete(from, from + 1));
+      if ((key === "Backspace" || key === "Delete") && !empty) {
+        dispatch(state.tr.deleteSelection());
+      } else if (key === "Backspace") dispatch(state.tr.delete(from - 1, from));
+      else if (key === "Delete") dispatch(state.tr.delete(from, from + 1));
       else throw new Error(`no native action for ${key}`);
     },
     /** Typing: the browser's key press, then ProseMirror's text input. */
@@ -140,6 +143,25 @@ export async function openedInEditor(source: string) {
       assert(dialog?.kind === "edit", "no link to remove");
       dispatch(removeLink(state));
       dialog = null;
+    },
+    /** The style menu (REQ-055): what it offers, and the writer's choice. */
+    menu: () => styleMenu(state),
+    chooseStyle: (choice: StyleChoice) => {
+      const tr = applyStyle(state, choice);
+      assert(tr !== null, `style ${choice} is not offered`);
+      dispatch(tr);
+    },
+    /** The top-level blocks as kind and text, hidden ones left out. */
+    blocks: () => {
+      const out: string[] = [];
+      state.doc.forEach((n) => {
+        if (n.type.name === "hidden") return;
+        const level = n.attrs.level === undefined ? "" : n.attrs.level;
+        out.push(
+          `${n.type.name}${level}:${n.isAtom ? n.attrs.text ?? n.attrs.source : n.textContent}`,
+        );
+      });
+      return out;
     },
     undo: () => undo(state, dispatch),
     redo: () => redo(state, dispatch),

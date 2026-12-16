@@ -1,9 +1,12 @@
 // UC-03, structure-text.feature behind the Session with the editor's own ProseMirror state and
 // plugins (service level, no DOM): keys, paste and the gap cursor as the browser would trigger them.
+import Asciidoctor from "@asciidoctor/core";
 import { assert, assertEquals } from "@std/assert";
 import { GapCursor } from "prosemirror-gapcursor";
+import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
 import { EMPTY_PLACEHOLDER } from "../src/editing.ts";
+import { toolbarState } from "../src/toolbar.ts";
 import { openedInEditor } from "./editor-harness.ts";
 
 const INDEX =
@@ -218,4 +221,169 @@ Deno.test("BR-28: an empty paragraph is no block of the saved source", async () 
       "Second paragraph. Two",
     ),
   );
+});
+
+// #32: headings through the editor's style menu, keys and guard.
+
+/** Enabled options of the style menu, by value. */
+const offered = (w: Awaited<ReturnType<typeof openedInEditor>>) =>
+  w.menu().options.filter((o) => o.enabled).map((o) => o.value);
+
+Deno.test("structure-text.feature: A paragraph becomes a heading", async () => {
+  const w = await opened();
+  w.at("Second paragraph.", 3);
+  assertEquals(offered(w), [1]);
+  w.chooseStyle(1);
+  assertEquals((await w.save()).endsWith("\n\n== Second paragraph.\n"), true);
+});
+
+Deno.test("structure-text.feature: A heading becomes a paragraph again", async () => {
+  const w = await opened();
+  w.at("Second paragraph.", 3);
+  w.chooseStyle(1);
+  assertEquals(w.menu().current, 1);
+  w.chooseStyle("normal");
+  assertEquals(w.session.isDirty, false);
+});
+
+const SECTIONS = "= Title\n\n== Getting started\n\nSee <<_getting_started>>.\n";
+
+/** Replaces the whole text of the block holding `text` with `typed`, as typing would. */
+function retype(w: Awaited<ReturnType<typeof openedInEditor>>, text: string, typed: string) {
+  const from = w.pos(text);
+  w.select(TextSelection.create(w.state.doc, from, from + text.length));
+  w.type(typed);
+}
+
+Deno.test("structure-text.feature: Changing a heading's text keeps its old ID", async () => {
+  const w = await opened(SECTIONS);
+  retype(w, "Getting started", "First steps");
+  const saved = await w.save();
+  assertEquals(
+    saved,
+    "= Title\n\n[[_getting_started]]\n== First steps\n\nSee <<_getting_started>>.\n",
+  );
+  const html = Asciidoctor().convert(saved, { safe: "safe" }) as string;
+  assert(html.includes('<a href="#_getting_started">First steps</a>'), html);
+});
+
+Deno.test("structure-text.feature: A heading with an explicit ID gets no anchor line", async () => {
+  const w = await opened("[[start]]\n== Getting started\n");
+  retype(w, "Getting started", "First steps");
+  assertEquals(await w.save(), "[[start]]\n== First steps\n");
+});
+
+Deno.test("structure-text.feature: The document title stays read-only", async () => {
+  const w = await opened();
+  w.select(NodeSelection.create(w.state.doc, 0));
+  assertEquals(w.menu().enabled, false);
+  assertEquals(toolbarState(w.state, false).style.enabled, false);
+  w.type("x");
+  assertEquals(w.hints, ["M-05"]);
+});
+
+Deno.test("structure-text.feature: Enter at the start of a heading keeps the heading", async () => {
+  const w = await opened();
+  w.at("Second paragraph.", 3);
+  w.chooseStyle(1);
+  w.at("Second paragraph.", 0);
+  w.press("Enter");
+  assertEquals(w.blocks().slice(-2), ["paragraph:", "heading1:Second paragraph."]);
+});
+
+Deno.test("REQ-048: Enter in a heading makes the text after the cursor a paragraph", async () => {
+  const w = await opened(SECTIONS);
+  w.at("Getting started", 7);
+  w.press("Enter");
+  assertEquals(w.blocks().slice(1, 3), ["heading1:Getting", "paragraph:started"]);
+});
+
+Deno.test("structure-text.feature: A paragraph of two lines becomes a heading of one line", async () => {
+  const w = await opened();
+  w.at("First paragraph", 2);
+  w.chooseStyle(1);
+  assert((await w.save()).includes("\n== First paragraph goes on here.\n"));
+});
+
+const LEVELS = "= Title\n\n== One\n\n=== Two\n";
+
+Deno.test("structure-text.feature: Normal text is not offered when the next heading would skip a level", async () => {
+  const w = await opened(LEVELS);
+  w.at("One", 1);
+  assertEquals(w.menu().current, 1);
+  // Heading 2 would skip a level itself; Normal text would leave "Two" skipping one.
+  assertEquals(offered(w), []);
+  const normal = w.menu().options.find((o) => o.value === "normal")!;
+  assertEquals(normal.enabled, false);
+});
+
+Deno.test("structure-text.feature: A join that would make the next heading skip a level is refused", async () => {
+  const w = await opened("= Title\n\nIntro.\n\n== One\n\n=== Two\n");
+  const before = w.state.doc;
+  w.at("One", 0);
+  w.press("Backspace");
+  assert(w.state.doc.eq(before));
+  assertEquals(w.hints, ["M-05"]);
+});
+
+Deno.test("structure-text.feature: Heading metadata stays with its heading", async () => {
+  const w = await opened("Intro.\n\n[.lead]\n// keep this\n== Getting started\n");
+  retype(w, "Getting started", "First steps");
+  assertEquals(
+    await w.save(),
+    "Intro.\n\n[.lead]\n// keep this\n[[_getting_started]]\n== First steps\n",
+  );
+  w.at("First steps", 0);
+  w.press("Backspace");
+  assertEquals(w.hints, ["M-05"]);
+  const from = w.pos("First steps");
+  w.select(TextSelection.create(w.state.doc, from, from + "First steps".length));
+  w.press("Delete");
+  assertEquals(w.hints, ["M-05", "M-05"]);
+  assertEquals(w.blocks().at(-1), "heading1:First steps");
+});
+
+Deno.test("structure-text.feature: An emptied heading is not saved", async () => {
+  const w = await opened();
+  w.at("Second paragraph.", 3);
+  w.chooseStyle(1);
+  await w.save();
+  const from = w.pos("Second paragraph.");
+  w.select(TextSelection.create(w.state.doc, from, from + "Second paragraph.".length));
+  w.press("Delete");
+  assert(!(await w.save()).includes("== "));
+});
+
+Deno.test("structure-text.feature: A heading with closing markers stays read-only", async () => {
+  const w = await opened("= Title\n\n== Closed ==\n");
+  assertEquals(w.blocks(), ["title:Title", "fixedHeading1:Closed =="]);
+  w.select(NodeSelection.create(w.state.doc, w.state.doc.child(0).nodeSize));
+  w.type("x");
+  assertEquals(w.hints, ["M-05"]);
+});
+
+Deno.test("structure-text.feature: A heading with an anchor line can change level but not become text", async () => {
+  const w = await opened("= Title\n\n== One\n\n[[_old]]\n== Two\n");
+  w.at("Two", 1);
+  assertEquals(offered(w), [2]);
+  w.chooseStyle(2);
+  assertEquals(await w.save(), "= Title\n\n== One\n\n[[_old]]\n=== Two\n");
+});
+
+Deno.test("structure-text.feature: A heading whose ID cannot be derived is read-only", async () => {
+  const w = await opened("= Title\n:v: 1.0\n\n== Release {v}\n");
+  assertEquals(w.blocks().at(-1), "fixedHeading1:Release {v}");
+  w.select(NodeSelection.create(w.state.doc, w.state.doc.child(0).nodeSize));
+  w.type("x");
+  assertEquals(w.hints, ["M-05"]);
+});
+
+Deno.test("BR-24: no level offered that skips one, for the heading or the one after it", async () => {
+  const w = await opened("= Title\n\nIntro.\n\n== One\n\nText.\n\n=== Two\n");
+  w.at("Intro.", 1);
+  assertEquals(offered(w), [1]);
+  w.at("Text.", 1);
+  assertEquals(offered(w), [1, 2]);
+  w.at("Two", 1);
+  assertEquals(offered(w), ["normal", 1]);
 });

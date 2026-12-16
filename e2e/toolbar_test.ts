@@ -28,7 +28,11 @@ e2eTest(
     withDoc(INDEX, async (page) => {
       const labels = await page.$$eval(
         "#toolbar [data-control]",
-        (els) => els.map((e) => e.textContent!.trim()),
+        // The style menu shows its current style.
+        (els) =>
+          els.map((e) =>
+            e instanceof HTMLSelectElement ? e.selectedOptions[0].text : e.textContent!.trim()
+          ),
       );
       assertEquals(labels, [
         "Open",
