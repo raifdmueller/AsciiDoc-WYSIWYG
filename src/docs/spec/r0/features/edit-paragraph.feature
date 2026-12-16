@@ -52,7 +52,7 @@ Feature: Edit the text of a paragraph
     Then the document is unchanged
     And the editor shows the hint M-06
 
-  @REQ-005
+  @REQ-044
   Scenario Outline: Paragraphs are not merged at their boundaries
     When the writer places the cursor at the <position> of "<paragraph>"
     And the writer presses <key>

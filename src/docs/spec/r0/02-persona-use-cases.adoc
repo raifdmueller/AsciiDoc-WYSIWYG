@@ -85,6 +85,9 @@ The writer repeats steps 4 to 9 until done.
 4f. The writer tries to leave the page with unsaved changes:::
 . The browser asks for confirmation (REQ-013).
 
+4g. The writer presses kbd:[Backspace] at the start or kbd:[Delete] at the end of a paragraph:::
+. The editor leaves the text unchanged; paragraphs are never merged (REQ-044).
+
 6a. The document has no unsaved changes:::
 . *Save* is disabled.
 
@@ -142,13 +145,41 @@ if (Editable paragraph present?) then (no)
 else (yes)
 endif
 repeat
-  |Writer|
-  :Edit paragraph text;
-  |Editor|
-  if (Text differs from loaded version?) then (yes)
-    :Mark document as unsaved;
+  repeat
+    |Writer|
+    :Type, delete, paste or drop;
+    |Editor|
+    switch (Where and what?)
+    case (text inside one paragraph)
+      if (Text differs from loaded version?) then (yes)
+        :Mark document as unsaved;
+      else (no)
+        :Mark document as unchanged (4e);
+      endif
+    case (read-only part or\nacross blocks (4b))
+      :Leave document unchanged;
+      :Show hint M-05;
+    case (Enter (4d))
+      :Leave document unchanged;
+      :Show hint M-06;
+    case (Backspace at start,\nDelete at end (4g))
+      :Leave document unchanged;
+    case (drop)
+      :Ignore it (REQ-009);
+    endswitch
+    |Writer|
+  repeat while (Keep editing?) is (yes)
+  ->no;
+  if (Leave the page with unsaved changes? (4f)) then (yes)
+    |Editor|
+    :Browser asks for confirmation (REQ-013);
+    |Writer|
+    if (Confirm leaving?) then (yes)
+      :Unsaved text stays in the browser draft (REQ-021);
+      stop
+    else (no)
+    endif
   else (no)
-    :Mark document as unchanged;
   endif
   |Writer|
   :Select Save;

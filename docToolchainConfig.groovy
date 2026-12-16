@@ -17,6 +17,7 @@ inputFiles = [
     [file: 'architecture/spikes/S-2-editor-engine.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-4-backend-single-binary.adoc', formats: ['html']],
     [file: 'architecture/spikes/S-5-tiptap-asciidoc.adoc', formats: ['html']],
+    [file: 'test/charter-r0-editing.adoc', formats: ['html']],
 ]
 
 imageDirs = []

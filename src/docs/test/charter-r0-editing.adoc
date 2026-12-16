@@ -1,0 +1,113 @@
+= Test charter R0: Editing with IME and screen readers
+:toc: left
+:icons: font
+
+[NOTE]
+====
+Mitigates:: Risk R-01 (arc42 chapter 11): IME composition and screen readers are not covered by automated tests.
+Covers:: UC-01 step 4, extensions 4b, 4d and 4g; REQ-004, REQ-005, REQ-008, REQ-010, REQ-044.
+Automated already:: IME composition in Chromium via the Chrome DevTools Protocol (`e2e/edit-paragraph_test.ts`). Real input methods and assistive technology need a person.
+Due:: Before R0 ends (ADR-004).
+====
+
+== Mission: find out whether real input methods and screen readers can edit a paragraph
+
+Explore the editor for 45 minutes per session. Stay inside the mission; write down anything else under "Other findings".
+A session fails when the writer loses text, the document changes in a read-only part, or the screen reader gives no usable feedback.
+
+== Setup takes five minutes
+
+. Download the release binary for your platform from the CI run, or build it with `deno task compile`. The binary lands in `dist/`.
+. Create a Git working copy that contains this file as `index.adoc`:
++
+....
+= Charter Test
+
+== First section
+
+The first paragraph has some text.
+
+[source,shell]
+----
+echo read-only
+----
+
+The second paragraph ends here.
+....
+. Start the backend with `asciidoc-wysiwyg serve --project <dir> --doc index.adoc` and open the URL it prints.
+
+== Each session checks the same seven things
+
+[cols="1,4,4"]
+|===
+|# |Do |Expect
+
+|1
+|Type a word in the middle of the first paragraph.
+|The word appears where the caret is. "Unsaved changes" shows and *Save* is enabled (REQ-010).
+
+|2
+|IME: compose a word with candidates (e.g. Japanese "にほんご" → 日本語) and commit it. Cancel a second composition with kbd:[Esc].
+|The committed characters appear once. The cancelled composition leaves no trace. No hint M-05 appears.
+
+|3
+|IME: start a composition at the very start and at the very end of a paragraph.
+|Same as 2. The neighbouring heading and read-only block stay unchanged.
+
+|4
+|Place the caret in the read-only block and type, or compose with the IME.
+|Nothing changes. Hint M-05 "This part cannot be edited yet." appears (REQ-004).
+
+|5
+|Press kbd:[Enter] inside a paragraph, and kbd:[Backspace] at its start.
+|Nothing changes. kbd:[Enter] shows hint M-06 (REQ-005); kbd:[Backspace] shows no hint (REQ-044).
+
+|6
+|Screen reader: move through the document with the reading keys, then enter the first paragraph.
+|The title, the headings with their level, and the paragraphs are read in order. The read-only block is announced with "not editable yet". The paragraph is announced as editable text.
+
+|7
+|Screen reader: type in the paragraph, then trigger hint M-05 as in 4.
+|Typed characters are echoed. The hint text is announced without moving the focus.
+|===
+
+== Four sessions cover the risky combinations
+
+[cols="2,2,2,1,1,3"]
+|===
+|Session |Platform and browser |Input method or reader |Tester |Date |Result
+
+|S1
+|macOS, Safari
+|Japanese IME (Kotoeri) and VoiceOver
+|
+|
+|open
+
+|S2
+|Windows, Firefox
+|Microsoft Pinyin and NVDA
+|
+|
+|open
+
+|S3
+|Windows, Chrome or Edge
+|Microsoft IME (Japanese)
+|
+|
+|open
+
+|S4
+|macOS, Chrome
+|Chinese Pinyin
+|
+|
+|open
+|===
+
+Result is `pass`, or `fail` with the step number and a link to the issue.
+
+== Other findings
+
+None yet.

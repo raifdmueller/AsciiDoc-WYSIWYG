@@ -111,6 +111,10 @@ EARS patterns: _Ubiquitous_ (The … shall …), _Event-driven_ (When …), _Sta
 |REQ-043
 |The editor shall insert document content into the page only as text, never as HTML.
 |BR-14; threat T-007 (arc42 8.1)
+
+|REQ-044
+|When the writer presses kbd:[Backspace] at the start or kbd:[Delete] at the end of a paragraph, the editor shall leave the document unchanged.
+|UC-01 4g; review SPEC-15
 |===
 
 == Backend

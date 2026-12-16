@@ -211,7 +211,7 @@ corpus -[hidden]down- unit
 
 |Manual
 |IME composition, screen readers, mobile browsers (not automated, chapter 11, R-01); usability test SC-4.
-|Test charter
+|link:../test/charter-r0-editing.adoc[Test charter R0]
 |===
 
 Traceability:: Every test names the IDs it verifies in its title or tags, e.g. `BR-05: unchanged line stays byte-identical`. Feature files carry tags like `@UC-01 @BR-08`. A test without an ID is a smell.
