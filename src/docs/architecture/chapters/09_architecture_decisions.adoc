@@ -36,4 +36,9 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 |Access Git through the `git` command line behind a Working Copy port.
 |Proposed
 |Review 2026-12-15 (SEC-01), spike S-3 before R3
+
+|link:adr/ADR-007-edit-model.adoc[ADR-007]
+|Write structural edits back by regions between anchors, with block ids as hints.
+|Proposed
+|Spike S-6
 |===

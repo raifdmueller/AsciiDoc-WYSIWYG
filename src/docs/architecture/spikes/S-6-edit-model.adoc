@@ -1,0 +1,125 @@
+= Spike S-6: Stable block ids and region write-back carry structural edits with R0's minimal diffs
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Which edit model carries the structural edits of R1 (split, merge, insert and delete paragraphs, nested lists) and still changes only the lines the writer touched (G-2, BR-01)?
+Timebox:: One working session. Harness thrown away; this report keeps the lessons.
+Feeds:: ADR-007, QS-14, R-13, issue #14
+Date:: 2026-12-16
+
+== Setup
+
+* The R0 model code unchanged: classifier, `mapWords`, escapes, line guards (`web/src/model`). The harness reused it and added only the region write-back and a list writer.
+* ProseMirror 1.x as pinned in `deno.json`, without a browser: `EditorState`, `prosemirror-commands` and `prosemirror-history`.
+* The pinned corpus of 583 files (arc42 chapter 8, "Corpus"). The structural simulation used the 157 files that hold at least two editable paragraphs and on which the oracle finds no disagreement.
+* Checks for every written file:
+** The classifier reads the expected sequence: unchanged blocks byte for byte, paragraphs with the expected text.
+** The Asciidoctor.js oracle (`disagreements`) finds no paragraph the classifier misreads.
+** The changed lines form one hunk; the report gives its size.
+
+== The edit model under test
+
+The editor document is the edit model.
+Every paragraph node carries the id of the block it came from (`blockId`), or none if the writer created it.
+At save the Session turns the editor document into a *final sequence*: read-only blocks by id, paragraphs with their origin id and text.
+
+The serializer writes that sequence back in four steps:
+
+. *Anchors.* Every read-only block is an anchor. So is every paragraph whose text is unchanged and whose id appears for the first time and in source order.
+. *Regions.* The lines between two neighbouring anchors form a region. A region without changes keeps its bytes.
+. *Tokens.* A changed region becomes one word stream. A run of blank lines becomes one break token, attached to the line that follows it. The new paragraphs become their words, joined by break tokens.
+. *Alignment.* `mapWords` from R0 aligns old and new tokens. A rebuilt line is cut at every break token into lines with a blank line between them. New lines get the R0 line guard and setext guard.
+
+Lists use the same mechanism with one more token: a marker token that carries the depth.
+A kept marker keeps its source form (`*`, `**`, `.`, `-`); a new one takes the list's marker style for that depth.
+
+== Results
+
+=== Stable ids survive every ProseMirror edit with one small plugin
+
+A plugin of about 15 lines (`appendTransaction`) keeps ids unique: the first node with an id keeps it, any later copy loses it and counts as new.
+A second plugin (`filterTransaction`) rejects any transaction that removes, duplicates or reorders a read-only block.
+
+[cols="3,2,3"]
+|===
+|Edit |Ids afterwards (start: 0, atom 1, 2, 3) |Note
+
+|Enter in the middle of paragraph 0 |0, new, 1, 2, 3 |left part keeps the id
+|Enter at the start of paragraph 2 |0, 1, 2, new, 3 |the empty left part keeps the id, the text moves to the new node
+|Backspace at the start of 3 |0, 1, 2 |3 is merged into 2
+|Delete across the read-only block |unchanged |rejected
+|Backspace directly after the read-only block |unchanged |rejected
+|Paste a copy of 2 before 2 |0, 1, 2, new, 3 |the copy that comes first keeps the id
+|Cut 2, paste after 3 |0, 1, 3, 2 |order changed; the serializer demotes 2 to new
+|Paste two paragraphs into 0 |0, new, 1, 2, 3 |
+|Undo, redo |restored exactly |history covers the plugin's steps
+|===
+
+The ids are only hints.
+A paste can give an id to a different paragraph, and Enter at the start of a paragraph gives it to an empty node.
+That is harmless, because the write-back does not rely on ids for correctness: a wrong id only makes a region larger.
+
+=== Structural edits: 2,466 writes, 0 defects
+
+[cols="2,1,1,2,2"]
+|===
+|Edit (3 random trials per file) |Writes |Defects |Changed lines median / max |DP cells with / without paragraph anchors
+
+|Split a paragraph |412 |0 |3 / 3 |416,838 / 677,356
+|Split and type new words |412 |0 |3 / 3 |384,619 / 667,569
+|Merge two paragraphs |171 |0 |1 / 2 |716,108 / 893,592
+|Delete a paragraph |471 |0 |2 / 9 |9,852 / 224,405
+|Insert a new paragraph |471 |0 |2 / 2 |2,784 / 668,326
+|Delete all paragraphs between two read-only blocks |471 |0 |2 / 13 |11,738 / 11,738
+|Move a paragraph below its neighbour |58 |0 |4 / 10 |3,412 / 237,940
+|===
+
+A split changes one line into a line, a blank line and a line.
+A merge removes the blank line and nothing else.
+Moving a paragraph is a delete and an insert; the diff does not show it as a move.
+
+Paragraph anchors do not change correctness: without them every write is also correct, and in 42 of 2,466 writes the diff differs.
+They shrink the alignment, up to 240 times for an insert.
+The largest region needed 17,292 DP cells and 2.6 ms; the slowest single write took 54 ms, the first call with JIT warm-up.
+
+=== Text edits: byte for byte the same as R0
+
+1,285 random word edits (replace, delete, insert typed markup) on all files with an editable paragraph: region write-back and R0's `writeBack` produce identical bytes in 1,285 cases.
+
+=== Typed block syntax stays text: 225 cases, 0 defects
+
+25 texts that look like block syntax (`== Neu`, `* Punkt`, `----`, `[source]`, `include::x[]`, `:attr: x`, `NOTE: hi`, `a +`, `|===`, `Term:: def`, `.Titel` and more) were inserted as a new paragraph, as the left and as the right half of a split.
+The classifier and the oracle read every result as the paragraphs the writer typed; no read-only block changed.
+
+=== Lists: the tree works, but only 16 % of lists are plain enough
+
+[cols="3,1"]
+|===
+|Lists in the corpus |443
+|Plain lists: item text without markup, no title, id, role or checklist, only nested lists attached |73 (16 %)
+|Of those, read by a line-based list reader exactly as Asciidoctor reads them |64
+|Reasons a list is not plain |item markup 341, attributes 11, title 10, attached block 6, checklist 2
+|===
+
+On the 64 lists the marker-token writer passed 524 random edits with 0 defects:
+edit item text 128, add item 128, delete item 89, split item 124, merge items 23, indent 26, outdent 6.
+Every edit changed exactly one line, a split two.
+Merging two items removes the marker; the line becomes a continuation line.
+
+The same holds for paragraphs: 1,792 of 2,812 paragraphs in the corpus (64 %) contain markup and stay read-only until inline formatting is editable.
+
+== Two errors the harness found in the first design
+
+* *A blank-line token of its own pulls typed words onto a new line.* Words typed at the start of a paragraph followed the last kept token, which was the blank line, so they formed a line of their own. 160 of 1,285 text edits differed from R0. Attaching the break token to the following line fixed all of them.
+* *Only the first blank line of a run carried the token.* A merge across two blank lines removed one and kept the paragraphs apart. A run of blank lines is now one token.
+
+== Lessons
+
+* *The editor document is the edit model; the serializer needs no operation log.* The final sequence plus the source is enough. The Session's `Map<blockIndex, text>` is replaced by that sequence; drafts are unaffected, because they store the written source.
+* *Ids are hints, anchors are the contract.* Only unchanged paragraphs in source order and read-only blocks are anchors. Everything between two anchors is rewritten with R0's word alignment. A wrong or lost id costs diff locality at worst, never correctness.
+* *Read-only blocks are fixed points.* Rejecting transactions that remove, duplicate or reorder them keeps every unsupported construct byte-identical. Deleting such a block is a later, separate feature.
+* *One mechanism covers paragraphs and lists.* Break and marker tokens reuse `mapWords`, the escapes and the guards unchanged. A list becomes a block with items (depth, text); nesting is the depth sequence, not a node tree in the source.
+* *Inline formatting comes first.* 84 % of lists and 64 % of paragraphs contain markup. Without #15, structural editing reaches about a third of the text writers see.
+* *Empty paragraphs disappear on save.* AsciiDoc has no empty paragraph. An empty paragraph in the editor is not written; R1 needs this as a business rule.
+* *Moves are deletes plus inserts.* Moving a paragraph changes up to 10 lines. Move detection is not needed for R1.
