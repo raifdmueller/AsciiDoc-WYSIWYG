@@ -126,6 +126,12 @@
 |medium
 |high
 |REQ-051 and the writer allow no new paragraph between two blocks that touch (BR-17). The corpus simulation of structural edits checks one edit kind per file against Asciidoctor.js on every pull request. Lists with attached blocks become a classifier case in #33.
+
+|R-21
+|WebKit misses QS-16 in 1 MiB documents: in CI on Linux 106 to 201 ms median and 248 to 500 ms 99th percentile per keystroke. Safari writers may find large documents sluggish.
+|medium
+|medium
+|CI measures and reports WebKit on every pull request; Safari is checked by hand with the test charter (decision 2026-12-16). Documents of usual size stay far below 1 MiB. A virtualized editor document is the fallback if Safari proves too slow.
 |===
 
 == Technical debt

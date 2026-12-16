@@ -1,10 +1,14 @@
 // QS-16, REQ-082: keystroke to updated display in a 1 MiB document, in a real browser. Median and
-// 99th percentile go to the CI job summary.
+// 99th percentile go to the CI job summary. The limits hold in Chromium and Firefox; WebKit on Linux
+// is measured and reported only, and Safari is checked by hand with the test charter (decision of
+// the product owner, 2026-12-16).
 import { assert } from "@std/assert";
 import type { Page } from "playwright-core";
 import { largeDocument } from "../web/test/large-document.ts";
 import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
 
+/** Browsers whose measurement must meet the limits of QS-16. */
+const ASSERTED = ["chromium", "firefox"];
 const PLACES = 100;
 const KEYS_PER_PLACE = 10;
 
@@ -74,14 +78,15 @@ e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async
       times.sort((a, b) => a - b);
       const median = percentile(times, 0.5);
       const p99 = percentile(times, 0.99);
+      const asserted = ASSERTED.includes(BROWSER);
       const line = `| ${BROWSER} | ${times.length} | ${median.toFixed(1)} ms | ${
         p99.toFixed(1)
-      } ms | ${times[times.length - 1].toFixed(1)} ms |`;
+      } ms | ${times[times.length - 1].toFixed(1)} ms | ${asserted ? "limit" : "reported only"} |`;
       console.log(`QS-16 keystroke latency: ${line}`);
       const summary = Deno.env.get("GITHUB_STEP_SUMMARY");
       if (summary) {
         const head =
-          "| Browser | Keystrokes | Median | 99th percentile | Slowest |\n|---|---|---|---|---|\n";
+          "| Browser | Keystrokes | Median | 99th percentile | Slowest | Check |\n|---|---|---|---|---|---|\n";
         await Deno.writeTextFile(
           summary,
           `\n### QS-16 keystroke latency (1 MiB)\n\n${head}${line}\n`,
@@ -91,6 +96,7 @@ e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async
         );
       }
       assert(problems.length === 0, problems.join("\n"));
+      if (!asserted) return;
       assert(median <= 50, `median ${median.toFixed(1)} ms > 50 ms`);
       assert(p99 <= 200, `99th percentile ${p99.toFixed(1)} ms > 200 ms`);
     },
