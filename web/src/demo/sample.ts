@@ -39,7 +39,7 @@ echo "Code blocks stay exactly as they are."
 == Working with others
 
 Press "Simulate a colleague" at the top, change this paragraph, then save.
-The editor merges both changes and shows the result before you save it.
+The editor combines both changes and shows the result before you save it.
 
 Press "Show the AsciiDoc file" to see what a save wrote: only the lines you changed differ.
 `,

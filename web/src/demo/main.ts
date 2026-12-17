@@ -18,7 +18,8 @@ const note = document.getElementById("demo-note")!;
 colleague.addEventListener("click", async () => {
   const path = currentPath();
   if (await store.changeAsColleague(path)) {
-    note.textContent = `A colleague changed ${path}. Edit something and save to see the merge.`;
+    note.textContent =
+      `A colleague changed ${path}. Change another paragraph and save: the editor combines both changes.`;
   }
 });
 showSource.addEventListener("click", async () => {

@@ -9,7 +9,7 @@ const ROOT = new URL("../", import.meta.url);
 const BANNER = `
     <div class="demo-banner" role="region" aria-label="Demo">
       <strong>Demo</strong>
-      <span id="demo-note">Your changes stay in this browser tab. Nothing is committed or pushed.</span>
+      <span id="demo-note">Your changes stay in this browser tab and are stored nowhere else.</span>
       <button id="demo-colleague" type="button">Simulate a colleague</button>
       <button id="demo-source-button" type="button">Show the AsciiDoc file</button>
     </div>`;
