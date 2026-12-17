@@ -70,11 +70,61 @@ e2eTest("REQ-125: Keystrokes stay fast in a code block of 1,000 lines", async ()
   await measureKeystrokes(content, ".ProseMirror .code", "code block of 1,000 lines in 1 MiB");
 });
 
+/** A simple table of `cols` columns and `rows` rows: a header row, then one line per row. */
+function table(cols: number, rows: number, name: string): string {
+  const row = (r: number) =>
+    Array.from({ length: cols }, (_, c) => `|${name} row ${r} col ${c} text `).join("").trimEnd();
+  const body = Array.from({ length: rows - 1 }, (_, r) => row(r + 1));
+  return `.${name}\n[%header]\n|===\n${row(0)}\n\n${body.join("\n")}\n|===`;
+}
+
+/** `content` with `parts` spread evenly between its top-level blocks. */
+function spread(content: string, parts: string[]): string {
+  const blocks = content.split("\n\n");
+  const step = Math.floor(blocks.length / (parts.length + 1));
+  parts.forEach((part, i) => blocks.splice((i + 1) * step + i, 0, part));
+  return blocks.join("\n\n") + "\n";
+}
+
+e2eTest("REQ-125: Keystrokes stay fast in a table of 500 cells", async () => {
+  const content = spread(await largeDocument(), [table(10, 50, "Big table")]);
+  await measureKeystrokes(
+    content,
+    ".ProseMirror td.cell:not(.locked)",
+    "table of 500 cells in 1 MiB",
+    500,
+  );
+});
+
+e2eTest("REQ-125: Keystrokes stay fast in a document with 50 tables", async () => {
+  const tables = Array.from({ length: 50 }, (_, i) => table(4, 6, `Table ${i}`));
+  const content = spread(await largeDocument(), tables);
+  await measureKeystrokes(
+    content,
+    ".ProseMirror td.cell:not(.locked), .ProseMirror p.editable",
+    "1 MiB with 50 tables",
+    50 * 24,
+  );
+});
+
+e2eTest("REQ-125: Keystrokes stay fast in a box nested two levels deep", async () => {
+  const paragraphs = Array.from(
+    { length: 20 },
+    (_, i) => `Paragraph ${i} in the inner box, with some words to type between.`,
+  );
+  const box = `.Outer\n====\nOuter text.\n\n.Inner\n****\n${paragraphs.join("\n\n")}\n****\n====`;
+  await measureKeystrokes(
+    spread(await largeDocument(), [box]),
+    '.ProseMirror p.in-box[data-box-depth="2"]',
+    "box nested two levels deep in 1 MiB",
+  );
+});
+
 /**
  * QS-16: types at random places in the blocks that `blocks` selects in `content`, reports median
  * and 99th percentile as `title`, and asserts the limits where they hold.
  */
-async function measureKeystrokes(content: string, blocks: string, title: string) {
+async function measureKeystrokes(content: string, blocks: string, title: string, cells = 0) {
   await withEditorPage(
     { "index.adoc": content },
     ["--doc", "index.adoc"],
@@ -87,6 +137,11 @@ async function measureKeystrokes(content: string, blocks: string, title: string)
         }, true)
       );
       assert(await page.locator(blocks).count() > 0, `no ${blocks}`);
+      // The tables are editable, so the measurement covers them (BR-35).
+      assert(
+        await page.locator(".ProseMirror .table-block .cell").count() >= cells,
+        "tables not editable",
+      );
       const times: number[] = [];
       for (let place = 0; place < PLACES; place++) {
         await caretAtRandomPlace(page, 7 + place * 7919, blocks);
