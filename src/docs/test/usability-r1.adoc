@@ -1,0 +1,82 @@
+= Usability test R1: A first-time writer structures and saves text
+:toc: left
+:icons: font
+:experimental:
+
+[NOTE]
+====
+Measures:: QS-09 (arc42 chapter 10): 4 of 5 first-time writers finish the task without help within 5 minutes (SC-4, _proposed_).
+Covers:: UC-01 steps 4 to 9 with UC-03 to UC-05: a new paragraph, a bold word, a list, and the save.
+Due:: Before R1 ends (#35). The product owner runs it; the results go into the table below.
+====
+
+== Five writers who know Word or Confluence, not AsciiDoc or Git
+
+Recruit five people who write documents at work and have never seen this editor. Exclude developers and anyone who knows AsciiDoc or Markdown well. Each session takes 15 minutes: 2 minutes welcome, 5 minutes task, 8 minutes questions.
+
+== The setup is the same for everyone
+
+. Create a Git working copy with a remote and commit `handbook.adoc`:
++
+....
+= Team Handbook
+
+== Holidays
+
+Ask your team lead before you book a holiday.
+
+== Expenses
+
+Keep every receipt.
+....
+. Start the backend with `asciidoc-wysiwyg serve --project <dir> --doc handbook.adoc` and open the URL in the writer's usual browser. Nothing else is open on the screen.
+. Reset the working copy between sessions (`git reset --hard origin/main`) and clear the browser storage for the editor's address.
+
+== The writer gets the task on a card and no other help
+
+[quote]
+____
+Under "Expenses", add a new paragraph: "Submit receipts within 30 days."
+
+Make "30 days" bold.
+
+Below it, add a list with two points: "Travel" and "Meals".
+
+Save your changes.
+____
+
+Say only: "Please think aloud. I cannot help you during the task." Start the clock when the writer has read the card.
+
+== Pass, assist or fail is decided by four observable facts
+
+The task passes when, within 5 minutes and without help:
+
+. the new paragraph stands under "Expenses" after "Keep every receipt.",
+. "30 days" is bold,
+. "Travel" and "Meals" are items of one bulleted or numbered list after the new paragraph,
+. the status shows "Saved", and the remote branch has one commit of the writer.
+
+A hint from the moderator turns the session into "assisted"; giving up or running out of time is "failed". Note every hesitation longer than 10 seconds and every message the editor shows.
+
+== Five questions after the task
+
+. What was the hardest part?
+. Was anything different from what you expected after Word or Confluence?
+. Did you notice a message from the editor? What did it tell you?
+. How sure were you that your change was saved?
+. Rate the task from 1 (very hard) to 5 (very easy).
+
+== Results
+
+[cols="1,1,1,1,1,4"]
+|===
+|Writer |Date |Time |Result |Rating |Observations
+
+|W1 | | | | |
+|W2 | | | | |
+|W3 | | | | |
+|W4 | | | | |
+|W5 | | | | |
+|===
+
+QS-09 holds when at least 4 results are "passed". File every observed problem as an issue with the label `release:R1` or later and link it here.

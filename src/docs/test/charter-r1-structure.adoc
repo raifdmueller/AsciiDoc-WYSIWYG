@@ -1,0 +1,143 @@
+= Test charter R1: Structure, formatting, the folder tree and merging with IME and screen readers
+:toc: left
+:icons: font
+:experimental:
+
+[NOTE]
+====
+Mitigates:: Risk R-01 (IME and screen readers are not covered by automated tests) and R-23 (screen readers get no list semantics), arc42 chapter 11.
+Covers:: UC-01 step 4 and extension 8a, UC-03 to UC-06; REQ-048 to REQ-053, REQ-059, REQ-063 to REQ-065, REQ-068, REQ-069, REQ-072, REQ-076, REQ-087, REQ-088.
+Extends:: `charter-r0-editing.adoc`. Run that charter first; steps 1 to 4, 6 and 7 still hold. Step 5 changed in R1: kbd:[Enter] splits a paragraph and kbd:[Backspace] at its start joins it with the one before.
+Automated already:: Every step below runs as a Playwright test in Chromium, Firefox and WebKit with synthetic key events. Real input methods and assistive technology need a person.
+Due:: Before R1 ends (#35).
+====
+
+== Mission: find out whether real input methods and screen readers can structure and format text
+
+Explore the editor for 60 minutes per session. Stay inside the mission; write down anything else under "Other findings".
+A session fails when the writer loses text, the document changes in a read-only part, or the screen reader gives no usable feedback.
+
+== Setup takes five minutes
+
+. Download the release binary for your platform from the CI run, or build it with `deno task compile`.
+. Create a Git working copy with a remote. Commit and push these two files:
++
+`index.adoc`:
++
+....
+= Charter Test
+
+== First section
+
+The first paragraph has some text.
+
+* First item
+* Second item
+
+The last paragraph ends here.
+....
++
+`guides/second.adoc`:
++
+....
+= Second
+
+Second document.
+....
+. Start the backend with `asciidoc-wysiwyg serve --project <dir> --doc index.adoc` and open the URL it prints.
+
+== Each session checks the same twelve things
+
+[cols="1,4,4"]
+|===
+|# |Do |Expect
+
+|1
+|Place the caret in the middle of the first paragraph and press kbd:[Enter]. Then press kbd:[Backspace].
+|kbd:[Enter] splits the paragraph at the caret; kbd:[Backspace] joins the two halves again with one space (REQ-048, REQ-049). The screen reader announces the new paragraph.
+
+|2
+|IME: compose a word at the very end of the first paragraph, commit it, then press kbd:[Enter] while the next composition is still open.
+|The committed word appears once. The open composition either commits before the split or is cancelled; no character appears twice.
+
+|3
+|Select a word and press kbd:[Ctrl+B] (kbd:[Cmd+B] on macOS), then kbd:[Ctrl+I].
+|The word turns bold, then bold and italic. The *Bold* and *Italic* controls announce "pressed" (REQ-076).
+
+|4
+|IME: with *Bold* switched on and no selection, compose and commit a word.
+|The committed word is bold. No hint appears.
+
+|5
+|Select a word, press kbd:[Ctrl+K], enter `https://example.com` and confirm. Then enter `javascript:alert(1)` as the address of a second link.
+|The first word becomes a link. The second address is refused with M-15 and nothing changes (REQ-059, QS-21). The screen reader announces the dialog's title and the message.
+
+|6
+|In the first paragraph, choose *Bulleted list*. Press kbd:[Tab], then kbd:[Shift+Tab].
+|The paragraph becomes an item, moves one level in and back out (REQ-063, REQ-065).
+
+|7
+|Screen reader: move through the list with the reading keys.
+|Each item is read with its text. Known gap (R-23): the reader does not say "list" or "item 2 of 3". Write down what it says.
+
+|8
+|In the last list item, press kbd:[Enter] twice.
+|The first kbd:[Enter] adds an empty item; the second ends the list and turns that item into an empty paragraph (REQ-064).
+
+|9
+|Choose a heading level in the style menu for the last paragraph, then *Normal text* again.
+|The paragraph becomes a heading and back. The screen reader announces the heading level.
+
+|10
+|Press kbd:[Ctrl+O]. Type `sec` into "Find a document", move to `guides/second.adoc` with the arrow keys and press kbd:[Enter].
+|The tree opens with the focus in the filter. The screen reader announces the tree, the folder as expanded and each document with its name (REQ-068, REQ-087). The second document opens; the address bar ends with `#doc=guides%2Fsecond.adoc`.
+
+|11
+|Press the browser's *Back* button.
+|`index.adoc` opens again with your unsaved changes offered as a draft (REQ-069).
+
+|12
+|In a second clone, change "The last paragraph ends here." and push. In the editor, change the first paragraph and save.
+|The editor shows M-14 and both changes; the status reads "Unsaved changes" and *Undo* is disabled. A second save says "Saved" (REQ-072).
+|===
+
+== Four sessions cover the risky combinations
+
+[cols="2,2,2,1,1,3"]
+|===
+|Session |Platform and browser |Input method or reader |Tester |Date |Result
+
+|S1
+|macOS, Safari
+|Japanese IME (Kotoeri) and VoiceOver
+|
+|
+|open
+
+|S2
+|Windows, Firefox
+|Microsoft Pinyin and NVDA
+|
+|
+|open
+
+|S3
+|Windows, Chrome or Edge
+|Microsoft IME (Japanese) and Narrator
+|
+|
+|open
+
+|S4
+|macOS, Chrome
+|Chinese Pinyin and VoiceOver
+|
+|
+|open
+|===
+
+Result is `pass`, or `fail` with the step number and a link to the issue.
+
+== Other findings
+
+None yet.

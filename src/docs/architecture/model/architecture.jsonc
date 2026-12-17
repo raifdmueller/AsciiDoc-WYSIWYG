@@ -61,7 +61,7 @@
           "children": {
             "editor-view": {
               "kind": "component", "title": "Editor View", "technology": "ProseMirror",
-              "description": "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraphs, headings and simple lists, choose a heading's style and change list levels and kinds; one transaction guard enforces the editing rules (ADR-004)"
+              "description": "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraphs, headings and simple lists, choose a heading's style and change list levels and kinds; one transaction guard enforces the editing rules (ADR-004). Shows the toolbar, the link dialog and the folder tree"
             },
             "session": {
               "kind": "component", "title": "Session", "technology": "TypeScript",
@@ -95,16 +95,20 @@
               "kind": "component", "title": "Self-Check", "technology": "TypeScript",
               "description": "Reads the changed region back while typing and the whole document before a save; refuses an edit that would read differently (REQ-075, REQ-082)"
             },
+            "merge": {
+              "kind": "component", "title": "Merge", "technology": "TypeScript",
+              "description": "Merges the writer's version with the latest version when both changed different blocks; reads the result again (SUC-08, BR-26, ADR-009)"
+            },
             "api-client": {
               "kind": "component", "title": "API Client", "technology": "fetch",
-              "description": "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes"
+              "description": "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes, treats the latest version and the document list as untrusted"
             }
           }
         },
         "local-backend": {
           "kind": "container",
           "title": "Local Backend",
-          "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
+          "description": "Serves the editor, lists, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04, SUC-06)",
           "technology": "TypeScript, Deno binary",
           "status": "design",
           "docLinks": [{ "type": "spec", "href": "../../spec/r0/index.adoc#SUC-04", "title": "SUC-04" }],
@@ -119,11 +123,11 @@
             },
             "document-service": {
               "kind": "component", "title": "Document Service", "technology": "TypeScript",
-              "description": "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)"
+              "description": "Checks paths and revisions, lists documents, runs the save workflow one at a time, restores on failure, returns the latest version on a conflict (SUC-03, SUC-04, SUC-06)"
             },
             "working-copy-adapter": {
               "kind": "component", "title": "Working Copy Adapter", "technology": "TypeScript, git CLI",
-              "description": "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore"
+              "description": "Anti-corruption layer around files and the git command line: list, read, write, status, fetch, fast-forward, commit, push, restore"
             }
           }
         }
@@ -144,15 +148,15 @@
     "doctoolchain": {
       "kind": "external_system",
       "title": "docToolchain",
-      "description": "Docs-as-Code build tool; starts the backend from R1 on"
+      "description": "Docs-as-Code build tool; a separate contribution will start the backend"
     }
   },
 
   "relationships": [
     { "from": "writer",     "to": "editor.browser-editor.editor-view", "label": "edits documents visually", "kind": "uses" },
     { "from": "integrator", "to": "editor.local-backend.cli",  "label": "starts (serve command)",   "kind": "uses" },
-    { "from": "integrator", "to": "doctoolchain",          "label": "runs task (R1)",           "kind": "planned" },
-    { "from": "doctoolchain", "to": "editor.local-backend.cli", "label": "starts (R1)",         "kind": "planned" },
+    { "from": "integrator", "to": "doctoolchain",          "label": "runs task (planned)",           "kind": "planned" },
+    { "from": "doctoolchain", "to": "editor.local-backend.cli", "label": "starts (planned)",         "kind": "planned" },
     { "from": "editor.browser-editor.editor-view",    "to": "editor.browser-editor.session",        "label": "open, text edits, save", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.document-model", "label": "parses source, applies text edits", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.serializer",     "label": "writes source back", "kind": "uses" },
@@ -164,13 +168,15 @@
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.self-check",       "label": "checks the written document", "kind": "uses" },
     { "from": "editor.browser-editor.self-check",     "to": "editor.browser-editor.document-model",   "label": "reads the document again", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.draft-store",    "label": "keeps, restores, deletes drafts", "kind": "uses" },
-    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.api-client",     "label": "load, save (DocumentStore port)", "kind": "uses" },
-    { "from": "editor.browser-editor.api-client", "to": "editor.local-backend.http-api", "label": "loads and saves documents", "technology": "HTTP/JSON /api/v1", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.merge",          "label": "merges on a conflict", "kind": "uses" },
+    { "from": "editor.browser-editor.merge",          "to": "editor.browser-editor.document-model", "label": "reads all four versions", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.api-client",     "label": "list, load, save (DocumentStore port)", "kind": "uses" },
+    { "from": "editor.browser-editor.api-client", "to": "editor.local-backend.http-api", "label": "lists, loads and saves documents", "technology": "HTTP/JSON /api/v1", "kind": "uses" },
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.http-api", "label": "starts", "kind": "uses" },
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.working-copy-adapter", "label": "creates, checks project and git", "kind": "uses" },
-    { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "load, save (commands)", "kind": "uses" },
+    { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "list, load, save (commands)", "kind": "uses" },
     // One component touches the working copy: lifted arrows take the first label (Bausteinsicht #867).
-    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "read, write, fetch, commit, push, restore", "kind": "uses" },
+    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "list, read, write, fetch, commit, push, restore", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "working-copy", "label": "reads, writes, commits", "technology": "file system, git", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "git-host",     "label": "fetches and pushes",     "technology": "git over HTTPS/SSH", "kind": "uses" },
     { "from": "developer",  "to": "git-host", "label": "pushes changes, reviews commits", "kind": "uses" }
@@ -231,6 +237,40 @@
         { "index": 6,  "from": "editor.local-backend",  "to": "git-host",              "label": "push",                          "type": "sync" },
         { "index": 7,  "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision",                  "type": "return" },
         { "index": 8,  "from": "editor.browser-editor", "to": "writer",                "label": "\"Saved\"",                     "type": "return" }
+      ]
+    },
+    {
+      "key": "open-from-tree",
+      "title": "Open a document from the folder tree (UC-06, SUC-06, SM-02)",
+      "description": "Happy path; a failed list, an unsaved draft that cannot be stored and a failed load see AD-09 and AD-10 in the R1 spec",
+      "steps": [
+        { "index": 1, "from": "writer",                "to": "editor.browser-editor", "label": "Open (Ctrl+O)",                       "type": "sync" },
+        { "index": 2, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "GET /documents",                      "type": "sync" },
+        { "index": 3, "from": "editor.local-backend",  "to": "working-copy",          "label": "list tracked .adoc files",            "type": "sync" },
+        { "index": 4, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 paths",                           "type": "return" },
+        { "index": 5, "from": "editor.browser-editor", "to": "writer",                "label": "folder tree with draft marks",        "type": "return" },
+        { "index": 6, "from": "writer",                "to": "editor.browser-editor", "label": "choose a document",                   "type": "sync" },
+        { "index": 7, "from": "editor.browser-editor", "to": "editor.browser-editor", "label": "store unsaved text as draft, set #doc", "type": "sync" },
+        { "index": 8, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "GET /document?path=",                 "type": "sync" },
+        { "index": 9, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 content, revision",               "type": "return" },
+        { "index": 10, "from": "editor.browser-editor", "to": "writer",               "label": "the chosen document",                 "type": "return" }
+      ]
+    },
+    {
+      "key": "merge-on-save",
+      "title": "Merge changes of others on save (UC-01 8a, SUC-04, SUC-08)",
+      "description": "Happy path of a merge; a failed merge ends as the R0 conflict with M-07 (AD-12 in the R1 spec)",
+      "steps": [
+        { "index": 1, "from": "developer",             "to": "git-host",              "label": "push a change to another block",       "type": "sync" },
+        { "index": 2, "from": "writer",                "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 3, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (baseRevision, content)", "type": "sync" },
+        { "index": 4, "from": "editor.local-backend",  "to": "git-host",              "label": "fetch, fast-forward",                  "type": "sync" },
+        { "index": 5, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "409 CHANGED_BY_OTHERS with latest",    "type": "return" },
+        { "index": 6, "from": "editor.browser-editor", "to": "editor.browser-editor", "label": "check revision, merge block by block, read again", "type": "sync" },
+        { "index": 7, "from": "editor.browser-editor", "to": "writer",                "label": "merged text with M-14, unsaved",       "type": "return" },
+        { "index": 8, "from": "writer",                "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 9, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (latest revision, merged text)", "type": "sync" },
+        { "index": 10, "from": "editor.local-backend", "to": "editor.browser-editor", "label": "200 revision",                         "type": "return" }
       ]
     }
   ]

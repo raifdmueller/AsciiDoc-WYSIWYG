@@ -13,7 +13,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |IME composition (Chinese, Japanese), mobile browsers and screen readers were not tested in spike S-2. The transaction guard may reject composition steps.
 |medium
 |high
-|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004).
+|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004). R1 adds link:../test/charter-r1-structure.adoc[test charter R1] for splits, formatting, links, lists, the folder tree and the merge.
 
 |R-02
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
@@ -145,7 +145,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |List items are flat paragraphs with a kind and a level, not `ul`, `ol` and `li` elements (ADR-007, #33). Screen readers therefore do not announce a list, its length or an item's level; markers and indentation exist only in CSS.
 |high
 |medium
-|Before the R1 usability test: give each item `role="listitem"` with `aria-level` and wrap runs of items in `role="list"` in the view, or render real list elements from the flat model. The writer and the edit model stay flat. Checked by hand with a screen reader in the test charter.
+|Before the R1 usability test (#40): give each item `role="listitem"` with `aria-level` and a `role="list"` owner per run of items, or render real list elements from the flat model. The writer and the edit model stay flat. Checked by hand in step 7 of the R1 test charter.
 
 |R-24
 |A list edit next to a read-only list is refused: a paragraph that becomes an item right after it, or a Delete that joins a heading into the last item before it, would continue that list (asciidoc-limits AL-10). The corpus simulation refuses 32 of 1,923 list edits for this reason. Writers may find the refusal arbitrary.
@@ -171,7 +171,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Switch to the next Bausteinsicht release.
 
 |TD-02
-|Diagram export and draw.io sync are manual steps; generated files can drift from the model.
+|Diagram export and draw.io sync are manual steps; generated files can drift from the model. It happened in R1: the component diagrams missed the descriptions of #32 to #34 until #35 regenerated them.
 |A CI check runs `export-diagram` and fails on a diff.
 
 |TD-03

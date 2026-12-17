@@ -9,17 +9,17 @@ Person(integrator, "Integrator", "docToolchain maintainer or project admin who s
 SystemDb_Ext(working_copy, "Git Working Copy", "Clone of the documentation repository on the writer's computer")
 Container_Boundary(editor_local_backend, "Local Backend") {
   Component(editor_local_backend_cli, "CLI", "Deno", "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)")
-  Component(editor_local_backend_document_service, "Document Service", "TypeScript", "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)")
+  Component(editor_local_backend_document_service, "Document Service", "TypeScript", "Checks paths and revisions, lists documents, runs the save workflow one at a time, restores on failure, returns the latest version on a conflict (SUC-03, SUC-04, SUC-06)")
   Component(editor_local_backend_http_api, "HTTP API", "Deno.serve", "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)")
-  Component(editor_local_backend_working_copy_adapter, "Working Copy Adapter", "TypeScript, git CLI", "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore")
+  Component(editor_local_backend_working_copy_adapter, "Working Copy Adapter", "TypeScript, git CLI", "Anti-corruption layer around files and the git command line: list, read, write, status, fetch, fast-forward, commit, push, restore")
 }
 
 Rel(integrator, editor_local_backend_cli, "starts (serve command)")
-Rel(editor_browser_editor, editor_local_backend_http_api, "loads and saves documents", "HTTP/JSON /api/v1")
+Rel(editor_browser_editor, editor_local_backend_http_api, "lists, loads and saves documents", "HTTP/JSON /api/v1")
 Rel(editor_local_backend_cli, editor_local_backend_http_api, "starts")
 Rel(editor_local_backend_cli, editor_local_backend_working_copy_adapter, "creates, checks project and git")
-Rel(editor_local_backend_http_api, editor_local_backend_document_service, "load, save (commands)")
-Rel(editor_local_backend_document_service, editor_local_backend_working_copy_adapter, "read, write, fetch, commit, push, restore")
+Rel(editor_local_backend_http_api, editor_local_backend_document_service, "list, load, save (commands)")
+Rel(editor_local_backend_document_service, editor_local_backend_working_copy_adapter, "list, read, write, fetch, commit, push, restore")
 Rel(editor_local_backend_working_copy_adapter, working_copy, "reads, writes, commits", "file system, git")
 Rel(editor_local_backend_working_copy_adapter, git_host, "fetches and pushes", "git over HTTPS/SSH")
 @enduml

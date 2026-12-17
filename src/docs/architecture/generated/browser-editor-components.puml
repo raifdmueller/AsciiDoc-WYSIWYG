@@ -3,18 +3,20 @@
 title Building Blocks Level 2: Browser Editor
 LAYOUT_WITH_LEGEND()
 
-Container(editor_local_backend, "Local Backend", "TypeScript, Deno binary", "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)")
+Container(editor_local_backend, "Local Backend", "TypeScript, Deno binary", "Serves the editor, lists, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04, SUC-06)")
 Person(writer, "Writer", "Non-technical author, used MS Word or Confluence before")
 Container_Boundary(editor_browser_editor, "Browser Editor") {
-  Component(editor_browser_editor_api_client, "API Client", "fetch", "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes")
+  Component(editor_browser_editor_api_client, "API Client", "fetch", "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes, treats the latest version and the document list as untrusted")
   Component(editor_browser_editor_canonical_writer, "Canonical Writer", "TypeScript", "Writes a new or changed unit from its runs and reads it back (VR-15)")
-  Component(editor_browser_editor_document_model, "Document Model", "TypeScript", "Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)")
-  Component(editor_browser_editor_draft_store, "Draft Store", "localStorage", "Keeps unsaved text per project, path and base revision (REQ-021 to REQ-024)")
-  Component(editor_browser_editor_editor_view, "Editor View", "ProseMirror", "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraph text; one transaction guard enforces the editing rules (ADR-004)")
+  Component(editor_browser_editor_document_model, "Document Model", "TypeScript", "Splits the source into blocks with exact line ranges and classifies them, simple list items included (SUC-05, ADR-002, C-10)")
+  Component(editor_browser_editor_draft_store, "Draft Store", "localStorage", "Keeps unsaved text per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, BR-30)")
+  Component(editor_browser_editor_editor_view, "Editor View", "ProseMirror", "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraphs, headings and simple lists, choose a heading's style and change list levels and kinds; one transaction guard enforces the editing rules (ADR-004). Shows the toolbar, the link dialog and the folder tree")
   Component(editor_browser_editor_inline_reader, "Inline Reader", "TypeScript", "Reads a block's text into units and runs in Asciidoctor's substitution order; refuses what it cannot read (ADR-008, VR-14)")
-  Component(editor_browser_editor_serializer, "Serializer", "TypeScript", "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)")
+  Component(editor_browser_editor_merge, "Merge", "TypeScript", "Merges the writer's version with the latest version when both changed different blocks; reads the result again (SUC-08, BR-26, ADR-009)")
+  Component(editor_browser_editor_section_ids, "Section IDs", "TypeScript", "Derives the ID Asciidoctor gives each heading and whether it is certain; decides which headings are editable and keeps a changed heading's ID with an anchor line (VR-16, BR-29)")
   Component(editor_browser_editor_self_check, "Self-Check", "TypeScript", "Reads the changed region back while typing and the whole document before a save; refuses an edit that would read differently (REQ-075, REQ-082)")
-  Component(editor_browser_editor_session, "Session", "TypeScript", "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port")
+  Component(editor_browser_editor_serializer, "Serializer", "TypeScript", "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms; keeps list markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)")
+  Component(editor_browser_editor_session, "Session", "TypeScript", "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port")
 }
 
 Rel(writer, editor_browser_editor_editor_view, "edits documents visually")
@@ -25,9 +27,12 @@ Rel(editor_browser_editor_serializer, editor_browser_editor_document_model, "rea
 Rel(editor_browser_editor_document_model, editor_browser_editor_inline_reader, "reads inline content")
 Rel(editor_browser_editor_serializer, editor_browser_editor_canonical_writer, "writes changed units")
 Rel(editor_browser_editor_canonical_writer, editor_browser_editor_inline_reader, "reads each unit back")
+Rel(editor_browser_editor_serializer, editor_browser_editor_section_ids, "keeps heading IDs")
 Rel(editor_browser_editor_session, editor_browser_editor_self_check, "checks the written document")
 Rel(editor_browser_editor_self_check, editor_browser_editor_document_model, "reads the document again")
 Rel(editor_browser_editor_session, editor_browser_editor_draft_store, "keeps, restores, deletes drafts")
-Rel(editor_browser_editor_session, editor_browser_editor_api_client, "load, save (DocumentStore port)")
-Rel(editor_browser_editor_api_client, editor_local_backend, "loads and saves documents", "HTTP/JSON /api/v1")
+Rel(editor_browser_editor_session, editor_browser_editor_merge, "merges on a conflict")
+Rel(editor_browser_editor_merge, editor_browser_editor_document_model, "reads all four versions")
+Rel(editor_browser_editor_session, editor_browser_editor_api_client, "list, load, save (DocumentStore port)")
+Rel(editor_browser_editor_api_client, editor_local_backend, "lists, loads and saves documents", "HTTP/JSON /api/v1")
 @enduml

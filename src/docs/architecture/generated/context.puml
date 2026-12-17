@@ -4,7 +4,7 @@ title System Context
 LAYOUT_WITH_LEGEND()
 
 Person(developer, "Developer", "Edits the same AsciiDoc files in a text editor and reviews changes")
-System_Ext(doctoolchain, "docToolchain", "Docs-as-Code build tool; starts the backend from R1 on")
+System_Ext(doctoolchain, "docToolchain", "Docs-as-Code build tool; a separate contribution will start the backend")
 System(editor, "AsciiDoc WYSIWYG Editor", "Lets writers edit AsciiDoc visually while developers keep clean diffs")
 System_Ext(git_host, "Git Host", "GitHub, GitLab or Forgejo; holds the remote branch")
 Person(integrator, "Integrator", "docToolchain maintainer or project admin who starts the backend")
@@ -13,8 +13,8 @@ Person(writer, "Writer", "Non-technical author, used MS Word or Confluence befor
 
 Rel(writer, editor, "edits documents visually")
 Rel(integrator, editor, "starts (serve command)")
-integrator ..> doctoolchain : "runs task (R1)"
-doctoolchain ..> editor : "starts (R1)"
+integrator ..> doctoolchain : "runs task (planned)"
+doctoolchain ..> editor : "starts (planned)"
 Rel(editor, working_copy, "reads, writes, commits", "file system, git")
 Rel(editor, git_host, "fetches and pushes", "git over HTTPS/SSH")
 Rel(developer, git_host, "pushes changes, reviews commits")

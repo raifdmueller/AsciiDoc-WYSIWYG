@@ -129,7 +129,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Whole editor
 |Usability test
 |Task completed without help
-|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task). R1 adds a task with a new paragraph, a bold word and a list
+|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task). R1 adds a task with a new paragraph, a bold word and a list (link:../test/usability-r1.adoc[usability test R1])
 |QG-3
 
 |QS-10
