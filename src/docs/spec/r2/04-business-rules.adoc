@@ -38,7 +38,7 @@ The rules BR-01 to BR-30 of R0 and R1 stay in force, with the changes listed in 
 
 |[[BR-37]]BR-37
 |Cell text
-|Cell text follows BR-19 and BR-20. A `\|` in cell text is written as `\|`, so it never starts a cell. If the last word before a separator would read as a cell specifier (such as `b`, `2+`, `a`), or the text ends in `\`, the editor writes a space before the separator, because Asciidoctor would take the word as the next cell's specifier. A new or emptied cell is written as its separator followed by the spacing its row uses between cells (`\| \|` in one-row-per-line layout, `\|` alone on its line in one-cell-per-line layout). Line breaks are not part of cell text; a cell whose text spans several source lines is aligned word by word like a paragraph (BR-02): kept words keep their lines, changed words are written on the line where they stand.
+|Cell text follows BR-19 and BR-20. A `\|` in cell text is written as `\|`, so it never starts a cell. If the last word before a separator would read as a cell specifier (a span, an alignment or any single letter, such as `b`, `2+`, `x`; Asciidoctor drops a letter that names no style), or the text ends in `\`, the editor writes a space before the separator, because Asciidoctor would take the word as the next cell's specifier. A new or emptied cell is written as its separator followed by the spacing its row uses between cells (`\| \|` in one-row-per-line layout, `\|` alone on its line in one-cell-per-line layout). Line breaks are not part of cell text; a cell whose text spans several source lines is aligned word by word like a paragraph (BR-02): kept words keep their lines, changed words are written on the line where they stand.
 |edit-table.feature
 
 |[[BR-38]]BR-38

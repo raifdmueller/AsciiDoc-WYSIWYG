@@ -59,6 +59,11 @@ const KINDS: { [K in Kind]: SequenceKind<K> } = {
       text: it.text,
     }),
   },
+  // BR-36: a table without a block id is a new one; its rows and cells keep their base indices.
+  table: {
+    key: (it) => it.table,
+    rekey: (it, origin) => ({ table: origin(it.table), rows: it.rows }),
+  },
   // BR-25: a separator the editor added is a hidden block of the base once it is saved.
   separator: {
     key: (it) => it.separator,
@@ -77,6 +82,7 @@ type Kind =
   | "admonition"
   | "fence"
   | "code"
+  | "table"
   | "separator";
 
 /** The names of all sequence kinds. */

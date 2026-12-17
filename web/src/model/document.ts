@@ -104,6 +104,8 @@ export type Block =
 
 /** C-12: a cell of a simple table. */
 export interface TableCell {
+  /** Where its specifier starts, or its separator if it has none (BR-36). */
+  readonly specStart: number;
   /** The source span of its text, without the whitespace around it (BR-36); empty for no text. */
   readonly start: number;
   readonly end: number;
@@ -168,18 +170,39 @@ export type SequenceItem =
   /** A fence of a box (C-11) with the box's kind and label (BR-33, BR-34); null for a new box. */
   | { fence: number | null; side: "open" | "close"; box: BoxKind; label: AdmonitionLabel | null }
   /** A code block (C-14) with its language and text (BR-40); null for a new one. */
-  | { code: number | null; language: string | null; literal: boolean; text: string };
+  | { code: number | null; language: string | null; literal: boolean; text: string }
+  /** A table (C-12) with the text of its cells (BR-36, BR-37); null for a new one. */
+  | { table: number | null; rows: readonly TableRowItem[] };
+
+/** C-12: a row of a table item; `row` is the index of the row in the base table, null for a new one. */
+export interface TableRowItem {
+  readonly row: number | null;
+  readonly cells: readonly TableCellItem[];
+}
+
+/**
+ * C-12: a cell of a table item; `col` is the index of its column in the base table, null for a new
+ * one. `runs` is the cell's text; null keeps a locked cell's bytes (BR-35).
+ */
+export interface TableCellItem {
+  readonly col: number | null;
+  readonly runs: readonly Run[] | null;
+}
 /** An item the writer may change: a paragraph, a heading or a list item. */
 export type TextItem = Exclude<
   SequenceItem,
   { fixed: number } | { separator: number | null } | { fence: number | null } | {
     code: number | null;
-  }
+  } | { table: number | null }
 >;
 export type FenceItem = Extract<SequenceItem, { fence: number | null }>;
 export type CodeItem = Extract<SequenceItem, { code: number | null }>;
-/** What lies between two anchors: text items and the separators the editor added. */
-export type RegionItem = Exclude<SequenceItem, { fixed: number }>;
+export type TableItem = Extract<SequenceItem, { table: number | null }>;
+/**
+ * What lies between two anchors: text items, the separators the editor added, new fences and code
+ * blocks. A table is always an anchor.
+ */
+export type RegionItem = Exclude<SequenceItem, { fixed: number } | { table: number | null }>;
 export type ListItem = Extract<SequenceItem, { item: number | null }>;
 export type AdmonitionItem = Extract<SequenceItem, { admonition: number | null }>;
 export type FinalSequence = readonly SequenceItem[];

@@ -3,9 +3,9 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, FenceItem, ListKind, Reader, RegionItem } from "./document.ts";
+import type { Block, FenceItem, ListKind, Reader, RegionItem, TableItem } from "./document.ts";
 import { metadataLines } from "./headings.ts";
-import { type Run, toUnits, unitKey } from "./inline.ts";
+import { type Inline, type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
 
 /** The blocks of the written source if it reads back as shown; null if not. */
@@ -114,13 +114,27 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const wasCode = previous.codes.get(anchor);
     const codeChanged = code !== undefined &&
       (wasCode === undefined || wasCode.text !== code.text || wasCode.language !== code.language);
+    // BR-36: a table of the base with other cells.
+    const table = next.tables.get(anchor);
+    const tableChanged = table !== undefined && !sameTable(previous.tables.get(anchor), table);
     if (
-      !same || headingChanged || itemChanged || admonitionChanged || fenceChanged || codeChanged
+      !same || headingChanged || itemChanged || admonitionChanged || fenceChanged || codeChanged ||
+      tableChanged
     ) {
       changed.push(k);
     }
   });
   return changed;
+}
+
+/** The same rows and cells, each cell with the same runs object (the editor keeps them). */
+function sameTable(a: TableItem | undefined, b: TableItem): boolean {
+  return a !== undefined && a.rows.length === b.rows.length &&
+    a.rows.every((r, i) => {
+      const other = b.rows[i];
+      return r.row === other.row && r.cells.length === other.cells.length &&
+        r.cells.every((c, j) => c.col === other.cells[j].col && c.runs === other.cells[j].runs);
+    });
 }
 
 function sameItem(a: RegionItem, b: RegionItem): boolean {
@@ -260,6 +274,15 @@ function expectedShapes(
       expected.push(`code:${writer.codeSource(id, code)}`);
       continue;
     }
+    // BR-36: a table as written, with the cells the editor shows.
+    const table = plan.tables.get(id);
+    if (table !== undefined) {
+      const cells = table.rows.map((r) =>
+        r.cells.map((c) => c.runs === null ? null : toUnits(c.runs).map(unitKey))
+      );
+      expected.push(tableShape(writer.tableSource(id, table), writer.tableHeader(id), cells));
+      continue;
+    }
     const heading = plan.headings.get(id);
     const item = plan.items.get(id);
     const admonition = plan.admonitions.get(id);
@@ -281,6 +304,15 @@ function expectedShapes(
 }
 
 const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`;
+
+const unitKeys = (content: Inline) => content.units.map((u) => unitKey(u.runs));
+
+/**
+ * C-12: a table as the writer sees it: its source, whether it has a header row, and per cell the
+ * units of its text, or null for a locked cell, whose bytes the source holds.
+ */
+const tableShape = (source: string | null, header: boolean, cells: (string[] | null)[][]) =>
+  `table:${header}:${JSON.stringify(cells)}:${source}`;
 
 /** A list item as the writer sees it: list kind, level and units; the marker follows from them. */
 const itemShape = (list: ListKind, level: number, units: string[]) =>
@@ -389,6 +421,10 @@ function balanced(sides: readonly ("open" | "close")[]): boolean {
  * metadata and units; else kind and source bytes.
  */
 export function blockShape(b: Block, source: string): string {
+  if (b.kind === "table") {
+    const cells = b.rows.map((r) => r.map((c) => c.content === null ? null : unitKeys(c.content)));
+    return tableShape(source.slice(b.range.start, b.range.end), b.header, cells);
+  }
   if (b.kind === "paragraph" && b.content !== null) {
     return paragraphShape(b.content.units.map((u) => unitKey(u.runs)));
   }

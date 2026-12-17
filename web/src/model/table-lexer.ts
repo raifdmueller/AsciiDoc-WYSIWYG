@@ -75,6 +75,14 @@ const CELL_SPEC_START =
   /^[ \t]*(?:(\d+(?:\.\d*)?|(?:\d*\.)?\d+)([*+]))?([<^>](?:\.[<^>]?)?|(?:[<^>]?\.)?[<^>])?([a-z])?$/;
 const CELL_SPEC_END =
   /[ \t]+(?:(\d+(?:\.\d*)?|(?:\d*\.)?\d+)([*+]))?([<^>](?:\.[<^>]?)?|(?:[<^>]?\.)?[<^>])?([a-z])?$/;
+/**
+ * BR-37: Asciidoctor would read the end of `text`, right before a separator, as the next cell's
+ * specifier (`parse_cellspec` at `:end`): a blank, then a span, alignment or any letter.
+ */
+export function endsWithSpecifier(text: string): boolean {
+  const m = CELL_SPEC_END.exec(text);
+  return m !== null && lstrip(m[0]) !== "";
+}
 const COLUMN_SPEC = /^(?:(\d+)\*)?([<^>](?:\.[<^>]?)?|(?:[<^>]?\.)?[<^>])?(\d+%?|~)?([a-z])?$/;
 
 const H_ALIGN: Record<string, HorizontalAlign> = { "<": "left", ">": "right", "^": "center" };

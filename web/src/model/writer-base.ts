@@ -11,6 +11,7 @@ import type {
   ListItem,
   RegionItem,
   SequenceItem,
+  TableItem,
 } from "./document.ts";
 import type { Inline, Run } from "./inline.ts";
 import type { Line } from "./written-lines.ts";
@@ -44,6 +45,8 @@ export interface Plan {
   fences: Map<number, FenceItem>;
   /** C-14: the code blocks of the base at their place, with the text the editor shows (BR-40). */
   codes: Map<number, CodeItem>;
+  /** C-12: the tables of the base, with the cells the editor shows (BR-36). */
+  tables: Map<number, TableItem>;
   markers: Map<ListItem, string>;
   keep: ReadonlySet<number>;
   /** BR-33: the delimiter every fence of the sequence is written with. */

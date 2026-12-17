@@ -185,6 +185,7 @@ export function readTableBody(
       }
       const column: CellSpec = columns?.[c] ?? {};
       cells.push({
+        specStart: cell.specStart,
         start: cell.start,
         end: cell.end,
         text: cell.text,
@@ -210,7 +211,7 @@ function plainSpec(spec: CellSpec): boolean {
 }
 
 /** A private-use character that stands for `|` while reading; a cell that holds one is locked. */
-const BAR = "\ue000";
+export const BAR = "\ue000";
 
 /**
  * C-12: a cell's text read by the inline reader; null for a locked cell. A `|` has no inline

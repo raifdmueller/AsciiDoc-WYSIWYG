@@ -17,6 +17,7 @@ import type {
   OpenFence,
   RegionItem,
   SequenceItem,
+  TableItem,
   TextItem,
 } from "./document.ts";
 import { type Run } from "./inline.ts";
@@ -52,6 +53,7 @@ import {
   newStyleLine,
   withLanguage,
 } from "./code-writer.ts";
+import { writeTable } from "./table-writer.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { needsLineGuard } from "./block-syntax.ts";
@@ -92,6 +94,7 @@ export function unwrittenFences(plan: Plan, sequence: FinalSequence): Set<number
 
 type ParagraphItem = Extract<SequenceItem, { paragraph: number | null }>;
 type CodeBlock = Extract<Block, { kind: "code" }>;
+type TableBlock = Extract<Block, { kind: "table" }>;
 
 /**
  * Writes final sequences into one base source (REQ-082): the base is split into lines once, and
@@ -195,6 +198,7 @@ export class SourceWriter implements WriterBase {
       if (b.kind === "code") {
         return { code: id, language: b.language, literal: b.literal, text: b.text };
       }
+      if (b.kind === "table") return tableItem(id, b);
       return { fixed: id };
     });
   }
@@ -238,6 +242,8 @@ export class SourceWriter implements WriterBase {
         ? item.fixed
         : "fence" in item && item.fence !== null
         ? item.fence
+        : "table" in item && item.table !== null
+        ? item.table
         : nextFixed[i + 1];
     }
     const anchors: number[] = [];
@@ -247,6 +253,7 @@ export class SourceWriter implements WriterBase {
     const admonitions = new Map<number, AdmonitionItem>();
     const fences = new Map<number, FenceItem>();
     const codes = new Map<number, CodeItem>();
+    const tables = new Map<number, TableItem>();
     let last = -1;
     let fixed = 0;
     for (let i = 0; i < sequence.length; i++) {
@@ -281,6 +288,12 @@ export class SourceWriter implements WriterBase {
         id = item.code;
         if (!this.isCode(id) || id <= last || id >= nextFixed[i + 1]) return null;
         codes.set(id, item);
+      } else if ("table" in item) {
+        // BR-36: a table of the base stays at its place; new and removed tables come in #73.
+        id = item.table ?? -1;
+        if (!this.isTable(id) || id <= last) return null;
+        tables.set(id, item);
+        fixed++;
       } else if ("separator" in item) {
         regions[regions.length - 1].push(item);
         continue;
@@ -325,6 +338,7 @@ export class SourceWriter implements WriterBase {
       admonitions,
       fences,
       codes,
+      tables,
       markers,
       keep,
       delimiters,
@@ -500,10 +514,15 @@ export class SourceWriter implements WriterBase {
         const admonition = plan.admonitions.get(id);
         const fence = plan.fences.get(id);
         const code = plan.codes.get(id);
+        const table = plan.tables.get(id);
         if (fence !== undefined) {
           push(this.fenceLines(id, fence, plan.delimiters.get(fence)!));
         } else if (code !== undefined) {
           const lines = this.codeLines(id, code);
+          if (lines === null) return null;
+          push(lines);
+        } else if (table !== undefined) {
+          const lines = this.tableLines(id, table);
           if (lines === null) return null;
           push(lines);
         } else if (heading !== undefined || item !== undefined || admonition !== undefined) {
@@ -600,6 +619,29 @@ export class SourceWriter implements WriterBase {
   codeSource(id: number | null, item: CodeItem): string | null {
     const lines = this.codeLines(id, item);
     return lines === null ? null : join(lines).replace(/\r?\n$/, "");
+  }
+
+  /** BR-36, BR-37: the lines of a table of the base with the cells of `item`. */
+  tableLines(id: number, item: TableItem): Line[] | null {
+    const b = this.blocks[id] as TableBlock;
+    const { startLine, endLine } = b.range;
+    const kept = this.lines.slice(startLine, endLine + 1);
+    const written = writeTable(this.source, b, item);
+    if (written === null) return null;
+    if (written === this.source.slice(b.range.start, b.range.end)) return kept;
+    // The last line gets its line end where the lines are put together (BR-13).
+    return toLines(written);
+  }
+
+  /** C-12: whether a table of the base has a header row; the editor keeps it (D-R2-11). */
+  tableHeader(id: number): boolean {
+    return (this.blocks[id] as TableBlock).header;
+  }
+
+  /** The source of a table as written, as a reader's block range spans it (self-check). */
+  tableSource(id: number, item: TableItem): string | null {
+    const b = this.blocks[id] as TableBlock;
+    return writeTable(this.source, b, item);
   }
 
   /** The lines of region k, between anchor k - 1 and anchor k. */
@@ -812,6 +854,11 @@ export class SourceWriter implements WriterBase {
     return this.blocks[id]?.kind === "item";
   }
 
+  /** C-12: a simple table. */
+  isTable(id: number): boolean {
+    return this.blocks[id]?.kind === "table";
+  }
+
   /** C-14: a code block. */
   isCode(id: number): boolean {
     return this.blocks[id]?.kind === "code";
@@ -845,4 +892,15 @@ export class SourceWriter implements WriterBase {
     this.unchanged.set(id, { runs, same });
     return same;
   }
+}
+
+/** C-12: a table of the base as the editor first shows it. */
+function tableItem(id: number, b: TableBlock): TableItem {
+  return {
+    table: id,
+    rows: b.rows.map((r, row) => ({
+      row,
+      cells: r.map((c, col) => ({ col, runs: c.content?.runs ?? null })),
+    })),
+  };
 }
