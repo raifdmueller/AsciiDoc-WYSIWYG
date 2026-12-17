@@ -2,7 +2,7 @@
  * Classifier (SUC-05, SUC-07, ADR-002): implements the Reader port with rules C-00 to C-10.
  * Conservative by design: when in doubt, a block is read-only.
  */
-import type { Block, ListKind, ReadContext, Reader } from "./document.ts";
+import type { AdmonitionLabel, Block, ListKind, ReadContext, Reader } from "./document.ts";
 import { endsGroup, isDirective, needsLineGuard, startsBlockSyntax } from "./block-syntax.ts";
 import { decodeLine } from "./escapes.ts";
 import { readInline, runText } from "./inline.ts";
@@ -215,6 +215,8 @@ class Scan {
   private group(): void {
     const end = this.endOfGroup(this.i, endsGroup);
     const groupLines = this.n.slice(this.i, end + 1);
+    const label = groupLines[0].match(P.ADMONITION_MARKER);
+    if (label !== null && this.admonition(groupLines, label[0], end)) return;
     if (
       this.metaStart !== null || groupLines.some(startsBlockSyntax) ||
       this.touchesDirective(this.i, end) || this.followsEmptyTerm(this.i) || this.inPartIntro
@@ -227,6 +229,35 @@ class Scan {
     const text = content ? runText(content.runs) : groupLines.map(decodeLine).join(" ");
     this.blocks.push({ kind: "paragraph", range, content, text });
     this.i = end + 1;
+  }
+
+  /**
+   * C-15: an admonition paragraph, if its text after the marker passes C-08 and C-09 as a
+   * paragraph would; false leaves the group to C-08, which makes it read-only.
+   */
+  private admonition(groupLines: string[], marker: string, end: number): boolean {
+    const textLines = [groupLines[0].slice(marker.length), ...groupLines.slice(1)];
+    if (
+      this.metaStart !== null || textLines.some(startsBlockSyntax) ||
+      this.touchesDirective(this.i, end) || this.followsEmptyTerm(this.i) || this.inPartIntro
+    ) {
+      return false;
+    }
+    const range = this.lines.range(this.i, end);
+    if (utf8Length(this.lines.source.slice(range.start, range.end)) > MAX_BLOCK_BYTES) return false;
+    const content = readInline(textLines);
+    if (content === null) return false;
+    const label = marker.slice(0, marker.indexOf(":")) as AdmonitionLabel;
+    this.blocks.push({
+      kind: "admonition",
+      range,
+      label,
+      marker,
+      content,
+      text: runText(content.runs),
+    });
+    this.i = end + 1;
+    return true;
   }
 
   /**

@@ -20,6 +20,8 @@ function describe(b: Block): string {
       return `${b.content !== null ? "text" : "readonly"}:${b.text}`;
     case "item":
       return `item:${b.list}${b.level}:${b.marker}:${b.text}`;
+    case "admonition":
+      return `admonition:${b.label}:${b.marker}:${b.text}`;
     default:
       return b.kind;
   }
@@ -197,7 +199,8 @@ Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => 
     "IV) first",
     "Term:: definition",
     "Q;; A",
-    "NOTE: Careful.",
+    // R2: C-15 reads a label on the first line; on a later line it stays block syntax.
+    "Text\nNOTE: Careful.",
     "image::a.png[]",
     "toc::[]",
     "'''",
@@ -475,4 +478,26 @@ Deno.test("SUC-05: ranges are exact offsets into the raw source", () => {
 
 Deno.test("SUC-05: blank lines belong to no block", () => {
   assertEquals(summary("\n\nOne.\n\n\nTwo.\n\n"), ["text:One.@3-3", "text:Two.@6-6"]);
+});
+
+Deno.test("C-15: an admonition paragraph is editable; its label is a managed piece", () => {
+  assertEquals(summary("NOTE: Short *note*.\nsecond line\n\nTIP:\tTabbed.\n\nWARNING:  Two."), [
+    "admonition:NOTE:NOTE: :Short note. second line@1-2",
+    "admonition:TIP:TIP:\t:Tabbed.@4-4",
+    "admonition:WARNING:WARNING:  :Two.@6-6",
+  ]);
+  assertEquals(summary("CAUTION: a\n\nIMPORTANT: b").map((s) => s.split(":")[1]), [
+    "CAUTION",
+    "IMPORTANT",
+  ]);
+});
+
+Deno.test("C-15, C-08: an admonition paragraph stays read-only where C-09 would refuse it", () => {
+  // A label on a later line, block syntax in the text, a title above, or text the reader refuses.
+  assertEquals(summary("Intro.\nNOTE: later"), ["unsupported@1-2"]);
+  assertEquals(summary("NOTE: x\n* not an item"), ["unsupported@1-2"]);
+  assertEquals(summary(".Title\nNOTE: y"), ["unsupported@1-2"]);
+  assertEquals(summary("NOTE: * text"), ["unsupported@1-1"]);
+  assertEquals(summary("NOTE:"), ["text:NOTE:@1-1"]);
+  assertEquals(summary("Note: lower case is text"), ["text:Note: lower case is text@1-1"]);
 });

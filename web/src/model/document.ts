@@ -39,10 +39,26 @@ export type Block =
     content: Inline;
     text: string;
   }
+  /**
+   * An admonition paragraph (C-15). `label` is its kind word; `marker` is the label with its colon
+   * and the whitespace after it, a managed piece (BR-31); `content` reads the text after it.
+   */
+  | {
+    kind: "admonition";
+    range: SourceRange;
+    label: AdmonitionLabel;
+    marker: string;
+    content: Inline;
+    text: string;
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 
 export type ListKind = "bulleted" | "numbered";
+
+/** C-15: the labels of admonition paragraphs, in the order the style menu offers them. */
+export const ADMONITION_LABELS = ["NOTE", "TIP", "IMPORTANT", "CAUTION", "WARNING"] as const;
+export type AdmonitionLabel = typeof ADMONITION_LABELS[number];
 
 /**
  * The reader's state at the first block of a region (SUC-07 self-check): whether the document

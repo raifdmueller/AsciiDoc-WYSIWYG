@@ -33,6 +33,7 @@ export function disagreements(source: string): Disagreement[] {
   const result: Disagreement[] = [];
   const blocks = classify(source);
   result.push(...itemDisagreements(doc, blocks, rawLines));
+  result.push(...admonitionDisagreements(doc, blocks, rawLines));
   for (const b of blocks) {
     if (b.kind !== "paragraph" || b.content === null) continue;
     const line = b.range.startLine + 1;
@@ -48,6 +49,43 @@ export function disagreements(source: string): Disagreement[] {
       fail(`lines differ: ${JSON.stringify(p.lines)}`);
     } else {
       const why = runsDisagreement(lines, b.content, () => p.getContent());
+      if (why) fail(why);
+    }
+  }
+  return result;
+}
+
+/**
+ * C-15: every admonition paragraph the classifier calls editable is a top-level Asciidoctor
+ * admonition of the same label whose lines are the text after the marker, with the same runs.
+ */
+// deno-lint-ignore no-explicit-any
+function admonitionDisagreements(doc: any, blocks: Block[], rawLines: string[]): Disagreement[] {
+  // deno-lint-ignore no-explicit-any
+  const admonitions = new Map<number, any>();
+  // deno-lint-ignore no-explicit-any
+  for (const a of doc.findBy({ context: "admonition" }) as any[]) {
+    admonitions.set(a.getLineNumber(), a);
+  }
+  const result: Disagreement[] = [];
+  for (const b of blocks) {
+    if (b.kind !== "admonition") continue;
+    const line = b.range.startLine + 1;
+    const fail = (why: string) => result.push({ line, text: b.text, why });
+    const a = admonitions.get(line);
+    const lines = rawLines.slice(b.range.startLine, b.range.endLine + 1);
+    lines[0] = lines[0].slice(b.marker.length);
+    if (!a) fail("no Asciidoctor admonition on this line");
+    else if (!TOP_LEVEL.has(a.getParent().getContext())) {
+      fail(`inside ${a.getParent().getContext()}`);
+    } else if (a.getStyle() !== b.label) fail(`label ${a.getStyle()}`);
+    else if (a.getContentModel() !== "simple") fail(`content model ${a.getContentModel()}`);
+    else if (
+      JSON.stringify(a.lines.map((l: string) => l.replace(/\s+$/, ""))) !== JSON.stringify(lines)
+    ) {
+      fail(`lines differ: ${JSON.stringify(a.lines)}`);
+    } else {
+      const why = runsDisagreement(lines, b.content, () => a.getContent());
       if (why) fail(why);
     }
   }
