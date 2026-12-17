@@ -178,14 +178,30 @@ echo "{product}"
 
 == Tables
 
-Tables follow in a later release and are read-only for now.
+Cells of simple tables are editable, with formatting and links.
+Tab and Shift+Tab move between cells; Shift and the arrow keys select several cells.
+Rows and columns follow in a later release.
 
 .Release plan
 [cols="1,3",options="header"]
 |===
 |Release |Content
 |R1 |Paragraphs, headings, lists, links
-|R2 |Boxes, code, tables, images
+|R2 |Boxes, code, *tables*, images
+|===
+
+A cell whose text the editor cannot read yet is locked; its neighbours stay editable:
+
+[cols="1,2"]
+|===
+|Plain text |Build C++ code
+|===
+
+A table with merged cells stays read-only:
+
+|===
+|Name |Value
+2+|One cell over two columns
 |===
 
 == Images

@@ -74,9 +74,14 @@ Deno.test("#56: in the sample project only the quote is read-only", () => {
 Deno.test("demo: the feature tour shows every kind of block, and Asciidoctor agrees", () => {
   const tour = SAMPLE_PROJECT["features.adoc"];
   const kinds = new Set(classify(tour).map((b) => b.kind));
-  for (const kind of ["header", "heading", "paragraph", "item", "admonition", "fence", "code"]) {
+  for (
+    const kind of ["header", "heading", "paragraph", "item", "admonition", "fence", "code", "table"]
+  ) {
     assertEquals(kinds.has(kind as never), true, kind);
   }
+  // A table with a locked cell (BR-35).
+  const cells = classify(tour).flatMap((b) => b.kind === "table" ? b.rows.flat() : []);
+  assertEquals(cells.some((c) => c.content === null), true);
   // What the editor cannot edit yet is shown read-only, and comments are hidden.
   assertEquals(kinds.has("unsupported"), true);
   assertEquals(kinds.has("hidden"), true);
