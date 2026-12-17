@@ -122,7 +122,6 @@ const PENDING: Record<string, string> = {
   "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
     "#79",
   "round-trip-r2.feature: The reader agrees with Asciidoctor on boxes and tables": "#72",
-  "round-trip-r2.feature: Random edits inside boxes stay local and correct": "#69",
   "round-trip-r2.feature: Random table edits stay local and correct": "#73",
   "round-trip-r2.feature: Random code edits are written byte for byte": "#71",
   "round-trip-r2.feature: Random description edits keep the other image attributes": "#76",
