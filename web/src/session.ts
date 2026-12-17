@@ -196,7 +196,8 @@ export class Session {
   private choice: string | null = null;
   private phase: Phase = "editing";
   private draft: Draft | null = null;
-  private draftScheduled = false;
+  /** The document a draft write is scheduled for, or null. */
+  private draftScheduledFor: string | null = null;
 
   constructor(
     private readonly store: DocumentStore,
@@ -521,11 +522,13 @@ export class Session {
 
   /** REQ-021: stores the written-back source while it differs; deletes the draft once it does not. */
   private storeDraftSoon(): void {
-    if (this.draftScheduled) return;
-    this.draftScheduled = true;
-    const path = this.current?.path;
+    const path = this.current?.path ?? null;
+    if (path === null || this.draftScheduledFor === path) return;
+    // A write scheduled for the document before a switch does not cover this one (Fagan C-04).
+    this.draftScheduledFor = path;
     this.soon(() => {
-      this.draftScheduled = false;
+      if (this.draftScheduledFor !== path) return;
+      this.draftScheduledFor = null;
       const doc = this.current;
       // An offered draft waits for the writer's decision; a failed save keeps the newest text.
       // After a switch the draft was stored at once; the next document is not this one (BR-30).

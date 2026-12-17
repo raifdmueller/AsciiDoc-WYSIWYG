@@ -209,6 +209,21 @@ Deno.test("REQ-021, BR-30: a draft write scheduled before a switch does not touc
   assertEquals(drafts.load("docs", "README.adoc")?.content, "Read me first. x\n");
 });
 
+Deno.test("REQ-021, Fagan C-04: an edit right after a switch is stored although a write for the old document is still scheduled", async () => {
+  const store = new FakeStore();
+  store.files.set("README.adoc", "Read me first.\n");
+  store.files.set("docs/guide.adoc", "The guide.\n");
+  const drafts = new MemoryDrafts();
+  const tasks: (() => void)[] = [];
+  const session = new Session(store, undefined, drafts, (task) => tasks.push(task));
+  await session.start("tok", "README.adoc");
+  session.edit(textEdits([[0, "Read me first. x"]]));
+  await session.switchTo("docs/guide.adoc");
+  session.edit(textEdits([[0, "The guide. y"]]));
+  tasks.splice(0).forEach((task) => task());
+  assertEquals(drafts.load("docs", "docs/guide.adoc")?.content, "The guide. y\n");
+});
+
 Deno.test("SM-02, BR-30: a clean document switches without storing a draft", async () => {
   const { drafts, session } = await opened();
   drafts.refusing = true;
