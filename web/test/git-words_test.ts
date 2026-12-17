@@ -14,8 +14,8 @@ async function fixedLabels(): Promise<string[]> {
   const attributes = [...html.matchAll(/(?:placeholder|title|aria-label)="([^"]*)"/g)].map((m) =>
     m[1]
   );
-  const code = await Deno.readTextFile(new URL("../src/main.ts", import.meta.url));
-  // Capitalised string literals of the entry module are the status labels it shows.
+  const code = await Deno.readTextFile(new URL("../src/editor-app.ts", import.meta.url));
+  // Capitalised string literals of the editor page are the status labels it shows.
   const statuses = [...code.matchAll(/"([A-Z][a-z][^"]*)"/g)].map((m) => m[1]);
   const view = await Deno.readTextFile(new URL("../src/editor-view.ts", import.meta.url));
   const labels = [...view.matchAll(/class: "readonly-label" \}, "([^"]+)"/g)].map((m) => m[1]);
