@@ -112,6 +112,10 @@ main {
   content-visibility: auto;
   contain-intrinsic-size: auto 3em;
 }
+/* UC-05: style containment would scope the list counters to each item; WebKit then shows 0. */
+.editor .ProseMirror > .item[data-list="numbered"] {
+  content-visibility: visible;
+}
 /* QS-16: WebKit puts the caret at the start of a block it has not laid out (editor-view.ts). */
 .editor .ProseMirror > .redrawn {
   content-visibility: visible;
@@ -155,25 +159,29 @@ main {
   position: relative;
   margin-top: 0.25rem;
   margin-bottom: 0.25rem;
+  padding-left: 2.5rem;
 }
 .editor .item[data-level="1"] {
-  margin-left: 1.5rem;
+  margin-left: 0;
 }
 .editor .item[data-level="2"] {
-  margin-left: 3rem;
+  margin-left: 1.5rem;
 }
 .editor .item[data-level="3"] {
-  margin-left: 4.5rem;
+  margin-left: 3rem;
 }
 .editor .item[data-level="4"] {
-  margin-left: 6rem;
+  margin-left: 4.5rem;
 }
 .editor .item[data-level="5"] {
-  margin-left: 7.5rem;
+  margin-left: 6rem;
 }
+/* REQ-082: each block contains its paint, so the marker sits inside the item's own box. */
 .editor .item::before {
   position: absolute;
-  right: calc(100% + 0.5rem);
+  left: 0.5rem;
+  width: 1.75rem;
+  text-align: right;
   color: #59636e;
 }
 .editor .item[data-list="bulleted"]::before {
