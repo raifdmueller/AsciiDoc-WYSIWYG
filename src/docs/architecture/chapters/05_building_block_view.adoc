@@ -86,11 +86,11 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.
 Tests replace the adapter with an in-memory fake (chapter 8.3).
-Browser and backend share TypeScript code only through `shared/`: DTO types generated from the OpenAPI contract. The backend does not classify documents in R0, so the Document Model stays in the browser.
+Browser and backend share TypeScript code only through `shared/`: DTO types written by hand after the OpenAPI contract (`src/docs/spec/r1/api/openapi.yaml`). No generator and no contract test keeps them in step yet; the HTTP handler tests and the end-to-end tests cover the fields both sides use (ATAM A-08). The backend does not classify documents in R0, so the Document Model stays in the browser.
 
 == R1 adds building blocks inside the browser and one endpoint
 
-This chapter describes the code as built (R0). The R1 specification adds the following blocks; each story updates the Bausteinsicht model (`model/architecture.jsonc`) and this chapter when it builds its block (R1 specification review, A-20).
+The sections above describe the blocks R0 built; R1 extends them. The R1 specification adds the following blocks; each story updated the Bausteinsicht model (`model/architecture.jsonc`) and this chapter when it built its block (R1 specification review, A-20). All R1 blocks are built (ATAM A-09).
 
 [cols="1,3,1"]
 |===
@@ -108,13 +108,13 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |While typing, reads back the changed regions between their unchanged neighbours, before them also over hidden blocks, and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, REQ-082). Before a save it reads back the whole document. Built in #28, made region-local in #20, written as one region per structural edit in #29.
 |`web/src/model/self-check.ts`
 
-|Region Writer
+|Region Writer (built in #29, extended in #32 and #33)
 |Builds the final sequence and writes back changed regions between anchors (ADR-007, SUC-07).
-|`web/src/model/`
+|`web/src/model/serializer.ts` (`RegionWriter`, `ListRegionWriter`)
 
-|Merge
+|Merge (built in #18)
 |Merges the writer's version with the latest version block by block (ADR-009, SUC-08): Myers line differences, the touch rule of BR-26 and a post-check that reads the result again (`web/src/model/merge.ts`). The Session runs it on a conflict that carries `latest` (SM-02 Merging).
-|`web/src/model/`
+|`web/src/model/merge.ts`
 
 |Section IDs (built in #32)
 |Derives the ID Asciidoctor gives each heading, and whether it is certain (VR-16). `headings.ts` decides which headings are editable, what the style menu may do with each (REQ-057), and writes the anchor line of a changed heading (BR-29). `kept-ids.ts` numbers each planned sequence as Asciidoctor would and gives every loaded heading whose ID would change the same anchor line, or refuses the sequence (#38).
