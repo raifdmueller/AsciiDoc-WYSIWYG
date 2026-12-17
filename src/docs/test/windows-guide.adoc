@@ -1,0 +1,169 @@
+= Test guide for Windows: input method and screen reader in one evening
+:toc: left
+:icons: font
+:experimental:
+
+[NOTE]
+====
+Runs:: Session S3 of link:charter-r0-editing.adoc[charter R0] and link:charter-r1-structure.adoc[charter R1]: Windows, Edge, Microsoft IME (Japanese) and Narrator.
+Needs:: Windows 10 or 11 and Edge. Nothing to install: the steps use the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages].
+Takes:: About 70 minutes: 10 to prepare, 30 for the input method, 30 for the screen reader.
+====
+
+== You need no knowledge of Japanese
+
+An input method (IME) lets people type languages with more characters than a keyboard has keys.
+You type Latin letters, the IME shows a draft underlined, and you pick the characters.
+Only then does the text become final. Editors often break in that moment, and automated tests cannot reproduce it fully.
+A screen reader reads the page aloud for people who cannot see it. Windows has one built in: Narrator.
+
+== Prepare in ten minutes
+
+. *Add the Japanese IME.* Settings → Time & language → Language & region → Add a language → Japanese. "Basic typing" is enough; skip speech and handwriting.
+. *Practise once in Notepad.*
+.. Press kbd:[Win+Space] until the taskbar shows "あ" or "A" with "JP".
+.. If it shows "A", click it, or press kbd:[Alt+`] (the key left of 1), to switch to "あ".
+.. Type `nihongo`. You see underlined にほんご.
+.. Press kbd:[Space]: it becomes 日本語, still underlined. Press kbd:[Enter]: the underline goes, the text is final.
+.. Type `nihongo` again and press kbd:[Esc] twice: the draft disappears.
+.. Switch back to your normal keyboard with kbd:[Win+Space].
+. *Learn three Narrator keys.* kbd:[Ctrl+Win+Enter] turns Narrator on and off. kbd:[Caps Lock] is the Narrator key. kbd:[Caps Lock+Space] switches between reading the page (scan mode) and typing.
+. Open the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo] in Edge. Reload the page before each part; that restores the sample text.
+
+== Part A: the input method (30 minutes, Narrator off)
+
+Switch to the Japanese IME ("あ") only where a step says *IME*; type everything else with your normal keyboard.
+
+[cols="1,4,4,1"]
+|===
+|# |Do |Expect |Result
+
+|A1
+|Click into "Click into a paragraph and type." and type a word.
+|The word appears at the caret. The top bar says "Unsaved changes".
+|
+
+|A2
+|*IME:* in the same paragraph type `nihongo`, kbd:[Space], kbd:[Enter].
+|日本語 appears once. No message appears below the toolbar.
+|
+
+|A3
+|*IME:* type `nihongo` and press kbd:[Esc] twice.
+|Nothing remains of the draft.
+|
+
+|A4
+|*IME:* compose a word at the very start of a paragraph, then one at its very end.
+|Same as A2. The heading above and the next paragraph stay unchanged.
+|
+
+|A5
+|*IME:* click into the grey box with the code (`echo …`) and type `nihongo`, kbd:[Space], kbd:[Enter].
+|Nothing changes in the box. The hint "This part cannot be edited yet." appears.
+|
+
+|A6
+|*IME:* at the end of a paragraph type `nihongo` and press kbd:[Enter] while 日本語 is still underlined. Then press kbd:[Enter] again.
+|日本語 appears once, or not at all if the IME dropped the draft; no character appears twice. The second kbd:[Enter] splits the paragraph there.
+|
+
+|A7
+|Press kbd:[Backspace] at the start of the new paragraph.
+|The two halves join again.
+|
+
+|A8
+|Press kbd:[Ctrl+B]. *IME:* compose and commit a word, without selecting anything first.
+|The new word is bold.
+|
+
+|A9
+|Press *Save*, then *Show the AsciiDoc file*.
+|The status says "Saved". The file shows your words; the lines you did not touch are unchanged.
+|
+|===
+
+== Part B: the screen reader (30 minutes, Narrator on)
+
+Reload the demo, then press kbd:[Ctrl+Win+Enter]. Use your normal keyboard.
+If Narrator keeps reading, press kbd:[Ctrl] to stop it.
+
+[cols="1,4,4,1"]
+|===
+|# |Do |Expect |Result
+
+|B1
+|Press kbd:[Caps Lock+Space] until Narrator says "scan mode on". Move through the page with kbd:[↓].
+|Narrator reads the title, each heading with its level, and each paragraph in order. The grey boxes are announced with "not editable yet".
+|
+
+|B2
+|Move to the list items ("Bulleted lists keep…").
+|Each item is read with its text. Known gap (R-23): Narrator does not say "list" or "item 2 of 2". *Write down what it says.*
+|
+
+|B3
+|Click into a paragraph, press kbd:[Caps Lock+Space] until "scan mode off", and type a word.
+|Narrator echoes the letters or the word.
+|
+
+|B4
+|Click into the grey code box and type a letter.
+|Narrator reads the hint "This part cannot be edited yet." The caret stays where it was.
+|
+
+|B5
+|Select a word with kbd:[Shift+Ctrl+→] and press kbd:[Ctrl+B].
+|Narrator announces *Bold* as pressed (or "on") when you move to the button with kbd:[Tab].
+|
+
+|B6
+|Select a word and press kbd:[Ctrl+K]. Type `https://example.com`, press kbd:[Enter]. Do it again with `javascript:alert(1)`.
+|Narrator reads the dialog title "Link". The first address becomes a link; the second is refused with a message, which Narrator reads.
+|
+
+|B7
+|Put the caret in the paragraph "Select a word…", open the style menu (*Normal text*) and choose *Heading 2*, then *Normal text* again.
+|The paragraph becomes a heading and back. Narrator announces the heading level.
+|
+
+|B8
+|Press kbd:[Ctrl+O]. Type `tips`, move to `writing-tips.adoc` with the arrow keys and press kbd:[Enter].
+|Narrator announces the tree and each document name. The second document opens.
+|
+
+|B9
+|Press kbd:[Alt+←] (Back).
+|`index.adoc` opens again with "You have unsaved changes from an earlier visit." Narrator reads it.
+|
+
+|B10
+|Choose *Restore unsaved changes*. Press *Simulate a colleague*, change a word in the first paragraph and press *Save*.
+|A message says someone else changed other parts and their changes are included. The new paragraph "A colleague added this paragraph…" is at the end. Narrator reads the message. *Save* again says "Saved".
+|
+|===
+
+== Report the result
+
+Write `ok` or a short note into the Result column, or simply send the step numbers that failed, with what you saw, in the chat.
+A failure is anything where text was lost, a character appeared twice, a grey box changed, or Narrator said nothing useful.
+
+== Optional: the real editor with Git under WSL
+
+The demo covers everything above except Git. To try saving into a real repository, run the backend in WSL and open it in Edge on Windows:
+
+[source,shell]
+----
+curl -fsSL https://deno.land/install.sh | sh        # Deno, once; then open a new terminal
+git config --global user.name "Your Name"           # once, if Git has no identity yet
+git config --global user.email "you@example.com"
+git clone https://github.com/raifdmueller/AsciiDoc-WYSIWYG.git && cd AsciiDoc-WYSIWYG
+deno task build:web
+git init --bare /tmp/remote.git && git clone /tmp/remote.git /tmp/docs
+cd /tmp/docs && printf '= Test\n\nSome text.\n' > index.adoc && git add . && git commit -m start && git push -u origin HEAD && cd -
+deno task serve --project /tmp/docs --doc index.adoc
+----
+
+Open the printed `http://127.0.0.1:…` address in Edge on Windows. WSL 2 forwards `127.0.0.1` to Windows by default.
+If Edge cannot reach it, set `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig` and run `wsl --shutdown`.

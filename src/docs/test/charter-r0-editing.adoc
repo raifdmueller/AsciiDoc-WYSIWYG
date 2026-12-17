@@ -74,6 +74,8 @@ The second paragraph ends here.
 
 == Four sessions cover the risky combinations
 
+On Windows, link:windows-guide.adoc[the test guide for Windows] runs S3 step by step on the demo, without installing anything.
+
 [cols="2,2,2,1,1,3"]
 |===
 |Session |Platform and browser |Input method or reader |Tester |Date |Result
