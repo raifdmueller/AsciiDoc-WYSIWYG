@@ -1,0 +1,76 @@
+= ADR-012: Saves build their commit off the working tree; pictures load with the token
+
+[horizontal]
+Status:: Proposed (R2 specification, 2026-12-17); amends ADR-006 and the save of SUC-04
+Date:: 2026-12-17
+Evidence:: Spike S-10; product owner decision OQ-R2-3 (upload new images; one commit with the document)
+Risks:: R-14 (R6 adapter), R-29 (SVG in the editor's origin), R-30 (upload folder)
+
+== Context
+
+R2 shows project images and lets writers upload new ones; one save writes the document and its new images in one commit (BR-42).
+The R0 save writes the file into the working tree, commits, pushes, and on failure restores the branch and the file.
+With several new files, restore must also delete files and folders it created; a crash in between leaves untracked files behind.
+Pictures need the backend's access token, which an `img` element cannot send.
+
+Candidates for the save:
+
+A. Extend today's save: write files into the working tree, commit, push, restore on failure (baseline).
+B. Build the commit off the working tree in a temporary index, push it by id, and adopt it into the branch and the working tree only after the remote accepted it.
+
+Candidates for the upload transport:
+
+C. One JSON request with base64 files (baseline).
+D. Multipart form data.
+E. Upload to a staging area first, then save by reference.
+
+== Pugh matrices
+
+[cols="4,1,1"]
+|===
+|Save |A: write, commit, restore |B: off-tree, push, adopt
+
+|A failed save leaves nothing behind, also after a crash
+|0 |+1
+|Other changes in the working copy stay untouched
+|0 |+1
+|Shape of the Git host APIs (R6)
+|0 |+1
+|Behaves like `git commit` (signing, attributes) without extra work
+|0 |-1
+|*Sum*
+|*0* |*+2*
+|===
+
+[cols="4,1,1,1"]
+|===
+|Transport |C: JSON, base64 |D: multipart |E: staging
+
+|One parser and one request
+|0 |-1 |-1
+|No server state between requests
+|0 |0 |-1
+|Body size
+|0 |+1 |+1
+|*Sum*
+|*0* |*0* |*-1*
+|===
+
+== Decision
+
+B and C.
+
+* Every save, with or without files, goes through *prepare, push, adopt* (SUC-11). The Working Copy port replaces `writeAndCommit` and `restore` by `prepareCommit`, keeps `push(commit)`, and adds `adopt(commit, parent, paths)`; *restore* remains only for an adoption that fails halfway.
+* Prepare reads the branch's tree into a temporary index outside the project, stores the files with the attributes Git applies to their paths (`hash-object --path`), writes the tree and creates the commit with `commit-tree`, signed with `-S` when `commit.gpgSign` is set (REQ-130).
+* The `git` adapter gains standard input (for `check-ignore --stdin` and `hash-object --stdin`) and one fixed environment override, `GIT_INDEX_FILE`.
+* New file names are checked before anything is written: taken in any letter case, LFS, ignored, a symbolic link among the folders. The backend refuses (`409 NAME_TAKEN`, `409 LFS`, `422 INVALID_FILE`) and never renames; the editor renames, because it owns the reference (BR-38).
+* Files travel base64-encoded in the save's JSON body; the backend decides from `Content-Length` before reading, and at most one save with files waits (REQ-128).
+* Pictures: `GET /api/v1/image` with the usual access checks, type from the first bytes, `nosniff`, `Cross-Origin-Resource-Policy: same-origin`, and a sandbox policy for SVG (SUC-10). The editor fetches with the token and shows `blob:` addresses in `img` elements only; the page policy allows `img-src 'self' blob:` (REQ-127).
+
+== Consequences
+
+* Good: a failed or interrupted save leaves the working copy as it was; the next save heals a crash after the push.
+* Good: the steps map one to one onto the Git host APIs that R6 uses.
+* Bad: plumbing skips porcelain behaviour; every Git setting that R0 respects needs an integration test (templates, trailers, signing).
+* Bad: SVG files shown from `blob:` addresses are same-origin; the page policy is the last line of defence (T-020), pinned by a test and a source check.
+* Bad: base64 adds a third to the body and about 100 ms for 20 MiB.

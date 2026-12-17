@@ -1,0 +1,217 @@
+= R2 lets writers work with boxes, tables, code and pictures
+
+R1 made plain text editable: paragraphs, headings, simple lists and their formatting.
+In real projects that covers only a fifth of what a writer sees; the rest are boxes, tables, code and pictures, shown as read-only source.
+R2 makes the most frequent of them editable, the way Word and Confluence show them.
+The developer's promise stays: a save changes only what the writer touched, and every block the writer did not touch keeps its bytes.
+
+== R2 opens the blocks that fill most of a real document
+
+A corpus analysis of 550 project files (arc42 template, Asciidoctor documentation, docToolchain) measured which constructs keep visible lines read-only after R1.
+R2 takes the four largest groups that a writer edits as content.
+
+[cols="3,1,3"]
+|===
+|Construct |Read-only share of visible lines after R1 |R2
+
+|Sidebars (`+****+`)
+|21.7 %
+|Text inside becomes editable (UC-07); see the note below the table
+
+|Tables
+|15.2 %
+|Cell text, rows and columns become editable (UC-08)
+
+|Code blocks (listing, source)
+|10.7 %
+|Code text and language become editable (UC-10)
+
+|Lists with attached blocks, description lists
+|12.6 %
+|Stay read-only (later release)
+
+|Images
+|5.1 %
+|Shown as pictures; alt text and title become editable; existing and uploaded images can be inserted (UC-09)
+
+|Admonition blocks and paragraphs (NOTE, TIP …)
+|2.4 %
+|Text and type become editable (UC-07)
+
+|Example blocks (`====`)
+|0.4 %
+|Text inside becomes editable (UC-07)
+|===
+
+NOTE: Spike S-8 found that 438 of the 522 boxes in the corpus are the arc42 help sidebars, which sit inside `ifdef::arc42help[]`. A conditional stays read-only as a whole (C-01), so in R2 the editable boxes are mostly admonitions: 74 boxes in 48 documents, of which half become fully editable. Showing text inside conditionals needs its own spike (issue #62). Admonition paragraphs (`NOTE: text`, 130 in the corpus) are the largest single gain and come first.
+
+== In scope
+
+* Container blocks: text, lists, code, tables and images inside sidebars, example blocks and admonition blocks become editable; the writer inserts such a box, changes an admonition's type and removes a box while keeping its content (decision of the product owner, 2026-12-17; UC-07).
+* Admonition paragraphs (`NOTE: text`): edit text, change type, turn a paragraph into one and back (UC-07).
+* Tables: show as tables, edit cell text with formatting, insert and delete rows and columns, insert and delete a table (decision of the product owner, 2026-12-17; UC-08).
+* Images: show block and inline images as pictures, edit alt text and title, insert an image of the project, upload a new image file (decision of the product owner, 2026-12-17; UC-09).
+* One save writes the document and its new images in one commit (SUC-11; pulls the multi-file part of issue #16 forward).
+* Code blocks: edit code as plain text, choose the language, insert a code block (UC-10).
+* Side-by-side choice when the writer and someone else changed the same block (UC-11, issue #48).
+* Fixes from the R1 backlog that touch the same code: a plus sign in a list item (#57), input that reaches a read-only editor (#41), a refused Back or Forward (#42), a failed draft write after a merge (#43), unsafe link targets (#46), a paragraph that splits a list (#60) and a Markdown-style quote read as a paragraph (#61).
+
+== Out of scope (later releases)
+
+[cols="3,1"]
+|===
+|Feature |Release
+
+|Lists with attached blocks (`+` continuation), description lists, checklists
+|later (R2 measured 12.6 % of visible lines)
+
+|Quote blocks (`____`) and open blocks (`--`) as editable boxes; text inside conditional blocks (`ifdef`)
+|later (issue #62 for conditionals)
+
+|Tables in CSV or DSV format, nested tables, cells with spans, duplication or AsciiDoc style (`a\|`), changing column widths or alignment, switching the header row on or off, merging edits of different rows of one table
+|later; such tables stay read-only, cells the editor cannot read stay locked (BR-35)
+
+|Image size, alignment, links and float; images from web addresses; video and audio
+|later
+
+|Diagrams (PlantUML and others)
+|R5
+
+|Git mode (drafts, publish)
+|R3
+
+|Insert cross references, edit attributes, include preview
+|R4
+
+|Formatting kept when pasting from Word or a web page; pasting images from the clipboard
+|later
+
+|Creating, renaming or deleting documents and image files
+|later
+
+|Merging a draft that belongs to an older revision
+|R3, as decided for R1
+|===
+
+== R1 rules this specification replaces
+
+[cols="1,4"]
+|===
+|R1 rule |In R2
+
+|BR-17 Fixed read-only blocks
+|Extended by BR-31: container fences, table fences and image macros are read-only pieces that the editor itself manages. They are never changed by typing; only the commands of UC-07 to UC-10 add or remove them.
+
+|BR-23 Inline atoms
+|`image:` becomes an inline image (BR-39): it stays an atom for typing, but its alt text can be edited in a dialog.
+
+|BR-26 Merge by block
+|Extended by BR-41: when both sides changed the same block, the writer chooses per block instead of getting M-07 at once.
+
+|C-07, C-09, C-10 (SUC-07)
+|Extended by SUC-09: the Reader classifies containers, tables, images and code blocks.
+
+|REQ-050, M-05
+|Extended: an edit across a container's border is refused like an edit across a read-only block (REQ-092).
+
+|REQ-075, M-19
+|Unchanged; the read-back check covers the new block kinds (BR-19 holds for them).
+
+|SUC-04 (save one document)
+|Extended by SUC-11: a save may carry new image files, and every save builds its commit off the working tree and adopts it after the push (ADR-012). *Restore* is no longer needed.
+
+|REQ-040 (content security policy)
+|Extended by REQ-127: the editor page also allows images from `blob:` addresses.
+
+|VR-14 (`+` refused)
+|Narrowed by VR-17: a `+` that cannot open or close a passthrough is plain text (#57).
+|===
+
+== Assumptions
+
+* All R0 and R1 assumptions hold.
+* Images that the writer uploads are at most 10 MiB each, at most 20 MiB per save (REQ-111).
+* The project's images live in the repository; images that only a build step creates are shown as missing (REQ-108).
+* A document alone often does not say where its images are: `imagesdir` is usually set in an included file or the build configuration. The editor finds images by the search of VR-23; the AsciiDoc limits report records this.
+* Writers use a keyboard and a mouse; touch devices are not a target of R2.
+
+== Decided questions
+
+[cols="1,4,2"]
+|===
+|ID |Question |Decision
+
+|OQ-R2-1
+|Which container blocks become editable?
+|Sidebars, example blocks and admonition blocks, with paragraphs, lists and formatting inside. Product owner, 2026-12-17.
+
+|OQ-R2-2
+|How far does table editing go?
+|Cell text with formatting, insert and delete rows and columns. Product owner, 2026-12-17.
+
+|OQ-R2-3
+|May the writer upload new images?
+|Yes. One save writes the images and the document in one commit. Product owner, 2026-12-17.
+|===
+
+== Decisions taken by the author, open for the product owner's review
+
+The product owner asked that the author decide where a sensible default exists and report the decisions afterwards.
+Each decision below can be reversed; the requirement that carries it names it.
+
+[cols="1,4,2"]
+|===
+|ID |Decision |Carried by
+
+|D-R2-1
+|A new image is stored in the folder where the document's existing images are; without images, where its sibling documents' images are; else in the nearest `images` folder towards the project root that holds tracked images; else in `images` next to the document. The picture dialog shows the folder. The reference is written in the same form as the document's other image references. A name that already exists gets a number (`diagram-2.png`); an existing file is never overwritten. Spike S-10: a document's own `imagesdir` named the right folder for 3 of 93 corpus images, this rule for 92.
+|BR-38, REQ-110, VR-23
+
+|D-R2-2
+|Uploads accept PNG, JPEG, GIF, WebP and SVG. SVG files are shown only as pictures, never as pages, so their scripts never run.
+|BR-38, REQ-109
+
+|D-R2-3
+|A new table has three columns, three rows and a header row. A new code block has no language until the writer picks one.
+|REQ-101, REQ-115
+
+|D-R2-4
+|kbd:[Tab] in the last cell of a table adds a row, as in Word.
+|REQ-097
+
+|D-R2-5
+|The side-by-side choice offers "Keep mine" and "Take theirs" per block; mixing both versions of one block by hand is left to a later release.
+|REQ-117
+
+|D-R2-6
+|Images that the writer added but has not saved stay in the browser draft with the text, up to the upload limit.
+|REQ-112, BR-30
+
+|D-R2-7
+|Writers can insert a new box and remove one (keeping its content), as Confluence panels allow. Spike S-8 recommended editing inside existing boxes only; inserting is kept because writers coming from Confluence expect it, but its stories are *Should* and can move to a later release without affecting the rest.
+|REQ-094, REQ-096
+
+|D-R2-8
+|Boxes nest at most two levels; deeper boxes are read-only. The corpus has none deeper (spike S-8).
+|BR-32
+
+|D-R2-9
+|Pictures show also from image files that Git does not track yet; the picture list offers tracked files only.
+|SUC-10, REQ-105
+
+|D-R2-10
+|When an uploaded photo carries a location (GPS data in its metadata), the editor warns the writer and uploads it unchanged; removing the data is left to a later release.
+|REQ-129, M-30
+
+|D-R2-11
+|The header row stays the first row; switching a table's header row on or off comes in a later release, because Asciidoctor's implicit header hangs on a single blank line (spike S-9).
+|BR-36, REQ-100
+
+|D-R2-12
+|A new column copies the `cols` entry of its neighbour, alignment and style included.
+|BR-36
+
+|D-R2-13
+|A table is one unit for merging in R2: if both sides changed the same table, the writer chooses (UC-11). Merging different rows of one table is a separate backlog item.
+|BR-41
+|===

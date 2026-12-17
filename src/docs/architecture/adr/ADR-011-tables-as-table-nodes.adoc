@@ -1,0 +1,57 @@
+= ADR-011: A table is one top-level table node; a lexer maps its cells to source spans
+
+[horizontal]
+Status:: Proposed (R2 specification, 2026-12-17)
+Date:: 2026-12-17
+Evidence:: Spike S-9; product owner decision OQ-R2-2 (cell text, rows and columns)
+Risks:: R-13 (edit model), R-28 (silent table rules)
+
+== Context
+
+R2 shows tables as tables and lets writers edit cell text with formatting, and insert and delete rows and columns.
+ADR-007 keeps the editor document as a flat list of top-level blocks with ids; ADR-008 defines the inline model that cells reuse.
+The classifier knows a table only as one read-only block; Asciidoctor.js reports no source positions for cells.
+
+Candidates:
+
+A. One top-level ProseMirror table node (`table > row > cell > inline*`), with origin ids on rows and cells, and prosemirror-tables for cell selection and the row and column commands.
+B. One atomic table block with a custom node view and a nested editor per cell.
+
+== Pugh matrix
+
+[cols="4,1,1"]
+|===
+|Criterion |A: table node |B: atomic block, nested editors
+
+|Fits ADR-007's flat list of top-level blocks with ids
+|0 |0
+|Cursor, selection, input methods, undo and marks shared with paragraphs
+|+1 |-1
+|Row and column commands, cell selection, kbd:[Tab] between cells
+|+1 |-1
+|Keeps out what the subset does not support (spans, widths)
+|-1 |0
+|Real `<table>` for screen readers
+|0 |0
+|*Sum*
+|*+1* |*-2*
+|===
+
+== Decision
+
+A.
+
+* A *table lexer* in the editor domain ports Asciidoctor's PSV parser and records each cell's specifier, separator and content span. It agreed with Asciidoctor on every corpus table and on 3,000 random tables (S-9).
+* A table is editable if it is structure-simple (BR-35); a cell the inline reader refuses becomes a locked cell, held as one atom with its source.
+* The table node is a top-level block with a `blockId`, like a heading. Rows carry `rowId`, cells `colId`: ids are hints, anchors are the contract (ADR-007). At save, the table writer aligns final rows and columns with the source by these ids; matched ones are anchors, the rest become row and column inserts and deletes, and changed cells become cell edits (BR-36, BR-37).
+* prosemirror-tables 1.8.5 (MIT) supplies `tableEditing`, `CellSelection`, `fixTables` and the row and column commands. Merging and splitting cells and column resizing are switched off; a paste filter keeps cells plain (REQ-131).
+* The ADR-007 guard lets edits inside an editable table through and still refuses adding, removing or reordering the table node by typing.
+* The merge (ADR-009) treats a table as one block in R2 (D-R2-13).
+
+== Consequences
+
+* Good: the writer's cursor, undo, toolbar and input methods behave in cells as in paragraphs.
+* Good: cell edits change one line; row changes add or remove only that row's lines.
+* Bad: a new runtime dependency (prosemirror-tables) whose features must be fenced off.
+* Bad: column changes touch every row; that is the smallest change AsciiDoc allows.
+* Bad: edits by two people in different rows of one table conflict until rows become merge units.

@@ -170,6 +170,36 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |medium
 |high
 |Both keys added with tests (REQ-047). Before R3 adds Git commands, Git runs with an allow-list of configuration (#44).
+
+|R-28
+|Asciidoctor applies table rules silently: a specifier-like word before `\|` is eaten, comment lines vanish, the implicit header hangs on one blank line, a single number in `cols` is a count (spike S-9).
+|medium
+|high
+|The table lexer mirrors Asciidoctor's parser and is checked against it on the corpus and 3,000 random tables; the writer guards specifier words; the save self-check reads every written table back and compares grids (ADR-011).
+
+|R-29
+|An SVG file of the repository runs script in the editor's origin (T-020), if a `blob:` address is navigated to or the page policy is loosened.
+|low
+|high
+|Pictures only in `img` elements; a test pins both policies; a source check refuses `blob:` navigation (REQ-127, ADR-012).
+
+|R-30
+|A new picture lands in a folder where the real build does not find it, because the document alone does not say where its images are (spike S-10: its header names the folder for 3 % of references).
+|medium
+|medium
+|The folder follows where the document's existing images resolve (VR-23, 92 of 93 corpus references); the picture dialog shows it.
+
+|R-31
+|Building commits with plumbing skips behaviour of `git commit` that a project relies on (signing found in spike S-10; templates and trailers unchecked).
+|medium
+|medium
+|`commit-tree -S` when `commit.gpgSign` is set; an integration test per Git setting that R0 respects (REQ-130, ADR-012).
+
+|R-32
+|The visible gain of boxes is small: most sidebars of the corpus lie inside conditionals, which stay read-only (spike S-8).
+|high
+|low
+|Admonition paragraphs first; a spike on conditionals (#62).
 |===
 
 == Technical debt

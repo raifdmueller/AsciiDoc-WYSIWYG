@@ -1,0 +1,577 @@
+= Persona use cases describe what the writer can do in R2
+
+UC-01 (update a document) stays the user goal.
+R2 changes its display step and its conflict extension, adds four sub-function use cases for the editing step (<<UC-07>> to <<UC-10>>) and one for the conflict (<<UC-11>>).
+UC-03 to UC-06 of R1 stay valid; inside a box and inside a table cell they apply with the limits that the new use cases name.
+
+[[UC-01-R2]]
+== UC-01 in R2: Update a document in Wiki mode
+
+Only the steps and extensions below change; all others stay as in R1.
+
+Step 3:: The editor displays the document: as in R1, plus boxes for sidebars, examples and admonitions, tables as tables, images as pictures and code in a monospace box. Everything else stays read-only in a box marked "not editable yet" (<<SUC-09>>).
+Step 4:: The writer changes text, structure, formatting and lists (UC-03 to UC-05), boxes (<<UC-07>>), tables (<<UC-08>>), images (<<UC-09>>) and code (<<UC-10>>).
+Step 7:: The editor sends the document and every image the writer added since the last save (<<SUC-11>>).
+Step 8:: The backend commits the document and the images in one commit and pushes it (BR-42).
+
+8a. (changed) The file changed on disk or in the remote repository since it was loaded:::
+. As in R1: the editor merges the two versions (SUC-08).
+.. No block was touched by both: as in R1 (M-14).
+.. Some blocks were touched by both: the writer chooses per block (<<UC-11>>).
+.. The latest version is missing or too large, or the versions differ in more than 50 blocks: as in R0 (M-07).
+
+8b. An image cannot be stored (file name taken meanwhile, disk full, push refused):::
+. The backend commits nothing, neither the document nor any image (BR-42). The editor keeps the text and the images and shows the message of the cause (M-08 to M-11 as in R0, M-27 for a name taken meanwhile).
+
+[[UC-07]]
+== UC-07: Write inside boxes
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 step 4)
+Trigger:: The writer wants to change text in a highlighted box (note, tip, warning, sidebar, example), add such a box, change its kind or remove it.
+
+Stakeholders and interests::
+* *Writer:* boxes behave like Confluence panels: click in, type, done.
+* *Developer:* the box's delimiter and metadata lines stay byte for byte; a changed paragraph inside a box changes only its own lines.
+
+Preconditions:: The document is open and editable.
+
+Minimal guarantees::
+* A box's delimiter lines, block title, ID, role and attribute lines keep their bytes unless the writer changes the box's kind or removes the box (BR-33).
+* Read-only blocks inside a box stay as they are (BR-17).
+
+Success guarantees (postconditions)::
+* The editor shows the changed box.
+* Written back, the change touches only the lines of the changed blocks inside the box, or the box's style line for a kind change (BR-33, BR-34).
+
+=== Main success scenario
+
+. The writer clicks into a paragraph inside a box.
+. The writer edits the text as in any paragraph (UC-03 to UC-05, REQ-091).
+. The writer places the cursor in a paragraph outside a box and chooses *Insert* > *Note* (or another kind).
+. The editor puts the paragraph into a new box of that kind (REQ-094).
+. The writer chooses another kind from the box's menu, for example *Warning*.
+. The editor changes the box's kind (REQ-095).
+
+The writer repeats these steps in any order.
+
+=== Extensions
+
+1a. The box is read-only, because it contains only read-only blocks or is of a kind R2 does not edit (quote, open, passthrough):::
+. The editor shows it as in R1, marked "not editable yet" (SUC-09).
+
+2a. The writer presses kbd:[Enter] at the end of the last paragraph in a box:::
+. The editor creates an empty paragraph inside the box (REQ-048).
+
+2b. The writer presses kbd:[Enter] in an empty last paragraph of a box:::
+. The editor moves the empty paragraph out of the box, directly after it, as Word does with an empty list item (REQ-093).
+
+2c. The writer presses kbd:[Backspace] at the start of the first block in a box, or kbd:[Delete] at the end of the last one:::
+. The editor leaves the document unchanged; a box's border is never removed by a key (REQ-092).
+
+2d. The selection crosses a box's border:::
+. The editor leaves the document unchanged and shows M-05 (REQ-092).
+
+2e. The writer deletes all text in a box:::
+. The box keeps one empty paragraph, with the placeholder "Empty boxes are not saved." On save, the box is not written (BR-33).
+
+3a. The writer selected several neighbouring blocks:::
+. The editor puts all of them into the new box (REQ-094).
+
+3b. The selection includes a read-only block, a heading or a part of another box:::
+. The *Insert* menu offers no box (REQ-094).
+
+3c. The cursor is in a paragraph and the writer chooses *Note* in the style menu:::
+. The editor turns the paragraph into an admonition paragraph (`NOTE: text`) instead of a box (REQ-095).
+
+4a. The box would be nested more than two levels deep:::
+. The *Insert* menu offers no box (BR-32).
+
+5a. The box is a sidebar or an example:::
+. The menu offers *Sidebar*, *Example* and the five admonition kinds; a change between sidebar or example and an admonition rewrites the delimiter lines and the style line (BR-34).
+
+5b. The writer chooses *Remove box*:::
+. The editor removes the box and keeps its blocks at the box's place (REQ-096). If the box has a title or an ID, the editor asks first, because they are lost.
+
+Business rules:: BR-17, BR-31 to BR-34
+Frequency:: Several times per session in documents that use boxes.
+
+=== Activity diagram
+
+[plantuml, ad-13-write-in-boxes, svg]
+----
+@startuml
+title AD-13: Write inside boxes (UC-07)
+|Writer|
+start
+repeat
+  switch (What does the writer do?)
+  case (edit text in a box)
+    |Editor|
+    if (box editable?) then (yes)
+      if (selection crosses the border?) then (yes)
+        :Leave document unchanged, show M-05;
+      else (no)
+        :Apply edit as in UC-03 to UC-05;
+        if (Enter in empty last paragraph?) then (yes)
+          :Move paragraph out, after the box;
+        endif
+      endif
+    else (no)
+      :Show box read-only;
+    endif
+  case (insert a box)
+    |Editor|
+    if (selection: neighbouring editable blocks, depth < 2?) then (yes)
+      :Wrap blocks in new box of chosen kind;
+    else (no)
+      :Menu offers no box;
+    endif
+  case (change kind)
+    |Editor|
+    :Rewrite style line (and delimiters if the family changes);
+  case (remove box)
+    |Editor|
+    if (box has title or ID?) then (yes)
+      |Writer|
+      if (confirm?) then (no)
+        |Editor|
+        :Keep box;
+        detach
+      endif
+    endif
+    |Editor|
+    :Unwrap: keep blocks at the box's place;
+  endswitch
+  |Editor|
+  :Read back the region (BR-19);
+  if (reads as shown?) then (yes)
+    :Show change, mark unsaved;
+  else (no)
+    :Refuse edit, show M-19;
+  endif
+repeat while (more changes?) is (yes)
+->no;
+stop
+@enduml
+----
+
+[[UC-08]]
+== UC-08: Edit a table
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 step 4)
+Trigger:: The writer wants to change the text in a table, add or remove a row or column, or add or remove a whole table.
+
+Stakeholders and interests::
+* *Writer:* tables behave like tables in Word: click a cell, type, move on with kbd:[Tab].
+* *Developer:* a changed cell changes the line it is on; a new row adds lines in the table's own layout; the table's other lines stay byte for byte.
+
+Preconditions:: The document is open and editable; the table is a simple table (BR-35).
+
+Minimal guarantees::
+* A table that is not a simple table stays read-only as a whole (BR-35).
+* The table's attribute line, title and fences keep their bytes, except the `cols` attribute when a column is added or removed (BR-36).
+
+Success guarantees (postconditions)::
+* The editor shows the changed table.
+* Written back, the change touches only the changed cells' lines, the new or removed rows' lines, or, for a column change, every row and the `cols` attribute (BR-36).
+
+=== Main success scenario
+
+. The writer clicks into a cell and edits its text, also with bold, italic, monospace and links (REQ-099).
+. The writer presses kbd:[Tab]; the cursor moves to the next cell (REQ-097).
+. The writer chooses *Table* > *Insert row below*.
+. The editor adds an empty row below the cursor's row (REQ-100).
+. The writer chooses *Table* > *Insert column right*.
+. The editor adds an empty column right of the cursor's column (REQ-100).
+. The writer fills in the new cells.
+
+The writer repeats these steps in any order.
+
+=== Extensions
+
+1a. The cell holds formatting or markup that the editor cannot edit yet:::
+. The cell is locked: shown, kept as it is, and moved with its row and column; the other cells stay editable (BR-35).
+
+1b. The writer presses kbd:[Enter] in a cell:::
+. The editor leaves the document unchanged; a cell holds one paragraph in R2 (REQ-099).
+
+1c. The writer types `|`:::
+. The editor shows it as typed and writes it escaped (`\|`), so it stays text (BR-37).
+
+1d. The writer pastes text with line breaks into a cell:::
+. The lines are joined with spaces, as in a heading (REQ-052).
+
+2a. The cursor is in the last cell:::
+. kbd:[Tab] adds an empty row and moves the cursor into its first cell (REQ-097, D-R2-4).
+
+2b. The writer presses kbd:[Shift+Tab]:::
+. The cursor moves to the previous cell; in the first cell it stays (REQ-097).
+
+3a. The writer chooses *Delete row* or *Delete column*:::
+. The editor removes the row or column of the cursor (REQ-100). The last row of the body and the last column cannot be deleted; the writer deletes the table instead.
+
+3b. The writer chooses *Insert row above* or *Delete row* in the header row:::
+. The menu does not offer them; the header row stays the first row (REQ-100, D-R2-11).
+
+5a. The table has 64 columns or a cell would exceed 64 KiB:::
+. The menu offers no further column; the cell refuses more text with M-21 (REQ-083).
+
+8a. The writer places the cursor in a paragraph and chooses *Insert* > *Table*:::
+. The editor inserts a table with three columns, a header row and two body rows after the paragraph and puts the cursor into its first cell (REQ-101, D-R2-3).
+
+8b. The writer chooses *Table* > *Delete table*:::
+. The editor removes the table with its title and attribute lines (REQ-101). Undo brings it back.
+
+Business rules:: BR-17, BR-19, BR-35 to BR-37
+Frequency:: Several times per session in documents with tables.
+
+=== Activity diagram
+
+[plantuml, ad-14-edit-table, svg]
+----
+@startuml
+title AD-14: Edit a table (UC-08)
+|Writer|
+start
+if (simple table?) then (no)
+  |Editor|
+  :Show table read-only;
+  stop
+endif
+repeat
+  |Writer|
+  switch (What does the writer do?)
+  case (edit cell text)
+    |Editor|
+    if (cell editable?) then (yes)
+      if (Enter?) then (yes)
+        :Leave unchanged;
+      else (no)
+        :Apply edit, escape | on write;
+      endif
+    else (no)
+      :Leave unchanged, show M-05;
+    endif
+  case (Tab / Shift+Tab)
+    |Editor|
+    if (Tab in last cell?) then (yes)
+      :Add empty row, move into it;
+    else (no)
+      :Move to next / previous cell;
+    endif
+  case (insert or delete row)
+    |Editor|
+    :Add or remove the row in the table's layout;
+  case (insert or delete column)
+    |Editor|
+    :Add or remove a cell in every row;
+    :Update cols attribute if present;
+  case (insert or delete table)
+    |Editor|
+    :Insert 3x3 table with header row,\nor remove the table with its lines;
+  endswitch
+  |Editor|
+  :Read back the table (BR-19);
+  if (reads as shown?) then (yes)
+    :Show change, mark unsaved;
+  else (no)
+    :Refuse edit, show M-19;
+  endif
+repeat while (more changes?) is (yes)
+->no;
+stop
+@enduml
+----
+
+[[UC-09]]
+== UC-09: Add and describe images
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor and local backend
+Level:: Sub-function (of UC-01 step 4 and step 7)
+Trigger:: The writer wants to see a picture, describe it, add a picture of the project or upload a new one.
+
+Stakeholders and interests::
+* *Writer:* pictures look like pictures; adding one is "Insert > Picture", as in Word.
+* *Developer:* image files land in the image folder with sensible names, in the same commit as the text that uses them; no file is overwritten.
+* *Reader of the published site:* every picture has a description (alt text).
+
+Preconditions:: The document is open and editable.
+
+Minimal guarantees::
+* No existing file is overwritten or deleted (BR-38).
+* An image file is committed only together with the document that refers to it (BR-42).
+* Nothing from an image file runs in the editor: SVG files show as pictures only (REQ-109).
+
+Success guarantees (postconditions)::
+* The editor shows the picture where the writer inserted it.
+* After the save, the image file and the document are in one commit (BR-42).
+
+=== Main success scenario
+
+. The editor shows every image of the document as a picture, with its title as a caption (REQ-103).
+. The writer double-clicks a picture, or selects it and presses kbd:[Enter].
+. The editor opens the picture dialog with *Description* (alt text) and *Title* (REQ-104).
+. The writer changes the description and confirms.
+. The writer places the cursor in a paragraph and chooses *Insert* > *Picture*.
+. The editor shows the project's images and a button *Upload from this computer* (REQ-105, <<SUC-10>>).
+. The writer chooses *Upload from this computer* and picks a file.
+. The editor checks the file (REQ-109, REQ-111), names it and checks the name with the backend (REQ-110, <<SUC-12>>), shows the picture after the paragraph and asks for a description; the dialog shows the folder the file will be stored in (REQ-106).
+. The writer types a description and confirms.
+. The writer saves; the backend commits the document and the new file together (<<SUC-11>>).
+
+=== Extensions
+
+1a. The image file does not exist in the project, or its path uses an attribute the editor cannot resolve:::
+. The editor shows a placeholder with the path and the text "Picture not found" (REQ-108). The description and title stay editable.
+
+1b. The image is an inline image inside a paragraph:::
+. The editor shows it at text height in the line (REQ-103). Its description is edited in the same dialog (BR-39).
+
+1c. The image has width, alignment, a link or other attributes:::
+. The editor keeps them as they are; the dialog shows only description and title (BR-39).
+
+1d. The image points to a web address:::
+. The editor shows a placeholder with the address; it does not load the picture (REQ-108). Description and title stay editable.
+
+4a. The writer empties the description:::
+. The editor accepts it and shows hint M-26 ("Pictures without a description cannot be read by screen readers"), without blocking (REQ-104).
+
+6a. The writer picks an image of the project from the list:::
+. The editor inserts a block image that refers to it, written as the document's other image references are (REQ-105, VR-23). The use case continues at step 9.
+
+7a. The file is not PNG, JPEG, GIF, WebP or SVG, or its content does not match its type:::
+. The editor refuses it and shows M-25 (REQ-109). The document stays unchanged.
+
+7b. The file is larger than 10 MiB, or the new files of this save would exceed 20 MiB:::
+. The editor refuses it and shows M-25 with the limit (REQ-111).
+
+7c. A file with this name exists, or the writer already added one with this name:::
+. The editor gives the new file a free name by adding a number (`diagram-2.png`) and tells the writer in the dialog (REQ-110).
+
+7d. The project stores images with Git LFS:::
+. The editor refuses the upload and shows M-28 (REQ-110); inserting existing images stays possible.
+
+7e. The photo carries a location in its metadata:::
+. The editor shows hint M-30 and continues (REQ-129, D-R2-10).
+
+9a. The writer closes the dialog without confirming:::
+. The image stays with an empty description (4a).
+
+10a. The writer closes the tab before saving:::
+. The draft keeps the text and the new images (REQ-112, D-R2-6). If the draft cannot hold them, the editor shows M-20 at once, so the writer saves or keeps the text before leaving (BR-30).
+
+10b. The save fails because a file with the same name appeared meanwhile:::
+. The backend commits nothing and answers with the name (SUC-11). The editor renames the new file (7c), keeps the document unsaved and shows M-27; the writer saves again.
+
+Business rules:: BR-38, BR-39, BR-42
+Frequency:: A few times per week; uploads less often than inserts of existing images.
+
+=== Activity diagram
+
+[plantuml, ad-15-add-images, svg]
+----
+@startuml
+title AD-15: Add and describe images (UC-09)
+|Editor|
+start
+:Show images as pictures\n(placeholder if missing or remote);
+|Writer|
+switch (What does the writer do?)
+case (describe an image)
+  |Editor|
+  :Open picture dialog;
+  |Writer|
+  :Edit description and title;
+  |Editor|
+  if (description empty?) then (yes)
+    :Show hint M-26;
+  endif
+  :Write alt text and title;
+case (insert project image)
+  |Editor|
+  :List project images (SUC-10);
+  |Writer|
+  :Pick an image;
+  |Editor|
+  :Insert block image after the cursor's block;
+case (upload new image)
+  |Writer|
+  :Pick a file;
+  |Editor|
+  if (type and content allowed?) then (no)
+    :Show M-25;
+    stop
+  endif
+  if (within size limits?) then (no)
+    :Show M-25 with limit;
+    stop
+  endif
+  if (LFS project?) then (yes)
+    :Show M-28;
+    stop
+  endif
+  if (name taken?) then (yes)
+    :Choose free name with a number;
+  endif
+  :Keep file with the draft;
+  :Insert block image, open dialog;
+endswitch
+|Writer|
+:Save;
+|Backend|
+if (all files and document written?) then (yes)
+  :One commit, push;
+  |Editor|
+  :Show "Saved";
+else (no)
+  |Backend|
+  :Commit nothing, answer with cause;
+  |Editor|
+  :Keep text and images, show message;
+endif
+stop
+@enduml
+----
+
+[[UC-10]]
+== UC-10: Edit code
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 step 4)
+Trigger:: The writer wants to fix a code example or a command, set its language, or add a code block.
+
+Stakeholders and interests::
+* *Writer:* a code box takes text exactly as typed, like a plain text field.
+* *Developer:* code keeps its whitespace and characters; only the changed lines change.
+
+Preconditions:: The document is open and editable.
+
+Minimal guarantees::
+* Code text is written exactly as typed: no escaping, no formatting, no trimming of spaces (BR-40).
+* A code block whose content Asciidoctor would change (substitutions, includes) stays read-only (BR-40).
+
+Success guarantees (postconditions)::
+* Written back, only the changed code lines change; a language change touches only the style line (BR-40).
+
+=== Main success scenario
+
+. The writer clicks into a code block; the editor shows it in a monospace font with its language as a label (REQ-114).
+. The writer edits the code. kbd:[Enter] starts a new line, kbd:[Tab] inserts four spaces (REQ-114).
+. The writer chooses a language from the code block's menu.
+. The editor sets the language (REQ-115).
+. The writer places the cursor in a paragraph and chooses *Insert* > *Code*.
+. The editor inserts an empty code block after the paragraph (REQ-115, D-R2-3).
+
+=== Extensions
+
+2a. A line the writer types would end the block (it equals the block's delimiter):::
+. The editor refuses the edit and shows M-23 (REQ-116).
+
+2b. The writer presses kbd:[Esc] and then kbd:[Tab]:::
+. The focus leaves the editor (keyboard map, R1).
+
+2c. The writer deletes all code:::
+. The block stays as an empty code block and is written with its delimiters (BR-40). The writer deletes the block with *Delete code block* in its menu.
+
+3a. The block has callouts (`<1>`) or other attributes:::
+. They stay as written; the callout markers are part of the code text (BR-40).
+
+Business rules:: BR-40
+Frequency:: Occasional; most code is maintained by developers.
+
+[[UC-11]]
+== UC-11: Choose between my version and theirs
+
+[horizontal]
+Primary actor:: Writer
+Scope:: Browser editor
+Level:: Sub-function (of UC-01 extension 8a)
+Trigger:: A save found that someone else changed some of the blocks the writer changed too.
+
+Stakeholders and interests::
+* *Writer:* decides per block without reading markup; never loses the own text.
+* *Developer:* the other change is never overwritten silently.
+
+Preconditions:: The save answered `409` with `latest`; the merge found blocks that both sides changed (SUC-08 in R2).
+
+Minimal guarantees::
+* Nothing is saved until the writer has chosen for every block and saves (BR-41).
+* The writer's own text stays available: as a draft and through "Keep a copy of my text" (BR-10).
+
+Success guarantees (postconditions)::
+* The editor shows the merged document with the writer's choices as unsaved text and shows M-14 (REQ-118).
+
+=== Main success scenario
+
+. The editor shows M-24 and, for each block both sides changed, the writer's version and the other version next to each other (REQ-117).
+. The writer chooses *Keep mine* or *Take theirs* for each block.
+. When every block has a choice, the writer confirms with *Use these versions*.
+. The editor shows the merged document as unsaved text with M-14 (REQ-118).
+. The writer saves (UC-01 step 6).
+
+=== Extensions
+
+1a. The two versions differ in more than 50 blocks, or a block was removed on one side and changed on the other in a way the side-by-side view cannot show:::
+. The editor continues as in R0 extension 8a (M-07) (REQ-119).
+
+1b. A block is a table, an image or a box:::
+. The editor shows both versions of the whole block as the writer sees them, not as source (REQ-117).
+
+2a. The writer chooses *Keep mine for all* or *Take theirs for all*:::
+. The editor sets the choice for every block (REQ-117).
+
+3a. The writer cancels:::
+. The editor returns to M-07 with "Keep a copy of my text" and "Load the latest version" (R0 8a).
+
+5a. Someone changed the document again before the writer saves:::
+. The save starts UC-01 extension 8a again.
+
+Business rules:: BR-10, BR-26, BR-41
+Frequency:: Rare; more frequent in documents that developers and writers edit on the same day.
+
+=== Activity diagram
+
+[plantuml, ad-16-choose-versions, svg]
+----
+@startuml
+title AD-16: Choose between my version and theirs (UC-11)
+|Editor|
+start
+:Save answered 409 with latest;
+:Merge (SUC-08);
+if (merge result?) then (no overlap)
+  :Show merged text, M-14;
+  stop
+elseif () then (overlap, at most 50 blocks)
+  :Show M-24 and both versions per block;
+  repeat
+    |Writer|
+    :Choose Keep mine / Take theirs;
+  repeat while (every block chosen?) is (no)
+  ->yes;
+  if (confirm?) then (yes)
+    |Editor|
+    :Apply choices, read back (BR-19);
+    :Show merged text as unsaved, M-14;
+    stop
+  else (cancel)
+    |Editor|
+    :Show M-07 with copy / latest;
+    stop
+  endif
+else (too large, too different, shape)
+  :Show M-07 with copy / latest;
+  stop
+endif
+@enduml
+----

@@ -8,7 +8,7 @@
 ====
 Status:: Draft for review
 Scope of this document:: Problem, goals, personas, success criteria, scope.
-Specification:: link:spec/r0/index.adoc[R0: Walking Skeleton], link:spec/r1/specification-r1.adoc[R1: Core Writing]
+Specification:: link:spec/r0/index.adoc[R0: Walking Skeleton], link:spec/r1/specification-r1.adoc[R1: Core Writing], link:spec/r2/specification-r2.adoc[R2: Rich Structure]
 Follow-ups:: arc42 architecture, ADRs.
 ====
 
@@ -215,9 +215,9 @@ Each release is a thin vertical slice through all layers.
 
 |*R2 Rich structure*
 |--
-|Tables, images, admonitions, code blocks
-|Edit tables, insert images, admonitions, code blocks
-|--
+|Tables, images, admonitions, code blocks, sidebars and examples
+|Edit cell text, insert and delete rows and columns; edit text inside sidebars, examples and admonitions; edit code; insert and upload images
+|Save the document and new images in one commit
 |Side-by-side choice for overlapping changes
 
 |*R3 Git mode*
@@ -253,6 +253,7 @@ Each release is a thin vertical slice through all layers.
 
 In scope for R0:: Everything in the R0 row of the story map.
 In scope for R1:: Everything in the R1 row, plus editing headings (decision 2026-12-16). The docToolchain task that starts the backend becomes a separate contribution to docToolchain.
+In scope for R2:: Everything in the R2 row (decisions of 2026-12-17): text inside container blocks becomes editable; tables allow cell text, rows and columns; images can also be uploaded, so one save writes several files (pulled forward from issue #16).
 Later:: R1 to R6 in the order above; the order is negotiable after R0.
 Out of scope:: The non-goals listed above.
 

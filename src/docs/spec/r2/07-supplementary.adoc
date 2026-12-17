@@ -1,0 +1,251 @@
+= Supplementary specifications
+
+[[entity-model]]
+== Entity model: fences enclose boxes, tables hold cells
+
+The Reader contract stays a domain model of plain data (ADR-008).
+No ProseMirror type crosses the Reader port.
+The document stays a flat sequence of blocks (ADR-007): a box is an opening fence, the blocks inside it, and a closing fence, all at the top level; every block knows its depth (ADR-010).
+EM-03 extends EM-02; unchanged classes are not repeated.
+
+[plantuml, em-03-entity-model, svg]
+----
+@startuml
+!pragma layout smetana
+title EM-03: Entity model R2 (changes to EM-02)
+hide empty methods
+
+package "Editor domain" {
+  abstract class Block {
+    id : String
+    range : SourceRange
+  }
+  class FenceBlock {
+    side : open | close
+    kind : sidebar | example | note | tip | important | caution | warning
+    delimiter : String
+    metadata : String [*]
+    depth : 1..2
+  }
+  class AdmonitionParagraph {
+    kind : note | tip | important | caution | warning
+  }
+  class TableBlock {
+    layout : rowPerLine | cellPerLine
+    cols : String [0..1]
+    header : Boolean
+    editable : Boolean
+  }
+  class Row {
+    rowId : String
+    range : SourceRange
+  }
+  class Cell {
+    colId : String
+    span : SourceRange
+    specifier : String [0..1]
+    locked : Boolean
+  }
+  class ImageBlock {
+    target : String
+    description : String
+    title : String [0..1]
+    attributes : String
+  }
+  class CodeBlock {
+    style : listing | source | literal
+    language : String [0..1]
+    delimiter : String
+    lines : String [*]
+    editable : Boolean
+  }
+  class Unit
+  class ParagraphBlock
+  class Conflict {
+    baseRange : lines
+    ours : String [*]
+    theirs : String [*]
+    choice : ours | theirs [0..1]
+  }
+  class PendingFile {
+    path : String
+    bytes : Binary
+    mediaType : String
+  }
+}
+
+package "API transfer objects" {
+  class SaveRequestDto {
+    baseRevision : String
+    content : String
+    files : NewFileDto [0..20]
+  }
+  class NewFileDto {
+    path : String
+    data : base64
+  }
+  class NewFileCheckDto {
+    free : Boolean
+    reason : taken | lfs | ignored | outside [0..1]
+  }
+  class ImageListDto {
+    images : ImageEntryDto [*]
+    truncated : Boolean
+  }
+  class ImageEntryDto {
+    path : String
+  }
+}
+
+Block <|-- FenceBlock
+Block <|-- TableBlock
+Block <|-- ImageBlock
+Block <|-- CodeBlock
+ParagraphBlock <|-- AdmonitionParagraph
+FenceBlock "open 1" -- "1 close" FenceBlock : encloses the blocks between >
+TableBlock "1" *-- "1..*" Row
+Row "1" *-- "1..64" Cell
+Cell "1" *-- "0..1" Unit
+SaveRequestDto "1" *-- "*" NewFileDto
+ImageListDto "1" *-- "*" ImageEntryDto
+PendingFile ..> NewFileDto : sent as
+ImageBlock ..> PendingFile : refers to
+@enduml
+----
+
+[[state-machine]]
+== The editor session gains choosing versions and new files
+
+SM-03 extends SM-02. Unchanged transitions are not repeated.
+
+[plantuml, sm-03-editor-session, svg]
+----
+@startuml
+!pragma layout smetana
+title SM-03: Editor session in R2 (changes to SM-02)
+state Choosing : text read-only,\nside-by-side view shown
+Merging --> Choosing : merge found 1 to 50 conflicts\n/ show M-24
+Choosing --> Dirty : writer confirms\n[resolved merge passes the self-check]\n/ show merged text and M-14,\nempty undo history,\nbase revision = latest.revision,\nstore draft
+Choosing --> Conflict : writer cancels,\nor the resolved merge fails\n/ show M-07
+Dirty --> Dirty : upload a file [checks pass]\n/ add pending file, store draft
+Saving --> Clean : 200\n/ forget pending files
+Saving --> Dirty : 409 NAME_TAKEN\n/ rename the pending file\nand its reference, show M-27
+@enduml
+----
+
+*Open*, *Save* and every editing command are disabled in Choosing.
+A table is one top-level node of the editor document with rows and cells; rows and cells carry the ids of the source rows and columns they came from, so the writer can tell kept, added and removed rows and columns apart (ADR-011).
+Pending files belong to the document; switching documents keeps them in the draft (REQ-112).
+
+[[validation-rules]]
+== Validation rules
+
+[cols="1,2,4"]
+|===
+|ID |Subject |Rule
+
+|VR-17
+|Plus sign as text
+|A `+` is text if it is not part of `+++`, `++`, `pass:[+]` at a line end, `+{plus}+`, and no `+` within the same unit could pair with it to a constrained passthrough: the `+` does not follow the start, whitespace or punctuation with a non-space after it, or does not precede the end, whitespace or punctuation with a non-space before it, the same conditions VR-14 uses for constrained spans. Agreement with Asciidoctor.js on the corpus and on an adversarial set decides (#57).
+
+|VR-18
+|New file name
+|Derived from the picked file's name: Unicode NFC, letters folded to lower-case ASCII where possible, every run of other characters replaced by `-`, giving a stem that matches `[a-z0-9][a-z0-9._-]{0,94}`; an empty stem becomes `image`. The extension is the lower-case image extension of VR-19 (`.jpeg` kept). The name never starts with `.` or `-`, is not a Windows reserved name (`con`, `nul`, `aux`, `prn`, `com1` to `com9`, `lpt1` to `lpt9`), and is compared with existing names case-insensitively.
+
+|VR-19
+|Image content
+|The first bytes decide the type: PNG `89 50 4E 47 0D 0A 1A 0A`; JPEG `FF D8 FF`; GIF `GIF87a` or `GIF89a`; WebP `RIFF`, four bytes, `WEBP`; SVG: valid UTF-8 whose first element after an optional XML declaration, comments and a doctype is `<svg`. The extension must match (`.png`, `.jpg`/`.jpeg`, `.gif`, `.webp`, `.svg`). Content types: `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/svg+xml`.
+
+|VR-20
+|Table attributes
+|`cols` is understood if it is a positive integer up to 64, or a comma- or semicolon-separated list of up to 64 entries, each an optional multiplier `n*`, an optional alignment (`<`, `^`, `>`, with `.<`, `.^`, `.>`), an optional width (integer, percentage or `~`) and an optional style letter `d`, `s`, `e`, `m` or `h`; the style `a` or `l` makes the table read-only (BR-35). `options` (or `%` shorthands) may hold `header`, `noheader`, `footer`, `autowidth`; `footer` makes the last row a footer that stays editable as a row. `format`, `separator`, `rowcount` and attributes with a `{` make the table read-only.
+
+|VR-21
+|Image attribute list
+|The attribute list of `image:` and `image::` parses if it is empty or consists of positional values and `name=value` pairs separated by commas, values unquoted without `,`, `"`, `]`, or double-quoted with `\"` escapes, and contains no attribute reference. The first positional value is the description. A new description is written unquoted if it contains none of `,`, `"`, `]`, `=` and no leading or trailing space; otherwise double-quoted with `"` written as `\"`. The description contains no line break and none of the characters of VR-13's control set.
+
+|VR-23
+|Image location
+a|The editor finds the file of an image target, and the folder for a new image, by the first rule that applies:
+
+. A target that is a web address, a data URI or contains an attribute reference other than `{imagesdir}` has no file (REQ-108).
+. If the document's header sets `imagesdir` without an attribute reference, the target is resolved against it, relative to the document.
+. Otherwise the target is looked for in the document's folder and its `images` subfolder, then in each parent folder and its `images` subfolder up to the project root; the nearest existing file wins (spike S-10: 92 of 93 corpus references).
+
+The folder for a new image is the folder where the document's existing image files are found (the most frequent one); else where the images of documents in the same folder are found; else the nearest `images` folder towards the project root that holds tracked images; else `images` next to the document. The new target is written relative to the same base as the existing references (usually the bare file name), else relative to the document.
+
+|VR-22
+|Code language
+|The language is chosen from a fixed list (plain names such as `bash`, `java`, `javascript`, `json`, `kotlin`, `groovy`, `python`, `powershell`, `shell`, `sql`, `typescript`, `xml`, `yaml`, `asciidoc`, `plantuml`) or kept as loaded. A kept language that is not on the list shows as its name.
+|===
+
+[[message-catalogue]]
+== Message catalogue
+
+All texts comply with BR-06. All R0 and R1 messages stay.
+
+[cols="1,4,2"]
+|===
+|ID |Text |Shown for
+
+|M-23
+|This line would end the code box. Please change it, for example by adding a space.
+|REQ-116
+
+|M-24
+|You and someone else changed the same parts of this document. Please choose which version to keep for each part. +
+Actions: "Keep mine", "Take theirs", "Keep mine for all", "Take theirs for all", "Use these versions", "Cancel"
+|REQ-117
+
+|M-25
+|This file cannot be added. Pictures must be PNG, JPEG, GIF, WebP or SVG files of at most 10 MiB, and all new pictures together at most 20 MiB.
+|REQ-109, REQ-111
+
+|M-26
+|Pictures without a description cannot be read by screen readers. Please describe what the picture shows.
+|REQ-104 (hint, does not block)
+
+|M-27
+|A picture with the same name was added meanwhile. Your picture now has the name "{name}". Please save again.
+|`409 NAME_TAKEN` (SUC-11)
+
+|M-28
+|New pictures cannot be added to this project from the editor. Please ask your administrator. You can still use pictures that are already in the project.
+|LFS project (REQ-110)
+
+|M-29
+|This web address contains a user name or password. Everyone who reads the document can see it.
+|Link dialog (REQ-124, hint)
+
+|M-30
+|This photo contains the place where it was taken. Everyone who can read the documentation can see it. If that is not wanted, please remove the location from the photo and add it again.
+|REQ-129 (hint)
+|===
+
+[[keyboard-map]]
+== Keyboard map
+
+The R1 keyboard map stays; R2 adds:
+
+[cols="2,5"]
+|===
+|Key |Effect
+
+|kbd:[Tab], kbd:[Shift+Tab] in a table |Next and previous cell; kbd:[Tab] in the last cell adds a row (REQ-097).
+|kbd:[Tab] in a code block |Insert four spaces (REQ-114).
+|kbd:[Enter] in a code block |Insert a line break (REQ-114).
+|kbd:[Enter] in a table cell |Nothing (REQ-099).
+|kbd:[Enter] on a selected picture, double-click on a picture |Open the picture dialog (REQ-104).
+|kbd:[Esc] |Leave the editor's key handling, so the next kbd:[Tab] moves the focus on (as in R1, also in tables and code).
+|===
+
+.Fixed labels added in R2
+`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Header row`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`.
+
+[[openapi]]
+== Interface contract: OpenAPI
+
+[source,yaml]
+----
+include::api/openapi.yaml[]
+----

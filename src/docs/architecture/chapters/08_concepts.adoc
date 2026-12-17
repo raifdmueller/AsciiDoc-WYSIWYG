@@ -106,6 +106,26 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |S, T
 |A collaborator commits a file whose name carries markup, invisible characters or `&token=`; the folder tree renders it as HTML, or the name changes the address fragment (R1).
 |Browser Editor (from R1)
+
+|T-020
+|T, E
+|An SVG file of the repository runs script in the editor's origin and reads the token: through navigation to its `blob:` address, or if the page policy ever allows inline script (R2).
+|Browser Editor, image request (from R2)
+
+|T-021
+|I
+|Showing a picture from a web address tells a third party that the document was opened (R2).
+|Browser Editor (from R2)
+
+|T-022
+|T
+|A save writes files the writer did not intend: another path, `.git`, a folder that is a symbolic link, an existing file, an ignored or LFS path (R2).
+|Local Backend (from R2)
+
+|T-023
+|I
+|An uploaded photo publishes the place where it was taken through its metadata (R2).
+|Browser Editor (from R2)
 |===
 
 T-015 and T-016 do not apply to R0 and R1. They are listed so that R2 and R6 start from a known threat.
@@ -189,6 +209,18 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |Limit work in the browser: blocks over 64 KiB are read-only, a paste is at most 1 MiB and 5,000 lines, the merge only runs up to 2 MiB and 1,000 differing lines, the inline reader runs in linear time, the aligner falls back per block above 20,000 words. Per keystroke the editor reports only changed paragraphs, the writer rewrites only the changed paragraph, the self-check reads only the changed region, and blocks out of view skip layout and paint (CSS `content-visibility`), because the browser's own editing and layout work grows with the document. Numbered list items are not contained, because style containment scopes the CSS counters to each item in WebKit, and list markers sit inside their item, because paint containment clips what lies outside it (#33). A text block drawn after the first rendering is always laid out: WebKit puts the caret at the start of a block it has not laid out, such as one a style change or an undo draws anew (#32). A decoration on the caret's block would do the same, but costs about 8 ms per keystroke at 1 MiB, because ProseMirror then matches every block against it. The checks of the style menu and the transaction guard look only at the blocks a transaction changed.
 |T-018
 |REQ-083, REQ-084, REQ-086, SUC-07, SUC-08
+
+|Show pictures only in `img` elements from `blob:` addresses fetched with the token; never put a `blob:` address into a link, a window or the page address; the page policy allows `img-src 'self' blob:` and no inline script, pinned by a test; the image request sends SVG with a sandbox policy, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`; pictures from web addresses are never loaded.
+|T-020, T-021
+|REQ-103, REQ-108, REQ-127, SUC-10
+
+|Check every new file before anything is written: name (VR-18), content (VR-19), taken in any letter case, Git LFS, ignored, a symbolic link among its folders; build the commit off the working tree and adopt it only after the push; the backend never renames.
+|T-022
+|SUC-11, SUC-12, BR-38, BR-42, ADR-012
+
+|Warn when an uploaded photo carries a location (M-30).
+|T-023
+|REQ-129
 
 |Drop listed paths that are not valid UTF-8 or carry C1 controls or line separators; check cheap rules before file access; one listing at a time.
 |T-012, T-019
