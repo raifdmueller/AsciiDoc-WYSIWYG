@@ -295,16 +295,73 @@ function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [numb
   // C-10: a list read from a nested item is not simple; the window starts at a level-1 item.
   const nested = (k: number) => (plan.items.get(plan.anchors[k])?.level ?? 1) > 1;
   for (const k of changed) {
-    let first = k - 1;
-    while (first >= 0 && (hidden(first) || nested(first))) first--;
-    // A change before hidden blocks can change how the next shown block reads (the header).
-    let last = k;
-    while (last < n && hidden(last)) last++;
-    const prev = out[out.length - 1];
-    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], last);
-    else out.push([first, last]);
+    let [first, last] = [k - 1, k];
+    // Each widening can reach anchors that need the other one again.
+    for (;;) {
+      while (first >= 0 && (hidden(first) || nested(first))) first--;
+      // A change before hidden blocks can change how the next shown block reads (the header).
+      while (last < n && hidden(last)) last++;
+      const [wider, further] = wholeBoxes(blocks, plan, first, last);
+      if (wider === first && further === last) break;
+      [first, last] = [wider, further];
+    }
+    while (out.length > 0 && first <= out[out.length - 1][1]) {
+      const prev = out.pop()!;
+      first = Math.min(first, prev[0]);
+      last = Math.max(last, prev[1]);
+    }
+    out.push([first, last]);
   }
   return out;
+}
+
+/**
+ * C-11: the window from anchor `first` to anchor `last`, grown until it holds every box it touches
+ * as a whole, in the base and as written: a box reads as a box only with both its fences.
+ */
+function wholeBoxes(
+  blocks: readonly Block[],
+  plan: Plan,
+  first: number,
+  last: number,
+): [number, number] {
+  const n = plan.anchors.length;
+  const baseFences = () => {
+    const from = first === -1 ? 0 : plan.anchors[first];
+    const to = last === n ? blocks.length - 1 : plan.anchors[last];
+    return blocks.slice(from, to + 1).flatMap((b) => b.kind === "fence" ? [b.side] : []);
+  };
+  while (
+    (first > -1 || last < n) &&
+    !(balanced(writtenFences(plan, first, last)) && balanced(baseFences()))
+  ) {
+    first = Math.max(first - 1, -1);
+    last = Math.min(last + 1, n);
+  }
+  return [first, last];
+}
+
+/** The sides of the fences from anchor `first` to anchor `last`, in written order. */
+function writtenFences(plan: Plan, first: number, last: number): ("open" | "close")[] {
+  const sides: ("open" | "close")[] = [];
+  for (let a = first; a <= last; a++) {
+    if (a > first) {
+      for (const item of plan.regions[a]) if ("fence" in item) sides.push(item.side);
+    }
+    const fence = a >= 0 && a < plan.anchors.length ? plan.fences.get(plan.anchors[a]) : undefined;
+    if (fence !== undefined) sides.push(fence.side);
+  }
+  return sides;
+}
+
+/** Every fence has its partner: the opening ones before their closing ones. */
+function balanced(sides: readonly ("open" | "close")[]): boolean {
+  let depth = 0;
+  for (const side of sides) {
+    depth += side === "open" ? 1 : -1;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
 }
 
 /**

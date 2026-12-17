@@ -1,5 +1,6 @@
-// round-trip-r2.feature (BR-33, C-11): splits, joins, insertions at both fences, deletions and
-// emptying inside every editable corpus box. Every write reads back as the editor shows it, changes
+// round-trip-r2.feature (BR-33, BR-34, C-11): splits, joins, insertions at both fences, deletions
+// and emptying inside every editable corpus box, and the box commands on it: another kind, Remove
+// box, and a new box around it (#70). Every write reads back as the editor shows it, changes
 // no line outside its box, and Asciidoctor finds the boxes and blocks the reader finds.
 import { assert, assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
@@ -13,8 +14,27 @@ import { disagreements } from "./oracle.ts";
 
 const { roots } = await corpusRoots();
 
-type Kind = "split" | "join" | "first" | "last" | "delete" | "empty";
-const KINDS: Kind[] = ["split", "join", "first", "last", "delete", "empty"];
+type Kind =
+  | "split"
+  | "join"
+  | "first"
+  | "last"
+  | "delete"
+  | "empty"
+  | "kind"
+  | "remove"
+  | "wrap";
+const KINDS: Kind[] = [
+  "split",
+  "join",
+  "first",
+  "last",
+  "delete",
+  "empty",
+  "kind",
+  "remove",
+  "wrap",
+];
 
 type Para = Extract<SequenceItem, { paragraph: number | null }>;
 const isPara = (i: SequenceItem | undefined): i is Para => i !== undefined && "paragraph" in i;
@@ -84,7 +104,51 @@ function edit(
         else if (!("fence" in it)) return null;
       }
       return s;
+    case "kind": {
+      // BR-34: each kind change crosses the delimiter character or the style word.
+      const fence = s[open] as Fence;
+      const next: Pick<Fence, "box" | "label"> = fence.box === "sidebar"
+        ? { box: "admonition", label: "NOTE" }
+        : fence.box === "example"
+        ? { box: "sidebar", label: null }
+        : { box: "example", label: null };
+      s[open] = { ...fence, ...next };
+      s[close] = { ...(s[close] as Fence), ...next };
+      return s;
+    }
+    case "remove":
+      return s.filter((_, i) => i !== open && i !== close);
+    case "wrap": {
+      // D-R2-8: only a box with no box around it and none inside gets one more level.
+      const fences = s.flatMap((it, i) => "fence" in it ? [i] : []);
+      if (fences.some((i) => (i > open && i < close) || i < open && boxEnd(s, i) > close)) {
+        return null;
+      }
+      const around = (side: "open" | "close"): Fence => ({
+        fence: null,
+        side,
+        box: "example",
+        label: null,
+      });
+      s.splice(close + 1, 0, around("close"));
+      s.splice(open, 0, around("open"));
+      return s;
+    }
   }
+}
+
+type Fence = Extract<SequenceItem, { fence: number | null }>;
+
+/** The index of the closing fence of the box that opens at `open`. */
+function boxEnd(s: SequenceItem[], open: number): number {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    const it = s[i];
+    if (!("fence" in it)) continue;
+    depth += it.side === "open" ? 1 : -1;
+    if (depth === 0) return i;
+  }
+  return s.length;
 }
 
 /** Whether `after` keeps the base lines before line `from` and after line `to` unchanged. */
@@ -119,7 +183,10 @@ Deno.test("round-trip-r2.feature: Random edits inside boxes stay local and corre
         const plan = writer.plan(sequence);
         const written = plan && writer.writePlan(plan);
         if (plan === null || written === null) {
-          failures.push(`${where}: not written`);
+          // A new fence cannot go between a comment and the box it touches; the editor refuses
+          // the command as it refuses a new paragraph there (REQ-075).
+          if (kind === "wrap") counts.refused++;
+          else failures.push(`${where}: not written`);
           return;
         }
         // REQ-075, REQ-082: refused, never saved; the check while typing agrees with the whole one.
