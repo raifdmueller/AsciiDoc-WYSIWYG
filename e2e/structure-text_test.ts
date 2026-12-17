@@ -204,6 +204,11 @@ e2eTest(
         "3 disabled",
         "4 hidden disabled",
         "5 hidden disabled",
+        "NOTE",
+        "TIP",
+        "IMPORTANT",
+        "CAUTION",
+        "WARNING",
       ]);
       await page.selectOption(styleSelect, "1");
       assertEquals(await page.$eval("h2.editable", (h) => h.textContent), "Second paragraph.");

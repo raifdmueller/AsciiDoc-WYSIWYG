@@ -236,8 +236,11 @@ Deno.test("BR-28: an empty paragraph is no block of the saved source", async () 
 // #32: headings through the editor's style menu, keys and guard.
 
 /** Enabled options of the style menu, by value. */
+// The heading choices only; the admonition kinds of R2 (C-15) are tested in edit-admonition_test.ts.
+const headingChoice = (o: { value: unknown }) =>
+  o.value === "normal" || typeof o.value === "number";
 const offered = (w: Awaited<ReturnType<typeof openedInEditor>>) =>
-  w.menu().options.filter((o) => o.enabled).map((o) => o.value);
+  w.menu().options.filter((o) => o.enabled && headingChoice(o)).map((o) => o.value);
 
 Deno.test("structure-text.feature: A paragraph becomes a heading", async () => {
   const w = await opened();
@@ -433,7 +436,7 @@ Deno.test("BR-29: after a save, a heading with a new anchor line can no longer b
 });
 
 const shownLevels = (w: Awaited<ReturnType<typeof openedInEditor>>) =>
-  w.menu().options.filter((o) => o.shown).map((o) => o.value);
+  w.menu().options.filter((o) => o.shown && headingChoice(o)).map((o) => o.value);
 
 Deno.test("REQ-055: Heading 4 and 5 are shown only as the current style", async () => {
   const w = await opened("= T\n\n== A\n\n=== B\n\n==== C\n\n===== D\n\nText.\n");

@@ -83,7 +83,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   styleSelect.addEventListener("change", () => {
     if (editor === null) return;
     const value = styleSelect.value;
-    const choice: StyleChoice = value === "normal" ? "normal" : Number(value);
+    const choice = (/^\d+$/.test(value) ? Number(value) : value) as StyleChoice;
     const tr = applyStyle(editor.state, choice);
     if (tr !== null) editor.dispatch(tr);
     else drawToolbar(editor.state);
