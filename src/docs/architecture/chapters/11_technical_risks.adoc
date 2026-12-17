@@ -268,5 +268,5 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-08
 |A save that leaves out an emptied box (BR-33) cannot keep the editor's keys: the box's fences have no block in the saved source. The editor shows the saved document anew, and its undo history starts empty, unlike BR-28 (#69).
-|With the new-box writer of #70, the editor keeps the empty box as a new box and its keys stay.
+|Repaid in #70: the editor keeps the empty box, which the writer writes as a new box once it holds text; the keys and the undo history stay.
 |===
