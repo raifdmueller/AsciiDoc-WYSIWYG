@@ -202,3 +202,80 @@ Deno.test("BR-19: a changed title keeps the bytes of its unchanged words", async
   assert(d.edit((items) => items[i] = heading(items[i], 1, runs)));
   assertEquals(await d.save(), "= Title\n\n[[_some_b_text]]\n== Other __b__ text\n");
 });
+
+const OUTPUTS = "= T\n\n== Output\n\nOne.\n\n== Output\n\nTwo.\n\nSee <<_output_2>>.\n";
+
+Deno.test("BR-29: a later heading of the same title keeps its ID when an earlier one becomes text", async () => {
+  const d = await opened(OUTPUTS);
+  const i = d.at("Output");
+  assert(d.edit((items) => items[i] = paragraph(items[i])));
+  const written = await d.save();
+  assertEquals(
+    written,
+    "= T\n\nOutput\n\nOne.\n\n[[_output_2]]\n== Output\n\nTwo.\n\nSee <<_output_2>>.\n",
+  );
+  const html = Asciidoctor().convert(written) as string;
+  assert(html.includes('<h2 id="_output_2">Output</h2>'), html);
+});
+
+Deno.test("BR-29: the anchor line for a kept ID goes when the ID would stay anyway", async () => {
+  const d = await opened(OUTPUTS);
+  const i = d.at("Output");
+  assert(d.edit((items) => items[i] = paragraph(items[i])));
+  assert(d.edit((items) => items[i] = heading(items[i], 1)));
+  assertEquals(d.session.isDirty, false);
+});
+
+Deno.test("BR-29: a new heading that would take the ID of a later heading is refused", async () => {
+  const d = await opened("= T\n\nOutput\n\n== Output\n\nSee <<_output>>.\n");
+  const i = d.at("Output");
+  assert(!("heading" in d.shown()[i]));
+  assertEquals(d.edit((items) => items[i] = heading(items[i], 1)), false);
+});
+
+Deno.test("BR-29: an edit that would renumber a read-only heading is refused", async () => {
+  const d = await opened("= T\n\n== Output\n\nText.\n\n== Output ==\n");
+  const i = d.at("Output");
+  assertEquals(d.edit((items) => items[i] = paragraph(items[i])), false);
+});
+
+Deno.test("BR-29: a kept ID that a new heading would take first is refused", async () => {
+  const d = await opened("= T\n\nIntro\n\n== Intro\n\nText.\n");
+  const h = d.shown().findIndex((i) => "heading" in i);
+  assert(d.edit((items) => items[h] = heading(items[h], 1, text("Start"))));
+  const p = d.at("Intro");
+  assertEquals(d.edit((items) => items[p] = heading(items[p], 1)), false);
+});
+
+Deno.test("BR-29: a kept ID counts for the numbering of later headings", async () => {
+  // "Output 2" has the base ID `_output_2`, which the second "Output" took: it is `_output_2_2`.
+  const d = await opened("= T\n\n== Output\n\n== Output\n\n== Output 2\n");
+  const i = d.at("Output");
+  assert(d.edit((items) => items[i] = paragraph(items[i])));
+  assertEquals(await d.save(), "= T\n\nOutput\n\n[[_output_2]]\n== Output\n\n== Output 2\n");
+});
+
+Deno.test("BR-29: IDs that the loaded version already repeats do not block edits", async () => {
+  const d = await opened("= T\n\n[[x]]\n== A\n\nText.\n\n[[x]]\n== B\n");
+  const i = d.at("Text.");
+  assert(d.edit((items) => items[i] = paragraph(items[i], text("More text."))));
+});
+
+Deno.test("BR-29: a new heading moved before a read-only heading of the same title is refused", async () => {
+  const d = await opened("= T\n\nOne.\n\n== Output ==\n\nTwo.\n");
+  const runs = text("Output");
+  const shown = d.shown();
+  const fixed = shown.findIndex((i) => "fixed" in i && i !== shown[0]);
+  const after = [...shown];
+  after.splice(fixed + 1, 0, { heading: null, level: 1, runs });
+  assert(d.session.edit(after).accepted);
+  const before = [...shown];
+  before.splice(fixed, 0, { heading: null, level: 1, runs });
+  assertEquals(d.session.edit(before).accepted, false);
+});
+
+Deno.test("BR-29: a new heading that would take an explicit ID first is refused", async () => {
+  const d = await opened("= T\n\nStart\n\n[[_start]]\n== Begin\n\nSee <<_start>>.\n");
+  const i = d.at("Start");
+  assertEquals(d.edit((items) => items[i] = heading(items[i], 1)), false);
+});

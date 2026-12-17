@@ -117,8 +117,8 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |`web/src/model/`
 
 |Section IDs (built in #32)
-|Derives the ID Asciidoctor gives each heading, and whether it is certain (VR-16). `headings.ts` decides which headings are editable, what the style menu may do with each (REQ-057), and writes the anchor line of a changed heading (BR-29).
-|`web/src/model/section-id.ts`, `web/src/model/headings.ts`
+|Derives the ID Asciidoctor gives each heading, and whether it is certain (VR-16). `headings.ts` decides which headings are editable, what the style menu may do with each (REQ-057), and writes the anchor line of a changed heading (BR-29). `kept-ids.ts` numbers each planned sequence as Asciidoctor would and gives every loaded heading whose ID would change the same anchor line, or refuses the sequence (#38).
+|`web/src/model/section-id.ts`, `web/src/model/headings.ts`, `web/src/model/kept-ids.ts`
 
 |Toolbar, Commands, Folder Tree
 |Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06).

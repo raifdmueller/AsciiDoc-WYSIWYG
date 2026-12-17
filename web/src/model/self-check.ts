@@ -73,8 +73,10 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
       old.every((o, j) => sameItem(o, items[j]));
     const heading = k < next.anchors.length ? next.headings.get(next.anchors[k]) : undefined;
     const was = heading === undefined ? undefined : previous.headings.get(next.anchors[k]);
+    const anchor = next.anchors[k];
     const headingChanged = heading !== undefined &&
-      (was === undefined || was.runs !== heading.runs || was.level !== heading.level);
+      (was === undefined || was.runs !== heading.runs || was.level !== heading.level ||
+        previous.keep.has(anchor) !== next.keep.has(anchor));
     if (!same || headingChanged) changed.push(k);
   });
   return changed;
@@ -177,7 +179,7 @@ function expectedShapes(
     expected.push(
       heading === undefined ? anchorShape(id) : headingShape(
         heading.level,
-        writer.headingMetadata(id, heading.runs),
+        writer.headingMetadata(id, heading.runs, plan.keep.has(id)),
         toUnits(heading.runs).map(unitKey),
       ),
     );

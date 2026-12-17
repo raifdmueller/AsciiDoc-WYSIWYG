@@ -523,3 +523,24 @@ Deno.test("BR-18, BR-24: the style menu offers exactly what the transaction guar
   assertEquals(differ.slice(0, 10), []);
   assert(checked > 10000, `${checked}`);
 });
+
+Deno.test("structure-text.feature: A later heading of the same title keeps its ID", async () => {
+  const w = await opened("= T\n\n== Output\n\nOne.\n\n== Output\n\nSee <<_output_2>>.\n");
+  w.at("Output", 1);
+  w.chooseStyle("normal");
+  const written = await w.save();
+  assertEquals(
+    written,
+    "= T\n\nOutput\n\nOne.\n\n[[_output_2]]\n== Output\n\nSee <<_output_2>>.\n",
+  );
+  const html = Asciidoctor().convert(written) as string;
+  assert(html.includes('<a href="#_output_2">Output</a>'), html);
+});
+
+Deno.test("structure-text.feature: A new heading that would take a later heading's ID is refused", async () => {
+  const w = await opened("= T\n\nOutput\n\n== Output\n");
+  w.at("Output", 1);
+  w.chooseStyle(1);
+  assertEquals(w.hints.at(-1), "M-19");
+  assertEquals(w.blocks(), ["title:T", "paragraph:Output", "heading1:Output"]);
+});

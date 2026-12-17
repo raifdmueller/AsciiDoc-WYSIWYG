@@ -3,7 +3,7 @@
  * which styles the style menu offers for them, and the lines a changed heading is written as.
  */
 import type { Block } from "./document.ts";
-import { sectionIds } from "./section-id.ts";
+import { type SectionId, sectionIds } from "./section-id.ts";
 
 type Heading = Extract<Block, { kind: "heading" }>;
 
@@ -37,8 +37,8 @@ const ANCHOR_LINE = /^(\[\[[^\],\s]+\]\]|\[#[^\].,%\s\]]+\])$/;
 export function editableHeadings(
   source: string,
   blocks: readonly Block[],
+  ids: ReadonlyMap<number, SectionId> = sectionIds(source, blocks),
 ): Map<number, HeadingInfo> {
-  const ids = sectionIds(source, blocks);
   const result = new Map<number, HeadingInfo>();
   blocks.forEach((b, id) => {
     if (b.kind !== "heading" || !editable(source, b)) return;

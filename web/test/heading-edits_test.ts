@@ -192,14 +192,14 @@ function titleLine(written: string[], blocks: Block[], block: number): number | 
 Deno.test("BR-16, BR-24, BR-29: random heading edits stay local and keep section IDs", async (t) => {
   const next = random(3229);
   const failures: string[] = [];
-  const counts: Record<string, number> = { written: 0, refused: 0, headings: 0 };
+  const counts: Record<string, number> = { written: 0, refused: 0, headings: 0, anchored: 0 };
   for await (const { name, source } of corpusFiles(roots)) {
     const blocks = classifier.read(source);
     if (disagreements(source).length > 0) continue;
     const writer = new SourceWriter(source, blocks);
     const base = writer.sequenceFor(new Map());
     const before = sections(source);
-    const lines = source.split("\n");
+    const lines = source.split(/\r?\n/);
     // VR-14: Asciidoctor renders every editable title as the reader reads it.
     for (const [id] of writer.editableHeadings) {
       const b = blocks[id] as Extract<Block, { kind: "heading" }>;
@@ -228,7 +228,7 @@ Deno.test("BR-16, BR-24, BR-29: random heading edits stay local and keep section
       const where = `${name} ${kind} at ${blocks[e.block].range.startLine + 1}`;
       const after = sections(written);
       // The edited block reads as expected.
-      const out = written.split("\n");
+      const out = written.split(/\r?\n/);
       const line = titleLine(out, blocks, e.block);
       const section = line === null ? undefined : after.get(line);
       if (e.expect === null) {
@@ -243,27 +243,36 @@ Deno.test("BR-16, BR-24, BR-29: random heading edits stay local and keep section
           failures.push(`${where}: title ${section.title}, expected ${runText(e.expect.runs)}`);
         }
       }
-      // BR-29: a heading that stays a heading keeps its ID, edited or not.
-      const shift = out.length - lines.length;
-      const end = blocks[e.block].range.endLine + 1;
+      // BR-29: a heading that stays a heading keeps its ID, edited or not. Sections keep their
+      // order: the edited heading's own section is left out where it goes or comes.
       const start = blocks[e.block].range.startLine + 1;
-      for (const [l, old] of before) {
-        const edited = l >= start && l <= end;
-        if (edited && e.expect === null) continue;
-        const now = after.get(edited ? line ?? -1 : l > end ? l + shift : l);
-        if (now === undefined) failures.push(`${where}: section at ${l} lost`);
-        else if (now.id !== old.id) {
-          // A heading that appears or disappears renumbers the later headings of the same title
-          // (_2, _3, ...). Tracked in #38 until the product owner decides; any other change fails.
-          const base = (id: string) => id.replace(/_\d+$/, "");
-          const kind = base(now.id) === base(old.id) ? "renumbered" : "has";
-          failures.push(`${where}: section at ${l} ${kind} ID ${now.id}, was ${old.id}`);
-        }
+      const end = blocks[e.block].range.endLine + 1;
+      const olds = [...before.values()].filter((sec) =>
+        e.expect !== null || sec.line < start || sec.line > end
+      );
+      const news = [...after.values()].filter((sec) => kind !== "to-heading" || sec.line !== line);
+      if (olds.length !== news.length) {
+        failures.push(`${where}: ${olds.length} sections became ${news.length}`);
+      } else {
+        olds.forEach((old, i) => {
+          if (news[i].id !== old.id) {
+            failures.push(`${where}: section at ${old.line} has ID ${news[i].id}, was ${old.id}`);
+          }
+        });
       }
-      // BR-16: only the edited heading's lines change.
+      // BR-16: only the edited heading's lines change, and later headings of the same title gain
+      // the anchor line of their old ID.
+      const oldIds = new Set(olds.map((sec) => `[[${sec.id}]]`));
+      const added = (all: string[]) => all.filter((l) => !oldIds.has(l));
+      // The anchor line of a changed title (BR-29) belongs to the edit itself.
+      const own = line !== null && /^\[\[/.test(out[line - 2]) && out[line - 2] !== lines[line - 2]
+        ? 1
+        : 0;
+      counts.anchored += out.filter((l) => oldIds.has(l)).length -
+        lines.filter((l) => oldIds.has(l)).length - own;
       const p = isPara(base.find((i) => isPara(i) && i.paragraph === e.block));
       const span = blocks[e.block].range.endLine - blocks[e.block].range.startLine + 1;
-      const changed = changedLines(lines, out);
+      const changed = changedLines(added(lines), added(out)) + own;
       if (changed > BUDGET[kind](p ? span : 1)) failures.push(`${where}: ${changed} lines changed`);
       // Asciidoctor reads every editable paragraph as the classifier does.
       for (const d of disagreements(written)) {
@@ -272,11 +281,7 @@ Deno.test("BR-16, BR-24, BR-29: random heading edits stay local and keep section
     }
   }
   await t.step(`written ${JSON.stringify(counts)}`, () => {});
-  const renumbered = failures.filter((f) => / renumbered ID /.test(f));
-  const edits = new Set(renumbered.map((f) => f.split(": section")[0])).size;
-  await t.step(`renumbered ${renumbered.length} IDs in ${edits} edits`, () => {});
-  assertEquals(failures.filter((f) => !/ renumbered ID /.test(f)).slice(0, 15), []);
-  assert(edits <= counts.written / 100, `${edits} edits renumber IDs`);
+  assertEquals(failures.slice(0, 15), []);
   assert(counts.written > 1000, JSON.stringify(counts));
   assert(counts.refused < counts.written / 50, JSON.stringify(counts));
 });

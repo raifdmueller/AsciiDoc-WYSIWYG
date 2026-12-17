@@ -12,6 +12,7 @@ import type { Block, FinalSequence, SequenceItem, TextItem } from "./document.ts
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { type Inline, type Run, toUnits, type Unit, unitKey } from "./inline.ts";
 import { editableHeadings, type HeadingInfo, marker } from "./headings.ts";
+import { KeptIds } from "./kept-ids.ts";
 import { type LinePlan, mapWords } from "./line-mapping.ts";
 import { setextLevel } from "./patterns.ts";
 
@@ -46,12 +47,14 @@ type TextBlock = EditableParagraph | EditableHeading;
  * SUC-07: the anchors of a final sequence (base block ids, in source order) and the paragraphs and
  * headings of the regions between them: region k lies before anchor k; the last region follows the
  * last anchor. An editable heading that stays at its place is an anchor even if the writer changed
- * it; `headings` holds what the editor shows for each such anchor.
+ * it; `headings` holds what the editor shows for each such anchor, `keep` the heading anchors that
+ * get an anchor line because their ID would change otherwise (BR-29).
  */
 export interface Plan {
   anchors: number[];
   regions: TextItem[][];
   headings: Map<number, HeadingItem>;
+  keep: ReadonlySet<number>;
 }
 
 /**
@@ -65,8 +68,12 @@ export class SourceWriter {
   private readonly eol: string;
   private readonly rewritten = new Map<number, { runs: readonly Run[]; lines: Line[] | null }>();
   private readonly unchanged = new Map<number, { runs: readonly Run[]; same: boolean }>();
-  private readonly headingCache = new Map<number, { item: HeadingItem; lines: Line[] | null }>();
+  private readonly headingCache = new Map<
+    number,
+    { item: HeadingItem; keep: boolean; lines: Line[] | null }
+  >();
   private readonly headings: Map<number, HeadingInfo>;
+  private readonly ids: KeptIds;
   private readonly fixedCount: number;
 
   constructor(private readonly source: string, private readonly blocks: readonly Block[]) {
@@ -74,7 +81,8 @@ export class SourceWriter {
     this.lines = toLines(source.slice(this.bom.length));
     this.finalNewline = this.lines.length === 0 || this.lines[this.lines.length - 1].eol !== "";
     this.eol = this.lines.find((l) => l.eol !== "")?.eol ?? "\n";
-    this.headings = editableHeadings(source, blocks);
+    this.ids = new KeptIds(source, blocks);
+    this.headings = editableHeadings(source, blocks, this.ids.loaded);
     this.fixedCount = blocks.filter((_, id) => !this.isEditable(id) && !this.isHeading(id)).length;
   }
 
@@ -166,7 +174,9 @@ export class SourceWriter {
       anchors.push(last);
       regions.push([]);
     }
-    return fixed === this.fixedCount ? { anchors, regions, headings } : null;
+    if (fixed !== this.fixedCount) return null;
+    const keep = this.ids.check(sequence, headings);
+    return keep === null ? null : { anchors, regions, headings, keep };
   }
 
   /**
@@ -198,7 +208,7 @@ export class SourceWriter {
         const id = plan.anchors[k];
         const heading = plan.headings.get(id);
         if (heading !== undefined) {
-          const lines = this.headingLines(id, heading);
+          const lines = this.headingLines(id, heading, plan.keep.has(id));
           if (lines === null) return null;
           push(lines);
         } else {
@@ -241,14 +251,18 @@ export class SourceWriter {
    * gets the anchor line of the derived ID directly above the title line (REQ-080). Null if a unit
    * cannot be written, or if the title would end like a closing marker.
    */
-  private headingLines(id: number, item: HeadingItem): Line[] | null {
+  private headingLines(id: number, item: HeadingItem, keep: boolean): Line[] | null {
     const cached = this.headingCache.get(id);
-    if (cached?.item.runs === item.runs && cached.item.level === item.level) return cached.lines;
+    if (
+      cached?.item.runs === item.runs && cached.item.level === item.level && cached.keep === keep
+    ) {
+      return cached.lines;
+    }
     const b = this.blocks[id] as EditableHeading;
     const title = this.lines[b.titleLine];
     const same = this.isUnchanged(id, item.runs);
     let lines: Line[] | null;
-    if (same && item.level === b.level) {
+    if (same && item.level === b.level && !keep) {
       lines = this.lines.slice(b.range.startLine, b.range.endLine + 1);
     } else {
       const text = same
@@ -257,24 +271,25 @@ export class SourceWriter {
       const ownMarker = marker(item.level);
       lines = text === null || text.endsWith(" " + ownMarker) ? null : [
         ...this.lines.slice(b.range.startLine, b.titleLine),
-        ...this.anchorLine(id, same, title.eol),
+        ...this.anchorLine(id, same && !keep, title.eol),
         { text: `${ownMarker} ${text}`, eol: title.eol },
       ];
     }
-    this.headingCache.set(id, { item, lines });
+    this.headingCache.set(id, { item, keep, lines });
     return lines;
   }
 
-  private anchorLine(id: number, same: boolean, eol: string): Line[] {
-    const keep = this.headings.get(id)!.keepId;
-    return same || keep === null ? [] : [{ text: `[[${keep}]]`, eol }];
+  /** BR-29: the anchor line of the loaded ID, unless the heading needs none. */
+  private anchorLine(id: number, none: boolean, eol: string): Line[] {
+    const keepId = this.headings.get(id)!.keepId;
+    return none || keepId === null ? [] : [{ text: `[[${keepId}]]`, eol }];
   }
 
   /** BR-29: the metadata lines a heading anchor is written with; the self-check expects them. */
-  headingMetadata(id: number, runs: readonly Run[]): string[] {
+  headingMetadata(id: number, runs: readonly Run[], keep: boolean): string[] {
     const info = this.headings.get(id)!;
-    const same = this.isUnchanged(id, runs);
-    return [...info.metadata, ...this.anchorLine(id, same, "").map((l) => l.text)];
+    const none = this.isUnchanged(id, runs) && !keep;
+    return [...info.metadata, ...this.anchorLine(id, none, "").map((l) => l.text)];
   }
 
   /** The editable headings of the base, with what the style menu may do (REQ-057). */

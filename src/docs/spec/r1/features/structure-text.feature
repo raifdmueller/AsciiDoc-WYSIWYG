@@ -170,6 +170,50 @@ Feature: Structure text with paragraphs and headings
     And Asciidoctor resolves the cross reference to the heading "First steps"
 
   @BR-29
+  Scenario: A later heading of the same title keeps its ID
+    Given the document "outputs.adoc" contains:
+      """
+      = T
+
+      == Output
+
+      One.
+
+      == Output
+
+      See <<_output_2>>.
+      """
+    And the writer has opened "outputs.adoc"
+    When the writer turns the first "Output" into "Normal text"
+    And the writer saves
+    Then the document contains:
+      """
+      Output
+
+      One.
+
+      [[_output_2]]
+      == Output
+      """
+    And Asciidoctor resolves the cross reference to the second heading "Output"
+
+  @BR-29
+  Scenario: A new heading that would take a later heading's ID is refused
+    Given the document "intro.adoc" contains:
+      """
+      = T
+
+      Output
+
+      == Output
+      """
+    And the writer has opened "intro.adoc"
+    When the writer places the cursor in the paragraph "Output"
+    And the writer chooses "Heading 1"
+    Then the editor shows hint M-19
+    And the paragraph "Output" stays a paragraph
+
+  @BR-29
   Scenario: A heading with an explicit ID gets no anchor line
     Given the document "explicit.adoc" contains:
       """

@@ -136,8 +136,8 @@
 |R-22
 |A heading that appears or disappears renumbers the later headings of the same title (`_output_2` becomes `_output_3`). Cross references to them then point elsewhere, without a warning. BR-29 covers only headings whose own text changes. Found in #32 by the corpus simulation: 3 of 1,204 random heading edits.
 |low
-|medium
-|The corpus simulation fails on every other ID change. #38 asks the product owner to choose: anchor lines on the renumbered headings, refusing the style change, or accepting it.
+|low
+|Decided 2026-12-17 (#38): every loaded heading keeps its ID; the editor writes the anchor line of BR-29 above a heading whose number would change, and refuses the edit where that cannot help (read-only heading, or an earlier heading would take the ID). The corpus simulation fails on any ID change. What remains: a writer who types a repeated title into a new heading before an existing one gets M-19 at the last letter.
 |===
 
 == Technical debt

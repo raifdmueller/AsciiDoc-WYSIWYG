@@ -133,13 +133,28 @@ Deno.test("BR-18: an empty paragraph passes the self-check and is not written", 
 Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
   const a = { paragraph: 1, runs: textRuns("A.") };
   const b = { paragraph: null, runs: textRuns("B.") };
-  const previous = { anchors: [0, 2], regions: [[], [a], []], headings: new Map() };
+  const previous = {
+    anchors: [0, 2],
+    regions: [[], [a], []],
+    headings: new Map(),
+    keep: new Set<number>(),
+  };
   assertEquals(
-    changedRegions(previous, { anchors: [0, 2], regions: [[], [a, b], []], headings: new Map() }),
+    changedRegions(previous, {
+      anchors: [0, 2],
+      regions: [[], [a, b], []],
+      headings: new Map(),
+      keep: new Set<number>(),
+    }),
     [1],
   );
   assertEquals(
-    changedRegions(previous, { anchors: [0, 2], regions: [[], [b, a], []], headings: new Map() }),
+    changedRegions(previous, {
+      anchors: [0, 2],
+      regions: [[], [b, a], []],
+      headings: new Map(),
+      keep: new Set<number>(),
+    }),
     [1],
   );
   assertEquals(changedRegions(previous, previous), []);
@@ -174,12 +189,27 @@ Deno.test("SUC-07: a paragraph before a comment and the header is checked with t
 Deno.test("REQ-082: regions are matched by both of their anchors", () => {
   const a = { paragraph: 1, runs: textRuns("A.") };
   const b = { paragraph: 3, runs: textRuns("B.") };
-  const previous = { anchors: [0, 2, 4], regions: [[], [a], [b], []], headings: new Map() };
+  const previous = {
+    anchors: [0, 2, 4],
+    regions: [[], [a], [b], []],
+    headings: new Map(),
+    keep: new Set<number>(),
+  };
   // Anchor 2 is gone: the region between 0 and 4 is new; the ones before 0 and after 4 are not.
-  const next = { anchors: [0, 4], regions: [[], [a, b], []], headings: new Map() };
+  const next = {
+    anchors: [0, 4],
+    regions: [[], [a, b], []],
+    headings: new Map(),
+    keep: new Set<number>(),
+  };
   assertEquals(changedRegions(previous, next), [1]);
   // A new anchor 3 splits the region between 2 and 4: the region from 2 to 3 is new as well.
-  const split = { anchors: [0, 2, 3, 4], regions: [[], [a], [], [], []], headings: new Map() };
+  const split = {
+    anchors: [0, 2, 3, 4],
+    regions: [[], [a], [], [], []],
+    headings: new Map(),
+    keep: new Set<number>(),
+  };
   assertEquals(changedRegions(previous, split), [2, 3]);
 });
 
@@ -187,4 +217,16 @@ Deno.test("hasUnits agrees with toUnits", () => {
   for (const runs of [[], textRuns(" \t "), textRuns(" a "), [{ atom: "x", marks: {} }]]) {
     assertEquals(hasUnits(runs as Run[]), toUnits(runs as Run[]).length > 0);
   }
+});
+
+Deno.test("REQ-082: a heading anchor that gains an anchor line counts as changed", () => {
+  const h = { heading: 2, level: 1, runs: textRuns("Output") };
+  const plan = (keep: number[]) => ({
+    anchors: [0, 2],
+    regions: [[], [], []],
+    headings: new Map([[2, h]]),
+    keep: new Set(keep),
+  });
+  assertEquals(changedRegions(plan([]), plan([2])), [1]);
+  assertEquals(changedRegions(plan([2]), plan([2])), []);
 });
