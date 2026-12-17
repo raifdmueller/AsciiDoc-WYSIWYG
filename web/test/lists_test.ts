@@ -3,6 +3,8 @@
 import { assert, assertEquals } from "@std/assert";
 import type { ListKind, SequenceItem } from "../src/model/document.ts";
 import type { Run } from "../src/model/inline.ts";
+import { classify } from "../src/model/classifier.ts";
+import { SourceWriter } from "../src/model/serializer.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
 
@@ -206,4 +208,86 @@ Deno.test("BR-28: after a save that added a separator, the next edits still writ
   assertEquals(await d.save(), "- first\n\n//-\n\n. second\n");
   assert(d.edit((items) => items[d.at("first")] = item(items[0], "bulleted", 1, text("one"))));
   assertEquals(await d.save(), "- one\n\n//-\n\n. second\n");
+});
+
+Deno.test("REQ-064: a list with blank lines between any of its items stays spaced", async () => {
+  const d = await opened("* a\n\n* b\n* c\n");
+  assert(
+    d.edit((items) => items.push({ item: null, list: "bulleted", level: 1, runs: text("new") })),
+  );
+  assertEquals(d.written(), "* a\n\n* b\n* c\n\n* new\n");
+});
+
+Deno.test("BR-25, BR-18: an empty item of another kind does not end a list", async () => {
+  const d = await opened("- a\n");
+  assert(d.edit((items) =>
+    items.push(
+      { item: null, list: "numbered", level: 1, runs: [] },
+      { item: null, list: "bulleted", level: 1, runs: text("new") },
+    )
+  ));
+  assertEquals(d.written(), "- a\n- new\n");
+});
+
+Deno.test("BR-25: a list is a run of items of one kind; the next kind starts its own markers", () => {
+  const source = "- a\n";
+  const writer = new SourceWriter(source, classify(source));
+  const numbered = { item: null, list: "numbered" as const, level: 1, runs: text("n") };
+  const bulleted = { item: null, list: "bulleted" as const, level: 1, runs: text("b") };
+  const plan = writer.plan([
+    { item: 0, list: "bulleted", level: 1, runs: text("a") },
+    numbered,
+    bulleted,
+  ]);
+  assertEquals(plan?.markers.get(numbered), ". ");
+  assertEquals(plan?.markers.get(bulleted), "* ");
+});
+
+Deno.test("BR-25: an item whose marker changes again with the same text gets its new marker", async () => {
+  const d = await opened("* a\n* b\n* c\n");
+  assert(d.edit((items) => {
+    items[1] = item(items[1], "numbered", 1);
+    items.splice(2, 0, SEPARATOR);
+    items.splice(1, 0, SEPARATOR);
+  }));
+  assertEquals(d.written(), "* a\n\n//-\n\n. b\n\n//-\n\n* c\n");
+  assert(d.edit((items) => items[d.at("b")] = item(items[d.at("b")], "bulleted", 1)));
+  // The runs are the same object as in the first edit; only the marker differs.
+  assert(d.edit((items) => {
+    const b = d.at("b");
+    items[b] = item(items[b], "bulleted", 2);
+    items.splice(b + 1, 1);
+    items.splice(b - 1, 1);
+  }));
+  assertEquals(d.written(), "* a\n** b\n* c\n");
+});
+
+Deno.test("BR-17: no new item between two blocks that touch", () => {
+  const source = "----\ncode\n----\nPara.\n";
+  const blocks = classify(source);
+  const writer = new SourceWriter(source, blocks);
+  const para = {
+    paragraph: 1,
+    runs: blocks[1].kind === "paragraph" ? blocks[1].content!.runs : [],
+  };
+  const fresh = { item: null, list: "bulleted" as const, level: 1, runs: text("new") };
+  assertEquals(writer.writeSequence([{ fixed: 0 }, fresh, para]), null);
+});
+
+Deno.test("BR-16: a new item at the end of a document keeps the blank lines before it once", async () => {
+  const d = await opened("Para.\n\n");
+  assert(
+    d.edit((items) => items.push({ item: null, list: "bulleted", level: 1, runs: text("new") })),
+  );
+  assertEquals(d.written(), "Para.\n\n* new\n");
+});
+
+Deno.test("BR-16: a new item at the end of a list keeps the blank lines after the list", async () => {
+  const d = await opened("* a\n\n\nAfter.\n");
+  assert(
+    d.edit((items) =>
+      items.splice(1, 0, { item: null, list: "bulleted", level: 1, runs: text("new") })
+    ),
+  );
+  assertEquals(d.written(), "* a\n* new\n\n\nAfter.\n");
 });

@@ -1,6 +1,7 @@
 // UC-05, edit-list.feature behind the Session with the editor's own ProseMirror state and plugins
 // (service level, no DOM): keys and the list controls as the browser would trigger them.
 import { assert, assertEquals } from "@std/assert";
+import { undoDepth } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
 import { listFixes } from "../src/lists.ts";
 import { toolbarState } from "../src/toolbar.ts";
@@ -180,4 +181,59 @@ Deno.test("REQ-063, REQ-077: the list controls need a place to type", async () =
 Deno.test("BR-25: list rules change nothing in a valid document", async () => {
   const w = await opened("* a\n** b\n\n//-\n\n. c\n");
   assertEquals(listFixes(w.state.doc, w.state.doc), []);
+});
+
+Deno.test("REQ-065: Tab where an item cannot go deeper changes nothing and leaves no undo step", async () => {
+  // b is already deeper than the item before it; f is at the deepest level.
+  for (
+    const [source, target] of [["* a\n** b\n", "b"], [
+      "* a\n** b\n*** c\n**** d\n***** e\n***** f\n",
+      "f",
+    ]]
+  ) {
+    const w = await opened(source);
+    const before = w.blocks();
+    w.at(target);
+    w.press("Tab");
+    assertEquals(w.blocks(), before);
+    assertEquals(undoDepth(w.state), 0);
+    assertEquals(w.hints, []);
+  }
+});
+
+Deno.test("REQ-067: Backspace on a selection that starts an item deletes the selection", async () => {
+  const w = await opened("* abc\n");
+  w.select(TextSelection.create(w.state.doc, w.pos("abc"), w.pos("abc", 2)));
+  w.press("Backspace");
+  assertEquals(w.blocks(), ["item1:c"]);
+});
+
+Deno.test("REQ-063: a nested item that changes its kind starts a list of its own", async () => {
+  const w = await opened("* a\n** b\n");
+  w.at("b");
+  assert(w.control("numbered"));
+  assertEquals(await w.save(), "* a\n\n//-\n\n. b\n");
+});
+
+Deno.test("REQ-066: deleting an item of another kind joins the lists around it again", async () => {
+  const w = await opened("* a\n* b\n* c\n");
+  w.at("b");
+  assert(w.control("numbered"));
+  w.select(TextSelection.create(w.state.doc, w.pos("a", 1), w.pos("b", 1)));
+  w.press("Backspace");
+  assertEquals(await w.save(), "* a\n* c\n");
+});
+
+Deno.test("BR-25: a separator the editor added goes when the list after it does", async () => {
+  const toParagraph = await opened("* a\n* b\n");
+  toParagraph.at("b");
+  assert(toParagraph.control("numbered"));
+  assert(toParagraph.control("numbered"));
+  assertEquals(await toParagraph.save(), "* a\n\nb\n");
+  const emptied = await opened("* a\n* b\n");
+  emptied.at("b");
+  assert(emptied.control("numbered"));
+  emptied.select(TextSelection.create(emptied.state.doc, emptied.pos("b"), emptied.pos("b", 1)));
+  emptied.press("Backspace");
+  assertEquals(await emptied.save(), "* a\n");
 });
