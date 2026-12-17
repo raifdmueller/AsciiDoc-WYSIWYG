@@ -2,17 +2,20 @@
 import { assertEquals } from "@std/assert";
 import { classify } from "../src/model/classifier.ts";
 import { writeBack } from "../src/model/serializer.ts";
+import { textEdits } from "./runs.ts";
 
 /** Writes back `source` after replacing the text of the paragraph that currently reads `from`. */
 function edit(source: string, ...changes: [from: string, to: string][]): string {
   const blocks = classify(source);
-  const edits = new Map<number, string>();
+  const edits: [number, string][] = [];
   for (const [from, to] of changes) {
     const id = blocks.findIndex((b) => b.kind === "paragraph" && b.text === from);
     if (id < 0) throw new Error(`no paragraph "${from}"`);
-    edits.set(id, to);
+    edits.push([id, to]);
   }
-  return writeBack(source, blocks, edits);
+  const written = writeBack(source, blocks, textEdits(edits));
+  if (written === null) throw new Error("the writer refused the edit");
+  return written;
 }
 
 const GUIDE =
@@ -168,7 +171,7 @@ Deno.test("round-trip.feature: File conventions are kept", async (t) => {
       "= T\r\n\r\nNew text.\r\nSecond.\r\n",
     ],
     ["LF line endings", "= T\n\nOld text.\nSecond.\n", "= T\n\nNew text.\nSecond.\n"],
-    ["a UTF-8 byte order mark", "﻿Old text.\nSecond.\n", "﻿New text.\nSecond.\n"],
+    ["a UTF-8 byte order mark", "\ufeffOld text.\nSecond.\n", "\ufeffNew text.\nSecond.\n"],
     ["no final newline", "= T\n\nOld text.\nSecond.", "= T\n\nNew text.\nSecond."],
   ];
   for (const [name, source, expected] of cases) {

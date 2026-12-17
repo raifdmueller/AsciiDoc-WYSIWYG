@@ -64,3 +64,11 @@ The editor merges (B).
 * Bad: a merge costs the writer a second click on *Save*. Between the two saves someone may push again; then the editor merges again.
 * Bad: the conflict answer carries a whole document (up to the size limit) once per conflict.
 * Bad: two edits in the same long paragraph conflict although Git could merge them. The side-by-side choice of R2 covers that case.
+
+== Implementation note (#18)
+
+* `web/src/model/merge.ts` implements SUC-08. The forward Myers walk takes equal lines first, which places changes late; a comparison stops after 2,000 edit steps, and more than 1,000 differing lines fail the merge.
+* A change that inserts or deletes lines, or changes blank lines, reaches over the blocks it touches and the blank lines around them; two changes conflict when they touch the same block or when no unchanged line lies between their ranges. Changes on both sides of one block, each in its own gap, pass this step; the post-check then decides. The editor's own list separators (`//-`, BR-25) count as known read-only blocks.
+* The post-check finds each side's block changes through its line differences, not by a second difference of block lists, because a block list with repeated blocks (`Same.` twice) has several minimal differences.
+* The corpus property test merges 668 of 669 random pairs of paragraph edits; the one failure is a safe refusal next to a read-only list. Merging a 2 MiB document takes about 3 s on a developer machine, almost all of it in four reads by the classifier (R-25, #39).
+* A save after someone deleted the document answered 500; the backend now answers `CHANGED_BY_OTHERS` without `latest`.

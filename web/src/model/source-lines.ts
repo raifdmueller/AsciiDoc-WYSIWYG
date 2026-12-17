@@ -17,7 +17,7 @@ export class SourceLines {
       this.starts.push(offset);
       offset += line.length + 1;
     }
-    const bom = source.startsWith("﻿");
+    const bom = source.startsWith("\ufeff");
     this.normalised = this.raw.map((l, i) => (i === 0 && bom ? l.slice(1) : l).replace(/\s+$/, ""));
   }
 
@@ -36,7 +36,7 @@ export class SourceLines {
   }
 
   range(startLine: number, endLine: number): SourceRange {
-    const bomShift = startLine === 0 && this.source.startsWith("﻿") ? 1 : 0;
+    const bomShift = startLine === 0 && this.source.startsWith("\ufeff") ? 1 : 0;
     const last = this.raw[endLine];
     const end = this.starts[endLine] + last.length - (last.endsWith("\r") ? 1 : 0);
     return { startLine, endLine, start: this.starts[startLine] + bomShift, end };

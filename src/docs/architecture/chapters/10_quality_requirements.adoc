@@ -129,7 +129,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Whole editor
 |Usability test
 |Task completed without help
-|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task). R1 adds a task with a new paragraph, a bold word and a list
+|4 of 5 first-time users within 5 minutes (SC-4, _proposed_; R0 subset of the task). R1 adds a task with a new paragraph, a bold word and a list (link:../test/usability-r1.adoc[usability test R1])
 |QG-3
 
 |QS-10
@@ -192,7 +192,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, write-back, self-check
 |Normal operation, 1 MiB document, current desktop computer
 |Display updated after each keystroke
-|Median at most 50 ms, 99th percentile at most 200 ms (REQ-082, decision OQ-R1-4, 2026-12-16)
+|Median at most 50 ms, 99th percentile at most 200 ms (REQ-082, decision OQ-R1-4, 2026-12-16). Asserted in CI in Chromium and Firefox; WebKit on Linux is measured and reported only (in #20: 106 to 201 ms median), Safari is checked by hand with the test charter (decision of the product owner, 2026-12-16).
 |QG-3
 
 |QS-17
@@ -210,7 +210,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Merge in the editor (SUC-08, ADR-009)
 |Save in Wiki mode
 |Editor shows the merged text with M-14; the writer saves it
-|Both changes present; 0 commits of merged text the writer has not seen; 0 merges that lose, duplicate or reorder a block in the corpus property test (BR-26). Merge success rate on corpus pairs reported by the merge story (_proposed_)
+|Both changes present; 0 commits of merged text the writer has not seen; 0 merges that lose, duplicate or reorder a block in the corpus property test (BR-26). 668 of 669 random corpus pairs merge; the other fails safely (#18)
 |QG-2
 
 |QS-19

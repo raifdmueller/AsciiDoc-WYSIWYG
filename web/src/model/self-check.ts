@@ -1,0 +1,290 @@
+/**
+ * Self-check (SUC-07, BR-19, REQ-075): the written source must read back exactly as the editor
+ * shows the document: the same blocks in the same order, the same text and marks in every editable
+ * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
+ */
+import type { Block, ListKind, Reader, RegionItem } from "./document.ts";
+import { metadataLines } from "./headings.ts";
+import { type Run, toUnits, unitKey } from "./inline.ts";
+import type { Plan, SourceWriter } from "./serializer.ts";
+
+/** The blocks of the written source if it reads back as shown; null if not. */
+export function readBack(
+  reader: Reader,
+  base: string,
+  blocks: readonly Block[],
+  edits: ReadonlyMap<number, readonly Run[]>,
+  written: string,
+): Block[] | null {
+  const expected: string[] = [];
+  blocks.forEach((b, id) => {
+    const runs = edits.get(id);
+    if (b.kind === "paragraph" && b.content !== null) {
+      const units = runs === undefined ? b.content.units.map((u) => u.runs) : toUnits(runs);
+      if (runs === undefined || units.length > 0) {
+        expected.push(`paragraph:${JSON.stringify(units.map(unitKey))}`);
+      }
+      return;
+    }
+    expected.push(blockShape(b, base));
+  });
+  const reread = reader.read(written);
+  const actual = reread.map((b) => blockShape(b, written));
+  const same = actual.length === expected.length && actual.every((a, i) => a === expected[i]);
+  return same ? reread : null;
+}
+
+/**
+ * SUC-07: the blocks to read so that blocks `from` to `to` see the context they have in the whole
+ * document: one more block before them, and before that over hidden blocks, because a paragraph
+ * after an empty description list term stays read-only across comments (C-08). A list item needs
+ * the items before it in its list and the list's own context, because C-10 wants the first item at
+ * level 1 and its marker on every level-1 item. Every start of a simple list is simple, so no block
+ * needs the blocks after it; region-read_test.ts proves this on the corpus.
+ */
+export function contextBounds(
+  blocks: readonly Block[],
+  from: number,
+  to: number,
+): [number, number] {
+  const item = (i: number) => blocks[i].kind === "item";
+  const before = (i: number) => {
+    let j = Math.max(0, i - 1);
+    while (j > 0 && blocks[j].kind === "hidden") j--;
+    return j;
+  };
+  let first = before(from);
+  if (item(first)) {
+    while (first > 0 && item(first - 1)) first--;
+    first = before(first);
+  }
+  return [first, to];
+}
+
+/**
+ * REQ-082: the regions of `next` that differ from `previous`. A region is known by its two anchors;
+ * it is unchanged if it holds the same paragraphs and headings with the same runs. A new pair of
+ * anchors counts as changed, and so does the region before a heading anchor that changed.
+ */
+export function changedRegions(previous: Plan, next: Plan): number[] {
+  // Anchors rise, so the regions of both plans are ordered by their closing anchor: one pass finds
+  // the region of `previous` between the same two anchors, without a map (REQ-082).
+  const start = (p: Plan, k: number) => k === 0 ? -1 : p.anchors[k - 1];
+  const end = (p: Plan, k: number) => k < p.anchors.length ? p.anchors[k] : Infinity;
+  const changed: number[] = [];
+  let i = 0;
+  next.regions.forEach((items, k) => {
+    const to = end(next, k);
+    while (i < previous.regions.length && end(previous, i) < to) i++;
+    const old = i < previous.regions.length && end(previous, i) === to &&
+        start(previous, i) === start(next, k)
+      ? previous.regions[i]
+      : undefined;
+    const same = old !== undefined && old.length === items.length &&
+      old.every((o, j) => sameItem(o, items[j]));
+    const heading = k < next.anchors.length ? next.headings.get(next.anchors[k]) : undefined;
+    const was = heading === undefined ? undefined : previous.headings.get(next.anchors[k]);
+    const anchor = next.anchors[k];
+    const headingChanged = heading !== undefined &&
+      (was === undefined || was.runs !== heading.runs || was.level !== heading.level ||
+        previous.keep.has(anchor) !== next.keep.has(anchor));
+    const item = next.items.get(anchor);
+    const before = previous.items.get(anchor);
+    const itemChanged = item !== undefined &&
+      (before === undefined || before.runs !== item.runs || before.level !== item.level ||
+        before.list !== item.list || previous.markers.get(before) !== next.markers.get(item));
+    if (!same || headingChanged || itemChanged) changed.push(k);
+  });
+  return changed;
+}
+
+function sameItem(a: RegionItem, b: RegionItem): boolean {
+  if ("separator" in a) return "separator" in b;
+  if ("separator" in b || a.runs !== b.runs) return false;
+  if ("paragraph" in a) return "paragraph" in b && a.paragraph === b.paragraph;
+  if ("heading" in a) return "heading" in b && a.heading === b.heading && a.level === b.level;
+  return "item" in b && a.item === b.item && a.level === b.level && a.list === b.list;
+}
+
+/**
+ * SUC-07 while editing (REQ-075, REQ-082): reads back each changed region (`changed`: region
+ * indices of `plan`) with its two anchors, and on both sides over hidden anchors up to the next
+ * shown one (see `windows`). The base window and the written window are read alike, so
+ * only differences the edit causes count. If the base window does not read as the same blocks, the
+ * window cannot be trusted and the whole document is read back.
+ */
+export function readsBackAround(
+  reader: Reader,
+  base: string,
+  blocks: readonly Block[],
+  writer: SourceWriter,
+  plan: Plan,
+  changed: Iterable<number>,
+): boolean {
+  for (const [first, last] of windows(blocks, plan, [...changed].sort((a, b) => a - b))) {
+    const from = first === -1 ? 0 : blocks[plan.anchors[first]].range.startLine;
+    const to = last === plan.anchors.length
+      ? writer.lineCount - 1
+      : blocks[plan.anchors[last]].range.endLine;
+    const firstBlock = first === -1 ? 0 : plan.anchors[first];
+    const lastBlock = last === plan.anchors.length ? blocks.length - 1 : plan.anchors[last];
+    const before = writer.baseText(from, to);
+    const after = writer.window(plan, first, last);
+    if (after === null) return false;
+    const context = reader.contextAt(base, blocks, firstBlock);
+    const baseRead = reader.read(before, context);
+    if (baseRead.length !== lastBlock - firstBlock + 1) {
+      return readsBackWhole(reader, base, blocks, writer, plan);
+    }
+    const expected = expectedShapes(
+      plan,
+      first,
+      last,
+      (id) => blockShape(baseRead[id - firstBlock], before),
+      writer,
+    );
+    const actual = reader.read(after, context).map((b) => blockShape(b, after));
+    if (!same(actual, expected)) return false;
+  }
+  return true;
+}
+
+/** SUC-07 before a save: the whole written document reads back as the editor shows it. */
+export function readsBackWhole(
+  reader: Reader,
+  base: string,
+  blocks: readonly Block[],
+  writer: SourceWriter,
+  plan: Plan,
+): boolean {
+  const written = writer.writePlan(plan);
+  if (written === null) return false;
+  const expected = expectedShapes(
+    plan,
+    -1,
+    plan.anchors.length,
+    (id) => blockShape(blocks[id], base),
+    writer,
+  );
+  return same(reader.read(written).map((b) => blockShape(b, written)), expected);
+}
+
+/**
+ * Anchors as `anchorShape` gives them, heading anchors as the editor shows them, and between them
+ * each region's non-empty paragraphs and headings.
+ */
+function expectedShapes(
+  plan: Plan,
+  first: number,
+  last: number,
+  anchorShape: (id: number) => string,
+  writer: SourceWriter,
+): string[] {
+  const expected: string[] = [];
+  for (let k = first; k <= last; k++) {
+    if (k > first) {
+      for (const item of plan.regions[k]) {
+        if ("separator" in item) {
+          expected.push(SEPARATOR_SHAPE);
+          continue;
+        }
+        const units = toUnits(item.runs).map(unitKey);
+        if (units.length === 0) continue;
+        expected.push(
+          "heading" in item
+            ? headingShape(item.level, [], units)
+            : "item" in item
+            ? itemShape(item.list, item.level, units)
+            : paragraphShape(units),
+        );
+      }
+    }
+    if (k < 0 || k >= plan.anchors.length) continue;
+    const id = plan.anchors[k];
+    const heading = plan.headings.get(id);
+    const item = plan.items.get(id);
+    expected.push(
+      heading !== undefined
+        ? headingShape(
+          heading.level,
+          writer.headingMetadata(id, heading.runs, plan.keep.has(id)),
+          toUnits(heading.runs).map(unitKey),
+        )
+        : item !== undefined
+        ? itemShape(item.list, item.level, toUnits(item.runs).map(unitKey))
+        : anchorShape(id),
+    );
+  }
+  return expected;
+}
+
+const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`;
+
+/** A list item as the writer sees it: list kind, level and units; the marker follows from them. */
+const itemShape = (list: ListKind, level: number, units: string[]) =>
+  `item:${list}:${level}:${JSON.stringify(units)}`;
+
+/** BR-25: a separator line the editor added reads back as this hidden block. */
+const SEPARATOR_SHAPE = "hidden://-";
+
+/** A heading as the writer sees it: level, metadata lines and units (BR-18, BR-29). */
+const headingShape = (level: number, metadata: readonly string[], units: string[]) =>
+  `heading:${level}:${JSON.stringify(metadata)}:${JSON.stringify(units)}`;
+
+function same(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/**
+ * The anchor windows around the changed regions, merged where they overlap: region k lies between
+ * anchors k - 1 and k. Anchor k - 1 is the region's context; the window starts before it over
+ * hidden anchors, as `contextBounds` does for blocks. It ends after anchor k over hidden anchors at
+ * the next shown one, because a change before a comment can change how the block after the comment
+ * reads: a paragraph before `// note` and `= Title` turns the header into text.
+ */
+function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  const n = plan.anchors.length;
+  const hidden = (k: number) => blocks[plan.anchors[k]].kind === "hidden";
+  // C-10: a list read from a nested item is not simple; the window starts at a level-1 item.
+  const nested = (k: number) => (plan.items.get(plan.anchors[k])?.level ?? 1) > 1;
+  for (const k of changed) {
+    let first = k - 1;
+    while (first >= 0 && (hidden(first) || nested(first))) first--;
+    // A change before hidden blocks can change how the next shown block reads (the header).
+    let last = k;
+    while (last < n && hidden(last)) last++;
+    const prev = out[out.length - 1];
+    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], last);
+    else out.push([first, last]);
+  }
+  return out;
+}
+
+/**
+ * What the writer sees of a block: an editable paragraph's units; a one-line heading's level,
+ * metadata and units; else kind and source bytes.
+ */
+export function blockShape(b: Block, source: string): string {
+  if (b.kind === "paragraph" && b.content !== null) {
+    return paragraphShape(b.content.units.map((u) => unitKey(u.runs)));
+  }
+  if (b.kind === "heading" && b.atx && b.content !== null) {
+    const units = b.content.units.map((u) => unitKey(u.runs));
+    return headingShape(b.level, metadataLines(source, b), units);
+  }
+  if (b.kind === "item") {
+    return itemShape(
+      b.list,
+      b.level,
+      b.content.units.map((u) => unitKey(u.runs)),
+    );
+  }
+  return shape(b, source);
+}
+
+/** A block that is not editable text: its kind and its source bytes. */
+function shape(b: Block, source: string): string {
+  const kind = b.kind === "paragraph" ? "readonly-paragraph" : b.kind;
+  return `${kind}:${source.slice(b.range.start, b.range.end)}`;
+}

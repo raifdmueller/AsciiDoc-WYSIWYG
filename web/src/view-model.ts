@@ -1,35 +1,90 @@
-/** What the Editor View shows (REQ-001 to REQ-003), derived from the Document Model. */
-import type { Block } from "./model/document.ts";
+/**
+ * What the Editor View shows (REQ-001 to REQ-003, REQ-061), derived from the Document Model.
+ * Every block has a place, hidden ones too, so that the editor document is the final sequence
+ * (ADR-007). `id` is the block's id in the document that was read.
+ */
+import type { Block, ListKind } from "./model/document.ts";
+import { editableHeadings, type HeadingStyle } from "./model/headings.ts";
+import type { Run } from "./model/inline.ts";
 
+/**
+ * `attached`: a new paragraph cannot go directly before this block, because it starts right after
+ * the block before it, without a blank line, or because it is the document header (REQ-051).
+ */
 export type ViewBlock =
-  | { type: "title"; text: string }
-  | { type: "heading"; level: number; text: string }
-  | { type: "paragraph"; id: number; text: string }
-  | { type: "readonly"; id: number; source: string };
+  | { type: "title"; id: number; text: string; attached?: boolean }
+  /** `runs` and `style` only for an editable heading (REQ-057). */
+  | {
+    type: "heading";
+    id: number;
+    level: number;
+    text: string;
+    attached?: boolean;
+    runs?: readonly Run[];
+    style?: HeadingStyle;
+  }
+  | { type: "paragraph"; id: number; runs: readonly Run[] }
+  /** A list item (UC-05) of a simple list (C-10). */
+  | {
+    type: "item";
+    id: number;
+    list: ListKind;
+    level: number;
+    runs: readonly Run[];
+    attached?: boolean;
+  }
+  | { type: "readonly"; id: number; source: string; attached?: boolean }
+  /** `separator`: the list separator line `//-` (BR-25). */
+  | { type: "hidden"; id: number; separator?: boolean };
 
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
-  const view: ViewBlock[] = [];
-  blocks.forEach((b, id) => {
+  const headings = editableHeadings(source, blocks);
+  return blocks.map((b, id): ViewBlock => {
+    const attached = b.kind === "header" ||
+        (id > 0 && b.range.startLine === blocks[id - 1].range.endLine + 1)
+      ? { attached: true }
+      : {};
     switch (b.kind) {
       case "hidden":
-        return;
+        return source.slice(b.range.start, b.range.end).trimEnd() === "//-"
+          ? { type: "hidden", id, separator: true }
+          : { type: "hidden", id };
+      case "item":
+        return {
+          type: "item",
+          id,
+          list: b.list,
+          level: b.level,
+          runs: b.content.runs,
+          ...attached,
+        };
       case "header":
-        if (b.title !== null) view.push({ type: "title", text: b.title });
-        return;
-      case "heading":
-        view.push({ type: "heading", level: b.level, text: b.text });
-        return;
+        return b.title === null
+          ? { type: "hidden", id }
+          : { type: "title", id, text: b.title, ...attached };
+      case "heading": {
+        const info = headings.get(id);
+        const editable = info === undefined || b.content === null
+          ? {}
+          : { runs: b.content.runs, style: info.style };
+        return { type: "heading", id, level: b.level, text: b.text, ...attached, ...editable };
+      }
       case "paragraph":
-        if (b.plain) {
-          view.push({ type: "paragraph", id, text: b.text });
-          return;
-        }
+        if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }
-    view.push({ type: "readonly", id, source: source.slice(b.range.start, b.range.end) });
+    return { type: "readonly", id, source: source.slice(b.range.start, b.range.end), ...attached };
   });
-  return view;
 }
 
-export function hasEditableParagraph(view: ViewBlock[]): boolean {
-  return view.some((b) => b.type === "paragraph");
+/**
+ * REQ-006 as R1 narrows it: every document body offers a place to type (REQ-051), so M-04 is
+ * left for documents that show nothing but their title.
+ */
+export function showsOnlyTitle(view: ViewBlock[]): boolean {
+  return shownBlocks(view).every((b) => b.type === "title");
+}
+
+/** What the writer sees: the blocks without the hidden ones. */
+export function shownBlocks(view: ViewBlock[]): Exclude<ViewBlock, { type: "hidden" }>[] {
+  return view.filter((b) => b.type !== "hidden") as Exclude<ViewBlock, { type: "hidden" }>[];
 }

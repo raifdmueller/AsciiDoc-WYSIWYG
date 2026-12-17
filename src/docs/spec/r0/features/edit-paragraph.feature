@@ -45,30 +45,8 @@ Feature: Edit the text of a paragraph
       | presses Delete     |
       | pastes "x"         |
 
-  @REQ-005
-  Scenario: Enter does not split a paragraph
-    When the writer places the cursor after "First"
-    And the writer presses Enter
-    Then the document is unchanged
-    And the editor shows the hint M-06
-
-  @REQ-044
-  Scenario Outline: Paragraphs are not merged at their boundaries
-    When the writer places the cursor at the <position> of "<paragraph>"
-    And the writer presses <key>
-    Then the document is unchanged
-
-    Examples:
-      | position | paragraph         | key       |
-      | start    | Second paragraph. | Backspace |
-      | end      | First paragraph.  | Delete    |
-
-  @REQ-008
-  Scenario: Pasted text arrives as plain text in one paragraph
-    Given the clipboard holds formatted text with two lines "Bold line" and "Next line"
-    When the writer pastes at the end of "First paragraph."
-    Then the editor shows an editable paragraph "First paragraph.Bold line Next line"
-    And the paragraph has no formatting
+  # R1 replaced REQ-005 (Enter), REQ-044 (Backspace and Delete at a boundary) and REQ-008 (paste):
+  # see r1/features/structure-text.feature.
 
   @REQ-009
   Scenario: Dropped content is ignored

@@ -1,7 +1,7 @@
 [[section-runtime-view]]
 = Runtime view
 
-The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification] and AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] cover every alternative and error path. Sequence diagrams for opening from the tree, a structural save with its self-check and the merge follow with their stories (R1 specification review, A-21).
+The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification] and AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
 
 == Start the backend and open a document
 
@@ -10,7 +10,7 @@ plantuml::generated/sequence-start-and-open.puml[target=bs-start-and-open,format
 * Step 1 fails with exit code 2 if the directory is no Git working copy or `git` is missing (SUC-01, AD-02).
 * Step 3: the URL carries the access token in the fragment, so it never reaches a server log.
 * Step 5: a missing or wrong token yields `401`; the editor shows M-03 (REQ-032).
-* Step 8: the Document Model classifies blocks in the browser (SUC-05); without an editable paragraph the editor shows M-04.
+* Step 8: the Document Model classifies blocks in the browser (SUC-05); a document that shows nothing but its title gets the hint M-04 (narrowed in R1).
 
 == Save in Wiki mode
 
@@ -21,3 +21,22 @@ plantuml::generated/sequence-save-wiki-mode.puml[target=bs-save-wiki-mode,format
 * Step 5 commits only the document with the message `Update <path>` (BR-07).
 * Step 6: a rejected push restores the working copy and retries once from step 4 (REQ-034). Any other failure restores file and branch (REQ-035).
 * An unchanged document ends after step 3 with `unchanged: true` and no commit (BR-01, BR-12).
+
+== Open a document from the folder tree
+
+plantuml::generated/sequence-open-from-tree.puml[target=bs-open-from-tree,format=svg]
+
+* Step 2 lists tracked `.adoc` files only, at most 10,000 (SUC-06, REQ-071); an empty list shows M-17.
+* Step 7: unsaved text becomes a draft at once; if the browser refuses to store it, the editor stays with M-20 (BR-30). A running save is awaited first (SM-02).
+* The current document stays shown and read-only until step 9; a failed load keeps it and shows the message (AD-09).
+* Back and Forward in the browser run the same path from step 7 on.
+
+== Merge changes of others on save
+
+plantuml::generated/sequence-merge-on-save.puml[target=bs-merge-on-save,format=svg]
+
+* Step 5 carries `latest` only if the working copy is otherwise clean and the file is at most 2 MiB (SUC-04 in R1). Without it, or after a deletion, the editor shows M-07.
+* Step 6 runs in the browser while the text is read-only with "Saving…" (REQ-074). The SHA-256 of `latest.content` must equal `latest.revision`; changes of both sides must stay apart (BR-26); the result must read as the base with both sides' block changes (SUC-08).
+* Step 7 starts a new editor with an empty undo history and stores the merged text as a draft (REQ-072, BR-28). Nothing reaches the remote before step 8.
+* If someone pushes again before step 9, the editor merges again.
+

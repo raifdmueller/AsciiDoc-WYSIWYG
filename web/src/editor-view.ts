@@ -1,46 +1,137 @@
 /**
- * Editor View (arc42 chapter 5, ADR-004): renders the view model with ProseMirror.
- * Text reaches the page only as text nodes (REQ-043). Only paragraphs hold editable text; the
- * transaction guard in editing.ts keeps everything else unchanged.
+ * Editor View (arc42 chapter 5, ADR-004, ADR-008): renders the view model with ProseMirror.
+ * Document content reaches the page only as text nodes and as attributes set through the DOM API
+ * (REQ-043, REQ-087). A link is styled text with its target as tooltip, never an element that
+ * navigates (REQ-081). Only paragraphs hold editable content; the transaction guard in editing.ts
+ * keeps every other block unchanged and in its place (BR-17). Hidden blocks are invisible nodes, so
+ * that the editor document is the final sequence of ADR-007.
+ *
+ * Every top-level node has a key (`blockId`) that stays with it for the life of the editor, also
+ * across saves (BR-28); the Session maps keys to the blocks of the current base. A new paragraph
+ * gets a fresh key (editing.ts).
  */
-import { type Node as PMNode, Schema } from "prosemirror-model";
-import { EditorState } from "prosemirror-state";
+import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
+import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
+import { isText } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
+import type { SequenceItem } from "./model/document.ts";
+import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
 import type { ViewBlock } from "./view-model.ts";
+
+/** REQ-061: the tooltip of an inline atom. */
+export const ATOM_TOOLTIP = "This part cannot be edited yet.";
+
+const linkSpec = (inclusive: boolean) => ({
+  attrs: { target: {} },
+  inclusive,
+  // REQ-081: a span, not `a[href]`; the target is a text attribute (REQ-087).
+  toDOM: (mark: Mark) => ["span", { class: "link", title: mark.attrs.target }, 0] as const,
+});
+
+/**
+ * REQ-082, QS-16: blocks out of view skip layout (`content-visibility: auto`, app.css). WebKit puts
+ * the caret at the start of a block it has not laid out yet, such as one that a style change or an
+ * undo draws anew. A text block drawn after the editor's first rendering is therefore always laid
+ * out (class `redrawn`); the first rendering keeps the saving for every block.
+ */
+let firstRendering = false;
+export const REDRAWN = "redrawn";
+const textClass = () => firstRendering ? "editable" : `editable ${REDRAWN}`;
 
 export const schema = new Schema({
   nodes: {
     doc: { content: "block*" },
-    text: {},
+    text: { group: "inline" },
     title: {
       group: "block",
       atom: true,
-      attrs: { text: {} },
+      attrs: { blockId: {}, text: {}, attached: { default: false } },
       toDOM: (node) => ["h1", { class: "doc-title", contenteditable: "false" }, node.attrs.text],
     },
-    heading: {
+    /** A heading the writer cannot edit (REQ-057): shown with its text, never changed. */
+    fixedHeading: {
       group: "block",
       atom: true,
-      attrs: { level: { default: 1 }, text: {} },
+      attrs: { blockId: {}, level: { default: 1 }, text: {}, attached: { default: false } },
       toDOM: (node) => [
         `h${Math.min(node.attrs.level + 1, 6)}`,
         { contenteditable: "false" },
         node.attrs.text,
       ],
     },
+    /**
+     * An editable heading (REQ-055): its text like a paragraph's, its level (1 is `==`), and what
+     * the style menu may do with it (`all`, `levels` or `none`, REQ-057).
+     */
+    heading: {
+      group: "block",
+      content: "inline*",
+      marks: "_",
+      attrs: {
+        blockId: { default: null },
+        level: { default: 1 },
+        style: { default: "all" },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        `h${Math.min(node.attrs.level + 1, 6)}`,
+        { class: textClass(), "data-block": String(node.attrs.blockId) },
+        0,
+      ],
+    },
+    /**
+     * A list item (UC-05): text like a paragraph's, its list kind and level (1 is the outermost).
+     * Items are flat blocks; app.css draws markers and indentation from the attributes.
+     */
+    item: {
+      group: "block",
+      content: "inline*",
+      marks: "_",
+      attrs: {
+        blockId: { default: null },
+        list: { default: "bulleted" },
+        level: { default: 1 },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        "p",
+        {
+          class: `${textClass()} item`,
+          "data-block": String(node.attrs.blockId),
+          "data-list": node.attrs.list,
+          "data-level": String(node.attrs.level),
+        },
+        0,
+      ],
+    },
+    /** `blockId` null: a new paragraph that has no key yet (editing.ts gives it one). */
     paragraph: {
       group: "block",
-      attrs: { blockId: {} },
-      content: "text*",
-      marks: "",
-      toDOM: (node) => ["p", { class: "editable", "data-block": String(node.attrs.blockId) }, 0],
+      attrs: { blockId: { default: null } },
+      content: "inline*",
+      marks: "_",
+      toDOM: (node) => ["p", { class: textClass(), "data-block": String(node.attrs.blockId) }, 0],
+    },
+    /** BR-23, REQ-061: shown with its source, read-only, deleted as a whole. */
+    atom: {
+      group: "inline",
+      inline: true,
+      atom: true,
+      selectable: true,
+      draggable: false,
+      attrs: { source: {} },
+      toDOM: (node) => [
+        "span",
+        { class: "atom", contenteditable: "false", title: ATOM_TOOLTIP },
+        node.attrs.source,
+      ],
     },
     readonly: {
       group: "block",
       atom: true,
-      attrs: { blockId: {}, source: {} },
+      attrs: { blockId: {}, source: {}, attached: { default: false } },
       toDOM: (node) => [
         "div",
         { class: "readonly", "data-block": String(node.attrs.blockId), contenteditable: "false" },
@@ -48,34 +139,159 @@ export const schema = new Schema({
         ["pre", node.attrs.source],
       ],
     },
+    /**
+     * A hidden block (comment, attribute entry, ...): not shown, never selected or changed. A list
+     * separator `//-` (`separator` "base", or "added" by the editor) comes and goes with the lists
+     * around it (BR-25).
+     */
+    hidden: {
+      group: "block",
+      atom: true,
+      selectable: false,
+      attrs: { blockId: {}, separator: { default: null } },
+      toDOM: () => ["div", { class: "hidden-block", hidden: "", contenteditable: "false" }],
+    },
   },
-  marks: {},
+  marks: {
+    strong: { toDOM: () => ["strong", 0], parseDOM: [{ tag: "strong" }] },
+    emphasis: { toDOM: () => ["em", 0], parseDOM: [{ tag: "em" }] },
+    monospace: { toDOM: () => ["code", 0], parseDOM: [{ tag: "code" }] },
+    /** Typing at the end of link text extends it (format-text.feature). */
+    link: linkSpec(true),
+    /** A bare URL is its own text: typing after it does not extend it. */
+    url: linkSpec(false),
+  },
 });
 
+function toMarks(run: Run): Mark[] {
+  const m = run.marks;
+  const marks: Mark[] = [];
+  if (m.strong) marks.push(schema.marks.strong.create());
+  if (m.emphasis) marks.push(schema.marks.emphasis.create());
+  if (m.monospace) marks.push(schema.marks.monospace.create());
+  if (m.link !== undefined) {
+    const bare = "text" in run && run.text === m.link;
+    marks.push(schema.marks[bare ? "url" : "link"].create({ target: m.link }));
+  }
+  return marks;
+}
+
+function fromMarks(marks: readonly Mark[]): Marks {
+  const m: { strong?: true; emphasis?: true; monospace?: true; link?: string } = {};
+  for (const mark of marks) {
+    const name = mark.type.name;
+    if (name === "strong" || name === "emphasis" || name === "monospace") m[name] = true;
+    else m.link = mark.attrs.target;
+  }
+  return m;
+}
+
+function inlineNodes(runs: readonly Run[]): PMNode[] {
+  return runs.flatMap((r) => {
+    if ("atom" in r) return [schema.node("atom", { source: r.atom }, undefined, toMarks(r))];
+    return r.text === "" ? [] : [schema.text(r.text, toMarks(r))];
+  });
+}
+
+/**
+ * REQ-082: the runs of each paragraph node. ProseMirror keeps the node of an unchanged block, so
+ * an unchanged paragraph keeps its runs object, and the Session finds it unchanged by identity.
+ */
+const runsOfNode = new WeakMap<PMNode, readonly Run[]>();
+
+/** The runs of a paragraph or heading node (ADR-008: no ProseMirror type leaves the Editor View). */
+export function paragraphRuns(node: PMNode): Run[] {
+  const runs: Run[] = [];
+  node.forEach((child) => {
+    const marks = fromMarks(child.marks);
+    if (child.type.name === "atom") runs.push({ atom: child.attrs.source, marks });
+    else if (child.isText) runs.push({ text: child.text!, marks });
+  });
+  return normaliseRuns(runs);
+}
+
 export function toProseMirror(blocks: ViewBlock[]): PMNode {
-  const text = (s: string) => (s === "" ? [] : [schema.text(s)]);
   return schema.node(
     "doc",
     null,
     blocks.map((b) => {
+      const attached = "attached" in b && b.attached === true;
       switch (b.type) {
         case "title":
-          return schema.node("title", { text: b.text });
-        case "heading":
-          return schema.node("heading", { level: b.level, text: b.text });
-        case "paragraph":
-          return schema.node("paragraph", { blockId: b.id }, text(b.text));
+          return schema.node("title", { blockId: b.id, text: b.text, attached });
+        case "heading": {
+          if (b.runs === undefined) {
+            return schema.node("fixedHeading", {
+              blockId: b.id,
+              level: b.level,
+              text: b.text,
+              attached,
+            });
+          }
+          const attrs = { blockId: b.id, level: b.level, style: b.style, attached };
+          const node = schema.node("heading", attrs, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
+        case "paragraph": {
+          const node = schema.node("paragraph", { blockId: b.id }, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
         case "readonly":
-          return schema.node("readonly", { blockId: b.id, source: b.source });
+          return schema.node("readonly", { blockId: b.id, source: b.source, attached });
+        case "item": {
+          const attrs = { blockId: b.id, list: b.list, level: b.level, attached };
+          const node = schema.node("item", attrs, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
+        case "hidden":
+          return schema.node("hidden", { blockId: b.id, separator: b.separator ? "base" : null });
       }
     }),
   );
 }
 
+/** ADR-007: the final sequence the editor shows, in editor keys. */
+export function editorSequence(doc: PMNode): SequenceItem[] {
+  const items: SequenceItem[] = [];
+  doc.forEach((node) => {
+    const name = node.type.name;
+    if (name !== "paragraph" && name !== "heading" && name !== "item") {
+      // BR-25: a separator the editor added has no block in the base until it is saved.
+      const added = node.attrs.separator === "added";
+      items.push(added ? { separator: node.attrs.blockId } : { fixed: node.attrs.blockId });
+      return;
+    }
+    let runs = runsOfNode.get(node);
+    if (runs === undefined) {
+      runs = paragraphRuns(node);
+      runsOfNode.set(node, runs);
+    }
+    const { blockId, level, list } = node.attrs;
+    items.push(
+      name === "heading"
+        ? { heading: blockId, level, runs }
+        : name === "item"
+        ? { item: blockId, list, level, runs }
+        : { paragraph: blockId, runs },
+    );
+  });
+  return items;
+}
+
 export interface EditorCallbacks {
   onHint(hint: MessageId): void;
-  /** Called after every accepted change with the text of each paragraph, by block id. */
-  onTextChange(texts: Map<number, string>): void;
+  /**
+   * Called for every change with the final sequence in editor keys. False refuses the change: the
+   * editor shows the document as before and hint M-19 (REQ-075).
+   */
+  onContentChange(sequence: SequenceItem[]): boolean;
+  /** Called with every new editor state, also for a selection change (toolbar, REQ-076). */
+  onState?(state: EditorState): void;
+  /** Ctrl+K: the link dialog opens (REQ-059). */
+  onLink?(): void;
 }
 
 export function mountEditor(
@@ -83,24 +299,54 @@ export function mountEditor(
   blocks: ViewBlock[],
   cb: EditorCallbacks,
 ): EditorView {
+  firstRendering = true;
   const view: EditorView = new EditorView(place, {
     state: EditorState.create({
       doc: toProseMirror(blocks),
-      plugins: editingPlugins({ onHint: cb.onHint }),
+      plugins: editingPlugins({ onHint: cb.onHint, nextKey: blocks.length, onLink: cb.onLink }),
     }),
     dispatchTransaction(tr) {
-      const next = view.state.apply(tr);
+      const previous = view.state;
+      const next = previous.apply(tr);
       // A transaction the guard rejected leaves the document object unchanged.
-      const changed = next.doc !== view.state.doc;
+      const changed = next.doc !== previous.doc;
       view.updateState(next);
-      if (changed) cb.onTextChange(paragraphTexts(next.doc));
+      if (changed && !cb.onContentChange(editorSequence(next.doc))) {
+        // The browser may already show the change: draw it, then go back to the state before.
+        view.updateState(previous);
+        cb.onHint("M-19");
+      }
+      cb.onState?.(view.state);
     },
   });
+  firstRendering = false;
+  cb.onState?.(view.state);
   return view;
 }
 
-export function paragraphTexts(doc: PMNode): Map<number, string> {
-  const texts = new Map<number, string>();
-  doc.forEach((n) => n.type.name === "paragraph" && texts.set(n.attrs.blockId, n.textContent));
-  return texts;
+/**
+ * BR-28, REQ-057: after a save the editor keeps its nodes; what the style menu may do with each
+ * heading follows the saved source (a changed heading got an anchor line, BR-29). The written
+ * blocks are the editor's blocks without the empty paragraphs and headings, in order.
+ */
+export function syncHeadingStyles(view: EditorView, blocks: readonly ViewBlock[]): void {
+  const tr = headingStyles(view.state, blocks);
+  if (tr !== null) view.dispatch(tr);
+}
+
+/** The transaction that gives each heading the style of its saved block; null if none changes. */
+export function headingStyles(
+  state: EditorState,
+  blocks: readonly ViewBlock[],
+): Transaction | null {
+  const tr = state.tr;
+  let next = 0;
+  state.doc.forEach((node, pos) => {
+    if (isText(node) && toUnits(paragraphRuns(node)).length === 0) return;
+    const block = blocks[next++];
+    if (node.type.name !== "heading" || block?.type !== "heading") return;
+    const style = block.style ?? "none";
+    if (node.attrs.style !== style) tr.setNodeAttribute(pos, "style", style);
+  });
+  return tr.docChanged ? tr.setMeta("addToHistory", false) : null;
 }

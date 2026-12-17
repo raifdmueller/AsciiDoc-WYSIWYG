@@ -90,9 +90,9 @@ Feature: Open another document of the project
 
   @REQ-087
   Scenario: File names are shown as text
-    Given the tracked files "<b>bold</b>.adoc" and "__proto__/x.adoc"
+    Given the tracked files "<img src=x onerror=alert(1)>.adoc" and "__proto__/x.adoc"
     When the writer presses Ctrl+O
-    Then the tree shows the name "<b>bold</b>.adoc" as text
+    Then the tree shows the name "<img src=x onerror=alert(1)>.adoc" as text
     And the tree shows the folder "__proto__"
 
   @BR-27

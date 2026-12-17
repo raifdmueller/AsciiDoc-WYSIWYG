@@ -64,6 +64,19 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     return null;
   }
 
+  async listDocuments(): Promise<Uint8Array[]> {
+    const r = await this.git.runBytes(await this.root(), ["ls-files", "-z"]);
+    if (r.code !== 0) throw failure("ls-files", { ...r, stdout: "" });
+    const paths: Uint8Array[] = [];
+    let start = 0;
+    for (let i = 0; i < r.stdout.length; i++) {
+      if (r.stdout[i] !== 0) continue;
+      if (i > start) paths.push(r.stdout.slice(start, i));
+      start = i + 1;
+    }
+    return paths;
+  }
+
   async resolveDocument(path: string): Promise<"found" | "not-found"> {
     return (await this.resolve(path)) === null ? "not-found" : "found";
   }
@@ -80,7 +93,9 @@ export class GitWorkingCopy implements SavingWorkingCopy {
   }
 
   async documentStatus(path: string): Promise<DocumentStatus> {
-    const doc = await this.resolveOrFail(path);
+    // A document that is gone, for example deleted by a fast-forward, is not tracked any more.
+    const doc = await this.resolve(path);
+    if (doc === null) return "untracked";
     const tracked = await this.git.run(doc.root, [
       "ls-files",
       "--error-unmatch",
@@ -270,6 +285,8 @@ const UNSAFE_SETTING = new RegExp(
     String.raw`core\.(sshcommand|gitproxy|askpass|alternaterefscommand)`,
     String.raw`credential\.(.+\.)?helper`,
     String.raw`gpg\.(.+\.)?program`,
+    String.raw`gpg\.ssh\.defaultkeycommand`,
+    String.raw`trailer\..+\.(command|cmd)`,
     String.raw`url\..+\.(push)?insteadof`,
     String.raw`remote\..+\.(uploadpack|receivepack)`,
     String.raw`protocol\.(.+\.)?allow`,

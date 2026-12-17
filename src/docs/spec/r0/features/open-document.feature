@@ -22,14 +22,15 @@ Feature: Open a document
     And the editor shows a heading "Getting started" of level 1
     And the editor shows an editable paragraph "Install the tool first. Then start it."
 
+  # Since R1 a simple list is editable (C-10); a checklist stays read-only.
   @REQ-002
   Scenario: Unsupported blocks are shown read-only
     Given the document "index.adoc" contains:
       """
       Intro text.
 
-      * first item
-      * second item
+      * [x] first item
+      * [ ] second item
 
       [source,java]
       ----
@@ -41,21 +42,33 @@ Feature: Open a document
     And the editor shows 2 read-only blocks labelled "not editable yet"
     And the read-only blocks show their source text unchanged in a monospace box
 
-  @REQ-002
-  Scenario Outline: Paragraphs with inline markup are read-only
+  # Rewritten by R1 (#28, VR-14): supported formatting and inline atoms are editable.
+  @REQ-002 @VR-14
+  Scenario Outline: Paragraphs with formatting the editor reads are editable
+    Given the document "index.adoc" contains the paragraph "<paragraph>"
+    When the writer opens "index.adoc"
+    Then the paragraph is shown editable as "<shown>"
+
+    Examples:
+      | paragraph                          | shown                              |
+      | This is *important*.               | This is important.                 |
+      | Use the `run` command.             | Use the run command.               |
+      | See https://example.org for more.  | See https://example.org for more.  |
+      | The value is {version}.            | The value is {version}.            |
+      | See <<intro>>.                     | See <<intro>>.                     |
+      | A footnote.footnote:[Details]      | A footnote.footnote:[Details]      |
+
+  @REQ-002 @VR-14
+  Scenario Outline: Paragraphs with other inline markup are read-only
     Given the document "index.adoc" contains the paragraph "<paragraph>"
     When the writer opens "index.adoc"
     Then the paragraph is shown read-only
 
     Examples:
       | paragraph                          |
-      | This is *important*.               |
-      | Use the `run` command.             |
-      | See https://example.org for more.  |
       | Mail me at writer@example.org.     |
-      | The value is {version}.            |
-      | See <<intro>>.                     |
-      | A footnote.footnote:[Details]      |
+      | E = mc^2^ and #marked#             |
+      | A lone * star                      |
 
   @REQ-001
   Scenario: Two-line section titles are shown as headings
@@ -141,6 +154,8 @@ Feature: Open a document
     When the writer opens "index.adoc"
     Then the editor shows only the paragraph "Visible text."
 
+  # Replaced in R1 by structure-text.feature, "Only a document that shows nothing but its title
+  # shows the hint M-04" (R1 01-scope.adoc narrows REQ-006).
   @REQ-006
   Scenario: A document without plain paragraphs is read-only
     Given the document "index.adoc" contains only a table

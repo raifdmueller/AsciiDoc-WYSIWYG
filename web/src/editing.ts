@@ -1,57 +1,172 @@
 /**
- * Editing rules of R0 (ADR-004): one transaction guard enforces what the writer may change,
- * whatever the input path (keyboard, paste, drop, IME). Only the text inside paragraphs may change.
+ * Editing rules (ADR-004, ADR-007): one transaction guard enforces what the writer may change,
+ * whatever the input path (keyboard, paste, drop, IME). Paragraphs may change, split, join, appear
+ * and vanish; every other block stays unchanged and in its place (BR-17, REQ-050).
  */
-import { baseKeymap } from "prosemirror-commands";
+import { baseKeymap, chainCommands, toggleMark } from "prosemirror-commands";
+import { GapCursor, gapCursor } from "prosemirror-gapcursor";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import type { Node as PMNode } from "prosemirror-model";
-import { type Command, type EditorState, Plugin, TextSelection } from "prosemirror-state";
+import { Fragment, type Mark, type Node as PMNode, Slice } from "prosemirror-model";
+import {
+  type Command,
+  type EditorState,
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+} from "prosemirror-state";
+import { Decoration, DecorationSet } from "prosemirror-view";
+import {
+  backspaceAtItemStart,
+  enterInEmptyItem,
+  indentItem,
+  isSeparator,
+  listRules,
+  outdentItem,
+} from "./lists.ts";
+import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
+import { refusedInLinkText } from "./model/inline.ts";
 
 export type HintSink = (hint: MessageId) => void;
 
-export function editingPlugins(opts: { onHint: HintSink }): Plugin[] {
-  const enter = refuseEnter(opts.onHint);
+/** BR-28: undo and redo cover the last 200 edits. */
+export const UNDO_DEPTH = 200;
+/** REQ-083: the largest paste, in UTF-8 bytes and in lines. */
+export const PASTE_MAX_BYTES = 1024 * 1024;
+export const PASTE_MAX_LINES = 5000;
+/** REQ-053: the placeholder of an empty paragraph. */
+export const EMPTY_PLACEHOLDER = "Empty paragraphs are not saved.";
+
+export interface EditingOptions {
+  onHint: HintSink;
+  /** The key of the next new paragraph (BR-28). */
+  nextKey: number;
+  /** Ctrl+K: the link dialog opens (REQ-059); main.ts shows it. */
+  onLink?: () => void;
+}
+
+export function editingPlugins(opts: EditingOptions): Plugin[] {
+  const enter = chainCommands(refuseOutside(opts.onHint), enterInEmptyItem, splitParagraph);
+  const backward = chainCommands(
+    deleteAtom("backward"),
+    backspaceAtItemStart,
+    joinParagraphs("backward"),
+  );
+  const forward = chainCommands(deleteAtom("forward"), joinParagraphs("forward"));
+  const nothing: Command = () => true;
   return [
-    history(),
+    history({ depth: UNDO_DEPTH }),
     keymap({
       "Enter": enter,
+      // R1 creates no hard line breaks: Shift+Enter is Enter (keyboard map).
       "Shift-Enter": enter,
       "Mod-Enter": enter,
-      "Backspace": guardBoundaryKey("backward"),
-      "Mod-Backspace": guardBoundaryKey("backward"),
-      "Shift-Backspace": guardBoundaryKey("backward"),
-      "Delete": guardBoundaryKey("forward"),
-      "Mod-Delete": guardBoundaryKey("forward"),
+      "Backspace": backward,
+      "Mod-Backspace": backward,
+      "Shift-Backspace": backward,
+      "Delete": forward,
+      "Mod-Delete": forward,
+      // REQ-065: in a list item; elsewhere the browser keeps the keys.
+      "Tab": indentItem,
+      "Shift-Tab": outdentItem,
+      // REQ-058, REQ-088: formatting; the browser's own formatting would bypass the model.
+      "Mod-b": toggleFormat("strong"),
+      "Mod-i": toggleFormat("emphasis"),
+      "Shift-Mod-m": toggleFormat("monospace"),
+      "Mod-u": nothing,
+      // REQ-088: Link and Open (#34) are the editor's; the browser's own action never runs.
+      "Mod-k": () => {
+        opts.onLink?.();
+        return true;
+      },
+      "Mod-o": nothing,
       "Mod-z": undo,
       "Mod-y": redo,
       "Shift-Mod-z": redo,
     }),
     keymap(baseKeymap),
+    gapCursor(),
+    gapRules(),
+    uniqueKeys(opts.nextKey),
+    listRules(),
     transactionGuard(opts.onHint),
-    inputOutsideParagraph(opts.onHint),
-    plainTextInput(),
+    inputOutsideParagraphs(opts.onHint),
+    linkTextInput(opts.onHint),
+    plainTextInput(opts.onHint),
+    placeholder(),
   ];
 }
 
+const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
+const isHeading = (node: PMNode | null | undefined) => node?.type.name === "heading";
+/** A block with text the writer edits: a paragraph, an editable heading or a list item. */
+
 /**
- * REQ-004: stops typing and deleting before the browser changes the DOM when the selection is
- * not inside one paragraph. Browsers apply typed text to the DOM first; a transaction rejected
- * afterwards would leave the typed text on screen.
+ * REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable and not
+ * link text (BR-22).
  */
-export function inputOutsideParagraph(onHint: HintSink): Plugin {
+export function toggleFormat(mark: "strong" | "emphasis" | "monospace"): Command {
+  return (state, dispatch) => {
+    if (!formattable(state)) return true;
+    return toggleMark(state.schema.marks[mark])(state, dispatch);
+  };
+}
+
+/** REQ-058, REQ-077, BR-22: Bold, Italic and Monospace apply here. */
+export function formattable(state: EditorState): boolean {
+  return selectionEditable(state) && state.selection.$from.parent.inlineContent &&
+    !touchesLink(state);
+}
+
+/** A link with its own text, or a bare web address that is its own text (editor-view.ts). */
+export const isLinkMark = (mark: Mark) => mark.type.name === "link" || mark.type.name === "url";
+
+/**
+ * BR-22: the text typed at the cursor would be link text, or the selection holds link text.
+ */
+export function touchesLink(state: EditorState): boolean {
+  const { empty, $from, from, to } = state.selection;
+  if (empty) return (state.storedMarks ?? $from.marks()).some(isLinkMark);
+  let link = false;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (node.isInline && node.marks.some(isLinkMark)) link = true;
+  });
+  return link;
+}
+
+/** REQ-059: typed or pasted text with a VR-13 character never becomes link text (M-16). */
+function linkTextInput(onHint: HintSink): Plugin {
+  return new Plugin({
+    props: {
+      handleTextInput(view, _from, _to, text) {
+        if (!touchesLink(view.state) || !refusedInLinkText(text)) return false;
+        onHint("M-16");
+        return true;
+      },
+    },
+  });
+}
+
+/**
+ * REQ-050: stops typing and deleting before the browser changes the DOM when the selection touches
+ * another block. Browsers apply typed text to the DOM first; a transaction rejected afterwards would
+ * leave the typed text on screen.
+ */
+export function inputOutsideParagraphs(onHint: HintSink): Plugin {
   const refuse = () => {
     onHint("M-05");
     return true;
   };
   return new Plugin({
     props: {
-      handleKeyPress: (view) => !selectionInOneParagraph(view.state) && refuse(),
+      handleKeyPress: (view) => !selectionEditable(view.state) && refuse(),
       handleDOMEvents: {
         beforeinput: (view, event) => {
           const type = (event as InputEvent).inputType;
-          if (selectionInOneParagraph(view.state) || !/^(insert|delete)/.test(type)) return false;
+          if (selectionEditable(view.state) || !/^(insert|delete)/.test(type)) return false;
           event.preventDefault();
           return refuse();
         },
@@ -60,77 +175,391 @@ export function inputOutsideParagraph(onHint: HintSink): Plugin {
   });
 }
 
-export function selectionInOneParagraph(state: EditorState): boolean {
-  const sel = state.selection;
-  return sel instanceof TextSelection && sel.$from.sameParent(sel.$to) &&
-    sel.$from.parent.type.name === "paragraph";
-}
-
-/** REQ-004, BR-03: rejects every transaction that changes anything but paragraph text. */
+/**
+ * BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block;
+ * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
+ * skip a level where none did.
+ */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
     filterTransaction(tr, state) {
-      if (!tr.docChanged || onlyParagraphTextChanged(state.doc, tr.doc)) return true;
+      if (!tr.docChanged) return true;
+      const before = state.doc;
+      const after = tr.doc;
+      const span = changedSpan(before, after);
+      if (
+        fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after, span) &&
+        !breaksSectionSequence(before, after, span)
+      ) {
+        return true;
+      }
       onHint("M-05");
       return false;
     },
   });
 }
 
-function onlyParagraphTextChanged(before: PMNode, after: PMNode): boolean {
-  if (before.childCount !== after.childCount) return false;
-  for (let i = 0; i < before.childCount; i++) {
-    const a = before.child(i);
-    const b = after.child(i);
-    if (a.type !== b.type || a.attrs.blockId !== b.attrs.blockId) return false;
-    if (a.type.name !== "paragraph" && !a.eq(b)) return false;
+/** BR-18, REQ-057: every heading with metadata is still a heading with text, at a level it may have. */
+export function headingsWithMetadataKept(
+  before: PMNode,
+  after: PMNode,
+  span = changedSpan(before, after),
+): boolean {
+  const kept = new Map<number, PMNode>();
+  for (let i = span.start; i < span.afterEnd; i++) {
+    const node = after.child(i);
+    if (node.type.name === "heading" && node.attrs.blockId !== null) {
+      kept.set(node.attrs.blockId, node);
+    }
+  }
+  for (let i = span.start; i < span.beforeEnd; i++) {
+    const node = before.child(i);
+    if (node.type.name !== "heading" || node.attrs.style === "all") continue;
+    const now = kept.get(node.attrs.blockId);
+    if (now === undefined || now.content.size === 0) return false;
+    if (node.attrs.style === "none" && now.attrs.level !== node.attrs.level) return false;
   }
   return true;
 }
 
-/** REQ-005: Enter never splits a paragraph. */
-export function refuseEnter(onHint: HintSink): Command {
-  return () => {
-    onHint("M-06");
+/** A heading Asciidoctor will see: an emptied heading is not written (BR-16), so it does not count. */
+export const isSectionHeading = (node: PMNode) =>
+  (node.type.name === "heading" && node.content.size > 0) || node.type.name === "fixedHeading";
+
+/**
+ * BR-24: the headings from block `from` to `to`, and the first heading after `to`, whose level is
+ * more than one deeper than the heading before them (the document title, which comes first, is
+ * level 0), by their key and level.
+ */
+function sectionBreaks(doc: PMNode, from: number, to: number): Set<string> {
+  let previous = 0;
+  for (let i = from - 1; i >= 0; i--) {
+    if (isSectionHeading(doc.child(i))) {
+      previous = doc.child(i).attrs.level;
+      break;
+    }
+  }
+  const breaks = new Set<string>();
+  for (let i = from; i < doc.childCount; i++) {
+    const node = doc.child(i);
+    if (!isSectionHeading(node)) continue;
+    if (node.attrs.level > previous + 1) breaks.add(`${node.attrs.blockId}:${node.attrs.level}`);
+    previous = node.attrs.level;
+    // Past the changed blocks, only the first heading can change: its previous level is new.
+    if (i >= to) break;
+  }
+  return breaks;
+}
+
+/** BR-24: `after` has a heading that skips a level which did not skip it in `before`. */
+export function breaksSectionSequence(
+  before: PMNode,
+  after: PMNode,
+  span = changedSpan(before, after),
+): boolean {
+  const old = sectionBreaks(before, span.start, span.beforeEnd);
+  return [...sectionBreaks(after, span.start, span.afterEnd)].some((b) => !old.has(b));
+}
+
+/**
+ * The blocks other than paragraphs, editable headings, list items and list separators are the same,
+ * in the same order. Separators come and go with the lists around them (BR-25).
+ */
+export function fixedBlocksKept(before: PMNode, after: PMNode): boolean {
+  const free = (node: PMNode) => isText(node) || isSeparator(node);
+  let j = 0;
+  const nextFixed = () => {
+    while (j < after.childCount && free(after.child(j))) j++;
+    return j < after.childCount ? after.child(j++) : null;
+  };
+  for (let i = 0; i < before.childCount; i++) {
+    const a = before.child(i);
+    if (free(a)) continue;
+    const b = nextFixed();
+    if (b === null || (a !== b && !a.eq(b))) return false;
+  }
+  return nextFixed() === null;
+}
+
+/** REQ-050: Enter on a selection that touches another block changes nothing and says why. */
+export function refuseOutside(onHint: HintSink): Command {
+  return (state) => {
+    if (selectionEditable(state)) return false;
+    if (state.selection instanceof TextSelection) onHint("M-05");
     return true;
   };
 }
 
-/** REQ-044: Backspace at the start and Delete at the end of a paragraph do nothing. */
-export function guardBoundaryKey(direction: "backward" | "forward"): Command {
-  return (state: EditorState) => {
+/**
+ * REQ-048, REQ-064, BR-16: Enter splits the paragraph, heading or list item at the cursor and drops
+ * the whitespace at the cut; at its end the new part is an empty block. The part after the cut of a
+ * heading is a paragraph; that of an item an item at the same level. At the start of a non-empty
+ * block, an empty paragraph, or an empty item for an item, goes before it instead.
+ */
+export const splitParagraph: Command = (state, dispatch) => {
+  const sel = state.selection;
+  if (!(sel instanceof TextSelection)) return true;
+  const { $from } = sel;
+  if (sel.empty && $from.parentOffset === 0 && $from.parent.content.size > 0) {
+    const { item, paragraph } = state.schema.nodes;
+    const parent = $from.parent;
+    const node = parent.type === item
+      ? item.create({ list: parent.attrs.list, level: parent.attrs.level })
+      : paragraph.create();
+    dispatch?.(state.tr.insert($from.before(), node));
+    return true;
+  }
+  if (!dispatch) return true;
+  const tr = state.tr.deleteSelection();
+  const $cut = tr.selection.$from;
+  const start = $cut.start();
+  // An inline atom counts as one character that is no whitespace.
+  const text = $cut.parent.textBetween(0, $cut.parent.content.size, undefined, "\ufffc");
+  let from = $cut.parentOffset;
+  let to = from;
+  while (from > 0 && /\s/.test(text[from - 1])) from--;
+  while (to < text.length && /\s/.test(text[to])) to++;
+  const heading = $cut.parent.type.name === "heading";
+  tr.delete(start + from, start + to).split(
+    start + from,
+    1,
+    heading ? [{ type: state.schema.nodes.paragraph }] : undefined,
+  );
+  dispatch(tr.setSelection(TextSelection.create(tr.doc, start + from + 2)).scrollIntoView());
+  return true;
+};
+
+/** REQ-061: Backspace directly after an inline atom and Delete directly before it remove it whole. */
+export function deleteAtom(direction: "backward" | "forward"): Command {
+  return (state, dispatch) => {
     const { empty, $from } = state.selection;
-    if (!empty || $from.parent.type.name !== "paragraph") return false;
-    return direction === "backward"
-      ? $from.parentOffset === 0
-      : $from.parentOffset === $from.parent.content.size;
+    if (!empty || !isText($from.parent)) return false;
+    const node = direction === "backward" ? $from.nodeBefore : $from.nodeAfter;
+    if (node?.type.name !== "atom") return false;
+    const from = direction === "backward" ? $from.pos - node.nodeSize : $from.pos;
+    dispatch?.(state.tr.delete(from, from + node.nodeSize).scrollIntoView());
+    return true;
   };
 }
 
 /**
- * REQ-008, REQ-009: paste inserts plain text with line breaks as spaces; drops are ignored.
- * Handled at the DOM event, before ProseMirror would parse clipboard HTML (which may carry inline
- * styles that the CSP blocks).
+ * REQ-049, BR-16, BR-17: Backspace at the start and Delete at the end of a paragraph or heading
+ * join it with the paragraph or heading next to it, into the first of the two; the joined text
+ * reads with one space at the join. Next to any other block, hidden ones included, nothing happens.
+ * The transaction guard refuses a join that removes a heading with metadata or breaks BR-24.
  */
-/**
- * REQ-008: pasted text as one line. Line and page breaks of any kind become a space; other control
- * characters are dropped, because a lone carriage return would change the line ending (BR-13).
- */
-export function pastedText(raw: string): string {
-  return raw
-    .replace(/\s*[\r\n\v\f\u0085\u2028\u2029]+\s*/g, " ")
-    // deno-lint-ignore no-control-regex
-    .replace(/[\u0000-\u0008\u000e-\u001f\u007f]/g, "");
+export function joinParagraphs(direction: "backward" | "forward"): Command {
+  return (state, dispatch) => {
+    const sel = state.selection;
+    if (!(sel instanceof TextSelection) || !sel.empty || !isText(sel.$from.parent)) {
+      return false;
+    }
+    const { $from } = sel;
+    const backward = direction === "backward";
+    if ($from.parentOffset !== (backward ? 0 : $from.parent.content.size)) return false;
+    const index = $from.index(0) + (backward ? -1 : 1);
+    const other = state.doc.maybeChild(index);
+    if (!isText(other)) return true;
+    if (dispatch) {
+      const [first, second] = backward ? [other!, $from.parent] : [$from.parent, other!];
+      const boundary = backward ? $from.before() : $from.after();
+      const space = first.content.size > 0 && second.content.size > 0 &&
+        !/\s$/.test(first.textContent) && !/^\s/.test(second.textContent);
+      const tr = state.tr.join(boundary);
+      if (space) tr.insert(boundary - 1, state.schema.text(" "));
+      tr.setSelection(TextSelection.create(tr.doc, boundary - 1)).scrollIntoView();
+      dispatch(tr);
+    }
+    return true;
+  };
 }
 
-function plainTextInput(): Plugin {
+/**
+ * REQ-051: where the gap cursor may stand. A new paragraph goes directly before the next shown
+ * block, after any hidden blocks, and never before an attached block or the header.
+ */
+export function gapAllowed(doc: PMNode, pos: number): boolean {
+  const after = doc.maybeChild(doc.resolve(pos).index(0));
+  if (after === null || after === undefined) return true;
+  return after.type.name !== "hidden" && after.attrs.attached !== true;
+}
+
+const shown = (node: PMNode) => node.type.name !== "hidden";
+
+/** The selection near `pos` that is no forbidden gap and no hidden block, moving in `dir`. */
+function settle(doc: PMNode, pos: number, dir: 1 | -1): Selection {
+  let index = doc.resolve(pos).index(0);
+  if (dir < 0) index--;
+  while (index >= 0 && index < doc.childCount && !shown(doc.child(index))) index += dir;
+  if (index < 0 || index >= doc.childCount) {
+    const end = dir < 0 ? 0 : doc.content.size;
+    return gapAllowed(doc, end) && dir > 0
+      ? new GapCursor(doc.resolve(end))
+      : Selection.near(doc.resolve(end), -dir);
+  }
+  let start = 0;
+  for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
+  const node = doc.child(index);
+  if (isText(node)) {
+    return TextSelection.create(doc, dir > 0 ? start + 1 : start + node.nodeSize - 1);
+  }
+  return NodeSelection.create(doc, start);
+}
+
+/** REQ-051: a gap cursor at a forbidden place or a selected hidden block moves on to a shown block. */
+export function gapRules(): Plugin {
+  return new Plugin({
+    appendTransaction(_trs, old, state) {
+      const sel = state.selection;
+      const hidden = sel instanceof NodeSelection && !shown(sel.node);
+      if (!hidden && !(sel instanceof GapCursor && !gapAllowed(state.doc, sel.from))) return null;
+      const dir = sel.from <= old.selection.from ? -1 : 1;
+      return state.tr.setSelection(settle(state.doc, hidden ? sel.to : sel.from, dir));
+    },
+    props: {
+      // REQ-051: typing at a gap cursor creates a paragraph with the typed character, at the key
+      // down instead of the browser's own input. Made in one step with the text, or left to the
+      // browser, WebKit or Chromium put the next characters before the first one.
+      handleKeyDown(view, event) {
+        const sel = view.state.selection;
+        if (!(sel instanceof GapCursor) || event.key.length !== 1) return false;
+        if (event.ctrlKey || event.metaKey || event.altKey) return false;
+        // Two steps: the gap cursor's hidden selection ends before the text arrives.
+        view.dispatch(paragraphAtGap(view.state));
+        view.dispatch(view.state.tr.insertText(event.key));
+        return true;
+      },
+      // Text that arrives without a key down (input methods, tests) at a gap cursor.
+      handleTextInput(view, from, to, text) {
+        const sel = view.state.selection;
+        if (!(sel instanceof GapCursor) || from !== to || from !== sel.from) return false;
+        const tr = paragraphAtGap(view.state);
+        view.dispatch(tr.insertText(text));
+        return true;
+      },
+    },
+  });
+}
+
+/** REQ-051: an empty paragraph at the gap cursor, the caret in it. */
+export function paragraphAtGap(state: EditorState) {
+  const at = state.selection.from;
+  const tr = state.tr.insert(at, state.schema.nodes.paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView();
+}
+
+/** BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one. */
+export function uniqueKeys(firstFree: number): Plugin {
+  const key = new PluginKey<number>("uniqueKeys");
+  return new Plugin({
+    key,
+    state: { init: () => firstFree, apply: (tr, next) => tr.getMeta(key) ?? next },
+    appendTransaction(trs, _old, state) {
+      if (!trs.some((tr) => tr.docChanged)) return null;
+      const seen = new Set<number>();
+      let next = key.getState(state)!;
+      const tr = state.tr;
+      let pos = 0;
+      state.doc.forEach((node) => {
+        const id = node.attrs.blockId as number | null;
+        const own = isText(node) || node.attrs.separator === "added";
+        if (own && (id === null || seen.has(id))) {
+          tr.setNodeAttribute(pos, "blockId", next++);
+        } else if (id !== null) seen.add(id);
+        pos += node.nodeSize;
+      });
+      return tr.docChanged ? tr.setMeta(key, next) : null;
+    },
+  });
+}
+
+/** REQ-053: an empty paragraph shows the placeholder. */
+function placeholder(): Plugin {
+  return new Plugin({
+    props: {
+      decorations(state) {
+        const marks: Decoration[] = [];
+        let pos = 0;
+        state.doc.forEach((node) => {
+          if (isParagraph(node) && node.content.size === 0) {
+            marks.push(
+              Decoration.node(pos, pos + node.nodeSize, {
+                class: "empty",
+                "data-placeholder": EMPTY_PLACEHOLDER,
+              }),
+            );
+          }
+          pos += node.nodeSize;
+        });
+        return marks.length === 0 ? null : DecorationSet.create(state.doc, marks);
+      },
+    },
+  });
+}
+
+/**
+ * REQ-052: pasted text as lines. `\r\n`, `\r`, U+0085, U+2028, U+2029, vertical tab and form feed
+ * break lines; other control characters and the bidirectional controls of VR-13 vanish, because a
+ * lone carriage return would change the line ending (BR-13) and bidi controls hide text.
+ */
+export function pastedLines(raw: string): string[] {
+  return raw
+    .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, "\n")
+    // deno-lint-ignore no-control-regex
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g, "")
+    .split("\n");
+}
+
+/** REQ-083: a paste over 1 MiB or 5,000 lines is refused. */
+export function pasteTooLarge(raw: string): boolean {
+  if (raw.length > PASTE_MAX_BYTES || new TextEncoder().encode(raw).length > PASTE_MAX_BYTES) {
+    return true;
+  }
+  const lines = pastedLines(raw);
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines.length > PASTE_MAX_LINES;
+}
+
+/**
+ * REQ-052: the first line goes at the cursor, each further non-empty line becomes a paragraph, and
+ * the text after the cursor follows the last line. In a heading or in link text the lines are joined
+ * with spaces.
+ */
+export function pasteText(state: EditorState, raw: string) {
+  const lines = pastedLines(raw);
+  const oneLine = touchesLink(state) || isHeading(state.selection.$from.parent);
+  const [first, ...rest] = oneLine ? [lines.join(" ")] : lines;
+  const further = rest.filter((line) => line.trim() !== "");
+  if (further.length === 0) return first === "" ? null : state.tr.insertText(first);
+  const { paragraph } = state.schema.nodes;
+  const node = (text: string) =>
+    paragraph.create(null, text === "" ? null : state.schema.text(text));
+  const slice = new Slice(Fragment.from([node(first), ...further.map(node)]), 1, 1);
+  return state.tr.replaceSelection(slice);
+}
+
+/** REQ-052, REQ-083, REQ-009: paste inserts plain text as paragraphs; drops are ignored. */
+function plainTextInput(onHint: HintSink): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
         paste: (view, event) => {
           event.preventDefault();
-          const text = pastedText(event.clipboardData?.getData("text/plain") ?? "");
-          if (text !== "") view.dispatch(view.state.tr.insertText(text));
+          const raw = event.clipboardData?.getData("text/plain") ?? "";
+          if (pasteTooLarge(raw)) {
+            onHint("M-21");
+            return true;
+          }
+          if (!selectionEditable(view.state)) {
+            onHint("M-05");
+            return true;
+          }
+          if (touchesLink(view.state) && refusedInLinkText(raw)) {
+            onHint("M-16");
+            return true;
+          }
+          const tr = pasteText(view.state, raw);
+          if (tr !== null) view.dispatch(tr.scrollIntoView());
           return true;
         },
         drop: (_view, event) => {

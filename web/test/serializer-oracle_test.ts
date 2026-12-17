@@ -4,6 +4,7 @@ import { assertEquals } from "@std/assert";
 import { classify } from "../src/model/classifier.ts";
 import { writeBack } from "../src/model/serializer.ts";
 import { disagreements, renderedParagraphs } from "./oracle.ts";
+import { textEdits } from "./runs.ts";
 
 const SOURCE = "Before.\n\nAlpha beta gamma.\nDelta epsilon.\nZeta eta.\n\nAfter.\n";
 const OLD = "Alpha beta gamma. Delta epsilon. Zeta eta.";
@@ -14,7 +15,8 @@ const normalise = (text: string) => text.split(/[ \t]+/).filter(Boolean).join(" 
 function problems(typed: string): string[] {
   const blocks = classify(SOURCE);
   const id = blocks.findIndex((b) => b.kind === "paragraph" && b.text === OLD);
-  const written = writeBack(SOURCE, blocks, new Map([[id, typed]]));
+  const written = writeBack(SOURCE, blocks, textEdits([[id, typed]]));
+  if (written === null) return [`${JSON.stringify(typed)}: the writer refuses it`];
   const want = normalise(typed);
   const found: string[] = [];
   const rendered = renderedParagraphs(written);
@@ -24,7 +26,7 @@ function problems(typed: string): string[] {
   const reread = classify(written).filter((b) => b.kind === "paragraph");
   const middle = reread[1];
   if (
-    reread.length !== 3 || middle.kind !== "paragraph" || !middle.plain ||
+    reread.length !== 3 || middle.kind !== "paragraph" || middle.content === null ||
     normalise(middle.text) !== want
   ) {
     found.push(`rereads ${JSON.stringify(reread.map((b) => b.kind === "paragraph" && b.text))}`);

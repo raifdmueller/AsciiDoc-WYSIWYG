@@ -1,5 +1,11 @@
 // In-memory DocumentStore for Session tests (Chicago style).
-import type { Connection, DocumentStore, LoadOutcome, SaveOutcome } from "../src/document-store.ts";
+import type {
+  Connection,
+  DocumentStore,
+  ListOutcome,
+  LoadOutcome,
+  SaveOutcome,
+} from "../src/document-store.ts";
 
 export class FakeStore implements DocumentStore {
   connection: Connection = { ok: true, projectName: "docs", mode: "wiki" };
@@ -25,6 +31,10 @@ export class FakeStore implements DocumentStore {
       ok: true,
       document: { path, content, revision: "sha256:" + "0".repeat(64) },
     });
+  }
+
+  list(): Promise<ListOutcome> {
+    return Promise.resolve({ ok: true, paths: [...this.files.keys()].sort(), truncated: false });
   }
 
   async save(path: string, baseRevision: string, content: string): Promise<SaveOutcome> {

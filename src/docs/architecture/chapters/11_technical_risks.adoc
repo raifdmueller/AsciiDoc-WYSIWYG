@@ -3,6 +3,8 @@
 
 == Risks
 
+Risks that come from AsciiDoc itself, and the goals they put out of reach, are collected in the link:../../reports/asciidoc-limits.adoc[report on AsciiDoc's limits].
+
 [cols="1,4,1,1,4"]
 |===
 |ID |Risk |Probability |Impact |Mitigation
@@ -11,7 +13,7 @@
 |IME composition (Chinese, Japanese), mobile browsers and screen readers were not tested in spike S-2. The transaction guard may reject composition steps.
 |medium
 |high
-|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004).
+|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004). R1 adds link:../test/charter-r1-structure.adoc[test charter R1] for splits, formatting, links, lists, the folder tree and the merge.
 
 |R-02
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
@@ -95,7 +97,7 @@
 |The merge (SUC-08) has no spike evidence. A wrong merge could lose, duplicate or misplace a block, and ambiguous blank lines make line differences depend on the algorithm (R1 specification review A-04, F-08, S-05).
 |medium
 |high
-|The writer sees and saves every merged text (OQ-R1-2); Myers differences with a fixed tie rule; a post-check that compares the whole block sequence; a property test over corpus pairs is the first task of the merge story. Until it is green, the merge stays off and R0's conflict applies.
+|The writer sees and saves every merged text (OQ-R1-2); Myers differences with a fixed tie rule; a post-check that compares the whole block sequence. The property test over corpus pairs is green: 0 lost, duplicated or reordered blocks, 668 of 669 pairs merged (#18).
 
 |R-16
 |R1 adds write-back, self-check and alignment to every keystroke. On large documents the tab may become slow or freeze (A-06, F-21, S-06).
@@ -107,7 +109,7 @@
 |Section IDs (BR-29) are derived in the browser without Asciidoctor. An ID that differs from Asciidoctor's silently breaks cross references, also from other documents (A-07, F-16).
 |medium
 |medium
-|VR-16 derives only certain IDs and makes other headings read-only; a corpus test compares every certain ID with Asciidoctor.js. R4 (includes, attributes) must revisit VR-16.
+|VR-16 derives only certain IDs and makes other headings read-only; a corpus test compares every certain ID with Asciidoctor.js (#32: 1,804 certain IDs agree, 411 headings stay read-only). R4 (includes, attributes) must revisit VR-16.
 
 |R-18
 |The editor's own reader checks the canonical writer's output, so a reader bug can approve its own mistake (A-13).
@@ -119,7 +121,55 @@
 |Browser storage holds about 5 MB per origin. Large drafts or several drafts do not fit, and drafts of an older revision cannot be merged (S-03, A-05).
 |medium
 |medium
-|BR-30 and M-20 keep the writer on a document whose draft could not be stored; outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
+|BR-30 and M-20 keep the writer on a document whose draft could not be stored (built in #34; `DraftStore.save` reports a refused write, and a browser test fills the storage); outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
+
+|R-20
+|The classifier's block ranges can cut a structure that Asciidoctor reads as one. Found in #29 by the corpus oracle: a list item with a continuation `+` and block attributes ended at the attributes, and its delimited block became a block of its own. A paragraph inserted between them moved into the list item.
+|medium
+|high
+|REQ-051 and the writer allow no new paragraph between two blocks that touch (BR-17). The corpus simulation of structural edits checks one edit kind per file against Asciidoctor.js on every pull request. Since #33 the classifier reads a list with attached blocks, and every list Asciidoctor may still continue, as one read-only block, and carries that state to the next block (C-10).
+
+|R-21
+|WebKit misses QS-16 in 1 MiB documents: in CI on Linux 106 to 201 ms median and 248 to 500 ms 99th percentile per keystroke. Safari writers may find large documents sluggish.
+|medium
+|medium
+|CI measures and reports WebKit on every pull request; Safari is checked by hand with the test charter (decision 2026-12-16). Documents of usual size stay far below 1 MiB. A virtualized editor document is the fallback if Safari proves too slow.
+
+|R-22
+|A heading that appears or disappears renumbers the later headings of the same title (`_output_2` becomes `_output_3`). Cross references to them then point elsewhere, without a warning. BR-29 covers only headings whose own text changes. Found in #32 by the corpus simulation: 3 of 1,204 random heading edits.
+|low
+|low
+|Decided 2026-12-17 (#38): every loaded heading keeps its ID; the editor writes the anchor line of BR-29 above a heading whose number would change, and refuses the edit where that cannot help (read-only heading, or an earlier heading would take the ID). The corpus simulation fails on any ID change. What remains: a writer who types a repeated title into a new heading before an existing one gets M-19 at the last letter.
+
+|R-23
+|List items are flat paragraphs with a kind and a level, not `ul`, `ol` and `li` elements (ADR-007, #33). Screen readers therefore do not announce a list, its length or an item's level; markers and indentation exist only in CSS.
+|high
+|medium
+|Before the R1 usability test (#40): give each item `role="listitem"` with `aria-level` and a `role="list"` owner per run of items, or render real list elements from the flat model. The writer and the edit model stay flat. Checked by hand in step 7 of the R1 test charter.
+
+|R-24
+|A list edit next to a read-only list is refused: a paragraph that becomes an item right after it, or a Delete that joins a heading into the last item before it, would continue that list (asciidoc-limits AL-10). The corpus simulation refuses 32 of 1,923 list edits for this reason. Writers may find the refusal arbitrary.
+|medium
+|low
+|The editor shows M-19, and the document stays as it was. Inserting a `//-` comment before the new item would allow most of these edits; the editor does that today only between two editable lists of different kinds.
+
+|R-25
+|Merging a 2 MiB document takes about 3 s on a developer machine, almost all of it in four whole-document reads by the classifier. The text is read-only with "Saving…" meanwhile; a slow browser may appear frozen (#18).
+|low
+|medium
+|Large documents rarely meet a conflict with `latest`. Reusing held blocks, region reads or a Web Worker would shorten it (#39).
+
+|R-26
+|A hostile document stalls the tab. *Materialised* in the R1 epic review: two regular expressions took quadratic time on long lines (`P.MACRO`, the explicit-ID scan), and a merge of about 125,000 lines overflowed the stack.
+|medium
+|medium
+|Both regular expressions bounded, the merge copies in loops; `hostile-text_test.ts` opens hostile documents within a time budget, `merge_test.ts` merges 70,000 paragraphs. New patterns get a case there. A Web Worker would keep the tab responsive (#53).
+
+|R-27
+|The deny-list of unsafe Git settings misses a key that runs a program. *Materialised* in the R1 epic review: `gpg.ssh.defaultKeyCommand` and `trailer.*.command` passed the check.
+|medium
+|high
+|Both keys added with tests (REQ-047). Before R3 adds Git commands, Git runs with an allow-list of configuration (#44).
 |===
 
 == Technical debt
@@ -133,7 +183,7 @@
 |Switch to the next Bausteinsicht release.
 
 |TD-02
-|Diagram export and draw.io sync are manual steps; generated files can drift from the model.
+|Diagram export and draw.io sync are manual steps; generated files can drift from the model. It happened in R1: the component diagrams missed the descriptions of #32 to #34 until #35 regenerated them.
 |A CI check runs `export-diagram` and fails on a diff.
 
 |TD-03
@@ -143,4 +193,16 @@
 |TD-04
 |Links between documents break in the HTML build, because docToolchain v4 puts all output files into one directory (docToolchain#1757).
 |Fixed upstream; no change needed here.
+
+|TD-05
+|The self-check (REQ-075) re-read the whole document on every edit, not only the changed region (REQ-082). The corpus suggested about 55 ms per 1 MiB on top of each keystroke (R-16).
+|Repaid in #20: region read-back while typing, whole document before a save; QS-16 measured in CI.
+
+|TD-06
+|`shared/api.ts` is written by hand after the OpenAPI contract; nothing detects drift (ATAM A-08).
+|A contract test compares the DTOs with the YAML (#50).
+
+|TD-07
+|Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
+|Split the region writers into modules and give block kinds a registry before R2 (#49).
 |===

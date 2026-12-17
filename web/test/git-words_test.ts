@@ -1,6 +1,9 @@
 // BR-06, REQ-020: in Wiki mode no visible text contains a Git word.
 import { assertEquals } from "@std/assert";
+import { EMPTY_PLACEHOLDER } from "../src/editing.ts";
+import { ATOM_TOOLTIP } from "../src/editor-view.ts";
 import { MESSAGES } from "../src/messages.ts";
+import { CONTROLS, tooltip } from "../src/toolbar.ts";
 
 const GIT_WORDS = /\b(git|commit|push|pull|branch|merge|rebase|checkout|clone|repository|head)\b/i;
 
@@ -16,7 +19,13 @@ async function fixedLabels(): Promise<string[]> {
   const statuses = [...code.matchAll(/"([A-Z][a-z][^"]*)"/g)].map((m) => m[1]);
   const view = await Deno.readTextFile(new URL("../src/editor-view.ts", import.meta.url));
   const labels = [...view.matchAll(/class: "readonly-label" \}, "([^"]+)"/g)].map((m) => m[1]);
-  return [...body.split("\n"), ...attributes, ...statuses, ...labels].map((t) => t.trim())
+  // Labels and tooltips set from code: toolbar, placeholder, atom tooltip.
+  const set = [
+    ...CONTROLS.flatMap((c) => [tooltip(c, false), tooltip(c, true)]),
+    EMPTY_PLACEHOLDER,
+    ATOM_TOOLTIP,
+  ];
+  return [...body.split("\n"), ...attributes, ...statuses, ...labels, ...set].map((t) => t.trim())
     .filter(Boolean);
 }
 
@@ -30,6 +39,11 @@ Deno.test("save-wiki-mode.feature: No Git words in Wiki mode", async () => {
       "Unsaved changes",
       "not editable yet",
       "Keep a copy of my text",
+      "Bold (Ctrl+B)",
+      "Bulleted list",
+      "Empty paragraphs are not saved.",
+      "Web address",
+      "Remove link",
     ]
   ) {
     assertEquals(labels.includes(expected), true, `label not found by the scan: ${expected}`);

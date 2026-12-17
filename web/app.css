@@ -107,11 +107,24 @@ main {
 .editor .ProseMirror {
   outline: none;
 }
-.editor p.editable:focus-within,
-.editor p.editable:hover {
+/* REQ-082: blocks out of view skip layout and paint, which keeps typing fast in large documents. */
+.editor .ProseMirror > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3em;
+}
+/* UC-05: style containment would scope the list counters to each item; WebKit then shows 0. */
+.editor .ProseMirror > .item[data-list="numbered"] {
+  content-visibility: visible;
+}
+/* QS-16: WebKit puts the caret at the start of a block it has not laid out (editor-view.ts). */
+.editor .ProseMirror > .redrawn {
+  content-visibility: visible;
+}
+.editor .editable:focus-within,
+.editor .editable:hover {
   background: #f6fff8;
 }
-.editor p.editable {
+.editor .editable {
   margin: 0.75rem 0;
   padding: 0.1rem 0.5rem;
   border-left: 3px solid #2da44e;
@@ -135,4 +148,269 @@ main {
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.875rem;
+}
+
+/*
+ * UC-05: list items are flat blocks (editor-view.ts). Markers and indentation follow their list
+ * kind and level; numbers count within a list, which any other block ends, as in Asciidoctor:
+ * arabic, then lower alpha, lower roman, upper alpha and upper roman.
+ */
+.editor .item {
+  position: relative;
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+  padding-left: 2.5rem;
+}
+.editor .item[data-level="1"] {
+  margin-left: 0;
+}
+.editor .item[data-level="2"] {
+  margin-left: 1.5rem;
+}
+.editor .item[data-level="3"] {
+  margin-left: 3rem;
+}
+.editor .item[data-level="4"] {
+  margin-left: 4.5rem;
+}
+.editor .item[data-level="5"] {
+  margin-left: 6rem;
+}
+/* REQ-082: each block contains its paint, so the marker sits inside the item's own box. */
+.editor .item::before {
+  position: absolute;
+  left: 0.5rem;
+  width: 1.75rem;
+  text-align: right;
+  color: #59636e;
+}
+.editor .item[data-list="bulleted"]::before {
+  content: "•";
+}
+.editor .item[data-list="bulleted"][data-level="2"]::before {
+  content: "◦";
+}
+.editor .item[data-list="bulleted"][data-level="3"]::before {
+  content: "▪";
+}
+.editor .item[data-list="bulleted"][data-level="4"]::before,
+.editor .item[data-list="bulleted"][data-level="5"]::before {
+  content: "–";
+}
+.editor :not(.item[data-list="numbered"]) + .item[data-list="numbered"],
+.editor .ProseMirror > .item[data-list="numbered"]:first-child {
+  counter-reset: l1 l2 l3 l4 l5;
+}
+.editor .item[data-list="numbered"][data-level="1"] {
+  counter-increment: l1;
+  counter-reset: l2 l3 l4 l5;
+}
+.editor .item[data-list="numbered"][data-level="2"] {
+  counter-increment: l2;
+  counter-reset: l3 l4 l5;
+}
+.editor .item[data-list="numbered"][data-level="3"] {
+  counter-increment: l3;
+  counter-reset: l4 l5;
+}
+.editor .item[data-list="numbered"][data-level="4"] {
+  counter-increment: l4;
+  counter-reset: l5;
+}
+.editor .item[data-list="numbered"][data-level="5"] {
+  counter-increment: l5;
+}
+.editor .item[data-list="numbered"][data-level="1"]::before {
+  content: counter(l1) ".";
+}
+.editor .item[data-list="numbered"][data-level="2"]::before {
+  content: counter(l2, lower-alpha) ".";
+}
+.editor .item[data-list="numbered"][data-level="3"]::before {
+  content: counter(l3, lower-roman) ".";
+}
+.editor .item[data-list="numbered"][data-level="4"]::before {
+  content: counter(l4, upper-alpha) ".";
+}
+.editor .item[data-list="numbered"][data-level="5"]::before {
+  content: counter(l5, upper-roman) ".";
+}
+
+/* REQ-053: an empty paragraph says that it is not saved. */
+.editor .editable.empty::before {
+  content: attr(data-placeholder);
+  color: #59636e;
+  font-style: italic;
+  pointer-events: none;
+}
+
+/* REQ-051: the cursor between two blocks (prosemirror-gapcursor/style/gapcursor.css). */
+.ProseMirror-gapcursor {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+}
+.ProseMirror-gapcursor:after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid black;
+  animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+}
+@keyframes ProseMirror-cursor-blink {
+  to {
+    visibility: hidden;
+  }
+}
+.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+/* REQ-076: the toolbar. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem 1.5rem;
+  border-bottom: 1px solid #d0d7de;
+  background: #f6f8fa;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.toolbar[hidden] {
+  display: none;
+}
+.toolbar button,
+.toolbar select {
+  font: inherit;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+}
+.toolbar button:not(:disabled):hover {
+  border-color: #d0d7de;
+  background: #fff;
+}
+.toolbar button[aria-pressed="true"] {
+  border-color: #0969da;
+  background: #ddf4ff;
+}
+.toolbar :disabled {
+  color: #8c959f;
+}
+.toolbar-gap {
+  width: 0.75rem;
+}
+
+/* Link dialog (REQ-059) */
+.link-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(32rem, 90vw);
+}
+.link-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.link-dialog label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+.link-dialog label[hidden] {
+  display: none;
+}
+.link-dialog input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+/* UC-06, REQ-068: the folder tree */
+.tree-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(36rem, 90vw);
+}
+.tree-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.tree-dialog label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+.tree-dialog input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+.tree {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+.tree [role="treeitem"] {
+  cursor: pointer;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.tree [role="treeitem"]:focus {
+  outline: 2px solid #0b57d0;
+  outline-offset: -2px;
+}
+.tree [role="treeitem"]:hover {
+  background: #f0f3f6;
+}
+.tree [role="treeitem"][aria-current="page"] {
+  font-weight: 600;
+}
+.tree .twisty {
+  display: inline-block;
+  width: 1rem;
+  color: #59636e;
+}
+.tree .draft-mark {
+  margin-left: 0.5rem;
+  color: #9a6700;
+  font-size: 0.85rem;
+}
+.dialog-buttons {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+/* REQ-081: a link is styled text, never a navigable element; its target is the tooltip. */
+.ProseMirror .link {
+  color: #0b57d0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: text;
+}
+
+/* REQ-061: an inline atom is a read-only piece that keeps its source. */
+.ProseMirror .atom {
+  background: #eef0f3;
+  border: 1px solid #d5d9de;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  color: #59636e;
+  cursor: default;
 }

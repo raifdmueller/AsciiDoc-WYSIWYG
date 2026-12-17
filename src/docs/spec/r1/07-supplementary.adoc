@@ -142,7 +142,7 @@ The Loading state of SM-01 then continues as for a newly opened editor (draft of
 
 |VR-12
 |Link address
-|Matches `+++^https?://[A-Za-z0-9._~:/?#@!&()%,;=-]+$+++` (scheme case-insensitive), at most 2048 characters, with at most one `#`. Characters that Asciidoctor would read as markup or substitute (`+++\ * ` ^ + ' { } $+++`, the vertical bar, spaces and controls) are refused (M-15). The writer (VR-15) percent-encodes `+_+` and `+~+` (`%5F`, `%7E`), which RFC 3986 treats as the same address, so no `+_+` or `+~+` reaches the source. (Review F-04, S-10.)
+|Matches `+++^https?://[A-Za-z0-9._~:/?#@!&()%,;=-]+$+++` (scheme case-insensitive), at most 2048 characters, with at most one `#`. Characters that Asciidoctor would read as markup or substitute (`+++\ * ` ^ + ' { } $+++`, the vertical bar, spaces and controls) are refused (M-15). The link dialog percent-encodes `+_+` and `+~+` (`%5F`, `%7E`), which RFC 3986 treats as the same address, before the target reaches the writer, so no `+_+` or `+~+` reaches the source. It also writes the scheme in lower case. Because Asciidoctor replaces `--`, `...`, `(C)`, `(R)`, `(TM)` and entity references in a target too, the dialog percent-encodes `-` in runs of two or more and `.` in runs of three or more (`%2D`, `%2E`), and refuses `(C)`, `(R)`, `(TM)` and entity references (M-15). The encoded address must still fit in 2048 characters. (Review F-04, S-10; R1 review C-01.)
 
 |VR-13
 |Link text
@@ -150,13 +150,13 @@ The Loading state of SM-01 then continues as for a newly opened editor (draft of
 
 |VR-14
 |Inline reader
-a|Reads the text of a paragraph, heading or list item from left to right. The text passes if every character is read by one of these rules:
+a|Reads the text of a paragraph, heading or list item in Asciidoctor's substitution order: passthroughs first, then strong, monospace and emphasis spans, each unconstrained before constrained, then the remaining text from left to right. The text passes if every character is read by one of these rules:
 
 . *R0 escapes* (VR-11): `pass:[++part++]`, `+{plus}+`, `+{empty}+`.
 . *Inline atoms* (BR-23): `+<<…>>+`; `+{name}+` and `+{name}…[text]+`; the macros `+xref:+`, `+footnote:+`, `+kbd:+`, `+btn:+`, `+menu:+`, `+image:+`, `+pass:+`, `+anchor:+` with a target and a bracketed text on one line; `+[[id]]+`; a hard line break (a space and `pass:[+]` at the end of a line).
-. *Links* at the start of a word: `+http(s)://target[text]+`, `+link:target[text]+`, or a bare URL `+https?://+` ending before a space, `+[+`, `+]+`, `+<+` and not with `+,+`, `+.+`, `+?+`, `+!+` or `+)+`. The text passes VR-13. The target contains none of the characters VR-12 refuses, `+_+` and `+~+` included, and at most one `+#+`; otherwise the unit fails, because Asciidoctor would change the target.
-. *Spans:* `+**…**+`, `+__…__+` and ``+``…``+`` anywhere; `+*…*+`, `+_…_+` and `pass:[`…`]` constrained, that is the opening mark follows the start, whitespace or punctuation other than `;`, `:` and `}`, the content starts and ends with a non-space, and the closing mark is not followed by a letter, digit or `_`. Span contents are read by these rules again; a span cannot contain a span of the same kind.
-. *Text:* any character except `+* _ ` + { } [ ] \ # ^ ~ @ \| $+`, a `&` that starts an entity reference, and the pairs `+<<+`, `+>>+`, `+((+`, `+))+`. A backtick next to `'` or `"` fails (curved quotes).
+. *Links* at the start of a word: `+http(s)://target[text]+`, `+link:target[text]+`, or a bare URL `+https?://+` ending before a space, `+[+`, `+]+`, `+<+` and not with `+,+`, `+.+`, `+?+`, `+!+` or `+)+`. The text passes VR-13. The target contains none of the characters VR-12 refuses, `+_+` and `+~+` included, none of the sequences `--`, `...`, `(C)`, `(R)`, `(TM)` or an entity reference, and at most one `+#+`; otherwise the unit fails, because Asciidoctor would change the target.
+. *Spans:* `+**…**+`, `+__…__+` and ``+``…``+`` anywhere; `+*…*+`, `+_…_+` and `pass:[`…`]` constrained, that is the opening mark follows the start, whitespace or punctuation other than `;`, `:`, `}`, `<`, `>` and `&` (for monospace also `'`, `"` and a backtick), the content starts and ends with a non-space, and the closing mark is not followed by a letter, digit or `_` (for monospace also `'`, `"` and a backtick). Span contents are read by these rules again; a span cannot contain a span of the same kind. A `+]+` directly before an opening mark or before `+++` fails, because Asciidoctor reads the brackets as a role.
+. *Text:* any character except `+* _ ` + { } [ ] \ # ^ ~ @ \|+`, a `&` that starts an entity reference, and the pairs `+<<+`, `+>>+`, `+((+`, `+))+`, `+$$+`. A single `+$+` is text, as in R0. A backtick next to `'` or `"` fails (curved quotes).
 
 Every rule agrees with Asciidoctor.js 3.0.4 on the pinned corpus (S-7). New corpus revisions and every bug report add cases to the adversarial set.
 
@@ -165,9 +165,9 @@ Every rule agrees with Asciidoctor.js 3.0.4 on the pinned corpus (S-7). New corp
 a|A new or changed unit is written from its runs:
 
 . The mark that runs longest from the current position is the outer span.
-. Strong is `+*…*+`, emphasis `+_…_+`, monospace `pass:[`…`]`. Each mark uses the constrained form unless the unit then reads back differently (VR-14); then the unconstrained form (`+**…**+`).
-. A link is `+target[text]+` for web targets and `+link:target[text]+` for others; `+target[]+` if the text equals the target. A new or changed web target has `+_+` and `+~+` percent-encoded (VR-12).
-. A link followed in the same unit by anything but a space or `.`, `,`, `;`, `:`, `!`, `?`, `)` gets `+{empty}+` after it.
+. Strong is `+*…*+`, emphasis `+_…_+`, monospace `pass:[`…`]`. The writer takes the form with the fewest unconstrained spans (`+**…**+`) that reads back as the runs (VR-14). It tries every combination for up to six spans; beyond that it turns spans unconstrained one by one, in the order they open.
+. A link is `+target[text]+` for web targets and `+link:target[text]+` for others; `+target[]+` if the text equals the target. A new or changed web target arrives with `+_+` and `+~+` percent-encoded (VR-12); the writer writes the target as it is and refuses one that would not read back.
+. A link, or an atom ending in `+]+`, followed in the same unit by anything but a space or `.`, `,`, `;`, `:`, `!`, `?`, `)` gets `+{empty}+` after it. Otherwise the next characters could join the brackets (`+]++…+++` would read as a role).
 . A backtick next to `'` or `"` gets `+{empty}+` between them.
 . Text is escaped per word as in VR-11 rules 1 and 2. Atoms are written as their source.
 
@@ -175,15 +175,14 @@ The writer reads each unit back (VR-14). A unit that does not read back as its r
 
 |VR-16
 |Section ID
-a|Derives the ID Asciidoctor gives a heading without an explicit ID:
+a|Derives the ID Asciidoctor gives a heading without an explicit ID, as `Section.generate_id` of Asciidoctor.js 3.0.4 does:
 
 . No ID if the header sets `:sectids!:`.
-. `idprefix` and `idseparator` come from the header; their defaults are `_` and `_`.
-. The title's display text (marks removed) is lowercased; every character other than a letter, a digit, `-`, `.` and the separator becomes the separator; repeated separators collapse to one; a separator at the end is removed; the prefix is put in front.
+. `idprefix` and `idseparator` come from the header; their defaults are `_` and `_`; only the first character of `idseparator` counts, and an empty one drops the spaces instead.
+. The title's display text (marks removed) is lowercased; every character other than a letter, a digit, connector punctuation (`_`), a space, `-` and `.` is removed; spaces, `-`, `.` and the separator become the separator, and repeated separators collapse to one; a separator at the end is removed, and at the start too if the prefix is empty; the prefix is put in front.
 . If the ID is already taken by an earlier section, `_2`, `_3` and so on are appended (with `idseparator` instead of `_` if set).
 
-The ID is *uncertain*, and the heading's text read-only (BR-29), if the title contains an inline atom or a link, if any attribute entry or preprocessor directive appears after the header, or if the source contains `[[`, `[#`, `id=` or `anchor:` text that could claim the same ID.
-VR-16 assumes that no attribute from outside the document (command line, build configuration) changes `idprefix`, `idseparator` or `sectids`.
+The ID is *uncertain*, and the heading's text read-only (BR-29), if the title contains an inline atom, a link, a typographic replacement that Asciidoctor turns into an entity (`--`, `...`, `->`, `=>`, `<-`, `<=`, `(C)`, `(R)`, `(TM)`) or a character outside the Basic Multilingual Plane; if the heading is a level-0 title, which Asciidoctor may read as the document title; if an include, a conditional block with section lines or an attribute entry for `sectids`, `idprefix` or `idseparator` comes before it after the header; if `[[`, `[#`, `id=` or `anchor:` text in the source claims the ID or the ID with a number suffix; or if an earlier uncertain heading may have taken the ID.
 A corpus test compares every certain ID with Asciidoctor.js (review A-07, F-16).
 |===
 
@@ -228,6 +227,11 @@ Action: "Keep a copy of my text"
 |M-21
 |This text is too long to paste at once. Please paste at most 5,000 lines.
 |Paste over the limit (REQ-083)
+
+|M-22
+|Your text cannot be saved safely. Please keep a copy of your text and report the problem. +
+Action: "Keep a copy of my text"
+|The whole-document self-check before a save fails (SUC-07); nothing is sent
 |===
 
 [[keyboard-map]]

@@ -1,12 +1,25 @@
 /** API Client: implements the DocumentStore port with /api/v1. The only browser module that sees DTOs. */
 import type {
+  ConflictDto,
   DocumentDto,
+  DocumentListDto,
   ErrorDto,
   SaveRequestDto,
   SaveResultDto,
   StatusDto,
 } from "../../shared/api.ts";
-import type { Connection, DocumentStore, LoadOutcome, SaveOutcome } from "./document-store.ts";
+import type {
+  Connection,
+  DocumentStore,
+  ListOutcome,
+  LoadOutcome,
+  SaveOutcome,
+  StoredVersion,
+} from "./document-store.ts";
+
+const REVISION = /^sha256:[0-9a-f]{64}$/;
+/** REQ-079: more paths than the backend may send means the answer is not ours. */
+const MAX_LISTED = 10_000;
 
 export class ApiClient implements DocumentStore {
   constructor(
@@ -62,13 +75,38 @@ export class ApiClient implements DocumentStore {
     if (res.status === 404) return { ok: false, reason: "not-found" };
     if (res.status === 413) return { ok: false, reason: "too-large" };
     if (res.status === 409) {
-      const dto = await json<ErrorDto>(res);
+      const dto = await json<ConflictDto>(res);
       if (dto?.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };
       if (dto?.code === "CHANGED_ON_DISK" || dto?.code === "CHANGED_BY_OTHERS") {
-        return { ok: false, reason: "conflict" };
+        const latest = versionOf(dto.latest);
+        return latest
+          ? { ok: false, reason: "conflict", latest }
+          : { ok: false, reason: "conflict" };
       }
     }
     return { ok: false, reason: "failed" };
+  }
+
+  async list(): Promise<ListOutcome> {
+    const res = await this.get("/api/v1/documents");
+    if (res === null) return { ok: false, reason: "unreachable" };
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
+    if (res.status === 503) return { ok: false, reason: "busy" };
+    if (!res.ok) return { ok: false, reason: "failed" };
+    const dto = await json<DocumentListDto>(res);
+    const documents: unknown = dto?.documents;
+    if (
+      !Array.isArray(documents) || documents.length > MAX_LISTED ||
+      typeof dto?.truncated !== "boolean"
+    ) {
+      return { ok: false, reason: "failed" };
+    }
+    const paths: string[] = [];
+    for (const d of documents) {
+      if (typeof d?.path !== "string") return { ok: false, reason: "failed" };
+      paths.push(d.path);
+    }
+    return { ok: true, paths, truncated: dto.truncated };
   }
 
   private get(url: string): Promise<Response | null> {
@@ -86,6 +124,16 @@ export class ApiClient implements DocumentStore {
       return null;
     }
   }
+}
+
+/** A `latest` from the backend, or null if it is missing or not well formed (it is not trusted). */
+function versionOf(dto: unknown): StoredVersion | null {
+  if (typeof dto !== "object" || dto === null) return null;
+  const { content, revision } = dto as Record<string, unknown>;
+  if (typeof content !== "string" || typeof revision !== "string" || !REVISION.test(revision)) {
+    return null;
+  }
+  return { content, revision };
 }
 
 /** The body as JSON, or null if it is none. */

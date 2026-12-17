@@ -109,6 +109,25 @@ The second paragraph ends here.
 
 Result is `pass`, or `fail` with the step number and a link to the issue.
 
+== Safari stays usable in a large document (QS-16)
+
+CI measures WebKit on Linux but does not hold it to the limits of QS-16 (decision of the product owner, 2026-12-16). One session on a Mac closes that gap.
+
+. Write the 1 MiB test document into the project: `deno eval 'import { largeDocument } from "./web/test/large-document.ts"; await Deno.writeTextFile("large.adoc", await largeDocument())'`.
+. Open `large.adoc` in Safari.
+. Type a sentence in ten paragraphs spread over the document, at normal speed.
+. Pass: every character appears without a lag you notice. Fail: describe where it lagged and add the CI WebKit numbers of the same day.
+
+[cols="2,1,1,3"]
+|===
+|Platform |Tester |Date |Result
+
+|macOS, Safari
+|
+|
+|open
+|===
+
 == Other findings
 
 None yet.

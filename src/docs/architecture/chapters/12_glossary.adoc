@@ -41,7 +41,7 @@ The same terms appear in specification, code and tests.
 |The content and revision of the file that a conflict answer carries (`latest`, SUC-04 in R1).
 
 |Merge
-|Combining the writer's version and the latest version block by block; it succeeds only if no block was touched by both (SUC-08, BR-26).
+|Combining the writer's version and the latest version block by block; it succeeds only if the changes of the two sides stay apart (SUC-08, BR-26).
 
 |Origin id
 |The id of the block an editable block came from; a hint for the write-back, never needed for correctness (ADR-007).
@@ -95,7 +95,7 @@ The same terms appear in specification, code and tests.
 |Start and end offset and line of a block in the original source.
 
 |Transaction guard
-|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004). From R1 it rejects edits that remove, duplicate or reorder read-only blocks or touch an atom's inside (BR-17, REQ-050).
+|The ProseMirror plugin that rejects every change outside the text of a single paragraph (ADR-004). From R1 it rejects edits that change, remove, add or reorder a block that is not a paragraph, hidden blocks included (BR-17, REQ-050).
 
 |Stable port
 |The port the backend uses without `--port`, derived from the project path, so that drafts stay reachable across restarts (REQ-042).

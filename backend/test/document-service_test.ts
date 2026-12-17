@@ -10,7 +10,7 @@ function service(files: Record<string, Uint8Array<ArrayBuffer>>) {
 }
 
 Deno.test("SUC-03: content is returned unchanged with its revision", async () => {
-  const content = "﻿= Title\r\n\r\nText.\r\n";
+  const content = "\ufeff= Title\r\n\r\nText.\r\n";
   const r = await service({ "index.adoc": enc(content) }).load("index.adoc");
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", enc(content)));
   const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");

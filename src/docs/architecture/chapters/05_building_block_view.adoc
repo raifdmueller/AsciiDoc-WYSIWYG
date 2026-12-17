@@ -45,19 +45,19 @@ plantuml::generated/browser-editor-components.puml[target=bs-browser-editor-comp
 |Building block |Responsibility
 
 |Editor View
-|ProseMirror schema, view and transaction guard. Shows heading, paragraph and read-only blocks; accepts only text changes inside one paragraph (REQ-001 to REQ-009). Shows read-only blocks as source text in a box (REQ-002), the status and the message texts from the catalogue.
+|ProseMirror schema, view and editing rules. Shows editable headings, fixed headings, paragraphs and read-only blocks and keeps hidden blocks as invisible nodes (ADR-007). The transaction guard also refuses edits that drop a heading's metadata (BR-18) or make a heading skip a level (BR-24). Splits, joins, inserts and deletes paragraphs; the transaction guard keeps every other block unchanged and in its place (REQ-048 to REQ-053, BR-17). Pastes plain text as paragraphs (REQ-052, REQ-083). Shows the items of simple lists as flat item nodes with a kind and a level; `lists.ts` holds the list commands (Tab, Shift+Tab, Enter and Backspace in an item, the list buttons) and the list rules that run after each transaction: they repair levels after a deletion and insert or remove the `//-` comment that keeps two neighbouring lists of different kinds apart (REQ-063 to REQ-067, BR-25). Reports the final sequence in stable keys that outlive a save (BR-28). Shows read-only blocks as source text in a box (REQ-002), the status and the message texts from the catalogue. The toolbar (`toolbar.ts`) derives which controls are enabled and active from the editor state (REQ-076, REQ-077); the entry module draws it after each transaction. The link dialog logic (`link.ts`) decides what Ctrl+K works on and builds the link transactions; it checks VR-12 and VR-13 and percent-encodes new targets, and the entry module only shows the dialog (REQ-059). Bold, Italic and Monospace stay off link text (BR-22).
 
 |Session
-|The application core of the browser. Owns the editor states (SM-01) and the use-case flow: open, edit, save, restore a draft. Decides which message M-01 to M-13 the writer sees. Owns the `DocumentStore` port (in its own module, `document-store.ts`) (load, save) and depends on no DTO.
+|The application core of the browser. Owns the editor states (SM-01) and the use-case flow: open, edit, save, restore a draft. Decides which message M-01 to M-13 the writer sees. Owns the `DocumentStore` port (in its own module, `document-store.ts`) (connect, load, save with an optional `latest` on a conflict, list) and depends on no DTO.
 
 |Document Model
-|Splits the source into blocks with exact source ranges and classifies them by rules C-01 to C-09 (SUC-05, ADR-002). The splitting sits behind a Reader interface, so R1 can swap in another reader (ADR-004). Keeps line ending, byte order mark and final newline (BR-13). Pure TypeScript, no DOM.
+|Splits the source into blocks with exact source ranges and classifies them by rules C-01 to C-10 (SUC-05, ADR-002); R1 adds simple list items (C-10, built in #33). The splitting sits behind a Reader interface, so R1 can swap in another reader (ADR-004). Keeps line ending, byte order mark and final newline (BR-13). Pure TypeScript, no DOM.
 
 |Serializer
 |Writes edited paragraphs back: reads blocks and source ranges from the Document Model, keeps unchanged lines, applies the line break rules (BR-05), removes emptied paragraphs (BR-09), escapes typed markup (ADR-003). Pure TypeScript, no DOM.
 
 |Draft Store
-|Keeps the unsaved text in the browser's local storage, keyed by project and path and stored with its base revision; restores and deletes drafts (REQ-021 to REQ-024).
+|Keeps the unsaved text in the browser's local storage, keyed by project and path and stored with its base revision; restores and deletes drafts (REQ-021 to REQ-024). Reports whether a draft was stored (REQ-069, BR-30) and names the paths with drafts for the tree (REQ-068).
 
 |API Client
 |Implements the `DocumentStore` port with `/api/v1` and the access token from the URL fragment. Maps DTOs to the Document Model and error codes to outcomes. Nothing else in the browser sees DTOs. In R6 a Git host adapter implements the same port (ADR-006).
@@ -78,47 +78,59 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 |Serves the embedded editor and `/api/v1`. Checks Host, Origin and token before anything else (BR-14, REQ-032). Maps JSON DTOs to commands of the Document Service and results back; DTOs never leave this block.
 
 |Document Service
-|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), restore on failure (REQ-035). Depends only on the ports it defines: `WorkingCopy` for reading and its extension `SavingWorkingCopy` for the save workflow.
+|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), restore on failure (REQ-035), the latest version in a conflict answer (SUC-04 in R1) and the document list, one listing at a time (SUC-06, BR-27). Depends only on the ports it defines: `WorkingCopy` for reading and its extension `SavingWorkingCopy` for the save workflow.
 
 |Working Copy Adapter
-|Implements the `WorkingCopy` port with the file system and the `git` command line: read, write, status, fetch, fast-forward, commit one file, push, restore. Anti-corruption layer: no Git output or exit code passes it untranslated.
+|Implements the `WorkingCopy` port with the file system and the `git` command line: list tracked files as raw bytes, read, write, status, fetch, fast-forward, commit one file, push, restore. Anti-corruption layer: no Git output or exit code passes it untranslated.
 |===
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.
 Tests replace the adapter with an in-memory fake (chapter 8.3).
-Browser and backend share TypeScript code only through `shared/`: DTO types generated from the OpenAPI contract. The backend does not classify documents in R0, so the Document Model stays in the browser.
+Browser and backend share TypeScript code only through `shared/`: DTO types written by hand after the OpenAPI contract (`src/docs/spec/r1/api/openapi.yaml`). No generator and no contract test keeps them in step yet; the HTTP handler tests and the end-to-end tests cover the fields both sides use (ATAM A-08). The backend does not classify documents in R0, so the Document Model stays in the browser.
 
 == R1 adds building blocks inside the browser and one endpoint
 
-This chapter describes the code as built (R0). The R1 specification adds the following blocks; each story updates the Bausteinsicht model (`model/architecture.jsonc`) and this chapter when it builds its block (R1 specification review, A-20).
+The sections above describe the blocks R0 built; R1 extends them. The R1 specification adds the following blocks; each story updated the Bausteinsicht model (`model/architecture.jsonc`) and this chapter when it built its block (R1 specification review, A-20). All R1 blocks are built (ATAM A-09).
 
 [cols="1,3,1"]
 |===
 |Block |Responsibility |Place
 
-|Inline Reader and Canonical Writer
-|Reads units and runs, writes changed units canonically and reads them back (ADR-008, VR-14, VR-15).
-|`web/src/model/`
+|Inline Reader (built in #28)
+|Reads a block's text into units and runs in Asciidoctor's substitution order, in linear time; refuses what it cannot read (ADR-008, VR-14).
+|`web/src/model/inline.ts`
 
-|Region Writer
+|Canonical Writer (built in #28)
+|Writes a new or changed unit from its runs with the fewest unconstrained spans and reads it back (VR-15).
+|`web/src/model/canonical-writer.ts`
+
+|Self-Check (built in #28 and #20)
+|While typing, reads back the changed regions between their unchanged neighbours, before them also over hidden blocks, and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, REQ-082). Before a save it reads back the whole document. Built in #28, made region-local in #20, written as one region per structural edit in #29.
+|`web/src/model/self-check.ts`
+
+|Region Writer (built in #29, extended in #32 and #33)
 |Builds the final sequence and writes back changed regions between anchors (ADR-007, SUC-07).
-|`web/src/model/`
+|`web/src/model/serializer.ts` (`RegionWriter`, `ListRegionWriter`)
 
-|Merge
-|Merges the writer's version with the latest version block by block (ADR-009, SUC-08).
-|`web/src/model/`
+|Merge (built in #18)
+|Merges the writer's version with the latest version block by block (ADR-009, SUC-08): Myers line differences, the touch rule of BR-26 and a post-check that reads the result again (`web/src/model/merge.ts`). The Session runs it on a conflict that carries `latest` (SM-02 Merging).
+|`web/src/model/merge.ts`
 
-|Section IDs
-|Derives section IDs for the anchor line (VR-16, BR-29).
-|`web/src/model/`
+|Section IDs (built in #32)
+|Derives the ID Asciidoctor gives each heading, and whether it is certain (VR-16). `headings.ts` decides which headings are editable, what the style menu may do with each (REQ-057), and writes the anchor line of a changed heading (BR-29). `kept-ids.ts` numbers each planned sequence as Asciidoctor would and gives every loaded heading whose ID would change the same anchor line, or refuses the sequence (#38).
+|`web/src/model/section-id.ts`, `web/src/model/headings.ts`, `web/src/model/kept-ids.ts`
+
+|Lists (built in #33)
+|The classifier reads a simple list as one item block per item and every other list as one read-only block (C-10). The list region writer keeps the marker of an item whose kind, level and symbol stay, writes `*` or `.` repeated per level otherwise, and keeps the list's spacing (BR-25). The editor side is `lists.ts` in the Editor View.
+|`web/src/model/classifier.ts`, `web/src/model/serializer.ts`, `web/src/lists.ts`
 
 |Toolbar, Commands, Folder Tree
-|Style menu, formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06).
+|Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06). The tree (built in #34) is a model without the DOM (`doc-tree.ts`: folders first, filter, draft marks, the WAI-ARIA tree keys, names as `Map` keys) and a dialog that draws it with text nodes only (`tree-dialog.ts`, REQ-068, REQ-087). The Session switches documents by SM-02 (`switchTo`): it waits for a running save, stores the draft at once or stays with M-20 (BR-30), and replaces the document only once the chosen one has loaded.
 |`web/src/`
 
-|Document List
-|`GET /api/v1/documents` in the HTTP API and a `list` call of the `WorkingCopy` port (SUC-06).
+|Document List (built, #27)
+|`GET /api/v1/documents` in the HTTP API and a `listDocuments` call of the `WorkingCopy` port (SUC-06).
 |`backend/src/`
 |===
 
-The pure functions sit in `web/src/model/` with their own tests; the Session stays a thin orchestrator of SM-02 (A-15). The `DocumentStore` port gains `list()` and an optional `latest` in its conflict outcome (R-14, A-10).
+The pure functions sit in `web/src/model/` with their own tests; the Session stays a thin orchestrator of SM-02 (A-15). The `DocumentStore` port has `list()` and an optional `latest` in its conflict outcome since #27 (R-14, A-10).

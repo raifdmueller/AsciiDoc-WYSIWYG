@@ -247,6 +247,7 @@ Success guarantees (postconditions)::
 
 4c. Nothing is selected:::
 . The editor asks for the link text and the web address (REQ-059).
+. The editor inserts the link at the cursor as a word of its own (BR-22).
 
 4d. The selection spans several blocks or contains an inline atom:::
 . *Link* is disabled (REQ-059).

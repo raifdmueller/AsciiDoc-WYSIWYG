@@ -99,6 +99,8 @@ e2eTest(
       await assertDraftOffered(page);
       await page.click("[data-action=restore]");
       await page.waitForSelector("#message[data-message=M-07]");
+      // UC-06 5e, Fagan C-05: the toolbar follows the outdated draft at once.
+      assert(await page.isDisabled('[data-control="open"]'));
       assertEquals(await page.textContent("p.editable >> nth=0"), "First paragraph.");
       assertEquals(await page.locator("#actions button").allTextContents(), [
         "Keep a copy of my text",

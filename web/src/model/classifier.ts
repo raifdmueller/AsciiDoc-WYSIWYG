@@ -1,21 +1,76 @@
 /**
- * Classifier (SUC-05, ADR-002): implements the Reader port with rules C-00 to C-09.
+ * Classifier (SUC-05, SUC-07, ADR-002): implements the Reader port with rules C-00 to C-10.
  * Conservative by design: when in doubt, a block is read-only.
  */
-import type { Block, Reader } from "./document.ts";
-import { endsGroup, isDirective, startsBlockSyntax } from "./block-syntax.ts";
-import { decodeLine, neutralise } from "./escapes.ts";
+import type { Block, ListKind, ReadContext, Reader } from "./document.ts";
+import { endsGroup, isDirective, needsLineGuard, startsBlockSyntax } from "./block-syntax.ts";
+import { decodeLine } from "./escapes.ts";
+import { readInline, runText } from "./inline.ts";
 import { P, setextLevel } from "./patterns.ts";
 import { SourceLines } from "./source-lines.ts";
 
-export const classifier: Reader = { read: classify };
+export const classifier: Reader = { read: classify, contextAt };
 
-export function classify(source: string): Block[] {
+/** REQ-084: a larger block is read-only. */
+export const MAX_BLOCK_BYTES = 64 * 1024;
+
+const encoder = new TextEncoder();
+
+function utf8Length(text: string): number {
+  return text.length * 3 <= MAX_BLOCK_BYTES ? text.length : encoder.encode(text).length;
+}
+
+/**
+ * Reads a whole document; with `context`, a region that starts at a block in that state. A region
+ * skips C-00, which looks at the whole document.
+ */
+export function classify(source: string, context?: ReadContext): Block[] {
   const lines = new SourceLines(source);
-  if (isWholeDocumentUnsupported(lines)) {
+  if (context === undefined && isWholeDocumentUnsupported(lines)) {
     return [{ kind: "unsupported", range: lines.range(0, lines.lastNonBlank()) }];
   }
-  return new Scan(lines).run();
+  return new Scan(lines, context).run();
+}
+
+/** Lines the scan handles before it looks for the header (see `Scan.step`). */
+const BEFORE_HEADER = [P.PREPROC, P.INCLUDE, P.COMMENT, P.DELIM];
+
+/** SUC-07: the scan's state when it reaches block `index`. */
+export function contextAt(source: string, blocks: readonly Block[], index: number): ReadContext {
+  const afterHeader = blocks.slice(0, index).some((b) => {
+    const first = source.slice(b.range.start, b.range.end).replace(/^\ufeff/, "").split("\n", 1)[0];
+    return !BEFORE_HEADER.some((p) => p.test(first.trimEnd()));
+  });
+  let inPartIntro = false;
+  for (let i = index - 1; i >= 0; i--) {
+    const b = blocks[i];
+    if (b.kind === "heading") {
+      inPartIntro = b.level === 0;
+      break;
+    }
+  }
+  let inList = false;
+  for (let i = index - 1; i >= 0 && blocks[i].kind === "unsupported"; i--) {
+    if (holdsListLine(blockLines(source, blocks[i]))) {
+      inList = true;
+      break;
+    }
+  }
+  return { afterHeader, inPartIntro, inList };
+}
+
+function blockLines(source: string, b: Block): string[] {
+  return source.slice(b.range.start, b.range.end).split("\n").map((l) => l.trimEnd());
+}
+
+/**
+ * C-10: whether Asciidoctor may still be inside a list after this unsupported block: it holds a
+ * list, description list or callout line outside a delimited block. Read-only blocks after it keep
+ * that state; any other block ends it, because a comment, a paragraph or a simple list ends a list.
+ */
+function holdsListLine(lines: readonly string[]): boolean {
+  if (lines.some((l) => P.DELIM.test(l))) return false;
+  return lines.some((l) => P.LIST.test(l) || P.DLIST.test(l) || P.CALLOUT.test(l));
 }
 
 /** C-00: man pages and compat mode give plain-looking text a special meaning (SPEC-02). */
@@ -27,21 +82,58 @@ function isWholeDocumentUnsupported(lines: SourceLines): boolean {
   return first >= 0 && setextLevel(n[first], n[first + 1]) === 0;
 }
 
+type Item = Extract<Block, { kind: "item" }>;
+
+function listKind(symbol: string): ListKind {
+  return symbol.startsWith(".") ? "numbered" : "bulleted";
+}
+
+/**
+ * C-10: the first item is at level 1; all items share its kind; a level-1 item uses its marker,
+ * because Asciidoctor nests an item with any other marker; each item is at most one level deeper
+ * than the item before it.
+ */
+function fits(item: Item, first: Item, before: Item | null): boolean {
+  if (item.list !== first.list || first.level !== 1) return false;
+  if (item.level === 1 && item.marker.trimEnd() !== first.marker.trimEnd()) return false;
+  return before === null || item.level <= before.level + 1;
+}
+
+/** Lines after a blank line that Asciidoctor still adds to the list before them (C-10). */
+export function attachesToList(line: string): boolean {
+  return /^\s/.test(line) || P.LIST.test(line) || P.DLIST.test(line) || P.CONT.test(line) ||
+    isDirective(line);
+}
+
 class Scan {
   private readonly blocks: Block[] = [];
   private readonly n: string[];
   private i = 0;
   private metaStart: number | null = null;
   private headerChecked = false;
+  /** After a level-0 title: in a book, blocks before the next section form the part intro. */
+  private inPartIntro = false;
+  /** C-10: Asciidoctor may still be inside a list here (see `holdsListLine`). */
+  private inList = false;
 
-  constructor(private readonly lines: SourceLines) {
+  constructor(private readonly lines: SourceLines, context?: ReadContext) {
     this.n = lines.normalised;
+    this.headerChecked = context?.afterHeader ?? false;
+    this.inPartIntro = context?.inPartIntro ?? false;
+    this.inList = context?.inList ?? false;
   }
 
   run(): Block[] {
     while (this.i < this.n.length) {
       if (this.lines.isBlank(this.i)) this.i++;
-      else this.step(this.n[this.i]);
+      else {
+        const before = this.blocks.length;
+        this.step(this.n[this.i]);
+        for (const b of this.blocks.slice(before)) {
+          this.inList = b.kind === "unsupported" &&
+            (this.inList || holdsListLine(this.n.slice(b.range.startLine, b.range.endLine + 1)));
+        }
+      }
     }
     if (this.metaStart !== null) this.pushHidden(this.metaStart, this.lines.lastNonBlank());
     return this.blocks;
@@ -65,6 +157,7 @@ class Scan {
     if (P.SECTION.test(line)) return this.section(line);
     const level = setextLevel(line, this.n[this.i + 1]);
     if (level !== null) return this.pushHeading(this.i, this.i + 1, level, line);
+    if (P.ITEM.test(line)) return this.list();
     this.group();
   }
 
@@ -124,14 +217,100 @@ class Scan {
     const groupLines = this.n.slice(this.i, end + 1);
     if (
       this.metaStart !== null || groupLines.some(startsBlockSyntax) ||
-      this.touchesDirective(this.i, end)
+      this.touchesDirective(this.i, end) || this.followsEmptyTerm(this.i) || this.inPartIntro
     ) {
       return this.pushBlock("unsupported", this.i, end);
     }
-    const plain = !groupLines.some((l) => P.INLINE.test(neutralise(l)) || P.HARDBREAK.test(l));
-    const text = groupLines.map(decodeLine).join(" ");
-    this.blocks.push({ kind: "paragraph", range: this.lines.range(this.i, end), plain, text });
+    const range = this.lines.range(this.i, end);
+    const small = utf8Length(this.lines.source.slice(range.start, range.end)) <= MAX_BLOCK_BYTES;
+    const content = small ? readInline(groupLines) : null;
+    const text = content ? runText(content.runs) : groupLines.map(decodeLine).join(" ");
+    this.blocks.push({ kind: "paragraph", range, content, text });
     this.i = end + 1;
+  }
+
+  /**
+   * C-10: a simple list becomes one item block per item. A list that is not simple becomes one
+   * unsupported block, because Asciidoctor reads all of it as one list: a later part of it must not
+   * look like a list of its own.
+   */
+  private list(): void {
+    const span = this.listSpan();
+    const lines = this.lines.range(this.i, span.end);
+    const items = span.simple && this.metaStart === null && !this.inPartIntro && !this.inList &&
+        !this.followsEmptyTerm(this.i) && !this.followsDirective(this.i) &&
+        utf8Length(this.lines.source.slice(lines.start, lines.end)) <= MAX_BLOCK_BYTES
+      ? span.items.map(([start, end]) => this.item(start, end))
+      : [null];
+    if (!items.every((item, k) => item !== null && fits(item, items[0]!, items[k - 1] ?? null))) {
+      return this.pushBlock("unsupported", this.i, span.end);
+    }
+    for (const item of items) this.blocks.push(item!);
+    this.i = span.end + 1;
+  }
+
+  /**
+   * C-10: the item lines of the list at the current line, each with its continuation lines, across
+   * blank lines up to a line that ends the list. `simple` is false if a line in between is neither,
+   * or if Asciidoctor would attach the block after a blank line to the list. Like a C-08 group, the
+   * span ends before a delimiter, a conditional or an include, which C-01 to C-03 read.
+   */
+  private listSpan(): { items: [number, number][]; end: number; simple: boolean } {
+    const items: [number, number][] = [];
+    let simple = true;
+    let j = this.i;
+    while (true) {
+      for (; j < this.n.length && !this.lines.isBlank(j); j++) {
+        const line = this.n[j];
+        if (endsGroup(line)) return { items, end: j - 1, simple: false };
+        if (P.ITEM.test(line)) items.push([j, j]);
+        else if (needsLineGuard(line)) simple = false;
+        else items[items.length - 1][1] = j;
+      }
+      const end = j - 1;
+      while (j < this.n.length && this.lines.isBlank(j)) j++;
+      if (j === this.n.length || !P.ITEM.test(this.n[j]) && !attachesToList(this.n[j])) {
+        return { items, end, simple };
+      }
+      if (!P.ITEM.test(this.n[j])) simple = false;
+      if (isDirective(this.n[j])) return { items, end, simple };
+    }
+  }
+
+  /** C-10: one item, or null if the inline reader refuses its text, as it refuses a checkbox. */
+  private item(start: number, end: number): Extract<Block, { kind: "item" }> | null {
+    const first = this.n[start];
+    const marker = first.match(P.ITEM)![1];
+    const textLines = [first.slice(marker.length), ...this.n.slice(start + 1, end + 1)];
+    const content = readInline(textLines);
+    if (content === null) return null;
+    const symbol = marker.trimEnd();
+    return {
+      kind: "item",
+      range: this.lines.range(start, end),
+      list: listKind(symbol),
+      level: symbol.length,
+      marker,
+      content,
+      text: runText(content.runs),
+    };
+  }
+
+  /** C-08: a description list term without text takes the next block, across blank lines and comments. */
+  private followsEmptyTerm(start: number): boolean {
+    let j = start - 1;
+    while (j >= 0 && (this.lines.isBlank(j) || P.COMMENT.test(this.n[j]))) j--;
+    return j >= 0 && P.EMPTY_TERM.test(this.n[j]);
+  }
+
+  /**
+   * C-10: a directive or include before a list, across blank lines, may hide a list that this one
+   * continues in Asciidoctor.
+   */
+  private followsDirective(start: number): boolean {
+    let j = start - 1;
+    while (j >= 0 && this.lines.isBlank(j)) j--;
+    return isDirective(this.n[j]);
   }
 
   /** Asciidoctor removes directives before parsing; a paragraph continues across them. */
@@ -146,8 +325,18 @@ class Scan {
   }
 
   private pushHeading(start: number, end: number, level: number, text: string): void {
+    this.inPartIntro = level === 0;
     const from = this.takeMeta(start);
-    this.blocks.push({ kind: "heading", range: this.lines.range(from, end), level, text });
+    const content = utf8Length(text) <= MAX_BLOCK_BYTES ? readInline([text]) : null;
+    this.blocks.push({
+      kind: "heading",
+      range: this.lines.range(from, end),
+      level,
+      text,
+      titleLine: start,
+      atx: start === end,
+      content,
+    });
     this.i = end + 1;
   }
 

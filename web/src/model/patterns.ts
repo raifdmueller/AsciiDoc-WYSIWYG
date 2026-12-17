@@ -12,10 +12,15 @@ export const P = {
   META: /^(\[.*\]|\.\.?[^\s.].*)$/,
   SECTION: /^(={1,6}|#{1,6})\s+\S/,
   SETEXT: /^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$/,
+  /** C-10: an item of a simple list; group 1 is the marker with the whitespace after it. */
+  ITEM: /^((\*{1,5}|-|\.{1,5})[ \t]+)\S/,
   LIST: /^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s/,
   DLIST: /(::|:::|::::|;;)(\s|$)/,
+  EMPTY_TERM: /\S(::|:::|::::|;;)$/,
+  CALLOUT: /^<(\d+|\.)>\s/,
   ADMONITION: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s/,
-  MACRO: /^[a-z][a-z0-9_-]*::\S*\[.*\]$/,
+  // The target ends at the first `[`, which matches the same lines in linear time (OWASP S-01).
+  MACRO: /^[a-z][a-z0-9_-]*::[^\s[]*\[.*\]$/,
   BREAK: /^('{3,}|<{3,}|-{3}|\*{3})$/,
   CONT: /^\+$/,
   HARDBREAK: /\s\+$/,
@@ -26,13 +31,20 @@ export const P = {
 
 const SETEXT_LEVEL: Record<string, number> = { "=": 0, "-": 1, "~": 2, "^": 3, "+": 4 };
 
-/** C-07b: a title line starting with a word character, underlined with at most one character difference. */
+/**
+ * C-07b (R1): a two-line title as Asciidoctor reads it. The title does not start with "." and holds
+ * a letter or digit; the underline repeats one character and is as long as the title, give or take
+ * one character.
+ */
 export function setextLevel(
   title: string | undefined,
   underline: string | undefined,
 ): number | null {
   if (title === undefined || underline === undefined) return null;
-  if (!/^\w/u.test(title) || !P.SETEXT.test(underline)) return null;
+  if (!SETEXT_TITLE.test(title) || !SETEXT_UNDERLINE.test(underline)) return null;
   if (Math.abs([...title].length - underline.length) > 1) return null;
   return SETEXT_LEVEL[underline[0]];
 }
+
+const SETEXT_TITLE = /^(?!\.).*[\p{L}\p{N}]/u;
+const SETEXT_UNDERLINE = /^(=+|-+|~+|\^+|\++)$/;

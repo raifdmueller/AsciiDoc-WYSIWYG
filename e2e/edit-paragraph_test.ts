@@ -1,7 +1,8 @@
-// UC-01 step 4, REQ-004 to REQ-013, REQ-044, R-01: edit-paragraph.feature in a real browser.
+// UC-01 step 4, REQ-006 to REQ-013, R-01: edit-paragraph.feature in a real browser. R1 replaced
+// REQ-005, REQ-008 and REQ-044 (structure-text_test.ts).
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
 
 const DOC = "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n";
 
@@ -24,33 +25,6 @@ const snapshot = (page: Page) =>
   page.$$eval(".ProseMirror > *", (els) => els.map((e) => e.textContent).join("\n"));
 const status = (page: Page) => page.textContent("#status");
 const hint = (page: Page) => page.getAttribute("#hint", "data-message");
-
-/** Puts the caret (or a selection) into the editor via the DOM, as a mouse would. */
-async function select(page: Page, from: [string, number], to?: [string, number]) {
-  await page.evaluate(([from, to]) => {
-    const find = ([text, offset]: [string, number]) => {
-      const walker = document.createTreeWalker(
-        document.querySelector(".ProseMirror")!,
-        NodeFilter.SHOW_TEXT,
-      );
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const i = n.textContent!.indexOf(text);
-        if (i >= 0) return { node: n, offset: i + offset };
-      }
-      throw new Error(`text not found: ${text}`);
-    };
-    const a = find(from);
-    const b = to ? find(to) : a;
-    (document.querySelector(".ProseMirror") as HTMLElement).focus();
-    const range = document.createRange();
-    range.setStart(a.node, a.offset);
-    range.setEnd(b.node, b.offset);
-    const sel = getSelection()!;
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }, [from, to] as const);
-  await page.waitForTimeout(50);
-}
 
 /** Real clipboard round trip: copy from a scratch element with Ctrl+C, paste into the selection with Ctrl+V. */
 async function paste(
@@ -126,47 +100,6 @@ e2eTest(
       });
     }
   },
-);
-
-e2eTest(
-  `edit-paragraph.feature: Enter does not split a paragraph (${BROWSER})`,
-  () =>
-    withDoc(async (page) => {
-      const before = await snapshot(page);
-      await select(page, ["First", 5]);
-      await page.keyboard.press("Enter");
-      assertEquals(await snapshot(page), before);
-      assertEquals(await hint(page), "M-06");
-    }),
-);
-
-e2eTest(
-  `edit-paragraph.feature: Paragraphs are not merged at their boundaries (${BROWSER})`,
-  async () => {
-    const cases: [[string, number], string][] = [
-      [["Second paragraph.", 0], "Backspace"],
-      [["First paragraph.", 16], "Delete"],
-    ];
-    for (const [where, key] of cases) {
-      await withDoc(async (page) => {
-        const before = await snapshot(page);
-        await select(page, where);
-        await page.keyboard.press(key);
-        await page.keyboard.press(key);
-        assertEquals(await snapshot(page), before, key);
-      });
-    }
-  },
-);
-
-e2eTest(
-  `edit-paragraph.feature: Pasted text arrives as plain text in one paragraph (${BROWSER})`,
-  () =>
-    withDoc(async (page) => {
-      await paste(page, "<b>Bold line</b><br>Next line", [["First paragraph.", 16]]);
-      assertEquals(await texts(page), ["First paragraph.Bold line Next line", "Second paragraph."]);
-      assertEquals(await page.$eval("p.editable", (p) => p.children.length), 0);
-    }),
 );
 
 e2eTest(

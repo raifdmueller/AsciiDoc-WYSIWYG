@@ -1,4 +1,5 @@
 /** Document Model types (arc42 chapter 5, glossary). Pure data, no DOM. */
+import type { Inline, Run } from "./inline.ts";
 
 /** Lines are counted from 0 and inclusive; offsets index the raw source, end exclusive, without the final line terminator. */
 export interface SourceRange {
@@ -10,12 +11,73 @@ export interface SourceRange {
 
 export type Block =
   | { kind: "header"; range: SourceRange; title: string | null }
-  | { kind: "heading"; range: SourceRange; level: number; text: string }
-  | { kind: "paragraph"; range: SourceRange; plain: boolean; text: string }
+  /**
+   * A section title (C-07) with its metadata lines above it. `titleLine` is the title's line;
+   * `atx` is false for a two-line title (C-07b); `content` is the title read by the inline reader.
+   */
+  | {
+    kind: "heading";
+    range: SourceRange;
+    level: number;
+    text: string;
+    titleLine: number;
+    atx: boolean;
+    content: Inline | null;
+  }
+  /** `content` is null for a read-only paragraph (C-09: the inline reader refused it, or too large). */
+  | { kind: "paragraph"; range: SourceRange; content: Inline | null; text: string }
+  /**
+   * An item of a simple list (C-10). `marker` is the marker with the whitespace after it; `content`
+   * reads the text after it and the continuation lines, so its first line starts after `marker`.
+   */
+  | {
+    kind: "item";
+    range: SourceRange;
+    list: ListKind;
+    level: number;
+    marker: string;
+    content: Inline;
+    text: string;
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 
-/** Reader port (ARCH-02): turns source into blocks with source ranges. R0 implements it with the classifier. */
-export interface Reader {
-  read(source: string): Block[];
+export type ListKind = "bulleted" | "numbered";
+
+/**
+ * The reader's state at the first block of a region (SUC-07 self-check): whether the document
+ * header was already looked for, whether the region lies in the intro of a part, and whether
+ * Asciidoctor may still be inside a list there (C-10).
+ */
+export interface ReadContext {
+  afterHeader: boolean;
+  inPartIntro: boolean;
+  inList: boolean;
 }
+
+/** Reader port (ARCH-02): turns source into blocks with source ranges. Implemented by the classifier and the inline reader (ADR-008). */
+export interface Reader {
+  /** Reads a whole document, or with `context` a region of one that starts at a block. */
+  read(source: string, context?: ReadContext): Block[];
+  /** The state in which the reader reaches block `index` of `blocks`, read from `source`. */
+  contextAt(source: string, blocks: readonly Block[], index: number): ReadContext;
+}
+
+/**
+ * ADR-007, SUC-07: what the editor shows, in order. A fixed item is a read-only or hidden block of
+ * the base; a paragraph, a heading or a list item carries the id of the block it came from (a hint,
+ * or null) and its runs; a heading also its level (1 is `==`), a list item its list kind and level
+ * (1 is the outermost). A separator is a list separator line `//-` that the editor added (BR-25).
+ */
+export type SequenceItem =
+  | { fixed: number }
+  | { paragraph: number | null; runs: readonly Run[] }
+  | { heading: number | null; level: number; runs: readonly Run[] }
+  | { item: number | null; list: ListKind; level: number; runs: readonly Run[] }
+  | { separator: number | null };
+/** An item the writer may change: a paragraph, a heading or a list item. */
+export type TextItem = Exclude<SequenceItem, { fixed: number } | { separator: number | null }>;
+/** What lies between two anchors: text items and the separators the editor added. */
+export type RegionItem = Exclude<SequenceItem, { fixed: number }>;
+export type ListItem = Extract<SequenceItem, { item: number | null }>;
+export type FinalSequence = readonly SequenceItem[];

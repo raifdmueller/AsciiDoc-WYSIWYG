@@ -4,13 +4,16 @@
  * DTOs are created here and never leave this module.
  */
 import type {
+  ConflictDto,
   DocumentDto,
+  DocumentListDto,
   ErrorCode,
   ErrorDto,
   SaveResultDto,
   StatusDto,
 } from "../../../shared/api.ts";
 import {
+  type ListResult,
   type LoadError,
   type LoadResult,
   MAX_DOCUMENT_BYTES,
@@ -39,6 +42,7 @@ export interface BackendStatus {
 export interface Documents {
   load(path: string): Promise<LoadResult>;
   save(path: string, baseRevision: string, content: string): Promise<SaveResult>;
+  list(): Promise<ListResult>;
   /** No further save fits into the queue (ARCH-12). */
   readonly isBusy: boolean;
 }
@@ -137,6 +141,14 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   if (!result.ok && result.error === "BUSY") {
     return error(status, result.error, "document not saved", { "retry-after": "5" });
   }
+  if (!result.ok && result.latest) {
+    const dto: ConflictDto = {
+      code: result.error,
+      message: "document not saved",
+      latest: result.latest,
+    };
+    return json(status, dto);
+  }
   if (!result.ok) return error(status, result.error, "document not saved");
   const dto: SaveResultDto = { revision: result.revision, unchanged: result.unchanged };
   return json(200, dto);
@@ -195,6 +207,7 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
     };
     return json(200, dto);
   }
+  if (url.pathname === "/api/v1/documents") return await list(cfg);
   if (url.pathname === "/api/v1/status") {
     const dto: StatusDto = {
       version: cfg.status.version,
@@ -204,6 +217,26 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
     return json(200, dto);
   }
   return error(404, "NOT_FOUND", "no such route");
+}
+
+/** SUC-06; logs the number of paths, never the paths themselves. */
+async function list(cfg: HandlerConfig): Promise<Response> {
+  const started = performance.now();
+  const result = await cfg.documents.list();
+  const ms = Math.round(performance.now() - started);
+  if (!result.ok) {
+    const status = result.error === "BUSY" ? 503 : 500;
+    cfg.log(`list ${status} ${result.error} ${ms}ms`);
+    if (result.detail) cfg.log(`list detail: ${result.detail}`);
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(status, result.error, "documents not listed", extra);
+  }
+  cfg.log(`list 200 ${result.paths.length} paths ${ms}ms`);
+  const dto: DocumentListDto = {
+    documents: result.paths.map((path) => ({ path })),
+    truncated: result.truncated,
+  };
+  return json(200, dto);
 }
 
 async function staticFile(url: URL, assets: AssetSource): Promise<Response> {

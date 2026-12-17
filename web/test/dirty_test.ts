@@ -2,6 +2,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
+import { textEdits, textRuns } from "./runs.ts";
 
 async function opened() {
   const store = new FakeStore();
@@ -14,27 +15,33 @@ async function opened() {
 Deno.test("REQ-010: a changed paragraph makes the document unsaved", async () => {
   const s = await opened();
   assertEquals(s.isDirty, false);
-  assertEquals(s.edit(new Map([[0, "First paragraph. More."], [2, "Second paragraph."]])), true);
+  assertEquals(
+    s.edit(textEdits([[0, "First paragraph. More."], [2, "Second paragraph."]])).dirty,
+    true,
+  );
   assertEquals(s.isDirty, true);
-  assertEquals([...s.openDocument!.edits], [[0, "First paragraph. More."]]);
+  // Only the changed paragraph leaves the anchors (ADR-007).
+  assertEquals(s.openDocument!.plan.regions.flat(), [
+    { paragraph: 0, runs: textRuns("First paragraph. More.") },
+  ]);
 });
 
 Deno.test("REQ-012: typing the loaded text back makes the document unchanged", async () => {
   const s = await opened();
-  s.edit(new Map([[0, "Changed."], [2, "Second paragraph."]]));
-  assertEquals(s.edit(new Map([[0, "First paragraph."], [2, "Second paragraph."]])), false);
-  assertEquals(s.openDocument!.edits.size, 0);
+  s.edit(textEdits([[0, "Changed."], [2, "Second paragraph."]]));
+  assertEquals(s.edit(textEdits([[0, "First paragraph."], [2, "Second paragraph."]])).dirty, false);
+  assertEquals(s.openDocument!.plan.regions.flat(), []);
 });
 
 Deno.test("round-trip.feature: Typing and reverting leaves the document unchanged", async () => {
   const s = await opened();
-  assertEquals(s.edit(new Map([[0, "First paragraph. again"]])), true);
-  assertEquals(s.edit(new Map([[0, "First paragraph."]])), false);
+  assertEquals(s.edit(textEdits([[0, "First paragraph. again"]])).dirty, true);
+  assertEquals(s.edit(textEdits([[0, "First paragraph."]])).dirty, false);
 });
 
 Deno.test("round-trip.feature: Whitespace between words is not content (REQ-012)", async () => {
   const s = await opened();
-  assertEquals(s.edit(new Map([[0, " First  paragraph. "]])), false);
+  assertEquals(s.edit(textEdits([[0, " First  paragraph. "]])).dirty, false);
   assertEquals(s.copy()!.content, "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n");
 });
 
@@ -43,13 +50,13 @@ Deno.test("REQ-018: the copy is the written-back source, named like the document
   store.files.set("docs/guide.adoc", "Old text.\n");
   const s = new Session(store);
   await s.start("tok", "docs/guide.adoc");
-  s.edit(new Map([[0, "New *text*."]]));
+  s.edit(textEdits([[0, "New *text*."]]));
   assertEquals(s.copy(), { fileName: "guide.adoc", content: "New ++*text*.++\n" });
 });
 
 Deno.test("SM-01: opening another document starts clean", async () => {
   const s = await opened();
-  s.edit(new Map([[0, "Changed."]]));
+  s.edit(textEdits([[0, "Changed."]]));
   await s.open("index.adoc");
   assert(!s.isDirty);
 });

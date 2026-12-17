@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:d0771e5eb0c87b91838c51dd87806a5f8b99a5f02539a067dfd123dd2d668933",
-  "timestamp": "2026-12-15T15:11:49Z",
+  "checksum": "sha256:0f8aa1f7be409cae6afddc75210ae28a0bf0a9126ccbf978830a0789be5cef3e",
+  "timestamp": "2026-12-17T10:53:21Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:b93472b109160c460b70a0595c02c7ed43e3339b6355ef9bb59e71dc664c96be",
-  "drawio_hash": "sha256:4dbbb755adec058d44f0fa90c4a5b98f29e63c0140e238554486c6301d7ee596",
+  "model_hash": "sha256:d62423cddaae5ccaaa294c41a2289384a378d1a814aa7b910dc82e2dcb941bb0",
+  "drawio_hash": "sha256:34af43b9321cb3fea9e65e37746fcce5d1982d8d2e91234b9014f0c52dfb67f5",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -12,7 +12,7 @@
     },
     "doctoolchain": {
       "title": "docToolchain",
-      "description": "Docs-as-Code build tool; starts the backend from R1 on",
+      "description": "Docs-as-Code build tool; a separate contribution will start the backend",
       "kind": "external_system"
     },
     "editor": {
@@ -28,43 +28,73 @@
     },
     "editor.browser-editor.api-client": {
       "title": "API Client",
-      "description": "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes",
+      "description": "Implements the DocumentStore port with /api/v1 and the access token; maps DTOs and error codes to outcomes, treats the latest version and the document list as untrusted",
       "technology": "fetch",
+      "kind": "component"
+    },
+    "editor.browser-editor.canonical-writer": {
+      "title": "Canonical Writer",
+      "description": "Writes a new or changed unit from its runs and reads it back (VR-15)",
+      "technology": "TypeScript",
       "kind": "component"
     },
     "editor.browser-editor.document-model": {
       "title": "Document Model",
-      "description": "Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)",
+      "description": "Splits the source into blocks with exact line ranges and classifies them, simple list items included (SUC-05, ADR-002, C-10)",
       "technology": "TypeScript",
       "kind": "component"
     },
     "editor.browser-editor.draft-store": {
       "title": "Draft Store",
-      "description": "Keeps unsaved text per project, path and base revision (REQ-021 to REQ-024)",
+      "description": "Keeps unsaved text per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, BR-30)",
       "technology": "localStorage",
       "kind": "component"
     },
     "editor.browser-editor.editor-view": {
       "title": "Editor View",
-      "description": "Shows blocks and messages, lets the writer edit paragraph text; one transaction guard enforces the R0 rules (ADR-004)",
+      "description": "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraphs, headings and simple lists, choose a heading's style and change list levels and kinds; one transaction guard enforces the editing rules (ADR-004). Shows the toolbar, the link dialog and the folder tree",
       "technology": "ProseMirror",
+      "kind": "component"
+    },
+    "editor.browser-editor.inline-reader": {
+      "title": "Inline Reader",
+      "description": "Reads a block's text into units and runs in Asciidoctor's substitution order; refuses what it cannot read (ADR-008, VR-14)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.browser-editor.merge": {
+      "title": "Merge",
+      "description": "Merges the writer's version with the latest version when both changed different blocks; reads the result again (SUC-08, BR-26, ADR-009)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.browser-editor.section-ids": {
+      "title": "Section IDs",
+      "description": "Derives the ID Asciidoctor gives each heading and whether it is certain; decides which headings are editable and keeps a changed heading's ID with an anchor line (VR-16, BR-29)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.browser-editor.self-check": {
+      "title": "Self-Check",
+      "description": "Reads the changed region back while typing and the whole document before a save; refuses an edit that would read differently (REQ-075, REQ-082)",
+      "technology": "TypeScript",
       "kind": "component"
     },
     "editor.browser-editor.serializer": {
       "title": "Serializer",
-      "description": "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)",
+      "description": "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms. Its region writer builds the final sequence and writes changed regions between anchors; its list region writer keeps the markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)",
       "technology": "TypeScript",
       "kind": "component"
     },
     "editor.browser-editor.session": {
       "title": "Session",
-      "description": "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port",
+      "description": "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port",
       "technology": "TypeScript",
       "kind": "component"
     },
     "editor.local-backend": {
       "title": "Local Backend",
-      "description": "Serves the editor, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04)",
+      "description": "Serves the editor, lists, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04, SUC-06)",
       "technology": "TypeScript, Deno binary",
       "kind": "container"
     },
@@ -76,7 +106,7 @@
     },
     "editor.local-backend.document-service": {
       "title": "Document Service",
-      "description": "Checks paths and revisions, runs the save workflow one at a time, restores on failure (SUC-03, SUC-04)",
+      "description": "Checks paths and revisions, lists documents, runs the save workflow one at a time, restores on failure, returns the latest version on a conflict (SUC-03, SUC-04, SUC-06)",
       "technology": "TypeScript",
       "kind": "component"
     },
@@ -88,7 +118,7 @@
     },
     "editor.local-backend.working-copy-adapter": {
       "title": "Working Copy Adapter",
-      "description": "Anti-corruption layer around files and the git command line: read, write, status, fetch, fast-forward, commit, push, restore",
+      "description": "Anti-corruption layer around files and the git command line: list, read, write, status, fetch, fast-forward, commit, push, restore",
       "technology": "TypeScript, git CLI",
       "kind": "component"
     },
@@ -132,14 +162,14 @@
       "from": "integrator",
       "to": "doctoolchain",
       "index": 2,
-      "label": "runs task (R1)",
+      "label": "runs task (planned)",
       "kind": "planned"
     },
     {
       "from": "doctoolchain",
       "to": "editor.local-backend.cli",
       "index": 3,
-      "label": "starts (R1)",
+      "label": "starts (planned)",
       "kind": "planned"
     },
     {
@@ -171,72 +201,128 @@
       "kind": "uses"
     },
     {
+      "from": "editor.browser-editor.document-model",
+      "to": "editor.browser-editor.inline-reader",
+      "index": 8,
+      "label": "reads inline content",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.serializer",
+      "to": "editor.browser-editor.canonical-writer",
+      "index": 9,
+      "label": "writes changed units",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.canonical-writer",
+      "to": "editor.browser-editor.inline-reader",
+      "index": 10,
+      "label": "reads each unit back",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.serializer",
+      "to": "editor.browser-editor.section-ids",
+      "index": 11,
+      "label": "keeps heading IDs",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.session",
+      "to": "editor.browser-editor.self-check",
+      "index": 12,
+      "label": "checks the written document",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.self-check",
+      "to": "editor.browser-editor.document-model",
+      "index": 13,
+      "label": "reads the document again",
+      "kind": "uses"
+    },
+    {
       "from": "editor.browser-editor.session",
       "to": "editor.browser-editor.draft-store",
-      "index": 8,
+      "index": 14,
       "label": "keeps, restores, deletes drafts",
       "kind": "uses"
     },
     {
       "from": "editor.browser-editor.session",
+      "to": "editor.browser-editor.merge",
+      "index": 15,
+      "label": "merges on a conflict",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.merge",
+      "to": "editor.browser-editor.document-model",
+      "index": 16,
+      "label": "reads all four versions",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.browser-editor.session",
       "to": "editor.browser-editor.api-client",
-      "index": 9,
-      "label": "load, save (DocumentStore port)",
+      "index": 17,
+      "label": "list, load, save (DocumentStore port)",
       "kind": "uses"
     },
     {
       "from": "editor.browser-editor.api-client",
       "to": "editor.local-backend.http-api",
-      "index": 10,
-      "label": "loads and saves documents",
+      "index": 18,
+      "label": "lists, loads and saves documents",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.cli",
       "to": "editor.local-backend.http-api",
-      "index": 11,
+      "index": 19,
       "label": "starts",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.cli",
       "to": "editor.local-backend.working-copy-adapter",
-      "index": 12,
+      "index": 20,
       "label": "creates, checks project and git",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.http-api",
       "to": "editor.local-backend.document-service",
-      "index": 13,
-      "label": "load, save (commands)",
+      "index": 21,
+      "label": "list, load, save (commands)",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.document-service",
       "to": "editor.local-backend.working-copy-adapter",
-      "index": 14,
-      "label": "read, write, fetch, commit, push, restore",
+      "index": 22,
+      "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.working-copy-adapter",
       "to": "working-copy",
-      "index": 15,
+      "index": 23,
       "label": "reads, writes, commits",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.working-copy-adapter",
       "to": "git-host",
-      "index": 16,
+      "index": 24,
       "label": "fetches and pushes",
       "kind": "uses"
     },
     {
       "from": "developer",
       "to": "git-host",
-      "index": 17,
+      "index": 25,
       "label": "pushes changes, reviews commits",
       "kind": "uses"
     }
@@ -247,9 +333,14 @@
     "editor": true,
     "editor.browser-editor": true,
     "editor.browser-editor.api-client": true,
+    "editor.browser-editor.canonical-writer": true,
     "editor.browser-editor.document-model": true,
     "editor.browser-editor.draft-store": true,
     "editor.browser-editor.editor-view": true,
+    "editor.browser-editor.inline-reader": true,
+    "editor.browser-editor.merge": true,
+    "editor.browser-editor.section-ids": true,
+    "editor.browser-editor.self-check": true,
     "editor.browser-editor.serializer": true,
     "editor.browser-editor.session": true,
     "editor.local-backend": true,

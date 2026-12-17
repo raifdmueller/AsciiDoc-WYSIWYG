@@ -1,0 +1,22 @@
+@startuml merge_on_save
+title Merge changes of others on save (UC-01 8a, SUC-04, SUC-08)
+autonumber
+
+actor "Developer" as developer
+participant "Git Host" as git_host
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+participant "Local Backend" as editor_local_backend
+
+developer -> git_host : push a change to another block
+writer -> editor_browser_editor : Save
+editor_browser_editor -> editor_local_backend : PUT /document (baseRevision, content)
+editor_local_backend -> git_host : fetch, fast-forward
+editor_local_backend --> editor_browser_editor : 409 CHANGED_BY_OTHERS with latest
+editor_browser_editor -> editor_browser_editor : check revision, merge block by block, read again
+editor_browser_editor --> writer : merged text with M-14, unsaved
+writer -> editor_browser_editor : Save
+editor_browser_editor -> editor_local_backend : PUT /document (latest revision, merged text)
+editor_local_backend --> editor_browser_editor : 200 revision
+
+@enduml

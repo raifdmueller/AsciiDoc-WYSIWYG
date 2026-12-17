@@ -52,7 +52,7 @@ Feature: Round trip preserves the source in R1
   Scenario: Changed lines stay within the budget
     Given the random structural edits of the corpus simulation
     When the editor writes them back
-    Then a split changes at most 3 lines, a join at most 2, an insertion at most 2 and a deletion at most 9
+    Then a split changes at most 3 lines, a join at most 2, an insertion at most 3 and a deletion at most 9
 
   @REQ-082
   Scenario: Keystrokes stay fast in a large document

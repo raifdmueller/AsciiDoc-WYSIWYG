@@ -2,6 +2,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
+import { para, textEdits } from "./runs.ts";
 
 const SOURCE = "= Guide\n\nOld text.\n";
 
@@ -21,7 +22,7 @@ Deno.test("save-wiki-mode.feature: Save is disabled without changes (REQ-011)", 
 
 Deno.test("REQ-016: a successful save sends the written-back source and makes it the new base", async () => {
   const { store, session } = await opened();
-  session.edit(new Map([[1, "New *text*."]]));
+  session.edit(textEdits([[1, "New *text*."]]));
   const view = await session.save();
   assertEquals(store.saves, [{
     path: "guide.adoc",
@@ -30,11 +31,12 @@ Deno.test("REQ-016: a successful save sends the written-back source and makes it
   }]);
   assertEquals(view, {
     ok: true,
-    blocks: [{ type: "title", text: "Guide" }, { type: "paragraph", id: 1, text: "New *text*." }],
+    blocks: [{ type: "title", id: 0, text: "Guide", attached: true }, para(1, "New *text*.")],
+    kept: true,
   });
   assert(!session.isDirty);
   assertEquals(session.openDocument!.revision, "sha256:" + "1".repeat(64));
-  session.edit(new Map([[1, "Newer."]]));
+  session.edit(textEdits([[1, "Newer."]]));
   await session.save();
   assertEquals(store.saves[1].baseRevision, "sha256:" + "1".repeat(64));
 });
@@ -43,7 +45,7 @@ Deno.test("save-wiki-mode.feature: Text is read-only while saving (REQ-015)", as
   const { store, session } = await opened();
   let release!: () => void;
   store.saveGate = new Promise((r) => (release = r));
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   const saving = session.save();
   assert(session.isReadOnly);
   assertEquals(await session.save(), null);
@@ -66,7 +68,7 @@ Deno.test("REQ-017, SPEC-07: failed saves keep the text and show the mapped noti
     await t.step(reason, async () => {
       const { store, session } = await opened();
       store.saveOutcome = { ok: false, reason };
-      session.edit(new Map([[1, "Changed."]]));
+      session.edit(textEdits([[1, "Changed."]]));
       assertEquals(await session.save(), { ok: false, notice: { message, actions: [...actions] } });
       assert(session.isDirty);
       assertEquals(session.copy()!.content, "= Guide\n\nChanged.\n");
@@ -79,7 +81,7 @@ Deno.test("REQ-017, SPEC-07: failed saves keep the text and show the mapped noti
 Deno.test("SM-01: opening the document again leaves the conflict", async () => {
   const { store, session } = await opened();
   store.saveOutcome = { ok: false, reason: "conflict" };
-  session.edit(new Map([[1, "Changed."]]));
+  session.edit(textEdits([[1, "Changed."]]));
   await session.save();
   await session.open("guide.adoc");
   assert(!session.isReadOnly);
@@ -89,9 +91,9 @@ Deno.test("REQ-015, Fagan F-01: input arriving while saving is ignored, never ma
   const { store, session } = await opened();
   let release!: () => void;
   store.saveGate = new Promise((r) => (release = r));
-  session.edit(new Map([[1, "Sent text."]]));
+  session.edit(textEdits([[1, "Sent text."]]));
   const saving = session.save();
-  assertEquals(session.edit(new Map([[1, "Sent text. Late"]])), true);
+  assertEquals(session.edit(textEdits([[1, "Sent text. Late"]])).dirty, true);
   release();
   const view = await saving;
   assert(view!.ok);

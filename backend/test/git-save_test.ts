@@ -137,15 +137,28 @@ Deno.test("save-wiki-mode.feature: Remote changes to the same document stop the 
   withSetup(async (s) => {
     const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
     await developerPushes(s.f, "guide.adoc", "= Guide\n\nDeveloper text.\n");
-    assertEquals(await s.service.save("guide.adoc", s.base, CHANGED), {
-      ok: false,
-      error: "CHANGED_BY_OTHERS",
-    });
+    const r = await s.service.save("guide.adoc", s.base, CHANGED);
+    assertEquals(r.ok ? "saved" : r.error, "CHANGED_BY_OTHERS");
+    // SUC-04 in R1: the answer carries the developer's version for the merge.
+    assertEquals(r.ok ? null : r.latest?.content, "= Guide\n\nDeveloper text.\n");
     // REQ-019: the working copy holds the developer's version and no commit of the writer.
     assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), s.f.git(s.f.remote, "rev-parse", "main"));
     assert(s.f.git(s.f.clone, "rev-parse", "HEAD") !== head);
     assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), "= Guide\n\nDeveloper text.\n");
     assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
+  }));
+
+Deno.test("auto-merge.feature: A deleted document cannot be merged (backend)", () =>
+  withSetup(async (s) => {
+    const dev = `${s.f.dir}/developer`;
+    s.f.git(s.f.dir, "clone", "--quiet", s.f.remote, dev);
+    s.f.git(dev, "rm", "--quiet", "guide.adoc");
+    s.f.git(dev, "commit", "--quiet", "-m", "developer deletes guide.adoc");
+    s.f.git(dev, "push", "--quiet");
+    const r = await s.service.save("guide.adoc", s.base, CHANGED);
+    // A conflict without a latest version: the editor shows M-07 (REQ-073), never an internal error.
+    assertEquals(r.ok ? "saved" : [r.error, r.latest], ["CHANGED_BY_OTHERS", undefined]);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), s.remoteHead());
   }));
 
 Deno.test("save-wiki-mode.feature: Changes on disk stop the save (backend)", () =>
@@ -237,7 +250,7 @@ Deno.test("save-wiki-mode.feature: Two saves arriving together run one after the
       s.service.save("guide.adoc", s.base, "= Guide\n\nSecond window.\n"),
     ]);
     assert(first.ok);
-    assertEquals(second, { ok: false, error: "CHANGED_ON_DISK" });
+    assertEquals(second.ok ? "saved" : second.error, "CHANGED_ON_DISK");
   }));
 
 Deno.test("save-wiki-mode.feature: The remote refuses the change (backend)", () =>
@@ -285,6 +298,12 @@ Deno.test("SPEC-21: an untracked document blocks the save", () =>
       ok: false,
       error: "WORKING_COPY_NOT_READY",
     });
+  }));
+
+Deno.test("SPEC-21: a document that is gone counts as untracked, never as clean", () =>
+  withSetup(async (s) => {
+    await Deno.remove(`${s.f.clone}/guide.adoc`);
+    assertEquals(await s.wc.documentStatus("guide.adoc"), "untracked");
   }));
 
 Deno.test("save-wiki-mode.feature: Repeating a save that already went through (backend)", () =>

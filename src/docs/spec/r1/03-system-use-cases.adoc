@@ -138,19 +138,19 @@ The rule stays too: when in doubt, a block is read-only.
 |Editable if the title text passes the inline reader (VR-14), the level is 1 to 5, the line has no closing `=` or `#` markers (`== Title ==`), the line is at most 64 KiB, and, when BR-29 could apply, VR-16 derives the ID with certainty. Style changes only without block metadata (C-06), except that an anchor-only metadata line allows level changes (BR-29). Otherwise read-only.
 
 |C-07b (R1)
-|Two-line section title, as in R0.
+|Two-line section title, as Asciidoctor reads it: a line that does not start with `.` and holds a letter or digit, followed by a line that repeats one of `=`, `-`, `~`, `^`, `+` and whose length differs from it by at most one character. R0 required a word character at the start; Asciidoctor also reads `+*bold* text+` or `ab` above `-` as a title.
 |Heading
 |Read-only
 
 |C-09 (R1)
 |Any other group, which is a paragraph.
 |Paragraph
-|Editable if its text passes the inline reader (VR-14) and its source is at most 64 KiB. Otherwise read-only.
+|Editable if its text passes the inline reader (VR-14) and its source is at most 64 KiB (UTF-8 bytes). Read-only if it follows a description list term without text (`P-EMPTY-TERM`, across blank and comment lines), because Asciidoctor makes it the term's description, or if it lies in the intro of a part (after a level-0 heading). Otherwise read-only.
 
 |C-10
-|Simple list: a line matching `P-ITEM`, the lines after it while each is an item line or a continuation line, and further items after a single blank line. Continuation lines are non-blank, do not start with whitespace and match none of the C-08 patterns. The list is *simple* if all of these hold: no block metadata (C-06); one marker family (`+*+` and `-` for bulleted, `.` for numbered); `-` appears only at level 1; the first item is at level 1 and each item is at most one level deeper than the item before it; the list source is at most 64 KiB; no item text starts with a checkbox (`[ ]`, `[x]`, `[*]`); every item text passes the inline reader (VR-14). Level = number of marker characters, `-` counts as 1.
+|Simple list: a line matching `P-ITEM`, the lines after it while each is an item line or a continuation line, and further items after blank lines. Continuation lines are non-blank, do not start with whitespace and match none of the C-08 patterns. After blank lines, the list goes on with an item line; it also goes on, but is not simple, with a line that Asciidoctor still adds to it: one that starts with whitespace or matches `P-LIST`, `P-DLIST`, `P-CONT`, `P-PREPROC`, `P-ENDIF` or `P-INCLUDE`. Like a C-08 group, the list ends before a line matching `P-DELIM`, `P-PREPROC` or `P-INCLUDE`. The list is *simple* if all of these hold: every line is an item line or a continuation line; no block metadata (C-06); it does not follow a description list term without text (`P-EMPTY-TERM`, across blank and comment lines) or a directive (across blank lines); it does not lie in the intro of a part; Asciidoctor is not still inside a list, that is, the read-only blocks directly before it hold no line matching `P-LIST`, `P-DLIST` or `P-CALLOUT` outside a delimited block; one marker family (`+*+` and `-` for bulleted, `.` for numbered); every level-1 item uses the marker of the first item, because Asciidoctor nests an item with another marker; the first item is at level 1 and each item is at most one level deeper than the item before it; the list source is at most 64 KiB; every item text passes the inline reader (VR-14), which refuses a checkbox (`[ ]`, `[x]`, `[*]`). Level = number of marker characters.
 |List
-|Simple: editable. Otherwise: unsupported (read-only, as in R0).
+|Simple: one editable item per list item. Otherwise: one unsupported block over the whole list (read-only), because Asciidoctor reads it as one list.
 |===
 
 C-10 is checked before C-08; a group that fails C-10 falls through to C-08 as in R0.
@@ -158,8 +158,12 @@ C-10 is checked before C-08; a group that fails C-10 falls through to C-08 as in
 .Pattern added in R1
 [source,text]
 ----
-P-ITEM           ^(\*{1,5}|-|\.{1,5})[ \t]+\S
+P-ITEM           ^((\*{1,5}|-|\.{1,5})[ \t]+)\S
+P-EMPTY-TERM     \S(::|:::|::::|;;)$
+P-CALLOUT        ^<(\d+|\.)>\s
 ----
+
+A line matching `P-CALLOUT` is block syntax (C-08): it starts a callout list, which stays read-only.
 
 === Processing: inline content
 
@@ -172,15 +176,15 @@ The display text of R0 (SUC-05) stays the text of a unit without marks.
 
 === Processing: writing back
 
-The editor builds the *final sequence* from its document: read-only blocks by id, hidden blocks by id (they have no node in the editor but keep their place between their neighbours), editable blocks with their origin id (or none) and their content (ADR-007).
+The editor builds the *final sequence* from its document: read-only blocks by id, hidden blocks by id (they have no node in the editor but keep their place between their neighbours), editable blocks with their origin id (or none) and their content, list items with kind and level, and `//-` separator lines with their origin id (or none for one the editor added) (ADR-007). A separator from the source may be left out of the sequence; it is the only hidden block that may (BR-17).
 
 . *Anchors.* Read-only and hidden blocks are anchors. So is every editable block whose content is unchanged and whose id appears for the first time and in source order.
 . *Regions.* The lines between two neighbouring anchors form a region. A region without changes keeps its bytes (BR-01, BR-02).
 . *Tokens.* A changed region becomes one token stream: units, a break token for each run of blank lines (attached to the line after it), a metadata token for each block metadata line of a heading (its bytes), a heading token with the level and its source marker (`=` or `#`), and an item token with kind and level.
 . *Alignment.* The R0 word aligner aligns old and new tokens (SUC-05 steps 3 and 4). A kept unit keeps its bytes. A new or changed unit is written canonically (VR-15).
-. *Lines.* A rebuilt line is cut at every break token into lines with one blank line between them. Metadata tokens are written as their bytes, each on its own line, directly above their heading; the anchor line of BR-29 follows them. A heading token starts a heading line: its source marker repeated level + 1 times, a space, and all units of the heading on that one line (a paragraph turned into a heading loses its line breaks). An item token starts an item line (BR-25); a `//-` separator is written between lists of different kinds. Every other written line gets the line guard of VR-11 rule 3; the first line of a paragraph also gets the two-line title guard.
+. *Lines.* A rebuilt line is cut at every break token into lines with one blank line between them. Metadata tokens are written as their bytes, each on its own line, directly above their heading; the anchor line of BR-29 follows them. A heading token starts a heading line: its source marker repeated level + 1 times, a space, and all units of the heading on that one line (a paragraph turned into a heading loses its line breaks). An item token starts an item line (BR-25). A separator in the sequence is written as the line `//-`; the editor's list rules decide where separators go (REQ-066), and the writer writes no separator of its own. Between two items of the same list the writer keeps the list's spacing: a blank line if the list had blank lines between its items, none if it had none; for a list of unknown spacing it takes the spacing of a neighbouring kept item, else none. Every other gap gets one blank line. Every other written line gets the line guard of VR-11 rule 3; the first line of a paragraph also gets the two-line title guard.
 . *Empty blocks.* An empty paragraph, heading or list item is not written (BR-18).
-. *Self-check.* The editor reads the written source of each changed region again, together with one neighbouring block on each side. If any block does not read back as the editor shows it (kind, level, text, marks, metadata), ignoring empty blocks and treating same-kind lists that only empty blocks separate as one list, the editor refuses the edit (BR-19, REQ-075). Before a save it checks the whole document the same way.
+. *Self-check.* The editor reads the written source of each changed region again, together with the unchanged block on each side. If any block does not read back as the editor shows it (kind, level, text, marks, metadata), ignoring empty blocks and treating same-kind lists that only empty blocks separate as one list, the editor refuses the edit (BR-19, REQ-075). On both sides it also reads over hidden blocks up to the next shown block: a paragraph after an empty description list term stays read-only across comments, and a paragraph before a comment and the header would turn the header into text. Its reading starts in the reader's state at its first block; the base region is read the same way, so only differences the edit causes count. If the base region does not read as the same blocks as the whole document, the editor checks the whole document instead. Before a save it checks the whole document the same way; if that fails, the editor sends nothing and shows M-22 with "Keep a copy of my text".
 . A byte order mark, line endings and the final newline stay as in R0 (BR-13).
 . *After a save.* The saved source becomes the new base. The editor reads it again and gives every block of its document the id of the block at the same place with the same content; the editor document and its undo history stay (BR-28). A block without such a partner keeps no origin id (review A-08, F-12).
 
@@ -250,14 +254,14 @@ Decision:: Merge unit is the block (issue #18)
 . Read `base` with the Reader into blocks with source ranges.
 . If `base`, `ours` or `theirs` is larger than 2 MiB, the merge fails (REQ-086).
 . Compare `ours` with `base` and `theirs` with `base` line by line with the Myers difference algorithm. Where several minimal differences exist, take the one that places deletions and insertions as late in the file as possible, so a run of identical blank lines always yields the same result. If either comparison needs more than 1,000 differing lines, the merge fails.
-. Each difference covers a range of `base` lines; an insertion covers the position between two lines. Assign each difference to the blocks of `base` it touches. A difference in the blank lines between two blocks, or an insertion between them, touches both neighbours.
-. If a block is touched by differences from both sides, the merge fails, unless both differences are identical; then the change is taken once.
+. Each difference covers a range of `base` lines; an insertion covers the position between two lines. A difference touches the blocks whose lines it changes; an insertion between two lines of one block touches that block. A difference that inserts or deletes lines, or changes blank lines, also covers the rest of the blocks it touches and the runs of blank lines around them, so it reaches the blocks on both sides.
+. If a block is touched by differences from both sides, or no unchanged `base` line lies between the covered ranges of two differences from different sides, the merge fails. Two identical differences count as one; the change is taken once, and it still must not meet another difference of the other side.
 . Otherwise apply the differences of both sides to `base`. The result is `merged`.
-. Read `base`, `ours`, `theirs` and `merged` with the Reader. The block sequence of `merged` must equal, in order, the base sequence with the block changes of `ours` and of `theirs` applied: every block that `ours` changed or added reads as in `ours`, every block that `theirs` changed or added reads as in `theirs`, every other block reads as in `base`, no block is missing or duplicated, and every read-only block is byte-identical to `base` or `theirs`. Otherwise the merge fails, for example when two changes next to each other join into one paragraph (BR-26, review S-05).
+. Read `base`, `ours`, `theirs` and `merged` with the Reader. The block sequence of `merged` must equal, in order, the base sequence with the block changes of `ours` and of `theirs` applied: every block that `ours` changed or added reads as in `ours`, every block that `theirs` changed or added reads as in `theirs`, every other block reads as in `base`, no block is missing or duplicated, and every read-only block is byte-identical to a block of `base` or `theirs`, or is a list separator `//-` (BR-25). Otherwise the merge fails, for example when two changes next to each other join into one paragraph (BR-26, review S-05).
 
 === Output
 
-`merged` and the list of blocks that came from `theirs`, or "merge failed".
+`merged`, or "merge failed".
 
 === Activity diagram
 

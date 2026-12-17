@@ -1,8 +1,10 @@
 // UC-01 steps 1-3, SUC-03, SUC-05, SM-01: open-document.feature behind the Session (service level).
 import { assert, assertEquals } from "@std/assert";
 import { Session, type ViewState } from "../src/session.ts";
-import type { ViewBlock } from "../src/view-model.ts";
+import { shownBlocks, type ViewBlock } from "../src/view-model.ts";
 import { FakeStore } from "./fake-store.ts";
+import { para } from "./runs.ts";
+import { runText } from "../src/model/inline.ts";
 
 async function open(content: string, path = "index.adoc"): Promise<ViewState> {
   const store = new FakeStore();
@@ -10,13 +12,16 @@ async function open(content: string, path = "index.adoc"): Promise<ViewState> {
   return await new Session(store).start("tok", path);
 }
 
+/** What the writer sees: the shown blocks. */
 function blocks(state: ViewState): ViewBlock[] {
   assertEquals(state.kind, "document", JSON.stringify(state));
-  return state.kind === "document" ? state.blocks : [];
+  return state.kind === "document" ? shownBlocks(state.blocks) : [];
 }
 
 const editable = (s: ViewState) =>
-  blocks(s).filter((b) => b.type === "paragraph").map((b) => b.type === "paragraph" ? b.text : "");
+  blocks(s).filter((b) => b.type === "paragraph").map((b) =>
+    b.type === "paragraph" ? runText(b.runs) : ""
+  );
 const readonly = (s: ViewState) =>
   blocks(s).filter((b) => b.type === "readonly").map((b) => b.type === "readonly" ? b.source : "");
 
@@ -25,35 +30,51 @@ Deno.test("open-document.feature: Title, headings and plain paragraphs are shown
     "= User Guide\n\n== Getting started\n\nInstall the tool first.\nThen start it.\n",
   );
   assertEquals(blocks(s), [
-    { type: "title", text: "User Guide" },
-    { type: "heading", level: 1, text: "Getting started" },
-    { type: "paragraph", id: 2, text: "Install the tool first. Then start it." },
+    { type: "title", id: 0, text: "User Guide", attached: true },
+    {
+      type: "heading",
+      id: 1,
+      level: 1,
+      text: "Getting started",
+      // REQ-057: an editable heading carries its runs and what the style menu may do.
+      runs: [{ text: "Getting started", marks: {} }],
+      style: "all",
+    },
+    para(2, "Install the tool first. Then start it."),
   ]);
 });
 
 Deno.test("open-document.feature: Unsupported blocks are shown read-only", async () => {
   const s = await open(
-    "Intro text.\n\n* first item\n* second item\n\n[source,java]\n----\nclass A {}\n----\n",
+    "Intro text.\n\n* [x] first item\n* [ ] second item\n\n[source,java]\n----\nclass A {}\n----\n",
   );
   assertEquals(editable(s), ["Intro text."]);
   assertEquals(readonly(s), [
-    "* first item\n* second item",
+    "* [x] first item\n* [ ] second item",
     "[source,java]\n----\nclass A {}\n----",
   ]);
 });
 
-Deno.test("open-document.feature: Paragraphs with inline markup are read-only", async (t) => {
-  for (
-    const p of [
-      "This is *important*.",
-      "Use the `run` command.",
-      "See https://example.org for more.",
-      "Mail me at writer@example.org.",
-      "The value is {version}.",
-      "See <<intro>>.",
-      "A footnote.footnote:[Details]",
-    ]
-  ) {
+Deno.test("open-document.feature: Paragraphs with formatting the editor reads are editable", async (t) => {
+  const cases: [string, string][] = [
+    ["This is *important*.", "This is important."],
+    ["Use the `run` command.", "Use the run command."],
+    ["See https://example.org for more.", "See https://example.org for more."],
+    ["The value is {version}.", "The value is {version}."],
+    ["See <<intro>>.", "See <<intro>>."],
+    ["A footnote.footnote:[Details]", "A footnote.footnote:[Details]"],
+  ];
+  for (const [p, shown] of cases) {
+    await t.step(p, async () => {
+      const s = await open(p);
+      assertEquals(editable(s), [shown]);
+      assertEquals(readonly(s), []);
+    });
+  }
+});
+
+Deno.test("open-document.feature: Paragraphs with other inline markup are read-only", async (t) => {
+  for (const p of ["Mail me at writer@example.org.", "E = mc^2^ and #marked#", "A lone * star"]) {
     await t.step(p, async () => {
       const s = await open(p);
       assertEquals(readonly(s), [p]);
@@ -64,7 +85,7 @@ Deno.test("open-document.feature: Paragraphs with inline markup are read-only", 
 
 Deno.test("open-document.feature: Two-line section titles are shown as headings", async () => {
   const s = await open("Getting started\n---------------\n\nInstall the tool first.\n");
-  assertEquals(blocks(s)[0], { type: "heading", level: 1, text: "Getting started" });
+  assertEquals(blocks(s)[0], { type: "heading", id: 0, level: 1, text: "Getting started" });
   assertEquals(editable(s), ["Install the tool first."]);
 });
 
@@ -111,14 +132,21 @@ Deno.test("open-document.feature: An unknown path in the path field is reported"
 
 Deno.test("open-document.feature: Comments and attribute entries are hidden", async () => {
   const s = await open("// internal note\n:experimental:\n\nVisible text.\n");
-  assertEquals(blocks(s), [{ type: "paragraph", id: 2, text: "Visible text." }]);
+  assertEquals(blocks(s), [para(2, "Visible text.")]);
 });
 
-Deno.test("open-document.feature: A document without plain paragraphs is read-only", async () => {
-  const s = await open("|===\n|a |b\n|===\n");
-  assertEquals(s.kind === "document" && s.hint, "M-04");
-  const ok = await open("Text.");
-  assertEquals(ok.kind === "document" && ok.hint, undefined);
+// R1 narrows REQ-006 (01-scope.adoc): every document body offers a place to type (REQ-051).
+Deno.test("structure-text.feature: Only a document that shows nothing but its title shows the hint M-04", async () => {
+  const hint = async (content: string) => {
+    const s = await open(content);
+    return s.kind === "document" ? s.hint : s.kind;
+  };
+  assertEquals(await hint("= Title\n"), "M-04");
+  assertEquals(await hint("= Title\n:toc:\n"), "M-04");
+  assertEquals(await hint("|===\n|a |b\n|===\n"), undefined);
+  assertEquals(await hint("* one\n* two\n"), undefined);
+  assertEquals(await hint("= Title\n\n== Part\n"), undefined);
+  assertEquals(await hint("Text."), undefined);
 });
 
 Deno.test("open-document.feature: The backend stops while the editor is open", async () => {

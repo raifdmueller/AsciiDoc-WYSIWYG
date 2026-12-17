@@ -14,8 +14,35 @@
       <span class="spacer"></span>
       <span id="status" class="status" role="status"></span>
       <button id="copy" type="button" hidden>Keep a copy of my text</button>
-      <button id="save" type="button" disabled hidden>Save</button>
     </header>
+    <div id="toolbar" class="toolbar" role="toolbar" hidden>
+      <button type="button" data-control="open" disabled>Open</button>
+      <button id="save" type="button" data-control="save" disabled>Save</button>
+      <span class="toolbar-gap"></span>
+      <button type="button" data-control="undo" disabled>Undo</button>
+      <button type="button" data-control="redo" disabled>Redo</button>
+      <span class="toolbar-gap"></span>
+      <select data-control="style" disabled>
+        <option value="normal">Normal text</option>
+        <option value="1">Heading 1</option>
+        <option value="2">Heading 2</option>
+        <option value="3">Heading 3</option>
+        <option value="4" hidden>Heading 4</option>
+        <option value="5" hidden>Heading 5</option>
+      </select>
+      <span class="toolbar-gap"></span>
+      <button type="button" data-control="bold" aria-pressed="false" disabled><b>Bold</b></button>
+      <button type="button" data-control="italic" aria-pressed="false"
+        disabled><i>Italic</i></button>
+      <button type="button" data-control="monospace" aria-pressed="false"
+        disabled><code>Monospace</code></button>
+      <button type="button" data-control="link" aria-pressed="false" disabled>Link</button>
+      <span class="toolbar-gap"></span>
+      <button type="button" data-control="bulleted" aria-pressed="false"
+        disabled>Bulleted list</button>
+      <button type="button" data-control="numbered" aria-pressed="false"
+        disabled>Numbered list</button>
+    </div>
     <main>
       <p id="message" class="message" role="alert" hidden></p>
       <div id="actions" class="actions" hidden></div>
@@ -30,5 +57,34 @@
       <p id="hint" class="hint" role="status" hidden></p>
       <div id="editor" class="editor"></div>
     </main>
+    <dialog id="link-dialog" class="link-dialog" aria-labelledby="link-title">
+      <form id="link-form">
+        <h2 id="link-title">Link</h2>
+        <label id="link-text-row">Link text
+          <input id="link-text" type="text" autocomplete="off">
+        </label>
+        <label>Web address
+          <input id="link-address" type="text" autocomplete="off" spellcheck="false"
+            placeholder="https://">
+        </label>
+        <p id="link-error" class="message" role="alert" hidden></p>
+        <div class="dialog-buttons">
+          <button type="submit">Apply</button>
+          <button id="link-remove" type="button" hidden>Remove link</button>
+          <button id="link-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="tree-dialog" class="tree-dialog" aria-labelledby="tree-title">
+      <h2 id="tree-title">Open a document</h2>
+      <label>Find a document
+        <input id="tree-filter" type="search" autocomplete="off" spellcheck="false">
+      </label>
+      <p id="tree-message" class="message" role="alert" hidden></p>
+      <ul id="tree" class="tree" role="tree" aria-labelledby="tree-title"></ul>
+      <div class="dialog-buttons">
+        <button id="tree-close" type="button">Close</button>
+      </div>
+    </dialog>
   </body>
 </html>

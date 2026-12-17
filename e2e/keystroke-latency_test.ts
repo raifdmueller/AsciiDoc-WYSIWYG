@@ -1,0 +1,110 @@
+// QS-16, REQ-082: keystroke to updated display in a 1 MiB document, in a real browser. Median and
+// 99th percentile go to the CI job summary. The limits hold in Chromium and Firefox; WebKit on Linux
+// is measured and reported only, and Safari is checked by hand with the test charter (decision of
+// the product owner, 2026-12-16).
+import { assert } from "@std/assert";
+import type { Page } from "playwright-core";
+import { largeDocument } from "../web/test/large-document.ts";
+import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+
+/** Browsers whose measurement must meet the limits of QS-16. */
+const ASSERTED = ["chromium", "firefox"];
+const PLACES = 100;
+const KEYS_PER_PLACE = 10;
+
+/** Puts the caret at a pseudo-random place in editable text, outside inline atoms. */
+function caretAtRandomPlace(page: Page, seed: number) {
+  return page.evaluate((seed) => {
+    const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const paragraphs = [...document.querySelectorAll(".ProseMirror p.editable")];
+    for (;;) {
+      const p = paragraphs[random(paragraphs.length)];
+      const texts: Text[] = [];
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.parentElement!.closest("[contenteditable=false]")) texts.push(n as Text);
+      }
+      if (texts.length === 0) continue;
+      const node = texts[random(texts.length)];
+      const offset = random(node.length + 1);
+      (document.querySelector(".ProseMirror") as HTMLElement).focus();
+      const range = document.createRange();
+      range.setStart(node, offset);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+      p.scrollIntoView({ block: "center" });
+      return;
+    }
+  }, seed);
+}
+
+/** Milliseconds from the last keydown to the first moment after the next frame was drawn. */
+const sinceKeydown = (page: Page) =>
+  page.evaluate(() =>
+    new Promise<number>((resolve) =>
+      requestAnimationFrame(() =>
+        setTimeout(() =>
+          resolve(performance.now() - (globalThis as { keydownAt?: number }).keydownAt!)
+        )
+      )
+    )
+  );
+
+function percentile(sorted: number[], p: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+}
+
+e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async () => {
+  const content = await largeDocument();
+  await withEditorPage(
+    { "index.adoc": content },
+    ["--doc", "index.adoc"],
+    async ({ b, page, problems }) => {
+      await page.goto(b.url);
+      await page.waitForSelector("body[data-state=document]", { timeout: 60_000 });
+      await page.evaluate(() =>
+        document.addEventListener("keydown", () => {
+          (globalThis as { keydownAt?: number }).keydownAt = performance.now();
+        }, true)
+      );
+      const times: number[] = [];
+      for (let place = 0; place < PLACES; place++) {
+        await caretAtRandomPlace(page, 7 + place * 7919);
+        for (let k = 0; k < KEYS_PER_PLACE; k++) {
+          await page.keyboard.press("abcdefghij"[k]);
+          times.push(await sinceKeydown(page));
+        }
+      }
+      times.sort((a, b) => a - b);
+      const median = percentile(times, 0.5);
+      const p99 = percentile(times, 0.99);
+      const asserted = ASSERTED.includes(BROWSER);
+      const line = `| ${BROWSER} | ${times.length} | ${median.toFixed(1)} ms | ${
+        p99.toFixed(1)
+      } ms | ${times[times.length - 1].toFixed(1)} ms | ${asserted ? "limit" : "reported only"} |`;
+      console.log(`QS-16 keystroke latency: ${line}`);
+      const summary = Deno.env.get("GITHUB_STEP_SUMMARY");
+      if (summary) {
+        const head =
+          "| Browser | Keystrokes | Median | 99th percentile | Slowest | Check |\n|---|---|---|---|---|---|\n";
+        await Deno.writeTextFile(
+          summary,
+          `\n### QS-16 keystroke latency (1 MiB)\n\n${head}${line}\n`,
+          {
+            append: true,
+          },
+        );
+      }
+      assert(problems.length === 0, problems.join("\n"));
+      if (!asserted) return;
+      assert(median <= 50, `median ${median.toFixed(1)} ms > 50 ms`);
+      assert(p99 <= 200, `99th percentile ${p99.toFixed(1)} ms > 200 ms`);
+    },
+    (f) => {
+      f.git(f.clone, "add", "index.adoc");
+      f.git(f.clone, "commit", "-q", "-m", "large");
+      f.git(f.clone, "push", "-q");
+      return Promise.resolve();
+    },
+  );
+});

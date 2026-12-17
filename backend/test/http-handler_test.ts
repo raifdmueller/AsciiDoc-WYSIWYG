@@ -336,6 +336,7 @@ Deno.test("OWASP review F-5: a full save queue answers 503 BUSY before reading t
   const busy = {
     load: () => Promise.reject(new Error("unused")),
     save: () => Promise.reject(new Error("must not be called")),
+    list: () => Promise.reject(new Error("unused")),
     isBusy: true,
   };
   const { handler } = setup({ documents: busy });
@@ -377,4 +378,59 @@ Deno.test("OWASP review F-4: a Host header that is no valid authority gets 403, 
   } finally {
     await server.shutdown();
   }
+});
+
+Deno.test("REQ-078: a 409 conflict answer carries latest; the log never does", async () => {
+  const { handler, log } = setup();
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: "sha256:" + "0".repeat(64), content: "x" })),
+  );
+  assertEquals(res.status, 409);
+  const body = await res.json();
+  assertEquals(body.code, "CHANGED_ON_DISK");
+  assertEquals(body.latest, { content: "= Title\n", revision: await INDEX_REVISION() });
+  assertEquals(Object.keys(body).sort(), ["code", "latest", "message"]);
+  assert(!log.join("\n").includes("= Title"), "REQ-037: no content in the log");
+});
+
+Deno.test("REQ-079: GET /api/v1/documents lists the documents", async () => {
+  const { handler, log } = setup();
+  const res = await handler(request("/api/v1/documents"));
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("cache-control"), "no-store");
+  assertEquals(await res.json(), {
+    documents: [{ path: "index.adoc" }, { path: "latin1.adoc" }],
+    truncated: false,
+  });
+  assert(/^list 200 2 paths \d+ms$/.test(log[0]), log[0]);
+});
+
+Deno.test("open-from-tree.feature: The document list needs the access token", async () => {
+  const { handler } = setup();
+  const res = await handler(request("/api/v1/documents", { auth: null }));
+  assertEquals(res.status, 401);
+  assertEquals(await errorCode(res), "UNAUTHORIZED");
+});
+
+Deno.test("SUC-06: list errors map to 503 BUSY and 500 INTERNAL; other methods are refused", async () => {
+  const busy = new FakeWorkingCopy(new Map([["a.adoc", new TextEncoder().encode("x")]]));
+  let release = () => {};
+  busy.beforeList = () => new Promise((r) => (release = r));
+  const one = setup({ documents: new DocumentService(busy) });
+  const first = one.handler(request("/api/v1/documents"));
+  const second = await one.handler(request("/api/v1/documents"));
+  assertEquals([second.status, await errorCode(second)], [503, "BUSY"]);
+  assertEquals(second.headers.get("retry-after"), "5");
+  release();
+  assertEquals((await first).status, 200);
+
+  const broken = new FakeWorkingCopy();
+  broken.failOn = "list";
+  const two = setup({ documents: new DocumentService(broken) });
+  const failed = await two.handler(request("/api/v1/documents"));
+  assertEquals([failed.status, await errorCode(failed)], [500, "INTERNAL"]);
+  assertStringIncludes(two.log.join("\n"), "list detail: list failed");
+
+  const post = await setup().handler(request("/api/v1/documents", { method: "POST" }));
+  assertEquals([post.status, post.headers.get("allow")], [405, "GET"]);
 });

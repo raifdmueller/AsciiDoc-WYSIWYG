@@ -7,7 +7,7 @@
     "serve": "deno run --allow-net=127.0.0.1 --allow-run=git --allow-read --allow-write --allow-env backend/main.ts serve",
     "compile": "deno run --allow-read --allow-write --allow-run --allow-env scripts/compile.ts",
     "corpus:fetch": "deno run --allow-read=. --allow-write=.corpus --allow-run=git scripts/corpus.ts",
-    "oracle:ruby": "deno run --allow-read scripts/ruby-oracle.ts | ruby scripts/ruby-oracle.rb",
+    "oracle:ruby": "deno run --allow-read scripts/ruby-oracle.ts | ruby scripts/ruby-oracle.rb | deno run scripts/ruby-oracle-compare.ts",
     "traceability": "deno run --allow-read scripts/traceability.ts",
     "coverage": "deno run --allow-read scripts/coverage.ts"
   },
@@ -20,7 +20,8 @@
     "prosemirror-view": "npm:prosemirror-view@1.44.4",
     "prosemirror-history": "npm:prosemirror-history@1.5.3",
     "prosemirror-keymap": "npm:prosemirror-keymap@1.2.3",
-    "prosemirror-commands": "npm:prosemirror-commands@1.7.2"
+    "prosemirror-commands": "npm:prosemirror-commands@1.7.2",
+    "prosemirror-gapcursor": "npm:prosemirror-gapcursor@1.4.1"
   },
   "compilerOptions": {
     "strict": true,

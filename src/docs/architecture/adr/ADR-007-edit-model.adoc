@@ -49,14 +49,16 @@ D. Generate the whole document from the editor model and reduce the diff against
 
 R1 uses B.
 
-* *Editor.* Paragraph nodes carry `blockId`. A ProseMirror plugin keeps ids unique: the first node keeps an id, later copies lose it. A second plugin rejects transactions that remove, duplicate or reorder a read-only block.
+* *Editor.* Every top-level node carries `blockId`, hidden blocks included as invisible nodes. A ProseMirror plugin keeps ids unique: the first node keeps an id, later copies and new paragraphs get a fresh one. A second plugin rejects transactions that change, remove, add or reorder a block that is not a paragraph.
 * *Session.* It derives the final sequence from the editor document: read-only blocks by id, paragraphs with origin id (or none) and text. It replaces `Map<blockIndex, text>`. Drafts keep storing the written source.
+* *Keys across saves (#29, BR-28).* The editor's ids are keys that live as long as the editor. The Session maps each key to a block of the current base. After a save it maps the keys of the written blocks to the blocks of the saved source, in order, without the empty paragraphs. So the editor keeps its document and its undo history across a save.
 * *Serializer.* `writeBack(source, blocks, final)` keeps every anchor's bytes and rewrites each changed region:
-** Anchors are read-only blocks and unchanged paragraphs whose id appears first and in source order.
+** Anchors are read-only blocks and unchanged paragraphs in source order. Of two paragraphs with the same id, at most one is an anchor; the other is written as a new paragraph.
 ** A run of blank lines is one break token attached to the line after it; list markers are marker tokens with a depth.
 ** `mapWords` aligns old and new tokens; rebuilt lines are cut at break and marker tokens.
 ** New paragraphs are written on one line. The R0 line guard and setext guard apply to every written line.
 ** An empty paragraph is not written.
+* *Headings (#32).* The sequence has a third item kind: an editable heading with origin id (or none), level and runs. An editable heading with text is an anchor in place, changed or not; its lines are rewritten on their own: the metadata lines stay, the BR-29 anchor line goes directly above the title line. A region in which headings appear or disappear is written block by block. An old heading with metadata inside a region refuses the write (BR-18).
 * *Lists.* A list is one block with items (depth, text). Only plain lists are editable: no inline markup, title, id, role or checklist, and only nested lists attached. Every other list stays read-only. ADR-008 later allows inline formatting in items.
 
 == Consequences
@@ -66,6 +68,7 @@ R1 uses B.
 * Good: text-only edits produce the same bytes as R0 (1,285 of 1,285), so the R0 corpus, adversarial and oracle tests stay valid.
 * Bad: moving a paragraph is a delete plus an insert in the diff (up to 10 lines in S-6). The product owner accepts this for R1; no move detection.
 * Bad: empty paragraphs vanish on save. The product owner accepts this; R1 states it as a business rule and shows the writer a hint.
-* Note (R1 specification review, F-22, A-08): the R1 specification extends the same mechanism to headings (heading token with its metadata lines, anchor line of BR-29), hidden blocks as anchors and the `//-` separator between lists. S-6 did not cover these; the corpus simulation of the structure story extends to them before they are implemented.
+* Note (R1 specification review, F-22, A-08): the R1 specification extends the same mechanism to headings (heading token with its metadata lines, anchor line of BR-29), hidden blocks as anchors and the `//-` separator between lists. S-6 did not cover these; the corpus simulation of the structure story extends to them before they are implemented. #32 did so for headings (`web/test/heading-edits_test.ts`): 1,204 random title, level and style edits, 10 refused, every line outside the edited heading unchanged. A heading that appears or disappears would renumber later headings of the same title; since #38 such a heading gets the anchor line of BR-29 (`kept-ids.ts`), and the edit is refused where that cannot help.
+* Note (#33, lists as built): the editor and the writer do not hold a list as one block with items. Each item of a simple list is a block of its own with a kind, a level and its runs, both in the classifier (C-10) and in the editor; a list is the run of neighbouring items. This keeps the anchor rule unchanged: an unchanged item at its place is an anchor like a paragraph, and a list edit rewrites only the items between two anchors. The `//-` comment that keeps two lists of different kinds apart is a hidden node that the editor's list rules insert and remove; the writer only writes the sequence it gets, and the self-check refuses a result that Asciidoctor would read as one list. The corpus simulation (`web/test/list-edits_test.ts`) ran 1,891 random list edits through the editor's commands: no Asciidoctor disagreement, no line outside the touched lists changed, 32 edits refused because they would have continued a read-only list (asciidoc-limits AL-10). Cost: the flat model gives the browser no list element, so screen readers do not announce a list (chapter 11).
 * Bad: only 16 % of corpus lists and 36 % of paragraphs are plain. Structural editing pays off fully only after inline formatting (#15).
 * Deleting a read-only block is not possible in R1. It needs its own confirmation flow.

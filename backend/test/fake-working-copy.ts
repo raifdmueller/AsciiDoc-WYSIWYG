@@ -24,6 +24,8 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   incomingCommits = 0;
   incomingTouches = false;
   fastForwardWorks = true;
+  /** Files the incoming commits change; a fast-forward takes them over into a new commit. */
+  incomingFiles = new Map<string, Bytes>();
   identity = true;
   pushResults: PushResult[] = [];
   failOn: string | null = null;
@@ -34,6 +36,11 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   /** Commit ids pushed, in order. */
   readonly pushedCommits: string[] = [];
   restores = 0;
+  /** Paths Git tracks besides `files`, as raw bytes; they do not resolve (deleted, links out, folders). */
+  readonly trackedOnly: Uint8Array[] = [];
+  resolveCalls = 0;
+  /** Lets a test act while a listing runs. */
+  beforeList: () => Promise<void> = () => Promise.resolve();
 
   constructor(readonly files: Map<string, Bytes> = new Map()) {
     this.history = [{ message: "init", files: new Map(files) }];
@@ -51,7 +58,15 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     return Promise.resolve({ ready: true, root: "/project", name: "project" });
   }
 
+  async listDocuments(): Promise<Uint8Array[]> {
+    await this.beforeList();
+    this.check("list");
+    const enc = new TextEncoder();
+    return [...[...this.files.keys()].map((p) => enc.encode(p)), ...this.trackedOnly];
+  }
+
   async resolveDocument(path: string): Promise<"found" | "not-found"> {
+    this.resolveCalls++;
     return (await this.readDocument(path, Infinity)).kind === "found" ? "found" : "not-found";
   }
 
@@ -86,8 +101,18 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   }
 
   fastForward(): Promise<boolean> {
-    if (this.fastForwardWorks) this.incomingCommits = 0;
-    return Promise.resolve(this.fastForwardWorks);
+    if (!this.fastForwardWorks) return Promise.resolve(false);
+    if (this.incomingFiles.size > 0) {
+      const files = new Map(this.head);
+      for (const [path, bytes] of this.incomingFiles) {
+        files.set(path, bytes);
+        this.files.set(path, bytes);
+      }
+      this.history.push({ message: "incoming", files });
+      this.incomingFiles = new Map();
+    }
+    this.incomingCommits = 0;
+    return Promise.resolve(true);
   }
 
   snapshot(): Promise<Snapshot> {

@@ -39,7 +39,7 @@ Feature: Edit a list
       """
       - first
       ** second
-      ** nested
+      *** nested
       """
 
   @REQ-065

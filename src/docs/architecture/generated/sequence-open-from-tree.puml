@@ -1,0 +1,21 @@
+@startuml open_from_tree
+title Open a document from the folder tree (UC-06, SUC-06, SM-02)
+autonumber
+
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+participant "Local Backend" as editor_local_backend
+database "Git Working Copy" as working_copy
+
+writer -> editor_browser_editor : Open (Ctrl+O)
+editor_browser_editor -> editor_local_backend : GET /documents
+editor_local_backend -> working_copy : list tracked .adoc files
+editor_local_backend --> editor_browser_editor : 200 paths
+editor_browser_editor --> writer : folder tree with draft marks
+writer -> editor_browser_editor : choose a document
+editor_browser_editor -> editor_browser_editor : store unsaved text as draft, set #doc
+editor_browser_editor -> editor_local_backend : GET /document?path=
+editor_local_backend --> editor_browser_editor : 200 content, revision
+editor_browser_editor --> writer : the chosen document
+
+@enduml

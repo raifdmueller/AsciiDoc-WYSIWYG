@@ -112,8 +112,10 @@ Deno.test("start-backend.feature: The same project gets the same port", () =>
     await first.stop();
     const second = await startBackend(["serve", "--project", f.clone]);
     await second.stop();
-    assertEquals(first.port, second.port);
-    assertEquals(first.port, await stablePort(f.clone));
+    // A mismatch names its cause: the backend reports in stderr when the stable port was taken.
+    const why = `first: ${first.stderr()}\nsecond: ${second.stderr()}`;
+    assertEquals(first.port, second.port, why);
+    assertEquals(first.port, await stablePort(f.clone), why);
     assert(first.port >= 49152);
   }));
 

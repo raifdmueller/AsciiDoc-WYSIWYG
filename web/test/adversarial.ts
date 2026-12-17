@@ -69,7 +69,7 @@ export const ADVERSARIAL: Adversarial[] = [
   { origin: "C-08 thematic break", source: "Text.\n\n'''\n\nMore.\n" },
   { origin: "#7 thematic break with four quotes", source: "Text.\n\n''''\n\nMore.\n" },
   { origin: "#7 thematic break with six quotes", source: "Text.\n\n''''''\n\nMore.\n" },
-  { origin: "BR-13 BOM and CRLF", source: "﻿= T\r\n\r\nWindows text.\r\nSecond line.\r\n" },
+  { origin: "BR-13 BOM and CRLF", source: "\ufeff= T\r\n\r\nWindows text.\r\nSecond line.\r\n" },
   {
     origin: "C-04 second level-0 title",
     source: "= T\n\nText.\n\n= Second level-0 title\n\nMore.\n",
@@ -84,4 +84,13 @@ export const ADVERSARIAL: Adversarial[] = [
   { origin: "Fagan F-03 attribute name with a space", source: "Intro.\n\n:foo bar: x\n\nAfter.\n" },
   { origin: "Fagan F-03 attribute name with a dot", source: "Intro.\n\n:a.b: x\n\nAfter.\n" },
   { origin: "Fagan F-03 three dots are text", source: "Intro.\n\n...x text\n" },
+  { origin: "#28 empty term takes the next block", source: "Term::\n\n_Text_.\n" },
+  { origin: "#28 empty term across a comment", source: "Term;;\n// c\n\nText.\n" },
+  { origin: "#28 near miss: term with text", source: "Term:: desc\n\n_Text_.\n" },
+  { origin: "#28 callout list", source: "Text.\n\n<1> Prints `x`.\n" },
+  { origin: "#28 callout list with a dot", source: "Text.\n\n<.> Install it.\n" },
+  {
+    origin: "#28 part intro of a book",
+    source: "= Book\n:doctype: book\n\n= Part\n\n_Intro_ text.\n\n== Chapter\n\nText.\n",
+  },
 ];

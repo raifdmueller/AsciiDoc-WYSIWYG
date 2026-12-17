@@ -1,0 +1,168 @@
+= Where AsciiDoc limits a WYSIWYG editor
+:toc: left
+:toclevels: 2
+:icons: font
+
+[NOTE]
+====
+Status:: Living report, started 2026-12-17 at the product owner's request. Each story adds what it finds.
+Question:: Which goals of the PRD does AsciiDoc itself put out of reach, and why do WYSIWYG editors for Markdown exist when one for AsciiDoc is so hard?
+Sources:: Spikes S-1 to S-7, the corpus tests against Asciidoctor.js 3.0.4 (596 files), the reviews, ADRs and arc42 chapter 11.
+====
+
+== A full WYSIWYG editor for any AsciiDoc file is not possible; one for a checked subset is
+
+The editor reaches G-1 (no markup) and G-2 (minimal diffs) only for the parts of a document it can read with certainty.
+Every other part stays a read-only block that shows its source.
+Three properties of AsciiDoc cause this, and no implementation effort removes them:
+
+* *A file does not say what it means.* Includes, conditionals and attributes take their values from other files and from the build (AL-01).
+* *There is no grammar.* The language is defined by what Asciidoctor does, so an editor can only imitate it and check the imitation against Asciidoctor (AL-02).
+* *Meaning depends on context and order.* One line reads differently after another line, and IDs depend on what comes before (AL-03, AL-06).
+
+The editor therefore edits a subset and proves it: every editable block must read in the editor exactly as Asciidoctor reads it, or it stays read-only.
+After R1 that subset covers 85 % of the corpus paragraphs (S-7).
+The rest of this report lists the limits one by one, so that the product owner can judge which goals hold for which documents.
+
+== Markdown editors exist because Markdown is smaller and fully specified, and most of them rewrite the file
+
+Markdown WYSIWYG editors stand on CommonMark: a written specification with several hundred examples that every parser must pass, no preprocessor, no attributes, and a small inline syntax.
+An editor can parse a Markdown file into a tree and print the tree again.
+An editor built this way prints the whole file from the tree on save, which normalises markers and line breaks.
+That is the behaviour this project rejects for AsciiDoc (G-2, PRD chapter 1), because developers edit the same files.
+
+AsciiDoc adds what Markdown lacks: includes, attributes, conditionals, block metadata, admonitions, cross references with IDs, tables with spans.
+These are the reasons teams choose AsciiDoc, and they are also the limits below.
+
+== Limits
+
+Each limit names the property of AsciiDoc, the goal it affects, what it means for the writer, how the editor handles it, how Markdown compares, and the evidence.
+
+=== AL-01: A document is not self-contained
+
+[horizontal]
+Property:: `include::`, `ifdef::`/`ifndef::`/`ifeval::` and `{attribute}` references take their content and values from other files, from the header, from docToolchain's configuration and from the build command line.
+Goal:: G-1, and the writer persona's need to "see the whole document, including content pulled in from other files" (PRD).
+Effect:: The editor cannot show such text as it will be published, and cannot know which branch of a conditional applies. A heading after an include or conditional gets an ID the editor cannot predict.
+Handling:: Blocks with directives stay read-only; attribute references are inline atoms that show their source (REQ-061). Headings whose ID is uncertain stay read-only (VR-16): 411 of 2,215 corpus headings. Release R4 plans to resolve includes and attributes.
+Markdown:: Has no includes, conditionals or attributes; a file means the same everywhere.
+Evidence:: VR-16, R-17; `== Release {v}` gets an ID that depends on the attribute value (R1 specification review, F-16).
+
+=== AL-02: The language has no grammar; the reference implementation is the specification
+
+[horizontal]
+Property:: AsciiDoc is defined by Asciidoctor's behaviour. A written specification is in progress at the Eclipse Foundation, but not finished.
+Goal:: G-1, G-2, G-5.
+Effect:: The editor's reader can only imitate Asciidoctor. Every construct the corpus lacks may be read wrongly, and an edit could then change the meaning of text the writer did not touch.
+Handling:: A line-based classifier marks only blocks it understands as editable (ADR-002). Every CI run compares it with Asciidoctor.js on the corpus and on adversarial cases, and a weekly run with Ruby Asciidoctor. Every edit is read back before it is accepted (REQ-075); if the result differs, the editor refuses the edit with M-19.
+Markdown:: CommonMark's specification and its examples make parsers agree by construction.
+Evidence:: R-02 materialised in the R0 review: roman-numeral lists, delimiters with trailing whitespace and `///` lines were misread; four or more `'` form a thematic break (#7).
+
+=== AL-03: A line's meaning depends on the lines around it
+
+[horizontal]
+Property:: Block attributes, anchors and titles attach to the next block; a `+` continues a list item; a line directly after a paragraph continues it; a two-line title needs an underline of about the same length.
+Goal:: G-2 (minimal diffs), REQ-051 (insert between blocks).
+Effect:: Some edits that look simple in a visual editor cannot be written without changing other blocks. A paragraph cannot go between two blocks that touch without a blank line. A heading directly followed by a paragraph line cannot become normal text: the two would merge into one paragraph.
+Handling:: The editor offers no place between touching blocks (REQ-051) and refuses such conversions with M-19. In the corpus simulation of #32 this refuses 10 of 1,204 random heading edits. The classifier once cut a list item with continuation and attributes in two (R-20, found in #29). Asciidoctor reads almost any short line above a uniform underline as a title, `+*bold* text+` and `ab` above `-` too; the classifier showed such a title as an editable paragraph until #33.
+Markdown:: Has lazy continuation too, but fewer attachments: no block attributes, no block titles, no list continuation.
+Evidence:: R-20; `web/test/heading-edits_test.ts`.
+
+=== AL-04: Inline markup has two forms and many escapes, and none is canonical
+
+[horizontal]
+Property:: Bold, italic and monospace exist in a constrained form (`*word*`) that works only at word boundaries and an unconstrained form (`w**or**ds`). Passthroughs (`+...+`, `pass:[]`), backslashes and attribute references escape markup; substitutions run in a fixed order.
+Goal:: G-1, G-2.
+Effect:: The same visible text has many sources. Text the writer types may look like markup (`*one*`, `a + b`). A link target with `_x_` renders as emphasis inside the address.
+Handling:: Unchanged units keep their bytes (BR-19); new units are written in the form with the fewest escapes and read back (VR-15). A fuzz test writes 5,000 random run sequences, and Asciidoctor renders each as intended. New link targets are percent-encoded (VR-12). Paragraphs the inline reader cannot read stay read-only: 15 % of the corpus.
+Markdown:: Also has `*` and `_` with flanking rules, but one inline form, and CommonMark specifies every case.
+Evidence:: S-7; F-04, S-10 (R1 specification review); `web/test/format-edits_test.ts`.
+
+=== AL-05: Shown text differs from the source
+
+[horizontal]
+Property:: Typographic replacements turn `--` into a dash, `...` into an ellipsis, `(C)` into ©, and `'` between letters into a typographic apostrophe.
+Goal:: G-1, G-2.
+Effect:: If the editor showed the replaced characters, typing them back would write different bytes than the developer wrote. If it shows the source characters, the writer sees `--` instead of a dash.
+Handling:: The editor shows the source characters and keeps them (BR-04).
+Markdown:: CommonMark has no typographic replacements; some renderers add them as an option.
+Evidence:: BR-04.
+
+=== AL-06: Section IDs come from titles and depend on order
+
+[horizontal]
+Property:: A heading without an explicit ID gets one made from its title, with prefix and separator from the header. Repeated titles get `_2`, `_3` in document order.
+Goal:: G-2, and REQ-080 (cross references keep working).
+Effect:: Changing a title changes its ID. Adding or removing a heading changes the IDs of later headings with the same title. Cross references, also from other documents, then point elsewhere without a warning.
+Handling:: A changed heading keeps its old ID through an `[[old-id]]` line (BR-29). Since #38 so does every heading whose number would change. The edit is refused where an anchor line cannot help: the heading is read-only, or an earlier heading would take the ID first. A writer who types a repeated title into a new heading before an existing one therefore gets M-19 at the last letter.
+Markdown:: GitHub and most renderers also derive anchors from titles and number repeats (`-1`, `-2`), so the same problem exists; Markdown documents use such links less.
+Evidence:: VR-16, BR-29, R-22, #38: 3 of 1,204 random heading edits renumbered later headings before the fix.
+
+=== AL-07: Some content has no visual form
+
+[horizontal]
+Property:: Comments (`//`, `////`), attribute entries, block attributes and anchors are part of the source but not of the rendered document.
+Goal:: G-1 (no markup), G-2.
+Effect:: A WYSIWYG view hides them, but the writer's edits must keep them in place. A join across a hidden comment would move or swallow it.
+Handling:: Hidden blocks are invisible nodes that keep their bytes; joins across them are refused (BR-17). Heading metadata stays with its heading; joins and emptying that would remove such a heading are refused (BR-18).
+Markdown:: Has HTML comments and, in some dialects, front matter; far less hidden content.
+Evidence:: ADR-007; `structure-text.feature`.
+
+=== AL-08: AsciiDoc has no empty paragraph
+
+[horizontal]
+Property:: A paragraph is one or more non-blank lines; blank lines only separate blocks.
+Goal:: G-1 (behave like Word).
+Effect:: An empty line a writer creates with Enter cannot be saved.
+Handling:: Empty paragraphs show a placeholder and are not written (BR-18, REQ-053). The product owner accepted this (ADR-007).
+Markdown:: The same.
+Evidence:: ADR-007, BR-18.
+
+=== AL-09: The same structure has several syntaxes
+
+[horizontal]
+Property:: Headings exist as `==` lines, Markdown-style `##` lines, lines with closing markers (`== Title ==`) and two-line titles with underlines; lists nest by marker length or by alternating markers.
+Goal:: G-2, G-5.
+Effect:: Changing the level of such a heading would either rewrite its syntax, against the developer's choice, or need a writer for each variant.
+Handling:: Only `==` headings without closing markers are editable; the others stay read-only (REQ-057).
+Markdown:: Also has two heading syntaxes (ATX and setext), with fewer variants.
+Evidence:: REQ-057; `web/src/model/headings.ts`.
+
+=== AL-10: Lists are hard to edit without rewriting them
+
+[horizontal]
+Property:: List items can hold attached blocks through `+`, lists split with `//-` comments, and nested lists may use any marker. Nesting follows the order in which markers appear, not their length or indentation: `- b` after `* a` is nested, and so is `* b` after `** a`. A list goes on across any number of blank lines, and an item of another kind after a blank line is nested, not a new list. A list after a description list item, a callout or a block attached with `+` belongs to that earlier list, across blank lines, and after an empty term even across comments. A directive or include before or inside a list may hide items that the list continues.
+Goal:: G-1, G-2.
+Effect:: Where a list ends cannot be read from the list alone: an editor must judge the whole list and the blocks before it. Only plain lists can be edited safely: 16 % of corpus lists with plain item text, 53 % with the inline subset and atoms (S-7).
+Handling:: Story #33 edits the simple subset (C-10) and keeps every other list as one read-only block, because a part of it could look like a simple list of its own. The classifier carries the state "Asciidoctor may still be inside a list" from block to block. In the corpus, 209 of 451 lists that start with `*`, `-` or `.` are simple (46 %); the oracle compares every editable item with Asciidoctor's kind, level, text and runs. A list right after a directive or include is read-only, because the include may end inside a list. The same rule limits edits: a paragraph that becomes an item right after a read-only list or a description list continues that list, and so does a heading that Delete joins into the last item when a read-only list follows it. The editor refuses those edits; in the corpus simulation they are 32 of 1,923 list edits that change the document (1.7 %). Inserting a `//-` comment before the new item would make most of them possible; the editor does that today only between two editable lists of different kinds.
+Markdown:: Lists are similar but have no attached-block syntax.
+Evidence:: S-6, S-7; `web/test/classifier_test.ts`, `web/test/oracle.ts`, `web/test/list-edits_test.ts`.
+
+=== AL-11: Link targets go through typographic replacements
+
+[horizontal]
+Property:: Asciidoctor applies its replacements to the target of a URL link as well as to text: `https://a.b/a--b[x]` links to `a—b`, `...` becomes `…`, `(C)` becomes `©`, and an entity reference such as `&amp;` turns into its character. The only literal form is percent-encoding.
+Goal:: G-1, G-2.
+Effect:: A web address that a writer pastes is not always the address the published page links to. An existing link with such a target reads differently from its source, so an editor cannot show and keep it as an ordinary link.
+Handling:: The link dialog percent-encodes `-` in `--` runs and `.` in `...` runs, which RFC 3986 treats as the same address, and refuses `(C)`, `(R)`, `(TM)` and entity references with M-15, because encoding parentheses or `&` could change the address. An existing link whose target contains such a sequence is read-only (VR-12, VR-14; R1 review, Fagan C-01).
+Markdown:: Link destinations are taken literally.
+Evidence:: `web/test/link_test.ts`; Asciidoctor.js 3.0.4 renders `href="https://a.b/a&#8212;&#8203;b"` for `https://a.b/a--b[x]`.
+
+== What this means for the goals
+
+[cols="1,3,3"]
+|===
+|Goal |Reachable |Not reachable, because of
+
+|G-1
+|For blocks in the editable subset: 85 % of corpus paragraphs, headings with certain IDs, simple lists.
+|Content from other files and attribute values (AL-01); constructs outside the subset (AL-02, AL-04, AL-09, AL-10). These stay visible as source.
+
+|G-2
+|Fully for every edit the editor accepts; checked on the corpus for every pull request.
+|Edits whose minimal form would change other blocks are refused, not written with a larger diff (AL-03, AL-06).
+
+|G-5
+|Step by step, by widening the subset where the oracle proves it safe.
+|A complete editor for every AsciiDoc file, because of AL-01 and AL-02.
+|===

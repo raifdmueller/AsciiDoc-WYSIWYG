@@ -105,6 +105,19 @@ Feature: Structure text with paragraphs and headings
       ----
       """
 
+  @REQ-006 @REQ-051
+  Scenario Outline: Only a document that shows nothing but its title shows the hint M-04
+    Given the document "index.adoc" contains <content>
+    When the writer opens "index.adoc"
+    Then the editor <hint>
+
+    Examples:
+      | content                | hint                    |
+      | only a header          | shows the hint M-04     |
+      | only a table           | shows no hint           |
+      | only a list            | shows no hint           |
+      | a header and a heading | shows no hint           |
+
   @REQ-052 @BR-20
   Scenario: Pasted lines become paragraphs and stay literal
     When the writer places the cursor at the end of "Second paragraph."
@@ -168,6 +181,50 @@ Feature: Structure text with paragraphs and headings
       See <<_getting_started>>.
       """
     And Asciidoctor resolves the cross reference to the heading "First steps"
+
+  @BR-29
+  Scenario: A later heading of the same title keeps its ID
+    Given the document "outputs.adoc" contains:
+      """
+      = T
+
+      == Output
+
+      One.
+
+      == Output
+
+      See <<_output_2>>.
+      """
+    And the writer has opened "outputs.adoc"
+    When the writer turns the first "Output" into "Normal text"
+    And the writer saves
+    Then the document contains:
+      """
+      Output
+
+      One.
+
+      [[_output_2]]
+      == Output
+      """
+    And Asciidoctor resolves the cross reference to the second heading "Output"
+
+  @BR-29
+  Scenario: A new heading that would take a later heading's ID is refused
+    Given the document "intro.adoc" contains:
+      """
+      = T
+
+      Output
+
+      == Output
+      """
+    And the writer has opened "intro.adoc"
+    When the writer places the cursor in the paragraph "Output"
+    And the writer chooses "Heading 1"
+    Then the editor shows hint M-19
+    And the paragraph "Output" stays a paragraph
 
   @BR-29
   Scenario: A heading with an explicit ID gets no anchor line
@@ -267,6 +324,20 @@ Feature: Structure text with paragraphs and headings
 
       End.
       """
+
+  @REQ-051 @BR-17
+  Scenario: No new paragraph between blocks that touch
+    Given the document "steps.adoc" contains:
+      """
+      . Add this line:
+      +
+      [source,asciidoc]
+      ----
+      include::attributes.adoc[]
+      ----
+      """
+    And the writer has opened "steps.adoc"
+    Then the editor offers no place to type between the list and the source block
 
   @REQ-052
   Scenario: Pasting lines in the middle of a paragraph
@@ -422,7 +493,7 @@ Feature: Structure text with paragraphs and headings
 
   @REQ-085 @BR-28
   Scenario: Undo keeps the last 200 edits
-    When the writer makes 201 separate edits
-    And the writer presses Ctrl+Z 201 times
+    When the writer makes 221 separate edits
+    And the writer presses Ctrl+Z 221 times
     Then the first edit is still in the document
     And Undo is disabled

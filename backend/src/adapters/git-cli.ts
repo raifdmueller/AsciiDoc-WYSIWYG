@@ -12,6 +12,11 @@ export interface GitResult {
   timedOut: boolean;
 }
 
+/** As GitResult, with standard output as bytes: names that are not UTF-8 stay as they are (S-07). */
+export interface GitBytesResult extends Omit<GitResult, "stdout"> {
+  stdout: Uint8Array;
+}
+
 /** OWASP review F-2: local `git` commands give up after one minute, so a hang cannot block saves. */
 export const LOCAL_TIMEOUT_MS = 60_000;
 
@@ -34,6 +39,14 @@ export class GitCli {
 
   /** Paths in `args` must follow a `--` separator; `--literal-pathspecs` disables pathspec magic. */
   run(cwd: string, args: string[], timeoutMs = this.localTimeoutMs): Promise<GitResult> {
+    return this.runBytes(cwd, args, timeoutMs).then((r) => ({
+      ...r,
+      stdout: new TextDecoder().decode(r.stdout),
+    }));
+  }
+
+  /** As `run`, but standard output is returned as raw bytes. */
+  runBytes(cwd: string, args: string[], timeoutMs = this.localTimeoutMs): Promise<GitBytesResult> {
     const fixed = [
       "-c",
       `core.hooksPath=${this.emptyHooksDir}`,
@@ -53,11 +66,17 @@ export class GitCli {
           maxBuffer: 64 * 1024 * 1024,
           timeout: timeoutMs,
           killSignal: "SIGKILL",
+          encoding: "buffer",
         },
         (err, stdout, stderr) => {
           const timedOut = err !== null && err.killed === true;
           const code = err ? (typeof err.code === "number" ? err.code : 128) : 0;
-          resolve({ code, stdout: String(stdout), stderr: String(stderr), timedOut });
+          resolve({
+            code,
+            stdout: new Uint8Array(stdout),
+            stderr: new TextDecoder().decode(stderr),
+            timedOut,
+          });
         },
       );
     });

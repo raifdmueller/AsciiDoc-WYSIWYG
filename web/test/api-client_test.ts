@@ -137,3 +137,84 @@ Deno.test("Fagan F-08: a 200 answer that is not JSON maps to a failure, not an e
   assertEquals(await client.load("a.adoc"), { ok: false, reason: "unreadable" });
   assertEquals(await client.save("a.adoc", "r", "c"), { ok: false, reason: "failed" });
 });
+
+const REV = "sha256:" + "a".repeat(64);
+
+Deno.test("REQ-078: a conflict maps latest when it is well formed", async (t) => {
+  const latest = { content: "= Theirs\n", revision: REV };
+  for (const code of ["CHANGED_ON_DISK", "CHANGED_BY_OTHERS"]) {
+    await t.step(code, async () => {
+      const client = new ApiClient("tok", respond(409, { code, message: "m", latest }));
+      assertEquals(await client.save("a.adoc", "r", "c"), {
+        ok: false,
+        reason: "conflict",
+        latest,
+      });
+    });
+  }
+  await t.step("malformed latest is dropped, the conflict stays", async () => {
+    for (
+      const bad of [
+        { content: 1, revision: REV },
+        { content: "x", revision: "sha1:abc" },
+        { content: "x" },
+        "x",
+        null,
+      ]
+    ) {
+      const client = new ApiClient(
+        "tok",
+        respond(409, { code: "CHANGED_ON_DISK", message: "m", latest: bad }),
+      );
+      assertEquals(await client.save("a.adoc", "r", "c"), { ok: false, reason: "conflict" });
+    }
+  });
+  await t.step("WORKING_COPY_NOT_READY never carries latest", async () => {
+    const client = new ApiClient(
+      "tok",
+      respond(409, { code: "WORKING_COPY_NOT_READY", message: "m", latest }),
+    );
+    assertEquals(await client.save("a.adoc", "r", "c"), { ok: false, reason: "not-ready" });
+  });
+});
+
+Deno.test("SUC-06: list maps the document list DTO", async () => {
+  let url = "";
+  const client = new ApiClient("tok", (input, init) => {
+    url = String(input);
+    return respond(200, {
+      documents: [{ path: "README.adoc" }, { path: "docs/guide.adoc" }],
+      truncated: true,
+    })(input, init);
+  });
+  assertEquals(await client.list(), {
+    ok: true,
+    paths: ["README.adoc", "docs/guide.adoc"],
+    truncated: true,
+  });
+  assertEquals(url, "/api/v1/documents");
+});
+
+Deno.test("SUC-06: list errors and answers that are not ours map to outcomes", async (t) => {
+  type Reason = Extract<Awaited<ReturnType<ApiClient["list"]>>, { ok: false }>["reason"];
+  const cases: [number, unknown, Reason][] = [
+    [401, { code: "UNAUTHORIZED" }, "rejected"],
+    [403, { code: "FORBIDDEN_HOST" }, "rejected"],
+    [503, { code: "BUSY" }, "busy"],
+    [500, { code: "INTERNAL" }, "failed"],
+    [200, { documents: "x", truncated: false }, "failed"],
+    [200, { documents: [{ path: 1 }], truncated: false }, "failed"],
+    [200, { documents: [], truncated: "no" }, "failed"],
+    [200, {
+      documents: Array.from({ length: 10_001 }, (_, i) => ({ path: `${i}.adoc` })),
+      truncated: true,
+    }, "failed"],
+  ];
+  for (const [status, body, reason] of cases) {
+    await t.step(`${status} ${JSON.stringify(body).slice(0, 60)}`, async () => {
+      assertEquals(await new ApiClient("tok", respond(status, body)).list(), { ok: false, reason });
+    });
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).list(), { ok: false, reason: "unreachable" });
+});
