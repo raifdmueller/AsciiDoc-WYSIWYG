@@ -76,3 +76,11 @@ B and C.
 * Bad: plumbing skips porcelain behaviour; every Git setting that R0 respects needs an integration test (templates, trailers, signing).
 * Bad: SVG files shown from `blob:` addresses are same-origin; the page policy is the last line of defence (T-020), pinned by a test and a source check.
 * Bad: base64 adds a third to the body and about 100 ms for 20 MiB.
+
+== Implementation notes (#74)
+
+* Adopt writes the saved bytes and sets the document's index entry to the commit's blob; it does not check the document out. The blob was made from exactly these bytes with the path's attributes (`hash-object --path`), as `git commit` stored them before. A checkout through line-ending conversion, for example `core.autocrlf` on Windows, could put other bytes on disk than the revision the editor holds, and the next save would report a change on disk.
+* The temporary index keeps the document's mode from the branch's tree (`ls-files --stage`); `update-index --cacheinfo` replaces only that entry, never a folder or another file.
+* `commit-tree` takes identity and `i18n.commitEncoding` from the configuration like `git commit`; `-S` is added when `commit.gpgSign` is true, and `user.signingKey` applies. Tests compare the encoding header and tree with a commit made by `git commit`, and verify a gpg signature made with a key created for the test.
+* The body budget (REQ-128) is one counter in the HTTP adapter; JavaScript runs reservations to completion, so reserving is atomic. A stalled body answers `400 INVALID_REQUEST`, which the editor shows as M-09.
+* New files (#77) will join prepare (blobs without filters, `update-index --add`) and adopt (exclusive creation from the blobs).

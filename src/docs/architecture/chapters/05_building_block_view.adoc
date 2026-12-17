@@ -78,10 +78,10 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 |Serves the embedded editor and `/api/v1`. Checks Host, Origin and token before anything else (BR-14, REQ-032). Maps JSON DTOs to commands of the Document Service and results back; DTOs never leave this block.
 
 |Document Service
-|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), restore on failure (REQ-035), the latest version in a conflict answer (SUC-04 in R1) and the document list, one listing at a time (SUC-06, BR-27). Depends only on the ports it defines: `WorkingCopy` for reading and its extension `SavingWorkingCopy` for the save workflow.
+|The domain core: path rules (BR-15, VR-01 to VR-05), revisions (VR-06), the save workflow (SUC-04, AD-03) one save at a time (REQ-031), as prepare, push, adopt with nothing to restore before the remote accepted (SUC-11, BR-42, ADR-012), the latest version in a conflict answer (SUC-04 in R1) and the document list, one listing at a time (SUC-06, BR-27). Depends only on the ports it defines: `WorkingCopy` for reading and its extension `SavingWorkingCopy` for the save workflow.
 
 |Working Copy Adapter
-|Implements the `WorkingCopy` port with the file system and the `git` command line: list tracked files as raw bytes, read, write, status, fetch, fast-forward, commit one file, push, restore. Anti-corruption layer: no Git output or exit code passes it untranslated.
+|Implements the `WorkingCopy` port with the file system and the `git` command line: list tracked files as raw bytes, read, status, fetch, fast-forward, prepare a commit in a temporary index (`read-tree`, `hash-object --path`, `update-index`, `write-tree`, `commit-tree`, signed when `commit.gpgSign` is set), push it by id, and adopt it by compare-and-swap of the branch. Only an adoption that fails halfway is undone. `GitCli` passes standard input and, per call, only `GIT_INDEX_FILE` (ADR-012). Anti-corruption layer: no Git output or exit code passes it untranslated.
 |===
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.

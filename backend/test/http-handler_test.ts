@@ -404,7 +404,7 @@ const withBody = (length: string, body: ReadableStream<Uint8Array>) => {
   return new Request(r.url, { method: "PUT", headers: r.headers, body });
 };
 
-Deno.test("REQ-128: a save without Content-Length gets 411 before anything is read", async () => {
+Deno.test("add-image.feature: Saves without a declared length are refused (backend)", async () => {
   const { handler, log } = setup();
   const res = await handler(put("index.adoc", "{}", { length: null }));
   assertEquals(res.status, 411);

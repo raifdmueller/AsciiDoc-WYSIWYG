@@ -226,17 +226,18 @@
     },
     {
       "key": "save-wiki-mode",
-      "title": "Save in Wiki mode (UC-01, SUC-04)",
+      "title": "Save in Wiki mode (UC-01, SUC-04, SUC-11)",
       "description": "Happy path of a save; conflicts and errors see AD-03 in the R0 spec",
       "steps": [
         { "index": 1,  "from": "writer",                "to": "editor.browser-editor", "label": "Save",                          "type": "sync" },
         { "index": 2,  "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (baseRevision, content)", "type": "sync" },
         { "index": 3,  "from": "editor.local-backend",  "to": "working-copy",          "label": "check revision and readiness",  "type": "sync" },
         { "index": 4,  "from": "editor.local-backend",  "to": "git-host",              "label": "fetch",                         "type": "sync" },
-        { "index": 5,  "from": "editor.local-backend",  "to": "working-copy",          "label": "write file, commit only this file", "type": "sync" },
-        { "index": 6,  "from": "editor.local-backend",  "to": "git-host",              "label": "push",                          "type": "sync" },
-        { "index": 7,  "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision",                  "type": "return" },
-        { "index": 8,  "from": "editor.browser-editor", "to": "writer",                "label": "\"Saved\"",                     "type": "return" }
+        { "index": 5,  "from": "editor.local-backend",  "to": "working-copy",          "label": "build the commit in a temporary index", "type": "sync" },
+        { "index": 6,  "from": "editor.local-backend",  "to": "git-host",              "label": "push the commit by id",         "type": "sync" },
+        { "index": 7,  "from": "editor.local-backend",  "to": "working-copy",          "label": "adopt: move branch, write file", "type": "sync" },
+        { "index": 8,  "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision",                  "type": "return" },
+        { "index": 9,  "from": "editor.browser-editor", "to": "writer",                "label": "\"Saved\"",                     "type": "return" }
       ]
     },
     {

@@ -1,5 +1,5 @@
 @startuml save_wiki_mode
-title Save in Wiki mode (UC-01, SUC-04)
+title Save in Wiki mode (UC-01, SUC-04, SUC-11)
 autonumber
 
 actor "Writer" as writer
@@ -12,8 +12,9 @@ writer -> editor_browser_editor : Save
 editor_browser_editor -> editor_local_backend : PUT /document (baseRevision, content)
 editor_local_backend -> working_copy : check revision and readiness
 editor_local_backend -> git_host : fetch
-editor_local_backend -> working_copy : write file, commit only this file
-editor_local_backend -> git_host : push
+editor_local_backend -> working_copy : build the commit in a temporary index
+editor_local_backend -> git_host : push the commit by id
+editor_local_backend -> working_copy : adopt: move branch, write file
 editor_local_backend --> editor_browser_editor : 200 revision
 editor_browser_editor --> writer : "Saved"
 
