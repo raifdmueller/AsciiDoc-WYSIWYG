@@ -65,11 +65,11 @@
             },
             "session": {
               "kind": "component", "title": "Session", "technology": "TypeScript",
-              "description": "Application core: editor states (SM-01), open, save, draft restore; maps outcomes to messages; owns the DocumentStore port"
+              "description": "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port"
             },
             "draft-store": {
               "kind": "component", "title": "Draft Store", "technology": "localStorage",
-              "description": "Keeps unsaved text per project, path and base revision (REQ-021 to REQ-024)"
+              "description": "Keeps unsaved text per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, BR-30)"
             },
             "document-model": {
               "kind": "component", "title": "Document Model", "technology": "TypeScript",

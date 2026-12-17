@@ -121,7 +121,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Browser storage holds about 5 MB per origin. Large drafts or several drafts do not fit, and drafts of an older revision cannot be merged (S-03, A-05).
 |medium
 |medium
-|BR-30 and M-20 keep the writer on a document whose draft could not be stored; outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
+|BR-30 and M-20 keep the writer on a document whose draft could not be stored (built in #34; `DraftStore.save` reports a refused write, and a browser test fills the storage); outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
 
 |R-20
 |The classifier's block ranges can cut a structure that Asciidoctor reads as one. Found in #29 by the corpus oracle: a list item with a continuation `+` and block attributes ended at the attributes, and its delimited block became a block of its own. A paragraph inserted between them moved into the list item.

@@ -57,7 +57,7 @@ plantuml::generated/browser-editor-components.puml[target=bs-browser-editor-comp
 |Writes edited paragraphs back: reads blocks and source ranges from the Document Model, keeps unchanged lines, applies the line break rules (BR-05), removes emptied paragraphs (BR-09), escapes typed markup (ADR-003). Pure TypeScript, no DOM.
 
 |Draft Store
-|Keeps the unsaved text in the browser's local storage, keyed by project and path and stored with its base revision; restores and deletes drafts (REQ-021 to REQ-024).
+|Keeps the unsaved text in the browser's local storage, keyed by project and path and stored with its base revision; restores and deletes drafts (REQ-021 to REQ-024). Reports whether a draft was stored (REQ-069, BR-30) and names the paths with drafts for the tree (REQ-068).
 
 |API Client
 |Implements the `DocumentStore` port with `/api/v1` and the access token from the URL fragment. Maps DTOs to the Document Model and error codes to outcomes. Nothing else in the browser sees DTOs. In R6 a Git host adapter implements the same port (ADR-006).
@@ -125,7 +125,7 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |`web/src/model/classifier.ts`, `web/src/model/serializer.ts`, `web/src/lists.ts`
 
 |Toolbar, Commands, Folder Tree
-|Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06).
+|Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06). The tree (built in #34) is a model without the DOM (`doc-tree.ts`: folders first, filter, draft marks, the WAI-ARIA tree keys, names as `Map` keys) and a dialog that draws it with text nodes only (`tree-dialog.ts`, REQ-068, REQ-087). The Session switches documents by SM-02 (`switchTo`): it waits for a running save, stores the draft at once or stays with M-20 (BR-30), and replaces the document only once the chosen one has loaded.
 |`web/src/`
 
 |Document List (built, #27)
