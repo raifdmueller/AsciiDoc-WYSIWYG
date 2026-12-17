@@ -1,8 +1,11 @@
 // Test oracle (ADR-002, ADR-008): Asciidoctor.js 3.0.4. Every paragraph the classifier calls editable
 // must be a top-level Asciidoctor paragraph with identical lines whose rendered runs equal the
-// reader's runs (round-trip-r1.feature: The inline reader agrees with Asciidoctor).
+// reader's runs (round-trip-r1.feature: The inline reader agrees with Asciidoctor). Every list
+// item it calls editable must be an Asciidoctor list item of the same kind, level, text lines and
+// runs, in a top-level list whose items are all editable and carry nothing but nested lists (C-10).
 import Asciidoctor from "@asciidoctor/core";
 import { classify } from "../src/model/classifier.ts";
+import type { Block } from "../src/model/document.ts";
 import type { Inline } from "../src/model/inline.ts";
 import { hasAtom, htmlRuns, plainText, readerRuns, withPlaceholders } from "./html-runs.ts";
 
@@ -28,7 +31,9 @@ export function disagreements(source: string): Disagreement[] {
   }
   const rawLines = source.replace(/^\ufeff/, "").split("\n").map((l) => l.replace(/\s+$/, ""));
   const result: Disagreement[] = [];
-  for (const b of classify(source)) {
+  const blocks = classify(source);
+  result.push(...itemDisagreements(doc, blocks, rawLines));
+  for (const b of blocks) {
     if (b.kind !== "paragraph" || b.content === null) continue;
     const line = b.range.startLine + 1;
     const lines = rawLines.slice(b.range.startLine, b.range.endLine + 1);
@@ -47,6 +52,64 @@ export function disagreements(source: string): Disagreement[] {
     }
   }
   return result;
+}
+
+type Item = Extract<Block, { kind: "item" }>;
+const LIST_KIND: Record<string, string> = { ulist: "bulleted", olist: "numbered" };
+
+// deno-lint-ignore no-explicit-any
+function itemDisagreements(doc: any, blocks: Block[], rawLines: string[]): Disagreement[] {
+  // deno-lint-ignore no-explicit-any
+  const listItems = new Map<number, any>();
+  // deno-lint-ignore no-explicit-any
+  for (const li of doc.findBy({ context: "list_item" }) as any[]) {
+    if (typeof li.getLineNumber === "function") listItems.set(li.getLineNumber(), li);
+  }
+  const ours = new Set(blocks.filter((b) => b.kind === "item").map((b) => b.range.startLine + 1));
+  const result: Disagreement[] = [];
+  for (const b of blocks) {
+    if (b.kind !== "item") continue;
+    const line = b.range.startLine + 1;
+    const fail = (why: string) => result.push({ line, text: b.text, why });
+    const li = listItems.get(line);
+    if (!li) {
+      fail("no Asciidoctor list item on this line");
+      continue;
+    }
+    const why = itemDisagreement(b, li, rawLines, ours);
+    if (why) fail(why);
+  }
+  return result;
+}
+
+// deno-lint-ignore no-explicit-any
+function itemDisagreement(b: Item, li: any, rawLines: string[], ours: Set<number>): string | null {
+  // The lists around the item, innermost first; a nested list's parent is a list item.
+  const lists = [];
+  let parent = li.getParent();
+  while (LIST_KIND[parent.getContext()] !== undefined) {
+    lists.push(parent);
+    const up = parent.getParent();
+    parent = up.getContext() === "list_item" ? up.getParent() : up;
+  }
+  if (lists.length === 0) return `in ${li.getParent().getContext()}`;
+  if (!TOP_LEVEL.has(parent.getContext())) return `list inside ${parent.getContext()}`;
+  if (LIST_KIND[lists[0].getContext()] !== b.list) return `kind ${lists[0].getContext()}`;
+  if (lists.length !== b.level) return `level ${lists.length}`;
+  // deno-lint-ignore no-explicit-any
+  const attached = (li.getBlocks() as any[]).filter((c) => LIST_KIND[c.getContext()] === undefined);
+  if (attached.length > 0) return `attached ${attached.map((c) => c.getContext())}`;
+  // deno-lint-ignore no-explicit-any
+  const missing = (lists.at(-1).findBy({ context: "list_item" }) as any[])
+    .map((x) => x.getLineNumber()).filter((n: number) => !ours.has(n));
+  if (missing.length > 0) return `list items on lines ${missing} are not editable`;
+  const lines = rawLines.slice(b.range.startLine, b.range.endLine + 1);
+  lines[0] = lines[0].slice(b.marker.length);
+  const theirs = String(li.text).split("\n").map((l: string) => l.replace(/\s+$/, ""));
+  if (JSON.stringify(theirs) !== JSON.stringify(lines)) {
+    return `lines differ: ${JSON.stringify(theirs)}`;
+  }
+  return runsDisagreement(lines, b.content, () => li.getText());
 }
 
 /**

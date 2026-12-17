@@ -26,16 +26,33 @@ export type Block =
   }
   /** `content` is null for a read-only paragraph (C-09: the inline reader refused it, or too large). */
   | { kind: "paragraph"; range: SourceRange; content: Inline | null; text: string }
+  /**
+   * An item of a simple list (C-10). `marker` is the marker with the whitespace after it; `content`
+   * reads the text after it and the continuation lines, so its first line starts after `marker`.
+   */
+  | {
+    kind: "item";
+    range: SourceRange;
+    list: ListKind;
+    level: number;
+    marker: string;
+    content: Inline;
+    text: string;
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 
+export type ListKind = "bulleted" | "numbered";
+
 /**
  * The reader's state at the first block of a region (SUC-07 self-check): whether the document
- * header was already looked for, and whether the region lies in the intro of a part.
+ * header was already looked for, whether the region lies in the intro of a part, and whether
+ * Asciidoctor may still be inside a list there (C-10).
  */
 export interface ReadContext {
   afterHeader: boolean;
   inPartIntro: boolean;
+  inList: boolean;
 }
 
 /** Reader port (ARCH-02): turns source into blocks with source ranges. Implemented by the classifier and the inline reader (ADR-008). */

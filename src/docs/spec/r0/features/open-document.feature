@@ -22,14 +22,15 @@ Feature: Open a document
     And the editor shows a heading "Getting started" of level 1
     And the editor shows an editable paragraph "Install the tool first. Then start it."
 
+  # Since R1 a simple list is editable (C-10); a checklist stays read-only.
   @REQ-002
   Scenario: Unsupported blocks are shown read-only
     Given the document "index.adoc" contains:
       """
       Intro text.
 
-      * first item
-      * second item
+      * [x] first item
+      * [ ] second item
 
       [source,java]
       ----

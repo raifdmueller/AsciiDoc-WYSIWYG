@@ -43,14 +43,22 @@ function regionDifferences(source: string): string[] {
 Deno.test("SUC-07: a region after the header starts after the header check", () => {
   const source = "= Title\n\nFirst.\n\n= Not a header\n";
   const blocks = classifier.read(source);
-  assertEquals(classifier.contextAt(source, blocks, 1), { afterHeader: true, inPartIntro: false });
+  assertEquals(classifier.contextAt(source, blocks, 1), {
+    afterHeader: true,
+    inPartIntro: false,
+    inList: false,
+  });
   assertEquals(regionShapes(source, blocks, 1, 2), fullShapes(source, blocks, 1, 2));
 });
 
 Deno.test("SUC-07: a region after leading comments only still checks for the header", () => {
   const source = "// note\n\n= Title\n\nText.\n";
   const blocks = classifier.read(source);
-  assertEquals(classifier.contextAt(source, blocks, 1), { afterHeader: false, inPartIntro: false });
+  assertEquals(classifier.contextAt(source, blocks, 1), {
+    afterHeader: false,
+    inPartIntro: false,
+    inList: false,
+  });
   assertEquals(regionShapes(source, blocks, 1, 2), fullShapes(source, blocks, 1, 2));
 });
 

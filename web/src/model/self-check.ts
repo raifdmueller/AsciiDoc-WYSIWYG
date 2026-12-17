@@ -37,16 +37,27 @@ export function readBack(
 /**
  * SUC-07: the blocks to read so that blocks `from` to `to` see the context they have in the whole
  * document: one more block before them, and before that over hidden blocks, because a paragraph
- * after an empty description list term stays read-only across comments (C-08). No block needs the
- * blocks after it; region-read_test.ts proves this on the corpus.
+ * after an empty description list term stays read-only across comments (C-08). A list item needs
+ * the items before it in its list and the list's own context, because C-10 wants the first item at
+ * level 1 and its marker on every level-1 item. Every start of a simple list is simple, so no block
+ * needs the blocks after it; region-read_test.ts proves this on the corpus.
  */
 export function contextBounds(
   blocks: readonly Block[],
   from: number,
   to: number,
 ): [number, number] {
-  let first = Math.max(0, from - 1);
-  while (first > 0 && blocks[first].kind === "hidden") first--;
+  const item = (i: number) => blocks[i].kind === "item";
+  const before = (i: number) => {
+    let j = Math.max(0, i - 1);
+    while (j > 0 && blocks[j].kind === "hidden") j--;
+    return j;
+  };
+  let first = before(from);
+  if (item(first)) {
+    while (first > 0 && item(first - 1)) first--;
+    first = before(first);
+  }
   return [first, to];
 }
 

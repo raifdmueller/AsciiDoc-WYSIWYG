@@ -1,6 +1,6 @@
 // SUC-05: classification rules C-00 to C-09, plus the adversarial cases of the R0 review (SPEC-01, -02, -05, -14).
 import { assertEquals } from "@std/assert";
-import { classify } from "../src/model/classifier.ts";
+import { classifier, classify } from "../src/model/classifier.ts";
 import type { Block } from "../src/model/document.ts";
 
 /** Compact form: kind[:detail]@startLine-endLine (lines counted from 1). */
@@ -18,6 +18,8 @@ function describe(b: Block): string {
       return `heading${b.level}:${b.text}`;
     case "paragraph":
       return `${b.content !== null ? "text" : "readonly"}:${b.text}`;
+    case "item":
+      return `item:${b.list}${b.level}:${b.marker}:${b.text}`;
     default:
       return b.kind;
   }
@@ -189,9 +191,6 @@ Deno.test("SUC-07 C-07b (R1): two-line titles are read as Asciidoctor reads them
 
 Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => {
   const cases = [
-    "* first item\n* second item",
-    "- item",
-    ". step",
     "1. step",
     "a. step",
     "i) first\nii) second",
@@ -218,6 +217,173 @@ Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => 
       assertEquals(summary(source).map((s) => s.split("@")[0]), ["unsupported"]);
     });
   }
+});
+
+Deno.test("SUC-07 C-10: a simple list becomes one item block per item", () => {
+  assertEquals(summary("* first item\n* second item"), [
+    "item:bulleted1:* :first item@1-1",
+    "item:bulleted1:* :second item@2-2",
+  ]);
+  assertEquals(summary("- item"), ["item:bulleted1:- :item@1-1"]);
+  assertEquals(summary(". step\n.. sub\n... subsub\n. next"), [
+    "item:numbered1:. :step@1-1",
+    "item:numbered2:.. :sub@2-2",
+    "item:numbered3:... :subsub@3-3",
+    "item:numbered1:. :next@4-4",
+  ]);
+  assertEquals(summary("- a\n** b\n*** c\n**** d\n***** e"), [
+    "item:bulleted1:- :a@1-1",
+    "item:bulleted2:** :b@2-2",
+    "item:bulleted3:*** :c@3-3",
+    "item:bulleted4:**** :d@4-4",
+    "item:bulleted5:***** :e@5-5",
+  ]);
+});
+
+Deno.test("SUC-07 C-10: continuation lines, marker whitespace and blank lines between items", () => {
+  assertEquals(summary("*  first\nmore *text*\n\n\n*\tsecond\n\nAfter."), [
+    "item:bulleted1:*  :first more text@1-2",
+    "item:bulleted1:*\t:second@5-5",
+    "text:After.@7-7",
+  ]);
+  const [item] = classify("* a *b*\nc");
+  assertEquals(item.kind === "item" && item.content.units.map((u) => [u.line, u.start, u.raw]), [
+    [0, 0, "a"],
+    [0, 2, "*b*"],
+    [1, 0, "c"],
+  ]);
+});
+
+Deno.test("SUC-07 C-10: hidden lines and other blocks end a list", () => {
+  assertEquals(summary("* a\n\n//-\n\n. b"), [
+    "item:bulleted1:* :a@1-1",
+    "hidden@3-3",
+    "item:numbered1:. :b@5-5",
+  ]);
+  assertEquals(summary("* a\n\n// note\n\n* b").map((s) => s.split(":")[0]), [
+    "item",
+    "hidden@3-3",
+    "item",
+  ]);
+  assertEquals(summary("* a\n\n----\nx\n----\n\n* b").map((s) => s.split(":")[0]), [
+    "item",
+    "unsupported@3-5",
+    "item",
+  ]);
+  assertEquals(summary("== T\n* a\n\n== U").map((s) => s.split(":")[0]), [
+    "heading1",
+    "item",
+    "heading1",
+  ]);
+});
+
+Deno.test("edit-list.feature: Lists outside the simple subset stay read-only", async (t) => {
+  const cases: [string, number][] = [
+    ["[square]\n* a", 1],
+    ["* [x] done", 1],
+    ["* [ ] open\n\n* b", 2],
+    ["* a\n\n* [*] b", 2],
+    ["1. explicit number", 1],
+    ["* a\n*** too deep", 1],
+    ["* a\n. mixed kind", 1],
+    ["* a\n.. mixed kind nested", 1],
+    ["* a\n\n. nested by Asciidoctor", 2],
+    ["** starts deep", 1],
+    ["* a\n- nested by Asciidoctor", 1],
+    ["- a\n\n* nested by Asciidoctor", 2],
+    ["* a\n// note\n* b", 1],
+    ["* a\n[role]\n* b", 1],
+    ["* a\n+\nattached", 1],
+    ["* a\n\n+\nattached", 2],
+    ["* a\n\n  literal attached", 2],
+    ["* a\n\n  * indented item", 2],
+    ["* a\n\nterm:: attached", 2],
+    ["* a\n\n1. attached", 2],
+    ["* a\n  indented continuation", 1],
+    ["* a\nNOTE: x", 1],
+    ["* a *unclosed", 1],
+    ["* image:a.png[] ok\n\n* *x", 2],
+  ];
+  for (const [source, count] of cases) {
+    await t.step(JSON.stringify(source), () => {
+      assertEquals(summary(source), [`unsupported@1-${source.split("\n").length}`], `${count}`);
+    });
+  }
+});
+
+Deno.test("SUC-07 C-10: a list that is not simple is one read-only block", () => {
+  // Asciidoctor reads one list: a later part of it must not look like a simple list of its own.
+  assertEquals(summary("* [x] a\n\n* b\n\n\n* c\n\nAfter."), [
+    "unsupported@1-6",
+    "text:After.@8-8",
+  ]);
+  // Delimiters and directives end it, so that C-01 and C-03 read them as in R0.
+  assertEquals(summary("* [x] a\n----\nx\n\n* y\n----"), ["unsupported@1-1", "unsupported@2-6"]);
+  assertEquals(summary("* a\n\nifndef::x[]\n* b\nendif::[]"), [
+    "unsupported@1-1",
+    "unsupported@3-5",
+  ]);
+  assertEquals(summary("include::x.adoc[]\n\n* a"), ["unsupported@1-1", "unsupported@3-3"]);
+  assertEquals(summary("* a\nifdef::x[]\n* b\nendif::[]"), ["unsupported@1-1", "unsupported@2-4"]);
+});
+
+Deno.test("SUC-07 C-10: lists after metadata, an empty term, a directive or in a part intro are read-only", () => {
+  assertEquals(summary("Term::\n\n* a").map((s) => s.split("@")[0]), [
+    "unsupported",
+    "unsupported",
+  ]);
+  assertEquals(summary("ifdef::x[]\nA\nendif::[]\n* a").map((s) => s.split("@")[0]), [
+    "unsupported",
+    "unsupported",
+  ]);
+  assertEquals(
+    summary("= Book\n:doctype: book\n\n= Part\n\n* a").at(-1)!.split("@")[0],
+    "unsupported",
+  );
+});
+
+Deno.test("SUC-07 C-10: a list where Asciidoctor may still be inside a list is read-only", () => {
+  const kinds = (source: string) => classify(source).map((b) => b.kind);
+  // Asciidoctor nests the list in the description list item or the callout.
+  assertEquals(kinds("Purpose::\nText.\n\n* a"), ["unsupported", "unsupported"]);
+  assertEquals(kinds("<1> x\n\n* a"), ["unsupported", "unsupported"]);
+  assertEquals(kinds("Term:: d\n+\n----\nx\n----\n\n* a"), [
+    "unsupported",
+    "unsupported",
+    "unsupported",
+  ]);
+  // The block attached with + keeps the list open, so ". b" is the list's third item.
+  assertEquals(kinds(". a\n. b\n+\n....\nx\n....\n. c"), [
+    "unsupported",
+    "unsupported",
+    "unsupported",
+  ]);
+  // A paragraph or a comment ends the description list.
+  assertEquals(kinds("Term:: d\n\nPara.\n\n* a"), ["unsupported", "paragraph", "item"]);
+  assertEquals(kinds("Term:: d\n\n// note\n\n* a"), ["unsupported", "hidden", "item"]);
+  // An empty term takes the next block across comments, a list too.
+  assertEquals(kinds("Term::\n\n// note\n\n* a"), ["unsupported", "hidden", "unsupported"]);
+  // List lines inside a delimited block do not count.
+  assertEquals(kinds("----\n* x\n----\n\n* a"), ["unsupported", "item"]);
+});
+
+Deno.test("SUC-07 C-10: a region read knows that it may be inside a list", () => {
+  const source = "Term:: d\n+\n----\nx\n----\n\n* a\n";
+  const blocks = classify(source);
+  assertEquals(classifier.contextAt(source, blocks, 2).inList, true);
+  assertEquals(classifier.contextAt(source, blocks, 1).inList, true);
+  assertEquals(classifier.contextAt(source, blocks, 0).inList, false);
+  const region = source.slice(blocks[1].range.start);
+  assertEquals(classify(region, classifier.contextAt(source, blocks, 1)).map((b) => b.kind), [
+    "unsupported",
+    "unsupported",
+  ]);
+});
+
+Deno.test("REQ-084 C-10: a list larger than 64 KiB is read-only", () => {
+  const item = `* ${"word ".repeat(1000)}\n`;
+  assertEquals(classify(item.repeat(14)).map((b) => b.kind), ["unsupported"]);
+  assertEquals(new Set(classify(item.repeat(13)).map((b) => b.kind)), new Set(["item"]));
 });
 
 Deno.test("SUC-05 C-08: a) is not a list in Asciidoctor and stays a paragraph", () => {

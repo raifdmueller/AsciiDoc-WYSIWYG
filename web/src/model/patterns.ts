@@ -12,6 +12,8 @@ export const P = {
   META: /^(\[.*\]|\.\.?[^\s.].*)$/,
   SECTION: /^(={1,6}|#{1,6})\s+\S/,
   SETEXT: /^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$/,
+  /** C-10: an item of a simple list; group 1 is the marker with the whitespace after it. */
+  ITEM: /^((\*{1,5}|-|\.{1,5})[ \t]+)\S/,
   LIST: /^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s/,
   DLIST: /(::|:::|::::|;;)(\s|$)/,
   EMPTY_TERM: /\S(::|:::|::::|;;)$/,

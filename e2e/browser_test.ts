@@ -10,8 +10,8 @@ const DOC = [
   "Install the tool first.",
   "Then start it.",
   "",
-  "* first item",
-  "* second item",
+  "* [x] first item",
+  "* [ ] second item",
   "",
   "[source,java]",
   "----",
@@ -56,7 +56,7 @@ test("open-document.feature: Unsupported blocks are shown read-only (browser)", 
       })));
     assertEquals(boxes.map((x) => x.label), ["not editable yet", "not editable yet"]);
     assertEquals(boxes.map((x) => x.source), [
-      "* first item\n* second item",
+      "* [x] first item\n* [ ] second item",
       "[source,java]\n----\nclass A {}\n----",
     ]);
     assert(boxes.every((x) => /mono|Menlo|Consolas/i.test(x.font ?? "")), boxes[0].font);

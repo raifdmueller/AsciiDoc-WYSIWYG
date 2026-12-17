@@ -64,7 +64,7 @@ Evidence:: R-02 materialised in the R0 review: roman-numeral lists, delimiters w
 Property:: Block attributes, anchors and titles attach to the next block; a `+` continues a list item; a line directly after a paragraph continues it; a two-line title needs an underline of about the same length.
 Goal:: G-2 (minimal diffs), REQ-051 (insert between blocks).
 Effect:: Some edits that look simple in a visual editor cannot be written without changing other blocks. A paragraph cannot go between two blocks that touch without a blank line. A heading directly followed by a paragraph line cannot become normal text: the two would merge into one paragraph.
-Handling:: The editor offers no place between touching blocks (REQ-051) and refuses such conversions with M-19. In the corpus simulation of #32 this refuses 10 of 1,204 random heading edits. The classifier once cut a list item with continuation and attributes in two (R-20, found in #29).
+Handling:: The editor offers no place between touching blocks (REQ-051) and refuses such conversions with M-19. In the corpus simulation of #32 this refuses 10 of 1,204 random heading edits. The classifier once cut a list item with continuation and attributes in two (R-20, found in #29). Asciidoctor reads almost any short line above a uniform underline as a title, `+*bold* text+` and `ab` above `-` too; the classifier showed such a title as an editable paragraph until #33.
 Markdown:: Has lazy continuation too, but fewer attachments: no block attributes, no block titles, no list continuation.
 Evidence:: R-20; `web/test/heading-edits_test.ts`.
 
@@ -131,12 +131,12 @@ Evidence:: REQ-057; `web/src/model/headings.ts`.
 === AL-10: Lists are hard to edit without rewriting them
 
 [horizontal]
-Property:: List items can hold attached blocks through `+`, lists split with `//-` comments, and nested lists may use any marker.
+Property:: List items can hold attached blocks through `+`, lists split with `//-` comments, and nested lists may use any marker. Nesting follows the order in which markers appear, not their length or indentation: `- b` after `* a` is nested, and so is `* b` after `** a`. A list goes on across any number of blank lines, and an item of another kind after a blank line is nested, not a new list. A list after a description list item, a callout or a block attached with `+` belongs to that earlier list, across blank lines, and after an empty term even across comments. A directive or include before or inside a list may hide items that the list continues.
 Goal:: G-1, G-2.
-Effect:: Only plain lists can be edited safely: 16 % of corpus lists with plain item text, 53 % with the inline subset and atoms.
-Handling:: Story #33 edits the simple subset; other lists stay read-only.
+Effect:: Where a list ends cannot be read from the list alone: an editor must judge the whole list and the blocks before it. Only plain lists can be edited safely: 16 % of corpus lists with plain item text, 53 % with the inline subset and atoms (S-7).
+Handling:: Story #33 edits the simple subset (C-10) and keeps every other list as one read-only block, because a part of it could look like a simple list of its own. The classifier carries the state "Asciidoctor may still be inside a list" from block to block. In the corpus, 209 of 451 lists that start with `*`, `-` or `.` are simple (46 %); the oracle compares every editable item with Asciidoctor's kind, level, text and runs.
 Markdown:: Lists are similar but have no attached-block syntax.
-Evidence:: S-6, S-7.
+Evidence:: S-6, S-7; `web/test/classifier_test.ts`, `web/test/oracle.ts`.
 
 == What this means for the goals
 
