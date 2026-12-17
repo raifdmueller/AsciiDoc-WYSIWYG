@@ -208,3 +208,41 @@ Deno.test("REQ-021, BR-30: a draft write scheduled before a switch does not touc
   assertEquals(drafts.load("docs", "docs/guide.adoc")?.content, "Kept.\n");
   assertEquals(drafts.load("docs", "README.adoc")?.content, "Read me first. x\n");
 });
+
+Deno.test("SM-02, BR-30: a clean document switches without storing a draft", async () => {
+  const { drafts, session } = await opened();
+  drafts.refusing = true;
+  assert((await session.switchTo("docs/guide.adoc")).kind === "opened");
+  assertEquals(drafts.drafts.size, 0);
+});
+
+Deno.test("SM-02: a save that fails without a conflict also keeps the writer on the document", async () => {
+  const { store, session } = await opened();
+  let release = () => {};
+  store.saveGate = new Promise((resolve) => release = resolve);
+  store.saveOutcome = { ok: false, reason: "unreachable" };
+  session.edit(textEdits([[0, "Read me first. x"]]));
+  const saving = session.save();
+  const switching = session.switchTo("docs/guide.adoc");
+  release();
+  await saving;
+  assertEquals(await switching, { kind: "stayed" });
+  assertEquals(shownPath(session), "README.adoc");
+  assert(session.canOpen); // the writer may still switch: the draft keeps the text
+});
+
+Deno.test("UC-06 5e: no switch from a conflict or an outdated draft", async () => {
+  const { store, session } = await opened();
+  store.saveOutcome = { ok: false, reason: "conflict" };
+  session.edit(textEdits([[0, "Read me first. x"]]));
+  await session.save();
+  assertEquals(await session.switchTo("docs/guide.adoc"), { kind: "stayed" });
+  assertEquals(shownPath(session), "README.adoc");
+  const drafts = new MemoryDrafts();
+  drafts.save("docs", "README.adoc", { baseRevision: "sha256:" + "9".repeat(64), content: "x\n" });
+  const outdated = new Session(store, undefined, drafts, () => {});
+  await outdated.start("tok", "README.adoc");
+  outdated.restoreDraft();
+  assertEquals(await outdated.switchTo("docs/guide.adoc"), { kind: "stayed" });
+  assertEquals(outdated.openDocument?.path, "README.adoc");
+});

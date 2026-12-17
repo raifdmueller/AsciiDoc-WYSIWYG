@@ -217,6 +217,8 @@ Deno.test("ARCH-01: broken or blocked storage never breaks the editor", () => {
   storage.items.set('asciidoc-wysiwyg.draft.v1:["docs","y.adoc"]', '{"content":1}');
   assertEquals(drafts.load("docs", "y.adoc"), null);
   storage.items.set("other.app:key", "{}");
+  // A key of another application, as long as the prefix, is not a draft.
+  storage.items.set("x".repeat(26) + '["docs","foreign.adoc"]', "{}");
   assertEquals(drafts.save("docs", "z.adoc", { baseRevision: REVISION, content: "t" }), true);
   assertEquals([...drafts.drafted("docs")].sort(), ["x.adoc", "y.adoc", "z.adoc"]);
   storage.failing = true;

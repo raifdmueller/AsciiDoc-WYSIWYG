@@ -50,6 +50,8 @@ Deno.test("open-from-tree.feature: Filtering by name opens the matching folders"
   // The filter matches the whole path, so a folder name finds its documents.
   assertEquals(shown(tree.rows(view({ filter: "api/" }))), ["- docs", "  - api", "    index.adoc"]);
   assertEquals(tree.rows(view({ filter: "nothing" })), []);
+  // Ignoring case both ways, and the spaces around the typed text.
+  assertEquals(shown(tree.rows(view({ filter: " readme " }))), ["README.adoc"]);
 });
 
 Deno.test("open-from-tree.feature: Documents with drafts are marked", () => {
@@ -75,8 +77,8 @@ Deno.test("open-from-tree.feature: File names are shown as text", () => {
 });
 
 Deno.test("REQ-068: names sort by name, folders first, case-insensitively", () => {
-  const t = DocTree.from(["b.adoc", "A.adoc", "c/x.adoc", "B/y.adoc"]);
-  assertEquals(shown(t.rows(view())), ["+ B", "+ c", "A.adoc", "b.adoc"]);
+  const t = DocTree.from(["b.adoc", "A.adoc", "c/x.adoc", "B/y.adoc", "a.adoc", "Z/z.adoc"]);
+  assertEquals(shown(t.rows(view())), ["+ B", "+ c", "+ Z", "A.adoc", "a.adoc", "b.adoc"]);
 });
 
 Deno.test("REQ-068: the tree can be used with the keyboard alone", () => {
@@ -100,4 +102,7 @@ Deno.test("REQ-068: the tree can be used with the keyboard alone", () => {
   assertEquals(move(at("a"), "End"), { focus: doc("Zeta.adoc") });
   assertEquals(move(at("Zeta.adoc"), "ArrowDown"), null);
   assertEquals(move(at("Zeta.adoc"), "x"), null);
+  assertEquals(move(at("README.adoc"), "ArrowRight"), null);
+  assertEquals(move(null, "Enter"), null);
+  assertEquals(move(null, "Home"), { focus: folder("a") });
 });
