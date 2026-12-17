@@ -3,6 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Session } from "../src/session.ts";
 import { sha256Revision } from "../src/model/merge.ts";
+import { classifier } from "../src/model/classifier.ts";
 import { FakeStore } from "./fake-store.ts";
 import { MemoryDrafts } from "./memory-drafts.ts";
 import { para, textEdits } from "./runs.ts";
@@ -151,4 +152,30 @@ Deno.test("SUC-08: the merge takes the loaded version as base, not a restored dr
   const outcome = await session.save();
   assert(outcome!.ok);
   assertEquals(session.openDocument!.written, "Alpha from draft.\n\nBeta.\n\nGamma changed.\n");
+});
+
+Deno.test("SUC-08, Fagan C-10: a merge that throws ends as a conflict, never stuck in Saving", async () => {
+  const store = new FakeStore();
+  store.files.set("index.adoc", SOURCE);
+  const reader = {
+    read: (source: string) => {
+      if (source.includes("Boom")) throw new RangeError("reader failed");
+      return classifier.read(source);
+    },
+    contextAt: classifier.contextAt,
+  };
+  const session = new Session(store, reader, new MemoryDrafts(), () => {});
+  await session.start("tok", "index.adoc");
+  const latest = "Alpha.\n\nBeta.\n\nBoom.\n";
+  store.saveOutcome = {
+    ok: false,
+    reason: "conflict",
+    latest: { content: latest, revision: await sha256Revision(latest) },
+  };
+  session.edit(textEdits([[0, "Alpha changed."]]));
+  assertEquals(await session.save(), {
+    ok: false,
+    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+  });
+  assertEquals(session.copy()!.content, "Alpha changed.\n\nBeta.\n\nGamma.\n");
 });

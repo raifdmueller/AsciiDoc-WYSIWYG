@@ -366,8 +366,9 @@ export class Session {
       theirs: latest.content,
       revision: latest.revision,
     };
-    const outcome = await merge(input, this.reader);
-    if (!outcome.ok) return null;
+    // A merge that throws, for example on a hostile latest version, fails like any other (REQ-073).
+    const outcome = await merge(input, this.reader).catch(() => null);
+    if (outcome === null || !outcome.ok) return null;
     this.current = {
       ...this.document(doc.path, latest.revision, outcome.merged),
       source: latest.content,
