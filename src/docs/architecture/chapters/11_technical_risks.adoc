@@ -265,4 +265,8 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |TD-07
 |Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
 |Repaid in #49: the region writers have their own modules; a block-kind registry in the model and in the Editor View; a test keeps the Session free of kind names.
+
+|TD-08
+|A save that leaves out an emptied box (BR-33) cannot keep the editor's keys: the box's fences have no block in the saved source. The editor shows the saved document anew, and its undo history starts empty, unlike BR-28 (#69).
+|With the new-box writer of #70, the editor keeps the empty box as a new box and its keys stay.
 |===

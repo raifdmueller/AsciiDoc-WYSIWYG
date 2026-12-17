@@ -173,7 +173,7 @@ Evidence:: Spike S-9.
 [horizontal]
 Property:: `ifdef::x[]` … `endif::[]` keeps or drops lines depending on attributes set by the build. The arc42 template wraps its help sidebars in `ifdef::arc42help[]`.
 Goal:: G-1.
-Effect:: Text inside a conditional may not appear in the published document, so showing it as ordinary text would mislead the writer. The editor keeps conditionals read-only: 438 of 522 boxes in the corpus lie inside them.
+Effect:: Text inside a conditional may not appear in the published document, so showing it as ordinary text would mislead the writer. The editor keeps conditionals read-only: 438 of 522 boxes in the corpus lie inside them. With R2's reader (#69), 50 corpus boxes are editable; nearly all others are the arc42 help sidebars inside `ifdef::arc42help[]`.
 Handling:: Read-only in R2; a spike asks whether the editor can show such text honestly (#62).
 Markdown:: Has no conditionals.
 Evidence:: Spike S-8.
