@@ -1,0 +1,189 @@
+= System use cases define the interfaces R2 adds or changes
+
+R2 widens the AsciiDoc subset (<<SUC-09>>), lets the merge report its conflicts (<<SUC-08-R2>>), adds requests for image files (<<SUC-10>>, <<SUC-12>>) and lets a save carry new files (<<SUC-11>>).
+All other system use cases stay as in R0 and R1.
+
+[[SUC-09]]
+== SUC-09: Read and write AsciiDoc (R2 subset)
+
+[horizontal]
+Interface:: Reader port and region writers in the editor domain (ADR-007, ADR-008, ADR-010, ADR-011)
+Used by:: <<UC-01-R2>> steps 3 and 7, <<UC-07>> to <<UC-10>>
+
+The classification of SUC-07 stays, with the additions below.
+Each new class is checked before C-08; a block that fails its conditions falls through to C-08 and stays read-only as in R1.
+
+=== Processing: classification
+
+[cols="1,4"]
+|===
+|Class |Rule
+
+|[[C-11]]C-11 Box
+|A delimited block whose opening line is four or more `+*+` (sidebar) or `=` (example), with optional metadata lines above it (C-06), closed by the identical line. With a style line `[NOTE]`, `[TIP]`, `[IMPORTANT]`, `[CAUTION]` or `[WARNING]`, an example delimiter makes an admonition block. The box is editable if its metadata lines hold only a block title, an ID or anchor, a role and the style, it is nested at most two levels deep, it is at most 1 MiB, and Asciidoctor finds it at the same lines. The Reader splits it into an opening fence (metadata and delimiter line), the blocks inside, read with the same classes and a read context that holds the stack of open boxes, and a closing fence (ADR-010); section titles inside are read-only (BR-32). A box that is not editable is read-only as a whole.
+
+|[[C-12]]C-12 Table
+|A delimited block `\|===` with optional metadata lines, closed by `\|===`. The table is simple if BR-35 holds; each cell is then mapped to its source span, its specifier and its text, read by the inline reader (ADR-011). The header row is the first row if the attribute line sets the `header` option, or, without a `noheader` option, if the first line after the opening fence holds the whole first row and a blank line follows it (Asciidoctor's implicit header).
+
+|[[C-13]]C-13 Block image
+|A line `image::target[attributes]` that matches `P-IMAGE`, with optional metadata lines (block title, ID, role). Editable if its attribute list parses by VR-21 and the block's metadata lines hold nothing else. The target is resolved by REQ-108.
+
+|[[C-14]]C-14 Code block
+|A delimited block of four or more `-` (listing) or `.` (literal), with optional metadata lines whose style is absent, `source`, `listing` or `literal`, closed by the identical line. Editable if BR-40 holds. The text is the lines between the delimiters, byte for byte.
+
+|[[C-15]]C-15 Admonition paragraph
+|A paragraph whose first line starts with `NOTE: `, `TIP: `, `IMPORTANT: `, `CAUTION: ` or `WARNING: `. The text after the label is read as in C-09; the label is a managed piece (BR-31).
+|===
+
+An inline image (`image:target[attributes]`) is an inline atom as in R1, with its description and target parsed by VR-21 (BR-39).
+
+=== Processing: writing back
+
+The region writer of R1 stays (BR-16). R2 adds one region writer per block kind, chosen by the block-kind registry (ADR-010, issue #49):
+
+. *Box:* fences are anchors; the blocks between them are written by the region writer of R1, which never crosses a fence (BR-33). A new box, a kind change and a removal follow BR-33 and BR-34.
+. *Table:* a kept table keeps its fences and metadata; changes follow BR-36 and BR-37, cell by cell and row by row.
+. *Image:* a kept image keeps its bytes; a changed description or title rewrites the attribute list or the title line (BR-39).
+. *Code:* a kept code block keeps its bytes; changed lines are written as typed (BR-40).
+
+The self-check of SUC-07 reads every written region back, now with the R2 classes, and compares it with what the editor shows (BR-19).
+
+=== Output
+
+As in SUC-07: the new document content as a string.
+
+[[SUC-08-R2]]
+== SUC-08 in R2: Merge reports its conflicts
+
+Steps 1 to 4 and 6 to 7 stay as in R1.
+Step 5 changes:
+
+[start=5]
+. If a block is touched by differences from both sides, or no unchanged `base` line lies between the covered ranges of two differences from different sides, the merge collects *conflicts* instead of failing. A conflict is a maximal range of whole `base` blocks that differences from both sides touch or meet, widened so that it never splits a box: a conflict that touches a fence or a block inside a box covers the whole box, from its opening to its closing fence, and a table is always one block (D-R2-13). For each conflict, the merge keeps the lines that `ours` and `theirs` have in place of that range. If there are more than 50 conflicts, the merge fails.
+. *Resolution (new):* given a choice per conflict, the merge applies the chosen side's differences inside the conflict and both sides' differences elsewhere, then runs step 7. If step 7 fails, the merge fails.
+
+=== Output
+
+`merged`, or `conflicts` (each with `base` range, `ours` lines and `theirs` lines, ordered by position), or "merge failed".
+The editor shows each conflict's two line sets read by the Reader, as the writer would see them (REQ-117).
+
+[[SUC-10]]
+== SUC-10: GET /api/v1/images and GET /api/v1/image
+
+[horizontal]
+Purpose:: List the project's image files, and serve one image file for display.
+Used by:: <<UC-09>> steps 1 and 6
+
+=== Input
+
+`GET /api/v1/images`: no parameters.
+`GET /api/v1/image?path=<path>`: `path` relative to the project root, validated by VR-01 to VR-03 with the image extensions of VR-19 instead of `.adoc`.
+Both requests pass the access checks of every request (BR-14), with the token in the `Authorization` header only.
+The editor builds the address only as `/api/v1/image?path=` followed by the URL-encoded path, fetches each picture with `fetch`, and shows it from a `blob:` address that it revokes as soon as the picture is decoded (REQ-103, ADR-012).
+
+=== Processing
+
+`/images`:: As SUC-06, with the image extensions (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`) instead of `.adoc`, tracked files only, at most 10,000 entries.
+`/image`::
+. Run access checks and validate the path.
+. The file must be tracked by Git, or untracked and not ignored (D-R2-9); an ignored file answers `404`.
+. Resolve the real path; it must lie inside the project and outside `.git`, its extension must still be an image extension, and it must be a regular file (VR-04).
+. Open it, check the opened file is a regular file, and read at most 10 MiB and one byte; more answers `413 TOO_LARGE` (REQ-126).
+. Determine the type from the first bytes (VR-19); if it does not match the extension, answer `415 UNSUPPORTED_MEDIA_TYPE`.
+. Answer `200` with the bytes, the content type from the first bytes, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: no-store`. SVG files also get `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox`. This header protects only a request made without the editor; inside the editor the page policy is the control (REQ-127, T-020).
+
+Image requests and new-file checks (SUC-12) share one queue: at most four run at a time, at most 64 wait; a further request gets `503 BUSY` with `Retry-After: 5`.
+
+=== Output
+
+`/images` `200 OK`: `{ "images": [ { "path": "docs/images/logo.png" } ], "truncated": false }`.
+`/image` `200 OK`: the file's bytes.
+
+=== Errors
+
+As SUC-03 (`400`, `401`, `403`, `404`, `413`), plus `415 UNSUPPORTED_MEDIA_TYPE` when the content does not match the extension, and `503 BUSY`.
+A symbolic link to outside the project, a device, a pipe, an ignored file and a missing file all answer the same `404` (T-010).
+The editor shows a placeholder for every answer but `200` and does not ask again for that picture while the document is open (REQ-108).
+
+[[SUC-11]]
+== SUC-11: PUT /api/v1/document with new files
+
+[horizontal]
+Purpose:: Save a document, together with new image files, in one commit.
+Used by:: <<UC-01-R2>> steps 7 and 8, <<UC-09>> step 10
+Decision:: ADR-012 (commit off the working tree, push by id, adopt after the remote accepted)
+
+=== Input
+
+As SUC-04, with one optional field:
+
+[cols="1,3"]
+|===
+|Field |Validation
+
+|`files` (optional)
+|Array of at most 20 entries `{ "path", "data" }`. `path` passes VR-01 to VR-03 and VR-24; no two paths have the same comparison key (VR-24), and no path is a folder of another. `data` is the file's bytes in base64; decoded at most 10 MiB each, 20 MiB together, and its first bytes must match the extension (VR-19).
+|===
+
+The request must carry `Content-Length`; without it the backend answers `411 LENGTH_REQUIRED`.
+
+=== Processing
+
+SUC-04 changes for every save, with or without `files` (ADR-012):
+
+. *Reserve.* Before reading the body, the backend reserves the declared `Content-Length` against a budget of 64 MiB shared by all saves that are being read or wait; a request that does not fit gets `503 BUSY` with `Retry-After: 5`. A body without files may be at most SUC-04's limit; with files at most six times the document limit plus 28 MiB and 64 KiB; a larger declared length gets `413 TOO_LARGE` before reading. The body is read up to the declared length only; if no byte arrives for 30 seconds, or the body takes longer than 120 seconds, the request is aborted. The reservation is released when the save ends.
+. Steps 1 to 7 of SUC-04 stay (access checks, idempotency, disk check, working copy check, fetch, fast-forward), with two changes. Step 1 validates `files` completely. The idempotency checks (steps 2 and 7) answer `unchanged` only if, in addition, every file of `files` already exists with identical bytes.
+. *Check new paths,* after the fast-forward, so that files that arrived with it count: each path must have no tracked file, no file in the working tree and no index entry with the same comparison key (VR-24), also for each of its folders as a file; the real path of its deepest existing folder must equal the project's real path joined with that folder (no symbolic link, junction or alias among its folders); it must not be ignored (`check-ignore --stdin -z`); and `check-attr --stdin -z` must report `filter`, `text`, `eol`, `ident` and `working-tree-encoding` as unspecified, or `text` as unset. A taken name answers `409 NAME_TAKEN` with `path`, unless the existing file has identical bytes, which counts as stored. `filter=lfs` answers `409 LFS`. Every other failure answers `422 INVALID_FILE` with a `reason` (`name`, `content`, `duplicate`, `folder`, `ignored`, `attributes`). Before checking, the backend reads the local Git configuration again and refuses as at start (REQ-047) if an unsafe setting appeared.
+. *Prepare:* build the commit without touching the working tree or the index: read the branch's tree into a temporary index in a private temporary folder (`GIT_INDEX_FILE` set only for these calls, the folder deleted afterwards); store the document with the attributes Git applies to its path (`hash-object --path`), and each new file without filters (`hash-object --no-filters --stdin`); add them without replacing entries (`update-index --add`, never `--replace`), after checking that neither the path nor any of its folders is in the temporary index; write the tree and create one commit with the branch's commit as parent, the message of BR-07 and the identity and signing that `git commit` would use (REQ-130). Without a commit identity, or when signing fails, answer `409 WORKING_COPY_NOT_READY`.
+. *Push* exactly this commit to the remote branch by its id (SUC-04 step 9). On `outdated` the save repeats once from step 5 of SUC-04, including the checks of new paths.
+. *Adopt* after the remote accepted: move the branch from its old commit to the new one only if it still points to the old one (compare and swap); check out the document from the new commit only if the working-tree file still has the bytes the disk check saw; write each new file from its blob with exclusive creation, refusing to follow a symbolic link and to replace any file. If any of these does not hold, the backend stops adopting, leaves everything it found untouched and still answers `200`, with `"adopted": false`: the save is on the remote, and the next fetch brings it into the working copy, or reports the working copy as not ready.
+. Answer `200` with the new revision.
+
+A failure before the remote accepted leaves the working copy, its index and the branch unchanged; the Git objects written for the save stay unreachable until Git removes them (BR-42).
+A crash after the push and before the adoption leaves the branch behind the remote; the next save fetches and fast-forwards, as for a change of others.
+
+=== Output
+
+As SUC-04, plus `"adopted": false` when the working copy was not brought up to the saved commit.
+
+=== Errors
+
+As SUC-04, plus the following. The editor's reaction is part of the table.
+
+[cols="1,1,3,2"]
+|===
+|Status |Code |When |Editor
+
+|409 |`NAME_TAKEN` |A new file's name exists, by the comparison key of VR-24, with other bytes. Body: `{ "code", "message", "path" }`. The backend never renames (BR-38). |Renames the file and its reference, M-27 (SM-03)
+|409 |`LFS` |Git LFS handles a new file's path. |M-28; the picture stays unsaved
+|411 |`LENGTH_REQUIRED` |No `Content-Length`. |M-09
+|413 |`TOO_LARGE` |The body, a file or all files exceed the limits. |M-25
+|422 |`INVALID_FILE` |A new path or file fails a check; body `{ "code", "message", "path", "reason" }`. |M-25 for `content`; M-31 for `folder`, `ignored`, `attributes`; M-09 otherwise
+|503 |`BUSY` |The body budget or the save queue is full. |M-09
+|===
+
+[[SUC-12]]
+== SUC-12: GET /api/v1/new-file
+
+[horizontal]
+Purpose:: Tell the editor before an upload whether a new image file may be created at a path.
+Used by:: <<UC-09>> steps 7 and 8
+
+=== Input
+
+`path`: the intended path of the new file, validated by VR-01 to VR-03 and VR-24.
+
+=== Processing
+
+Run access checks, validate the path, and apply the checks of SUC-11 "Check new paths" for this one path, without writing anything. The request waits in the queue of SUC-10, and its `git` calls share the limit of SUC-06.
+
+=== Output
+
+`200 OK`: `{ "free": true }`, or `{ "free": false, "reason": "taken" | "lfs" | "unavailable" }`.
+`unavailable` covers an ignored path, a folder outside the project or behind a link, and Git attributes that would change the file; the answer does not tell these apart (T-010).
+The editor proposes the next name (`-2`, `-3` …) on `taken` and asks again, at most ten times; it shows M-28 on `lfs` and M-31 on `unavailable`.
+The answer is advice: SUC-11 checks again at save time.
+
+=== Errors
+
+`400`, `401`, `403` as SUC-03, and `503 BUSY`.

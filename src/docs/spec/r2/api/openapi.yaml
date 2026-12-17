@@ -1,0 +1,418 @@
+openapi: 3.1.0
+info:
+  title: AsciiDoc WYSIWYG local backend API
+  version: 0.3.0
+  description: >
+    API between the browser editor and the local backend (R2, Wiki mode).
+    See SUC-02 to SUC-04 of the R0 specification, SUC-04 in R1 and SUC-06 of the R1 specification,
+    and SUC-10 to SUC-12 of the R2 specification.
+servers:
+  - url: http://127.0.0.1:{port}/api/v1
+    variables:
+      port:
+        default: "49152"
+        description: Port chosen at start; without --port a stable port per project in 49152-65535 (SUC-01, REQ-042).
+security:
+  - bearerToken: []
+paths:
+  /status:
+    get:
+      operationId: getStatus
+      summary: Backend status and mode (SUC-02)
+      responses:
+        "200":
+          description: Backend is running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /documents:
+    get:
+      operationId: listDocuments
+      summary: List the documents the writer may open (SUC-06)
+      responses:
+        "200":
+          description: Tracked AsciiDoc files that satisfy BR-15, VR-01 to VR-04 and BR-27, sorted by code points, at most 10,000.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: Listing failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: BUSY, another listing is running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /images:
+    get:
+      operationId: listImages
+      summary: List the project's image files (SUC-10)
+      responses:
+        "200":
+          description: Image files, sorted by path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: Listing failed or took longer than 60 seconds.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Another listing is running (BUSY).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /image:
+    get:
+      operationId: getImage
+      summary: Serve one image file for display (SUC-10)
+      parameters:
+        - $ref: "#/components/parameters/ImagePath"
+      responses:
+        "200":
+          description: >
+            The file's bytes, content type from its first bytes. Headers: X-Content-Type-Options nosniff,
+            Cross-Origin-Resource-Policy same-origin, Cache-Control no-store; for SVG also
+            Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox".
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/InvalidPath" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415":
+          description: The content does not match the extension (VR-19).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: BUSY, the queue of image requests is full.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /new-file:
+    get:
+      operationId: checkNewFile
+      summary: Check whether a new image file may be created at a path (SUC-12)
+      parameters:
+        - $ref: "#/components/parameters/ImagePath"
+      responses:
+        "200":
+          description: Advice; the save checks again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NewFileCheck" }
+        "400": { $ref: "#/components/responses/InvalidPath" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /document:
+    parameters:
+      - $ref: "#/components/parameters/DocumentPath"
+    get:
+      operationId: getDocument
+      summary: Load a document (SUC-03)
+      responses:
+        "200":
+          description: Document content and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400": { $ref: "#/components/responses/InvalidPath" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422":
+          description: File is not valid UTF-8.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { code: UNSUPPORTED_ENCODING, message: "invalid UTF-8 at byte 1234" }
+    put:
+      operationId: saveDocument
+      summary: Save a document in Wiki mode (SUC-04)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveRequest" }
+      responses:
+        "200":
+          description: Saved and shared, or nothing to do.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaveResult" }
+        "400":
+          description: Path or body invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: >
+            CHANGED_ON_DISK, CHANGED_BY_OTHERS, WORKING_COPY_NOT_READY, NAME_TAKEN (a new file's name exists; the body names it
+            in `path`) or LFS (Git LFS handles a new file's path), SUC-11.
+            Nothing was changed. For CHANGED_* the body carries the latest version
+            when it can be read (SUC-04 in R1).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422":
+          description: INVALID_FILE, with reason name, content, duplicate, folder, ignored or attributes (SUC-11).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "411":
+          description: LENGTH_REQUIRED, the request has no Content-Length (SUC-11).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Unexpected failure; working copy and branch unchanged.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Remote refused the push; working copy and branch unchanged.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: >-
+            REMOTE_UNREACHABLE: remote not reachable; working copy unchanged or restored.
+            BUSY: the save queue is full; try again after Retry-After seconds.
+          headers:
+            Retry-After:
+              description: Only with BUSY.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: Access token printed at start (SUC-01). At least 128 bits of entropy.
+  parameters:
+    DocumentPath:
+      name: path
+      in: query
+      required: true
+      description: >
+        Relative path of the document inside the project (BR-15). The pattern covers VR-01;
+        the backend also checks the extension case-insensitively (VR-02), `.git` segments (VR-03)
+        and the real path (VR-04).
+      schema:
+        type: string
+        maxLength: 1024
+        pattern: '^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\.\.?(/|$))[^\\:\x00-\x1f\x7f]+$'
+      example: src/docs/index.adoc
+    ImagePath:
+      name: path
+      in: query
+      required: true
+      description: >
+        Relative path of an image file inside the project, with the rules of DocumentPath and
+        an image extension (VR-19) instead of .adoc.
+      schema:
+        type: string
+        maxLength: 1024
+        pattern: '^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\.\.?(/|$))[^\\:\x00-\x1f\x7f]+$'
+      example: src/docs/images/logo.png
+  schemas:
+    Revision:
+      type: string
+      pattern: '^sha256:[0-9a-f]{64}$'
+    Status:
+      type: object
+      required: [version, mode, project]
+      properties:
+        version: { type: string, example: 0.3.0 }
+        mode: { type: string, enum: [wiki] }
+        project:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string, example: my-docs }
+    Document:
+      type: object
+      required: [path, content, revision]
+      properties:
+        path: { type: string }
+        content:
+          type: string
+          description: Exact file content; a byte order mark appears as U+FEFF.
+        revision: { $ref: "#/components/schemas/Revision" }
+    SaveRequest:
+      type: object
+      required: [baseRevision, content]
+      additionalProperties: false
+      properties:
+        baseRevision: { $ref: "#/components/schemas/Revision" }
+        content:
+          type: string
+          description: Complete new file content, at most 10 MiB as UTF-8 (VR-05).
+        files:
+          type: array
+          maxItems: 20
+          description: >
+            New image files written in the same commit (SUC-11, BR-42). Each path passes VR-24 and must not
+            exist by the comparison key of VR-24. Decoded at most 10 MiB each, 20 MiB together.
+          items: { $ref: "#/components/schemas/NewFile" }
+    SaveResult:
+      type: object
+      required: [revision, unchanged]
+      properties:
+        adopted:
+          type: boolean
+          description: False if the remote accepted the save but the working copy could not take it over at once (SUC-11).
+        revision: { $ref: "#/components/schemas/Revision" }
+        unchanged:
+          type: boolean
+          description: True if no commit was needed (BR-01, BR-12).
+    DocumentList:
+      type: object
+      required: [documents, truncated]
+      properties:
+        documents:
+          type: array
+          maxItems: 10000
+          items:
+            type: object
+            required: [path]
+            properties:
+              path: { type: string }
+        truncated:
+          type: boolean
+          description: True if more documents exist than were returned (REQ-071).
+    NewFile:
+      type: object
+      required: [path, data]
+      additionalProperties: false
+      properties:
+        path: { type: string, maxLength: 1024, description: "Relative path; VR-01 to VR-03, VR-18, VR-19." }
+        data: { type: string, contentEncoding: base64 }
+    NewFileCheck:
+      type: object
+      required: [free]
+      properties:
+        free: { type: boolean }
+        reason: { type: string, enum: [taken, lfs, unavailable] }
+    ImageList:
+      type: object
+      required: [images, truncated]
+      properties:
+        images:
+          type: array
+          maxItems: 10000
+          items:
+            type: object
+            required: [path]
+            properties:
+              path: { type: string }
+        truncated: { type: boolean }
+    Conflict:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            latest:
+              $ref: "#/components/schemas/Version"
+              description: >
+                Only with CHANGED_ON_DISK and CHANGED_BY_OTHERS. Read by the same function
+                as GET /document; absent whenever that would not answer 200, when the file
+                is larger than 2 MiB, for CHANGED_ON_DISK when the working copy has other
+                uncommitted changes, and for CHANGED_BY_OTHERS when the fast-forward failed.
+    Version:
+      type: object
+      required: [content, revision]
+      properties:
+        content:
+          type: string
+          description: Exact file content; a byte order mark appears as U+FEFF.
+        revision:
+          $ref: "#/components/schemas/Revision"
+          description: SHA-256 of exactly the bytes whose UTF-8 decoding is content.
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_PATH
+            - INVALID_REQUEST
+            - UNAUTHORIZED
+            - FORBIDDEN_HOST
+            - FORBIDDEN_ORIGIN
+            - NOT_FOUND
+            - TOO_LARGE
+            - UNSUPPORTED_ENCODING
+            - CHANGED_ON_DISK
+            - CHANGED_BY_OTHERS
+            - WORKING_COPY_NOT_READY
+            - NAME_TAKEN
+            - LFS
+            - INVALID_FILE
+            - UNSUPPORTED_MEDIA_TYPE
+            - LENGTH_REQUIRED
+            - REMOTE_REJECTED
+            - REMOTE_UNREACHABLE
+            - BUSY
+            - INTERNAL
+        message:
+          type: string
+          description: Technical detail for logs. Never shown to the writer (BR-06).
+        path:
+          type: string
+          description: Only with NAME_TAKEN and INVALID_FILE; the new file's path.
+        reason:
+          type: string
+          enum: [name, content, duplicate, folder, ignored, attributes]
+          description: Only with INVALID_FILE.
+  responses:
+    Unauthorized:
+      description: Token missing or wrong.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: UNAUTHORIZED, message: "missing or invalid token" }
+    Forbidden:
+      description: Host or Origin header not allowed (FORBIDDEN_HOST, FORBIDDEN_ORIGIN).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidPath:
+      description: Path fails VR-01 to VR-03.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: INVALID_PATH, message: "path must be relative" }
+    NotFound:
+      description: No such file, or real path outside the project.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooLarge:
+      description: File or content exceeds 10 MiB, or new files exceed 20 MiB together.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

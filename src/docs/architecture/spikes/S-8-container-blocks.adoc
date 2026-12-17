@@ -1,0 +1,73 @@
+= Spike S-8: Boxes fit ADR-007's flat model with fence anchors
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can paragraphs, simple lists and formatting inside sidebars, examples and admonition blocks become editable, with delimiter and metadata lines byte for byte and a save that changes only the touched lines (G-2, BR-01)? Which model carries it: a nested `container` node (A) or ADR-007's flat block list with fence pieces (B)?
+Timebox:: About 90 minutes. Harness thrown away; this report keeps the lessons.
+Feeds:: ADR-010, R2 specification (C-11, BR-32, BR-33), issues #60, #61, #62
+Date:: 2026-12-17
+
+== Setup
+
+* R1 model code unchanged: classifier, inline reader, `SourceWriter`, self-check, `diffLines`, Asciidoctor.js 3.0.4 oracle.
+* Prototype reader: each closed compound block (`+****+`, `====` with example or admonition style, `____`, `--`) is split into an opening fence (metadata and delimiter line), the inner blocks read by the classifier recursively, and a closing fence. Fences stay read-only blocks, so the writer sees them as anchors.
+* Prototype writer: a copy of `serializer.ts` with four changes, about 15 lines.
+* Corpus: 608 documents (`.corpus` and `src/docs`), read twice: as today, where a conditional block stays read-only (C-01), and, for statistics only, with `ifdef` lines made transparent.
+
+== Numbers
+
+[cols="3,1,1"]
+|===
+| |As read today |`ifdef` transparent
+
+|Documents with a box |48 |243
+|Boxes |74 |522
+|Admonition blocks / examples / open / sidebars / quotes |44 / 15 / 8 / 5 / 2 |59 / 15 / 8 / 438 / 2
+|Nesting depth 1 / 2 / deeper |74 / 0 / 0 |492 / 15 / 0
+|Fully / partly / not editable |37 / 21 / 16 |190 / 285 / 47
+|Inner lines shown, of which editable |359, 201 (56 %) |5,378, 2,155 (40 %)
+|Admonition paragraphs (`NOTE: text`), read-only today |130 |–
+|===
+
+* 433 of the 438 sidebars are the arc42 help texts inside `ifdef::arc42help[]`; they stay read-only while conditionals do.
+* The oracle found 0 disagreements on 74 inner paragraphs and 10 items as read today, and 1 in 1,704 inner blocks with `ifdef` transparent (a Markdown quote, issue #61).
+
+.Prototype round trip (unchanged R1 writer plus the fence change)
+[cols="3,1,1"]
+|===
+|Edit, once per box |Written (today / transparent) |Changed lines, median / max
+
+|None |48 / 243 documents byte-identical |0
+|Append a word to the first inner block |58 / 475 |1 / 1
+|Split an inner paragraph |19 / 303 |3 / 3
+|New paragraph after the opening or before the closing fence |148 / 1,044 |2 / 3
+|Delete all inner blocks |37 / 175 |only the removed lines
+|===
+
+* No line outside the box and no fence byte changed; Asciidoctor found the text in the expected box every time.
+* 1,110 hostile texts (`====`, `+****+`, `--`, `NOTE: hi`, `== Title`, `|===` and others) written as the last inner paragraph all read back as one more paragraph.
+* Without a box stack in `ReadContext`, 13 window checks refused wrongly and 4 fell back to the whole document: the stack is needed.
+
+== Findings
+
+. Fences as anchors give minimal diffs with ADR-007's anchor rule unchanged: a text edit changes one line, a split three, an insertion two or three.
+. The reader is the real work: split boxes into fences and content, decide by an allowlist of styles, find metadata that the classifier attached to the block before, keep section titles inside a box read-only.
+. BR-17's touching-blocks rule needs one exception: a paragraph may be inserted directly after an opening fence or before a closing fence, with no blank line next to the fence. Without it, 140 of 146 edge insertions were refused.
+. The self-check needs the box stack in `ReadContext`, and `contextAt` must keep C-10's `inList` across a box.
+. `merge.ts` needs no change: fences are read-only blocks keyed by their bytes.
+. Model A would touch about 40 places that assume a flat top level (lists.ts 17, editing.ts 14), and the writer would flatten the tree back into B's sequence at every save. A box's visual frame and `role="group"` work in B with decorations and `aria-owns`, as lists do (R-23).
+. Two defects of R1 surfaced: a paragraph inserted between list-attached blocks splits the list while the self-check passes (issue #60), and a paragraph starting with `> ` reads as editable where Asciidoctor reads a quote (issue #61).
+
+== Recommendation
+
+Keep the flat model and add fence blocks (ADR-010).
+Make admonition paragraphs editable first: they are three times as frequent as admonition blocks and all plain.
+Treat conditionals as a separate question (issue #62).
+
+== Risks
+
+* The visible gain is smaller than the box count suggests, until conditionals are handled.
+* Style recognition is a new place to be wrong; an allowlist and an oracle on the box's context in the corpus test limit it.
+* Fence-edge writes are new paths in the region writer; list regions at fences were not tested.
+* The visual frame over sibling nodes and screen-reader grouping need browser tests.

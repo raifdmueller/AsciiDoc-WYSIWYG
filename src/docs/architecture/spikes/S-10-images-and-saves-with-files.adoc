@@ -1,0 +1,58 @@
+= Spike S-10: Pictures load through the token, and a save with files is built off the working tree
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: How does the editor show project images safely, and how does one save write a document and new image files in one commit while keeping the conflict answer, the all-or-nothing rule and the push failure handling of SUC-04?
+Timebox:: About 90 minutes. Harness thrown away; this report keeps the lessons.
+Feeds:: ADR-012, R2 specification (SUC-10 to SUC-12, BR-38, BR-42, VR-18, VR-19, VR-23), threats T-020 to T-023
+Date:: 2026-12-17
+
+== Setup
+
+* Corpus: 550 `.adoc` files plus the 181 image files of the three pinned repositories, fetched for this spike.
+* An image request prototype on `127.0.0.1` with the real access checks; 34 attacks with curl; a browser check in Chromium.
+* A save prototype on the real `git` command line with a bare remote and two clones; 21 scenarios.
+
+== Numbers
+
+* 121 image references in 84 files: 81 block, 40 inline. Targets: 83 bare file names, 7 in a subfolder, 23 web addresses (21 README badges), 5 attribute references; no data URIs.
+* All attribute lists are simple; seen: width 8, link 6, role 7, id 3, height 1. 4 block titles.
+* 90 of 93 local references resolve to a tracked file.
+* Where `imagesdir` comes from: no document changes it in its body; it is set in included files, editor configuration or Antora. The document's own header names the right folder for 3 of 93 references (3 %); a search from the document's folder upwards in each folder and its `images` subfolder finds 92 (99 %), 19 of them with more than one candidate.
+* 181 image files: 147 PNG, 30 SVG; median 22 KiB, maximum 1.05 MiB. 2 fail the content check for their extension; 3 SVG files carry event handlers or external references.
+
+.Image request: 34 attacks, none succeeded
+* Missing or wrong token, token in the query: `401`. Foreign `Origin`, rebinding `Host`: `403`.
+* Traversal, encoded dots, absolute paths, backslash, NUL, `.git`, zero-width characters: `400`.
+* Symbolic links to outside and to `.git/config`, `/dev/zero`, a named pipe: the same `404` as a missing file.
+* 11 MiB: `413`. HTML named `.png`, PNG named `.svg`, empty file: `415`.
+* One 10 MiB image: 18 ms; 20 in parallel: 337 ms at 244 MB memory.
+
+.Save scenarios: 21 of 21 pass
+* One commit with exactly the document and two images, one in a new folder; other staged and unstaged changes untouched.
+* Refused before anything is written: a name taken (also in another letter case, also untracked, also twice in one save), Git LFS, an ignored folder, a folder that is a symbolic link to outside, invalid content, no commit identity.
+* Remote rejects or is unreachable: working copy, index, branch and remote unchanged.
+* Someone pushes the same image name meanwhile: retry, fast-forward, `NAME_TAKEN`, nothing of ours committed.
+* Crash after the push: the next save's fast-forward heals it. A local commit during the save: the compare-and-swap protects it.
+* Two 10 MiB images: 1.9 s; base64 adds about 100 ms for 20 MiB.
+
+== Findings
+
+. `<img src>` cannot carry the bearer token. The editor must `fetch` each picture and show it from a `blob:` address; today's page policy (`default-src 'self'`) blocks such images, so it needs `img-src 'self' blob:`.
+. Navigating to an SVG's `blob:` address creates a document in the editor's own origin; only the inherited page policy stopped its script in the test. A policy regression or a `blob:` address in a link would expose the token (T-020).
+. Building the commit in a temporary index, pushing it by id, and adopting it only after the remote accepted means a failed save changes nothing locally. It mirrors the Git host APIs (blobs, tree, commit, compare-and-swap of the ref), which helps R6.
+. Plumbing skips porcelain behaviour: `commit-tree` signs only with `-S`; `check-ignore` refuses the `--literal-pathspecs` option that every `git` call carries, so ignore checks must read paths from standard input.
+. The backend must refuse a taken name, never rename: only the editor can change the reference in the text.
+. Bodies with files grow to about 87 MiB; eight waiting saves could hold 780 MiB.
+
+== Recommendation
+
+Image request and save with files as prototyped (ADR-012); upload folder chosen by where the document's images resolve (VR-23); one save path for all saves.
+
+== Risks
+
+* The upload folder can still be wrong where a document has no images of its own: the picture dialog shows the folder.
+* A policy regression turns any SVG of the repository into script in the editor's origin: a test pins the policies, a source check forbids `blob:` navigation.
+* Further porcelain behaviour that `commit-tree` skips (templates, trailers): integration tests per Git setting.
+* Memory: a byte budget for waiting saves with files.

@@ -12,6 +12,7 @@
 *** QS-02 minimal diff
 *** QS-03 literal text
 *** QS-17 structural edit stays local
+*** QS-24 table edit stays local
 *** QS-19 only savable edits
 ** Compatibility
 *** QS-04 developer edits survive
@@ -21,6 +22,8 @@
 *** QS-06 concurrent change
 *** QS-07 crash during save
 *** QS-18 merge of other changes
+*** QS-25 save with pictures is atomic
+*** QS-28 conflict in a table
 *** QS-23 switching keeps text
 ** Usability
 *** QS-08 no Git words
@@ -30,6 +33,7 @@
 *** QS-11 path traversal
 *** QS-12 network access
 *** QS-21 hostile link target
+*** QS-26 hostile SVG picture
 left side
 ** Performance efficiency
 *** QS-13 open a large document
@@ -37,6 +41,7 @@ left side
 *** QS-22 document list
 ** Maintainability
 *** QS-14 new editable construct
+*** QS-27 new block kind without the Session
 ** Portability
 *** QS-15 platforms
 @endmindmap
@@ -256,5 +261,50 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Normal operation
 |Writer stays on the document and sees M-20
 |0 lost texts in the switching tests (BR-30)
+|QG-2
+
+|QS-24
+|Writer
+|Types in a cell, inserts a row, deletes a column in a simple table (R2)
+|Table writer, table lexer
+|Normal operation
+|Only the touched lines change; Asciidoctor reads the expected grid
+|A cell edit changes 1 line, a row change only that row's lines, a column change one line per row plus `cols`; 0 defects in the corpus simulation (BR-36, S-9); keystroke in a 500-cell table within REQ-082
+|QG-1
+
+|QS-25
+|Writer
+|Saves a document with three new pictures; the backend is killed between push and adoption, or the push fails
+|Save workflow (SUC-11)
+|Normal operation and failure
+|Push failed: working copy, index and branch unchanged, no file left. Killed after push: next save fast-forwards; no file of the user overwritten
+|0 left files and 0 overwritten files in the failure tests (BR-42, ADR-012)
+|QG-2
+
+|QS-26
+|Collaborator
+|Commits an SVG file with a script and `onload` handler that the writer opens
+|Browser Editor, image request, page policy
+|Normal operation
+|The picture shows; no script runs, also when its address is navigated to or framed
+|0 script runs in the browser test with the SVG's own policy removed (REQ-127, T-020)
+|QG-4
+
+|QS-27
+|Developer
+|Adds the code block kind
+|Block-kind registry
+|Development
+|The kind is added in its own module and registered
+|0 changed lines in `session.ts` (ADR-010, #49)
+|derived
+
+|QS-28
+|Writer and developer
+|Both change different rows of the same table
+|Merge (SUC-08 in R2)
+|Normal operation
+|The writer chooses per conflict; the table is one conflict
+|0 silent losses; the chosen version's bytes exactly (BR-41)
 |QG-2
 |===

@@ -7,7 +7,7 @@
 ====
 Status:: Living report, started 2026-12-17 at the product owner's request. Each story adds what it finds.
 Question:: Which goals of the PRD does AsciiDoc itself put out of reach, and why do WYSIWYG editors for Markdown exist when one for AsciiDoc is so hard?
-Sources:: Spikes S-1 to S-7, the corpus tests against Asciidoctor.js 3.0.4 (596 files), the reviews, ADRs and arc42 chapter 11.
+Sources:: Spikes S-1 to S-10, the corpus tests against Asciidoctor.js 3.0.4 (596 files), the reviews, ADRs and arc42 chapter 11.
 ====
 
 == A full WYSIWYG editor for any AsciiDoc file is not possible; one for a checked subset is
@@ -147,6 +147,36 @@ Effect:: A web address that a writer pastes is not always the address the publis
 Handling:: The link dialog percent-encodes `-` in `--` runs and `.` in `...` runs, which RFC 3986 treats as the same address, and refuses `(C)`, `(R)`, `(TM)` and entity references with M-15, because encoding parentheses or `&` could change the address. An existing link whose target contains such a sequence is read-only (VR-12, VR-14; R1 review, Fagan C-01).
 Markdown:: Link destinations are taken literally.
 Evidence:: `web/test/link_test.ts`; Asciidoctor.js 3.0.4 renders `href="https://a.b/a&#8212;&#8203;b"` for `https://a.b/a--b[x]`.
+
+=== AL-12: A document does not say where its pictures are
+
+[horizontal]
+Property:: An image target is resolved against `imagesdir`, which projects set in an included header file, in the build configuration (docToolchain, `.asciidoctorconfig`) or implicitly (Antora). The document itself rarely sets it.
+Goal:: G-1 (pictures look like pictures), G-2 (a new picture works in the real build).
+Effect:: The editor cannot know for certain which file a target names, nor where a new picture must go. In the corpus, the document's own header named the right folder for 3 of 93 references (3 %).
+Handling:: The editor searches from the document's folder upwards in each folder and its `images` subfolder (92 of 93 references), stores new pictures where the document's existing pictures are, writes the target in the same form, and shows the folder in the dialog (VR-23, D-R2-1). 19 of 93 references have more than one candidate; the nearest wins.
+Markdown:: Image paths are relative to the file.
+Evidence:: Spike S-10.
+
+=== AL-13: Table syntax hides rules that change cells silently
+
+[horizontal]
+Property:: A word directly before `|` that looks like a cell specifier (`b`, `a`, `2+`) is taken as the next cell's specifier and vanishes from the text without a warning. Comment lines inside a table are invisible. An implicit header row depends on exactly one blank line after the first line. A single number in `cols` is a column count, a list of one number a width.
+Goal:: G-2.
+Effect:: A writer's harmless text (`Apple b`) can change a table's structure, and a deleted column can turn `cols="1,2"` into a count.
+Handling:: The table lexer mirrors Asciidoctor's parser and agrees with it on every corpus table and 3,000 random ones; the writer puts a space before a separator after a specifier-like word, writes `1` for a single remaining column, and reads every written table back (BR-36, BR-37, ADR-011). Tables with comment lines stay read-only.
+Markdown:: GFM tables have no cell specifiers; a pipe in text is escaped.
+Evidence:: Spike S-9.
+
+=== AL-14: Conditionals hide most help text from an editor
+
+[horizontal]
+Property:: `ifdef::x[]` … `endif::[]` keeps or drops lines depending on attributes set by the build. The arc42 template wraps its help sidebars in `ifdef::arc42help[]`.
+Goal:: G-1.
+Effect:: Text inside a conditional may not appear in the published document, so showing it as ordinary text would mislead the writer. The editor keeps conditionals read-only: 438 of 522 boxes in the corpus lie inside them.
+Handling:: Read-only in R2; a spike asks whether the editor can show such text honestly (#62).
+Markdown:: Has no conditionals.
+Evidence:: Spike S-8.
 
 == What this means for the goals
 

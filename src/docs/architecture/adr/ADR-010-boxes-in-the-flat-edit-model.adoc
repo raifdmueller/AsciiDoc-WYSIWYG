@@ -1,0 +1,61 @@
+= ADR-010: Boxes stay flat: fences enclose their blocks
+
+[horizontal]
+Status:: Proposed (R2 specification, 2026-12-17); amended after the R2 specification review (ATAM A-01, A-02, A-06)
+Date:: 2026-12-17
+Evidence:: Spike S-8; product owner decision OQ-R2-1 (text inside sidebars, examples and admonition blocks becomes editable)
+Risks:: R-13 (edit model), R-23 (screen readers)
+
+== Context
+
+R2 makes text inside boxes editable: sidebars (`+****+`), examples (`====`) and admonition blocks (`[NOTE]` with `====`).
+ADR-007 chose a flat editor document: a sequence of top-level blocks with stable ids, written back region by region between unchanged anchors.
+A box nests blocks, so the edit model must express "these blocks lie inside that box" without losing ADR-007's minimal diffs, its merge (ADR-009) or its self-check.
+
+Candidates:
+
+A. A nested ProseMirror node `box` with content `block+`.
+B. The flat sequence stays; a box becomes an opening fence block, its inner blocks, and a closing fence block. Every block carries its depth.
+
+== Pugh matrix
+
+[cols="4,1,1"]
+|===
+|Criterion |A: nested node |B: flat with fences
+
+|Minimal diff in the region writer
+|0 |0
+|Enter, Backspace and selections never cross a box's border
+|-1 |0
+|Merge (ADR-009) works unchanged
+|0 |0
+|List semantics inside boxes (`lists.ts`)
+|-1 |0
+|Screen-reader grouping and visual frame
+|+1 |0
+|Cost of change (about 40 places assume a flat top level)
+|-1 |0
+|*Sum*
+|*-2* |*0*
+|===
+
+== Decision
+
+B: boxes stay flat.
+
+* The Reader splits a closed box of an allowed style into an opening fence (metadata lines and delimiter line), the inner blocks read by the same classes, and a closing fence (C-11). Other boxes stay one read-only block.
+* Fences are read-only blocks that the editor manages (BR-31). They are anchors for the region writer, so a region never crosses a fence.
+* BR-17 gets one exception: a block may be inserted directly after an opening fence and before a closing fence, without a blank line next to the fence.
+* `ReadContext` gets the stack of open boxes; a self-check window may start or end inside a box, and C-10's list context looks across boxes.
+* The Editor View draws the frame with decorations by depth and groups the inner blocks with `role="group"` and `aria-owns`, as lists do (REQ-089, REQ-090).
+* Boxes nest at most two levels (D-R2-8).
+* A block's depth is derived from the fences before it, never stored. After every transaction an invariant check refuses a document whose fences do not pair up in order, nest deeper than two levels or differ in kind (REQ-135); a property test over random command sequences proves the check by mutation.
+* Each block kind (paragraph, heading, list item, fence, table, image, code) registers its reader class, region writer, self-check, schema node, guard rules and toolbar state in one block-kind registry; a new kind touches no line of the Session (QS-14, issue #49). The registry comes first in R2.
+* Rule for later structures: containers whose children are blocks stay flat with fences (boxes now; list items with attached blocks and include regions later); grids whose cells hold inline text are nested nodes (tables, ADR-011).
+
+== Consequences
+
+* Good: the R1 writer, merge and undo work unchanged; a text edit inside a box changes one line.
+* Good: the guard that refuses edits across read-only blocks already refuses edits across fences.
+* Bad: the frame is drawn over sibling nodes, not by one DOM element; styling depth two needs care, and screen-reader grouping needs browser tests (R-23 pattern).
+* Bad: inserting a new box and removing one are commands that add or remove two fences and change the depth of the blocks between them; they are new code paths with their own tests.

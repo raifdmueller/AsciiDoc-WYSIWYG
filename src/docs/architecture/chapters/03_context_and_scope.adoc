@@ -43,16 +43,16 @@ Dashed arrows are planned for a later release; the docToolchain task is a separa
 |Channel |Technology |Specified in
 
 |Browser editor ↔ local backend
-|HTTP/JSON on `127.0.0.1`, path prefix `/api/v1`, bearer access token
-|SUC-02 to SUC-04, link:../spec/r0/api/openapi.yaml[OpenAPI 3.1]
+|HTTP/JSON on `127.0.0.1`, path prefix `/api/v1`, bearer access token; from R2 also image files (`/image`, `/images`, `/new-file`) and saves with base64 files
+|SUC-02 to SUC-04, SUC-06; R2: SUC-10 to SUC-12, link:../spec/r2/api/openapi.yaml[OpenAPI 3.1, version 0.3.0]
 
 |Integrator → local backend
 |Command line `asciidoc-wysiwyg serve [--project] [--port] [--doc] [--mode wiki]`, exit codes 0 to 3
 |SUC-01
 
 |Local backend → working copy
-|File system and the `git` command line
-|SUC-03, SUC-04
+|File system and the `git` command line; from R2 the save builds its commit with plumbing commands in a temporary index (ADR-012)
+|SUC-03, SUC-04, SUC-11
 
 |Local backend → Git host
 |`git fetch` and `git push` over HTTPS or SSH, credentials from the working copy's configuration

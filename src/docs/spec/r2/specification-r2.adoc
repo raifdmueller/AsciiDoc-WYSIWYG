@@ -1,0 +1,32 @@
+= Specification R2: Rich Structure
+:toc: left
+:toclevels: 3
+:sectnums:
+:sectanchors:
+:icons: font
+:experimental:
+:imagesdir: images
+
+[NOTE]
+====
+Status:: Draft for review
+Release:: R2 (rich structure) as defined in the link:../../prd.adoc[PRD]
+Builds on:: link:../r1/specification-r1.adoc[Specification R1] and link:../r0/index.adoc[Specification R0]. Every earlier rule stays valid unless chapter 1 lists it as replaced.
+Decisions:: Product owner 2026-12-17 (OQ-R2-1 to OQ-R2-3); ADR-010 (boxes in the edit model), ADR-011 (table model), ADR-012 (image files and saves with several files)
+Traceability:: IDs continue the R1 numbering: UC-07 to UC-11, SUC-09 to SUC-12, BR-31 to BR-42, REQ-090 to REQ-135, M-23 to M-35, VR-17 to VR-24, C-11 to C-15.
+Gherkin scenarios carry tags with the IDs they verify.
+====
+
+include::01-scope.adoc[leveloffset=+1]
+
+include::02-persona-use-cases.adoc[leveloffset=+1]
+
+include::03-system-use-cases.adoc[leveloffset=+1]
+
+include::04-business-rules.adoc[leveloffset=+1]
+
+include::05-requirements.adoc[leveloffset=+1]
+
+include::06-acceptance-criteria.adoc[leveloffset=+1]
+
+include::07-supplementary.adoc[leveloffset=+1]

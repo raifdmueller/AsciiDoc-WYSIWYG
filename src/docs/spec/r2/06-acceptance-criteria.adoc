@@ -1,0 +1,54 @@
+= Acceptance criteria are executable Gherkin features
+
+As in R0 and R1, the features live as separate `.feature` files, and tags link each scenario to the IDs it verifies.
+The R0 and R1 features stay in force, except scenarios for rules that chapter 1 lists as replaced; the story that changes a rule rewrites its old scenarios in the same commit.
+The corpus scenarios run against the pinned corpus; the simulations of spikes S-8 to S-10 become permanent tests.
+
+== Write inside boxes
+
+[source,gherkin]
+----
+include::features/edit-box.feature[]
+----
+
+== Edit a table
+
+[source,gherkin]
+----
+include::features/edit-table.feature[]
+----
+
+== Add and describe images
+
+[source,gherkin]
+----
+include::features/add-image.feature[]
+----
+
+== Edit code
+
+[source,gherkin]
+----
+include::features/edit-code.feature[]
+----
+
+== Choose between my version and theirs
+
+[source,gherkin]
+----
+include::features/choose-version.feature[]
+----
+
+== Fixes from the R1 backlog
+
+[source,gherkin]
+----
+include::features/fixes-r2.feature[]
+----
+
+== Round trip preserves the source in R2
+
+[source,gherkin]
+----
+include::features/round-trip-r2.feature[]
+----

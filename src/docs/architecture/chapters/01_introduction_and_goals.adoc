@@ -24,6 +24,8 @@ R0 is a walking skeleton: a writer edits the text of a paragraph, saves, and the
 The R0 behaviour is specified in link:../spec/r0/index.adoc[Specification R0]: use cases UC-01 and UC-02, system use cases SUC-01 to SUC-05, business rules BR-01 to BR-15 and requirements REQ-001 to REQ-043.
 R1 (core writing) adds structure, formatting, lists, undo, a folder tree and the merge of other changes: link:../spec/r1/specification-r1.adoc[Specification R1], use cases UC-03 to UC-06, SUC-06 to SUC-08, BR-16 to BR-30 and REQ-048 to REQ-088.
 
+R2 (rich structure, specified) adds text inside boxes, tables, code blocks, pictures with upload in one commit, and a side-by-side choice on conflicts: link:../spec/r2/specification-r2.adoc[Specification R2], use cases UC-07 to UC-11, SUC-08 in R2 to SUC-12, BR-31 to BR-42 and REQ-090 to REQ-135.
+
 [[quality-goals]]
 == Quality goals: fidelity first, then safety, usability and security
 

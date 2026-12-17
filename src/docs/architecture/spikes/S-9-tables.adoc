@@ -1,0 +1,72 @@
+= Spike S-9: Tables become editable with a lexer that mirrors Asciidoctor
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can writers see tables as tables, edit cell text with the inline model (ADR-008), insert and delete rows and columns, and change only the lines they touched (G-2, BR-01)? Which tables qualify, and how does the editor hold a table?
+Timebox:: About 90 minutes. Harness thrown away; this report keeps the lessons.
+Feeds:: ADR-011, R2 specification (C-12, BR-35 to BR-37), R-13
+Date:: 2026-12-17
+
+== Setup
+
+* Model code used as it is: classifier, inline reader and unit writer, `diffLines`, `mergeSources`, the oracle's runs comparison.
+* A lexer that ports Asciidoctor's PSV table parser step by step and records every cell's exact source span.
+* Asciidoctor.js 3.0.4 as oracle; the pinned corpus (`.corpus`) and `src/docs` as second data point.
+
+== Numbers
+
+`.corpus` holds 144 real tables, 138 at the top level; all are PSV (`|===`); there are no CSV, DSV or nested tables.
+Headers: 96 explicit, 36 implicit, 6 none.
+Body layout: 81 tables put each cell on its own line, 31 one row per line, 12 mix both.
+Only 8 tables use a cell specifier (`a|` 7, span 1).
+
+[cols="3,1,1"]
+|===
+|What becomes editable |Tables (of 138) |Table lines (of 4,188)
+
+|Every cell readable by the inline reader |64 (46 %) |1,325 (32 %)
+|Structure-simple, unreadable cells locked |125 (91 %) |3,670 (88 %)
+|===
+
+In the structure-simple tables, 90 % of the cells are readable; locked cells fail for ADR-008's known reasons (`+` in `C++`, stray `_`, `<x>` placeholders, e-mail addresses).
+
+.Lexer against Asciidoctor
+* 138 of 138 corpus tables and 112 of 112 in `src/docs` agree in rows, header, cells and cell text.
+* 3,000 of 3,000 random tables with spans, styles, escapes and comment lines agree.
+* 0 disagreements in the inline runs of 3,948 readable cells.
+* Mutations (keeping comment lines, ignoring `\|`, skipping the end specifier) are caught.
+
+.Writes, checked against Asciidoctor's grid
+[cols="3,1,1,2"]
+|===
+|Operation (`.corpus`) |Writes |Defects |Lines removed + added, median / max
+
+|Edit cell text (hostile texts) |373 |0 |2 / 2
+|Bold one word |238 |0 |2 / 2
+|Insert row above or below |750 |0 |3 / 9 (only added)
+|Delete row |375 |0 |3 / 9 (only removed)
+|Insert or delete column |750 |0 |9 / 90 (one line per row plus `cols`)
+|===
+
+`src/docs`: 2,781 writes, 0 defects.
+
+== Findings
+
+. A column change cannot be smaller: every row gains or loses a cell. Cell edits and row changes touch only the rows involved.
+. Asciidoctor eats a specifier-like last word before `|` without a warning: `plain b|x` loses `b`, `x a|y` makes the next cell AsciiDoc. A space before `|` disarms it; without that guard, 2 corpus writes broke.
+. A single integer in `cols` is a column count: deleting a column from `cols="1,2"` must write `"1"`, not `"2"`. The first run found this defect in 39 writes.
+. The block-level merge treats a table as one block: edits in the first and last row of the same table were refused as overlap in 86 of 86 tables.
+. A ProseMirror table node keeps ADR-007's flat list of top-level blocks with ids; prosemirror-tables 1.8.5 (MIT, peer versions fit the pinned packages) supplies cell selection and row and column commands. An atomic block with a nested editor per cell would need hand-made undo, IME and selection.
+. Cells with several lines of text need word alignment inside the cell (as ADR-007 does per region); the spike wrote them on one line.
+
+== Recommendation
+
+Make structure-simple tables editable with locked cells; hold a table as one top-level ProseMirror table node whose rows and cells carry origin ids (ADR-011).
+Keep the header row fixed; copy the neighbour's `cols` entry for a new column; merge per row later.
+
+== Risks
+
+* Silent Asciidoctor rules (specifier words, comment lines, the implicit header's single blank line): the save self-check reads every written table back and compares grids.
+* prosemirror-tables can create merged cells on paste: a paste filter keeps cells plain (REQ-131).
+* Table edits by both sides always lead to a choice until rows become merge units.
