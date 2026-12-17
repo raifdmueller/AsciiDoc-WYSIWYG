@@ -2,10 +2,13 @@
 
 An HTML-based WYSIWYG editor for AsciiDoc.
 
-Status: R0 walking skeleton in progress. The backend starts and serves an empty editor shell.
+Status: R1 core writing is built: paragraphs, headings, bold, italic, monospace, links, simple lists, a folder tree, and a merge of other people's changes on save.
+
+*Try it without installing anything:* https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages]. The demo keeps a sample project in your browser tab; it does not commit or push.
 
 * link:src/docs/prd.adoc[Product Requirements Document]
 * link:src/docs/spec/r0/index.adoc[Specification R0: Walking Skeleton]
+* link:src/docs/spec/r1/specification-r1.adoc[Specification R1: Core Writing]
 * link:src/docs/architecture/architecture.adoc[Architecture (arc42)]: C4 views from one Bausteinsicht model, ADRs, spike reports
 
 == Run and test the editor
@@ -20,6 +23,7 @@ deno task test                                # unit and integration tests
 deno task test:e2e                            # end-to-end tests, needs Chromium for Playwright 1.63
 deno task traceability                        # every feature scenario has a test
 deno task compile                             # release binaries and SHA256SUMS in dist/
+deno task build:demo                          # the demo for GitHub Pages in build/demo/
 ----
 
 `--project` must be the top-level directory of a Git working copy whose branch tracks a remote branch.
