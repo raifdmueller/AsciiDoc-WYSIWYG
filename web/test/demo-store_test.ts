@@ -7,6 +7,8 @@ import { sha256Revision } from "../src/model/merge.ts";
 import { Session } from "../src/session.ts";
 import { MemoryDrafts } from "./memory-drafts.ts";
 import { textEdits } from "./runs.ts";
+import { disagreements } from "./oracle.ts";
+import Asciidoctor from "@asciidoctor/core";
 
 const files = { "index.adoc": "= Demo\n\nFirst.\n\nLast.\n", "guides/tips.adoc": "Tips.\n" };
 
@@ -67,4 +69,21 @@ Deno.test("#56: in the sample project only the table is read-only", () => {
   assertEquals(index.filter((k) => k === "code").length, 1);
   assertEquals(index.filter((k) => k === "item").length, 4);
   assertEquals(kinds(SAMPLE_PROJECT["guides/writing-tips.adoc"]).includes("unsupported"), false);
+});
+
+Deno.test("demo: the feature tour shows every kind of block, and Asciidoctor agrees", () => {
+  const tour = SAMPLE_PROJECT["features.adoc"];
+  const kinds = new Set(classify(tour).map((b) => b.kind));
+  for (const kind of ["header", "heading", "paragraph", "item", "admonition", "fence", "code"]) {
+    assertEquals(kinds.has(kind as never), true, kind);
+  }
+  // What the editor cannot edit yet is shown read-only, and comments are hidden.
+  assertEquals(kinds.has("unsupported"), true);
+  assertEquals(kinds.has("hidden"), true);
+  assertEquals(disagreements(tour), []);
+  const asciidoctor = Asciidoctor();
+  const logger = asciidoctor.MemoryLogger.create();
+  asciidoctor.LoggerManager.setLogger(logger);
+  asciidoctor.convert(tour, { safe: "safe" });
+  assertEquals(logger.getMessages().map((m) => m.getText()), []);
 });
