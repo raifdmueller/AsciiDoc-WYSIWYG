@@ -4,7 +4,7 @@
  * mapped to a block id. A new kind registers here; the Session works with every kind through this
  * module and names none.
  */
-import type { FinalSequence, SequenceItem, TableItem } from "./document.ts";
+import type { Block, FinalSequence, SequenceItem, TableItem } from "./document.ts";
 import type { Run } from "./inline.ts";
 
 type Of<K extends string> = Extract<SequenceItem, Record<K, number | null>>;
@@ -156,10 +156,19 @@ export function inBlockIds(
   );
 }
 
-/** BR-28: rows and columns that are their base indices, for a table of `rows` by `cols`. */
-export function tableOriginsOf(rows: number, cols: number): TableOrigins {
+/**
+ * BR-28: the rows and columns of the tables of freshly read `blocks`: each key is its base index.
+ * Keyed by block id, which is the editor key of a freshly shown block.
+ */
+export function baseTablesOrigins(blocks: readonly Block[]): Map<number, TableOrigins> {
   const identity = (n: number) => new Map(Array.from({ length: n }, (_, i) => [i, i]));
-  return { rows: identity(rows), cols: identity(cols) };
+  const tables = new Map<number, TableOrigins>();
+  blocks.forEach((b, id) => {
+    if (b.kind === "table") {
+      tables.set(id, { rows: identity(b.rows.length), cols: identity(b.rows[0].length) });
+    }
+  });
+  return tables;
 }
 
 /**

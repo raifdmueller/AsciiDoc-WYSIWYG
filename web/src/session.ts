@@ -12,11 +12,11 @@ import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
 import { type Plan, SourceWriter, unwrittenFences } from "./model/serializer.ts";
 import {
+  baseTablesOrigins,
   inBlockIds,
   keyOf,
   savedTablesOrigins,
   type TableOrigins,
-  tableOriginsOf,
   withParagraphRuns,
 } from "./model/sequence-kinds.ts";
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
@@ -146,15 +146,6 @@ function savedOrigins(shown: FinalSequence, unwritten: ReadonlySet<number>): Map
     id++;
   }
   return origins;
-}
-
-/** BR-28: the rows and columns of the tables of `blocks`, by their block id as key. */
-function baseTableOrigins(blocks: readonly Block[]): Map<number, TableOrigins> {
-  const tables = new Map<number, TableOrigins>();
-  blocks.forEach((b, id) => {
-    if (b.kind === "table") tables.set(id, tableOriginsOf(b.rows.length, b.rows[0].length));
-  });
-  return tables;
 }
 
 const NO_DRAFTS: DraftStore = {
@@ -476,7 +467,7 @@ export class Session {
     const blocks = this.reader.read(source);
     const writer = new SourceWriter(source, blocks);
     let origins = new Map(blocks.map((_, id) => [id, id]));
-    let tables = baseTableOrigins(blocks);
+    let tables = baseTablesOrigins(blocks);
     let sequence: FinalSequence = writer.sequenceFor(new Map());
     let plan = writer.plan(sequence)!;
     if (shown !== undefined) {
