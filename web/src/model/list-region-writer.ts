@@ -1,7 +1,8 @@
 /** BR-25, REQ-064, REQ-066: the writer of a region with list items or list separators. */
 import type { ListKind, RegionItem } from "./document.ts";
 import { hasUnits, writeFresh, writeHeading, writeItem } from "./unit-writers.ts";
-import { hintOf, type Plan, SEPARATOR, type WriterBase } from "./writer-base.ts";
+import { type Plan, SEPARATOR, type WriterBase } from "./writer-base.ts";
+import { keyOf } from "./sequence-kinds.ts";
 import type { Line } from "./written-lines.ts";
 
 /** A block of a list region, or an anchor next to it: its list kind if it is an item. */
@@ -76,7 +77,7 @@ export class ListRegionWriter {
       return { list: null, hint: null, lines: [{ text: SEPARATOR, eol: this.eol }] };
     }
     if (!hasUnits(it.runs)) return undefined;
-    const hint = hintOf(it);
+    const hint = keyOf(it);
     const kept = hint !== null && this.old.includes(hint);
     let lines: Line[] | null;
     if ("item" in it) {

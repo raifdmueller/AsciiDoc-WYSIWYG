@@ -11,6 +11,7 @@ import { merge } from "./model/merge.ts";
 import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
 import { type Plan, SourceWriter } from "./model/serializer.ts";
+import { inBlockIds, keyOf, withParagraphRuns } from "./model/sequence-kinds.ts";
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 /** Actions the writer can take on a notice (UC-01 2e and 8a). */
@@ -119,33 +120,6 @@ function isSequence(change: unknown): change is FinalSequence {
   return Array.isArray(change);
 }
 
-/** The sequence in editor keys as block ids; a fixed block without a block id breaks BR-17. */
-function inBlockIds(shown: FinalSequence, origins: ReadonlyMap<number, number>): FinalSequence {
-  const origin = (key: number | null) => key === null ? null : origins.get(key) ?? null;
-  return shown.map((item) => {
-    if ("fixed" in item) return { fixed: origins.get(item.fixed) ?? -1 };
-    if ("heading" in item) {
-      return { heading: origin(item.heading), level: item.level, runs: item.runs };
-    }
-    if ("item" in item) {
-      return { item: origin(item.item), list: item.list, level: item.level, runs: item.runs };
-    }
-    // BR-25: a separator the editor added is a hidden block of the base once it is saved.
-    if ("separator" in item) {
-      const id = origin(item.separator);
-      return id === null ? { separator: null } : { fixed: id };
-    }
-    return { paragraph: origin(item.paragraph), runs: item.runs };
-  });
-}
-
-/** The editor key of an item. */
-function keyOf(item: FinalSequence[number]): number | null {
-  if ("fixed" in item) return item.fixed;
-  if ("separator" in item) return item.separator;
-  return "heading" in item ? item.heading : "item" in item ? item.item : item.paragraph;
-}
-
 /**
  * BR-28: after a save, the key of every written block names its block in the saved source. The
  * written blocks are the shown ones without the empty paragraphs, headings and items, in order
@@ -161,20 +135,6 @@ function savedOrigins(shown: FinalSequence): Map<number, number> {
     id++;
   }
   return origins;
-}
-
-/** The sequence with new runs for the first paragraph of each origin id in `contents`. */
-function withRuns(
-  sequence: FinalSequence,
-  contents: ReadonlyMap<number, readonly Run[]>,
-): FinalSequence {
-  const done = new Set<number>();
-  return sequence.map((item) => {
-    if (!("paragraph" in item) || item.paragraph === null || done.has(item.paragraph)) return item;
-    done.add(item.paragraph);
-    const runs = contents.get(item.paragraph);
-    return runs === undefined ? item : { paragraph: item.paragraph, runs };
-  });
 }
 
 const NO_DRAFTS: DraftStore = {
@@ -286,7 +246,7 @@ export class Session {
     const doc = this.current;
     // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
     if (doc === null || this.isReadOnly) return { accepted: true, dirty: this.isDirty };
-    const shown = isSequence(change) ? change : withRuns(doc.shown, change);
+    const shown = isSequence(change) ? change : withParagraphRuns(doc.shown, change);
     const sequence = inBlockIds(shown, doc.origins);
     const plan = doc.writer.plan(sequence);
     // BR-17: a sequence that loses, repeats or reorders a fixed block is never written.

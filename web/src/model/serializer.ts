@@ -31,12 +31,12 @@ import {
   type EditableItem,
   type EditableParagraph,
   type HeadingItem,
-  hintOf,
   type Plan,
   SEPARATOR,
   type TextBlock,
   type WriterBase,
 } from "./writer-base.ts";
+import { keyOf } from "./sequence-kinds.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
 import { withoutGuard } from "./escapes.ts";
 
@@ -198,7 +198,7 @@ export class SourceWriter implements WriterBase {
         regions[regions.length - 1].push(item);
         continue;
       } else {
-        const hint = hintOf(item);
+        const hint = keyOf(item);
         const inPlace = hint !== null && hint > last && hint < nextFixed[i + 1];
         const anchor = inPlace &&
           ("paragraph" in item

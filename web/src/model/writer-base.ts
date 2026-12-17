@@ -2,7 +2,7 @@
  * What the region writers need from the Source Writer (SUC-07): the base lines and blocks, and the
  * writers of single base blocks. The region writers depend on this interface, not on the class.
  */
-import type { Block, ListItem, RegionItem, SequenceItem, TextItem } from "./document.ts";
+import type { Block, ListItem, RegionItem, SequenceItem } from "./document.ts";
 import type { Inline, Run } from "./inline.ts";
 import type { Line } from "./written-lines.ts";
 
@@ -43,8 +43,4 @@ export interface WriterBase {
   rewrite(id: number, runs: readonly Run[]): Line[] | null;
   itemLines(id: number, runs: readonly Run[], marker: string): Line[] | null;
   spacing(id: number | null): boolean | null;
-}
-
-export function hintOf(item: TextItem): number | null {
-  return "paragraph" in item ? item.paragraph : "heading" in item ? item.heading : item.item;
 }
