@@ -26,7 +26,7 @@ import {
   listRules,
   outdentItem,
 } from "./lists.ts";
-import { changedSpan, isText, selectionEditable, type Span } from "./editor-nodes.ts";
+import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
