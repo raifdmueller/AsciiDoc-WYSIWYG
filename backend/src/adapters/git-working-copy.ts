@@ -285,6 +285,8 @@ const UNSAFE_SETTING = new RegExp(
     String.raw`core\.(sshcommand|gitproxy|askpass|alternaterefscommand)`,
     String.raw`credential\.(.+\.)?helper`,
     String.raw`gpg\.(.+\.)?program`,
+    String.raw`gpg\.ssh\.defaultkeycommand`,
+    String.raw`trailer\..+\.(command|cmd)`,
     String.raw`url\..+\.(push)?insteadof`,
     String.raw`remote\..+\.(uploadpack|receivepack)`,
     String.raw`protocol\.(.+\.)?allow`,

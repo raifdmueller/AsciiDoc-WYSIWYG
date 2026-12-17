@@ -66,6 +66,8 @@ Deno.test("start-backend.feature: The project is not ready", async (t) => {
         ["credential.https://example.org.helper", "!touch PWNED"],
         ["gpg.program", "touch PWNED"],
         ["gpg.ssh.program", "touch PWNED"],
+        ["gpg.ssh.defaultKeyCommand", "touch PWNED"],
+        ["trailer.pwn.command", "touch PWNED"],
         ["url.ext::sh.insteadOf", "https://"],
         ["url.x.pushInsteadOf", "https://"],
         ["remote.origin.uploadpack", "touch PWNED"],
