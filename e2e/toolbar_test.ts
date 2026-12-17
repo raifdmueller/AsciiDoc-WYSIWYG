@@ -49,6 +49,7 @@ e2eTest(
         "Insert",
         "Box",
         "Code",
+        "Table",
       ]);
       assertEquals(await control(page, "bold").getAttribute("title"), "Bold (Ctrl+B)");
       await select(page, ["bold", 2]);

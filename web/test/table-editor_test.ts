@@ -126,11 +126,8 @@ Deno.test("REQ-097: Tab and Shift+Tab move to the start of the next and the prev
   assertEquals(cells(w)[1], ["Green Apple", "1"]);
 });
 
-Deno.test("REQ-097: Tab in the last cell and Shift+Tab in the first change nothing (#73 adds rows)", async () => {
+Deno.test("REQ-097: Shift+Tab in the first cell changes nothing", async () => {
   const w = await openedInEditor(DOC);
-  w.at("2");
-  w.press("Tab");
-  assertEquals(w.state.selection.from, w.pos("2"));
   w.at("Item");
   w.press("Shift+Tab");
   assertEquals(w.state.selection.from, w.pos("Item"));

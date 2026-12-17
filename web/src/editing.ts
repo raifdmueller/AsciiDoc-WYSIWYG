@@ -38,6 +38,7 @@ import {
 } from "./boxes.ts";
 import { codeKeys } from "./code.ts";
 import { clearCells, inCell, inTable, isTable, sameTableShape, tablePlugins } from "./tables.ts";
+import { addRowAtEnd, tableKeysPlugin } from "./table-commands.ts";
 import {
   changedSpan,
   inCode,
@@ -86,7 +87,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
   return [
     history({ depth: UNDO_DEPTH }),
     ...codeKeys(),
-    ...tablePlugins(() => opts.onHint("M-05")),
+    ...tablePlugins(() => opts.onHint("M-05"), addRowAtEnd(opts.onHint)),
     keymap({
       "Enter": enter,
       // R1 creates no hard line breaks: Shift+Enter is Enter (keyboard map).
@@ -119,6 +120,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     gapCursor(),
     gapRules(),
     uniqueKeys(opts.nextKey),
+    tableKeysPlugin(),
     listRules(),
     listSemantics(),
     boxRules(),
@@ -217,8 +219,9 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
  * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
  * skip a level where none did; BR-32: that puts a heading into a box; REQ-135: after which the
  * fences of the boxes do not pair up. BR-31: fences change only by a box command, or by undo and
- * redo, which return to a document the editor had. BR-40: code blocks are managed like fences, and
- * their text changes only on its own; REQ-116: no line of it ends the block (M-23).
+ * redo, which return to a document the editor had. BR-40, BR-36: code blocks and tables are managed
+ * like fences, and their text changes only on its own; REQ-116: no line of code ends the block
+ * (M-23).
  */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
@@ -351,7 +354,7 @@ export function breaksSectionSequence(
  * blocks too (BR-31, BR-40).
  */
 export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = false): boolean {
-  const managed = (node: PMNode) => isFence(node) || isCode(node);
+  const managed = (node: PMNode) => isFence(node) || isCode(node) || isTable(node);
   const free = (node: PMNode) =>
     isText(node) || isSeparator(node) || (structureFree && managed(node));
   let j = 0;
@@ -552,7 +555,7 @@ export function paragraphAtGap(state: EditorState) {
 
 /**
  * BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one, and
- * so does a new fence or code block, as part of its command (BR-31).
+ * so does a new fence, code block or table, as part of its command (BR-31).
  */
 export function uniqueKeys(firstFree: number): Plugin {
   const key = new PluginKey<number>("uniqueKeys");
@@ -568,7 +571,7 @@ export function uniqueKeys(firstFree: number): Plugin {
       let managed = false;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        const piece = isFence(node) || isCode(node);
+        const piece = isFence(node) || isCode(node) || isTable(node);
         const own = isText(node) || node.attrs.separator === "added" || piece;
         if (own && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);

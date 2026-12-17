@@ -1,9 +1,9 @@
 /**
  * Tables in the editor (UC-08, ADR-011, #72): the only module that imports prosemirror-tables
- * (layer-boundary test). The writer edits the text of cells as in a paragraph; the table's rows,
- * columns, header and locked cells stay as they are (BR-35, BR-36). prosemirror-tables gives cell
- * selection and moving between cells with the arrow keys; merging, splitting and resizing cells
- * stay off.
+ * (layer-boundary test). The writer edits the text of cells as in a paragraph; typing leaves the
+ * table's rows, columns, header and locked cells as they are (BR-35, BR-36): only the table
+ * commands change them (table-commands.ts). prosemirror-tables gives cell selection and moving
+ * between cells with the arrow keys; merging, splitting and resizing cells stay off.
  */
 import type { Node as PMNode } from "prosemirror-model";
 import { keymap } from "prosemirror-keymap";
@@ -89,17 +89,38 @@ function cellAround(
   return null;
 }
 
+/** The cell at the selection's head: its table with position, its row and its column. */
+export function cellAt(
+  state: EditorState,
+): { table: PMNode; tablePos: number; row: number; col: number } | null {
+  const sel = state.selection;
+  const $pos = sel instanceof CellSelection ? sel.$headCell : sel.$head;
+  for (let d = $pos.depth; d > 0; d--) {
+    if ($pos.node(d).type.name === "tableRow") {
+      return {
+        table: $pos.node(d - 1),
+        tablePos: $pos.before(d - 1),
+        row: $pos.index(d - 1),
+        col: $pos.index(d),
+      };
+    }
+  }
+  return null;
+}
+
 /**
- * REQ-097: Tab moves the cursor to the start of the next cell, Shift+Tab to the previous one. At
- * the last cell Tab does nothing until rows can be added (#73); at the first, Shift+Tab nothing.
+ * REQ-097: Tab moves the cursor to the start of the next cell, Shift+Tab to the previous one.
+ * Past the last cell `atEnd` runs: for Tab, it adds a row (REQ-100); Shift+Tab has none.
  */
-export function goToCell(dir: 1 | -1): Command {
-  return (state, dispatch) => {
+export function goToCell(dir: 1 | -1, atEnd?: Command): Command {
+  return (state, dispatch, view) => {
     const around = cellAround(state);
     if (around === null) return false;
     const cells = cellPositions(around.table, around.tablePos);
     const target = cells[cells.indexOf(around.cellPos) + dir];
-    if (target !== undefined) {
+    if (target === undefined && atEnd !== undefined) {
+      atEnd(state, dispatch, view);
+    } else if (target !== undefined) {
       dispatch?.(
         state.tr.setSelection(TextSelection.create(state.doc, target + 1)).scrollIntoView(),
       );
@@ -159,8 +180,11 @@ export function clearCells(state: EditorState, text = ""): Transaction | null {
   return tr.setSelection(TextSelection.create(tr.doc, first + text.length)).scrollIntoView();
 }
 
-/** The plugins of tables; before the editor's own keymap, which they take precedence over. */
-export function tablePlugins(onLocked: () => void): Plugin[] {
+/**
+ * The plugins of tables; before the editor's own keymap, which they take precedence over. `atEnd`
+ * is what Tab does in a table's last cell.
+ */
+export function tablePlugins(onLocked: () => void, atEnd?: Command): Plugin[] {
   const nothing: Command = (state) => inTable(state);
   const clear: Command = (state, dispatch) => {
     if (!(state.selection instanceof CellSelection)) return false;
@@ -171,7 +195,7 @@ export function tablePlugins(onLocked: () => void): Plugin[] {
   };
   return [
     keymap({
-      "Tab": goToCell(1),
+      "Tab": goToCell(1, atEnd),
       "Shift-Tab": goToCell(-1),
       "Shift-ArrowLeft": selectCells("horiz", -1),
       "Shift-ArrowRight": selectCells("horiz", 1),

@@ -11,6 +11,7 @@ import { listActive, listEnabled, toggleList } from "./lists.ts";
 import { styleMenuEnabled } from "./styles.ts";
 import { boxMenu, insertRange } from "./box-commands.ts";
 import { codeInsertPos, codeMenu } from "./code-commands.ts";
+import { tableInsertPos, tableMenu } from "./table-commands.ts";
 
 export type ControlId =
   | "open"
@@ -26,7 +27,8 @@ export type ControlId =
   | "numbered"
   | "insert"
   | "box"
-  | "code";
+  | "code"
+  | "table";
 
 export interface Control {
   id: ControlId;
@@ -52,6 +54,7 @@ export const CONTROLS: readonly Control[] = [
   { id: "insert", label: "Insert" },
   { id: "box", label: "Box" },
   { id: "code", label: "Code" },
+  { id: "table", label: "Table" },
 ];
 
 /** The mark each formatting control sets (editor-view.ts schema). */
@@ -90,7 +93,7 @@ function markActive(state: EditorState, mark: MarkType): boolean {
 /**
  * REQ-077: the formatting controls need editable text at the cursor that is no link text (BR-22),
  * Link needs a place for a link (REQ-059), Insert blocks a new box can hold or a place for code,
- * the box menu a box, the code menu code (REQ-115),
+ * the box menu a box, the code menu code (REQ-115), the table menu a table (REQ-100),
  * and every control but Save needs the text to be editable; Open follows the Session's `canOpen` (SM-02), Save the Session too (main.ts).
  */
 export function toolbarState(
@@ -117,6 +120,8 @@ export function toolbarState(
     if (id === "insert") enabled = !readOnly && insertOffers(state).length > 0;
     if (id === "box") enabled = !readOnly && boxMenu(state) !== null;
     if (id === "code") enabled = !readOnly && codeMenu(state) !== null;
+    // REQ-100: the Table menu needs a table at the cursor.
+    if (id === "table") enabled = !readOnly && tableMenu(state) !== null;
     if (id === "bulleted" || id === "numbered") {
       [enabled, active] = [!readOnly && listEnabled(state), listActive(state, id)];
     }
@@ -125,11 +130,12 @@ export function toolbarState(
   return result;
 }
 
-/** REQ-094, REQ-115: what *Insert* offers at the selection. */
-export function insertOffers(state: EditorState): ("box" | "code")[] {
-  const offers: ("box" | "code")[] = [];
+/** REQ-094, REQ-115, REQ-101: what *Insert* offers at the selection. */
+export function insertOffers(state: EditorState): ("box" | "code" | "table")[] {
+  const offers: ("box" | "code" | "table")[] = [];
   if (insertRange(state) !== null) offers.push("box");
   if (codeInsertPos(state) !== null) offers.push("code");
+  if (tableInsertPos(state) !== null) offers.push("table");
   return offers;
 }
 

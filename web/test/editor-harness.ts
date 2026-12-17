@@ -23,6 +23,7 @@ import {
 } from "../src/box-commands.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 import { codeMenu, deleteCode, insertCode, setCodeLanguage } from "../src/code-commands.ts";
+import { insertTable, type TableAction, tableAction, tableMenu } from "../src/table-commands.ts";
 
 /** A writer at the editor: what the browser would do, through the editor's plugins. */
 export async function openedInEditor(source: string) {
@@ -200,6 +201,12 @@ export async function openedInEditor(source: string) {
     chooseLanguage: (language: string | null) =>
       assert(setCodeLanguage(language)(state, dispatch), `${language} is not offered`),
     deleteCode: () => assert(deleteCode(state, dispatch), "no code block here"),
+    /** REQ-100: the Table menu at the cursor, and the writer's choice. */
+    tableMenu: () => tableMenu(state),
+    tableAction: (action: TableAction) =>
+      assert(tableAction(action)(state, dispatch), `${action} is not offered`),
+    /** REQ-101: Insert > Table. */
+    insertTable: () => assert(insertTable(state, dispatch), "Table is not offered"),
     /** The top-level blocks as kind and text, hidden ones left out. */
     blocks: () => {
       const out: string[] = [];

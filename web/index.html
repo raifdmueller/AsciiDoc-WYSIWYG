@@ -58,6 +58,7 @@
         <option value="CAUTION">Caution</option>
         <option value="WARNING">Warning</option>
         <option value="code">Code</option>
+        <option value="table">Table</option>
       </select>
       <select data-control="box" aria-label="Box" disabled>
         <option value="" selected>Box</option>
@@ -74,6 +75,16 @@
         <option value="" selected>Code</option>
         <option value="nolang">No language</option>
         <option value="delete">Delete code block</option>
+      </select>
+      <select data-control="table" aria-label="Table" disabled>
+        <option value="" selected>Table</option>
+        <option value="rowAbove">Insert row above</option>
+        <option value="rowBelow">Insert row below</option>
+        <option value="deleteRow">Delete row</option>
+        <option value="columnLeft">Insert column left</option>
+        <option value="columnRight">Insert column right</option>
+        <option value="deleteColumn">Delete column</option>
+        <option value="deleteTable">Delete table</option>
       </select>
     </div>
     <main>
@@ -108,6 +119,7 @@
         </div>
       </form>
     </dialog>
+    <div id="table-menu" class="context-menu" role="menu" aria-label="Table" hidden></div>
     <dialog id="confirm-dialog" class="confirm-dialog" aria-describedby="confirm-text">
       <form method="dialog">
         <p id="confirm-text"></p>

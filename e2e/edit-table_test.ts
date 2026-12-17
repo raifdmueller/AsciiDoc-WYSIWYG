@@ -249,3 +249,198 @@ for (const [feature, content] of Object.entries(READ_ONLY)) {
       }, "t.adoc"),
   );
 }
+
+const tableSelect = '[data-control="table"]';
+
+/** The actions the Table menu offers now. */
+const offered = (page: Page) =>
+  page.$$eval(
+    `${tableSelect} option`,
+    (options) =>
+      (options as HTMLOptionElement[]).filter((o) => o.value !== "" && !o.hidden).map((o) =>
+        o.value
+      ),
+  );
+
+e2eTest(
+  `edit-table.feature: Inserting a row keeps the table's layout (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      await select(page, ["Apple", 2]);
+      await page.selectOption(tableSelect, "rowBelow");
+      assertEquals(await page.inputValue(tableSelect), "");
+      await page.keyboard.type("Kiwi");
+      assertEquals(await rows(page), [["Item", "Price"], ["Apple", "1"], ["Kiwi", ""], [
+        "Pear",
+        "2",
+      ]]);
+      await save(page);
+      assertEquals(saved(f), DOC.replace("|Apple |1\n", "|Apple |1\n|Kiwi |\n"));
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: A row in one-cell-per-line layout gets one line per cell (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n|===\n' }, async (page, f) => {
+      await select(page, ["1", 1]);
+      await page.selectOption(tableSelect, "rowBelow");
+      await page.keyboard.type("3");
+      await save(page);
+      assertEquals(saved(f), '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n\n|3\n|\n|===\n');
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Inserting a column updates every row and the cols attribute (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      // The context menu of a cell offers what the Table menu offers.
+      await page.click(".table-block th >> text=Item", { button: "right" });
+      assert(await page.isVisible("#table-menu"));
+      await page.click('#table-menu button[data-action="columnRight"]');
+      assert(await page.isHidden("#table-menu"));
+      await save(page);
+      assertEquals(
+        saved(f),
+        'Intro.\n\n.Prices\n[cols="2,2,1"]\n|===\n|Item | |Price\n\n|Apple | |1\n|Pear | |2\n|===\n',
+      );
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Deleting a column updates every row and the cols attribute (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      // The caption "Prices" holds "Price" too.
+      await page.click(".table-block th >> text=Price");
+      await page.selectOption(tableSelect, "deleteColumn");
+      assertEquals(await page.locator(".table-block col").count(), 1);
+      await save(page);
+      assertEquals(
+        saved(f),
+        'Intro.\n\n.Prices\n[cols="1"]\n|===\n|Item\n\n|Apple\n|Pear\n|===\n',
+      );
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Deleting the first body row keeps the implicit header (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      await select(page, ["Apple", 2]);
+      await page.selectOption(tableSelect, "deleteRow");
+      assertEquals(await cursorCell(page), "Pear");
+      await save(page);
+      assertEquals(saved(f), DOC.replace("|Apple |1\n", ""));
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: The menu protects the last row and the header row (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page) => {
+      await select(page, ["Intro.", 1]);
+      assert(await page.isDisabled(tableSelect));
+      await select(page, ["Apple", 2]);
+      await page.selectOption(tableSelect, "deleteRow");
+      await select(page, ["Pear", 1]);
+      assertEquals((await offered(page)).includes("deleteRow"), false);
+      await select(page, ["Item", 1]);
+      assertEquals(await offered(page), [
+        "rowBelow",
+        "columnLeft",
+        "columnRight",
+        "deleteColumn",
+        "deleteTable",
+      ]);
+      await page.click(".table-block th >> text=Item", { button: "right" });
+      const items = await page.$$eval(
+        "#table-menu button",
+        (bs) => bs.filter((b) => !(b as HTMLButtonElement).hidden).map((b) => b.textContent),
+      );
+      assertEquals(items, [
+        "Insert row below",
+        "Insert column left",
+        "Insert column right",
+        "Delete column",
+        "Delete table",
+      ]);
+      await page.keyboard.press("Escape");
+      assert(await page.isHidden("#table-menu"));
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Tab moves to the next cell and adds a row at the end (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      await select(page, ["2", 1]);
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("Plum");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("3");
+      await save(page);
+      assertEquals(saved(f), DOC.replace("|Pear |2\n", "|Pear |2\n|Plum |3\n"));
+    }),
+);
+
+const BIG = '[cols="10"]\n|===\n' +
+  Array.from(
+    { length: 20 },
+    (_, r) => Array.from({ length: 10 }, (_, c) => `|r${r}c${c}`).join(" ") + "\n",
+  ).join("") +
+  "|===\n";
+
+e2eTest(
+  `edit-table.feature: A table at its limit does not grow (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": BIG }, async (page) => {
+      await select(page, ["r19c9", 5]);
+      await page.keyboard.press("Tab");
+      assertEquals(await page.getAttribute("#hint", "data-message"), "M-34");
+      assertEquals(await page.locator(".table-block tr").count(), 20);
+      assertEquals(await page.textContent("#status"), "");
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Undo restores a deleted column (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page) => {
+      // The caption "Prices" holds "Price" too.
+      await page.click(".table-block th >> text=Price");
+      await page.selectOption(tableSelect, "deleteColumn");
+      await page.keyboard.press("ControlOrMeta+z");
+      assertEquals(await rows(page), [["Item", "Price"], ["Apple", "1"], ["Pear", "2"]]);
+      assertEquals(await page.textContent("#status"), "");
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Insert a new table (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      await select(page, ["Intro.", 6]);
+      await page.selectOption('[data-control="insert"]', "table");
+      await page.keyboard.type("Name");
+      assertEquals(await page.locator(".table-block").count(), 2);
+      await save(page);
+      assert(
+        saved(f).startsWith("Intro.\n\n[%header]\n|===\n|Name | |\n| | |\n| | |\n|===\n\n.Prices"),
+        saved(f),
+      );
+    }),
+);
+
+e2eTest(
+  `edit-table.feature: Delete a table with its title (${BROWSER})`,
+  () =>
+    withDoc({ "index.adoc": DOC }, async (page, f) => {
+      await select(page, ["Apple", 2]);
+      await page.selectOption(tableSelect, "deleteTable");
+      assertEquals(await page.locator(".table-block").count(), 0);
+      await save(page);
+      assertEquals(saved(f), "Intro.\n");
+    }),
+);
