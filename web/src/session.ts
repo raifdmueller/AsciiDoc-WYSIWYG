@@ -90,6 +90,16 @@ export interface EditResult {
   dirty: boolean;
 }
 
+/** UC-06: the documents for the tree, or the message instead of it (M-17, M-01, M-03). */
+export type DocumentList =
+  | { ok: true; paths: string[]; drafts: Set<string>; message?: MessageId }
+  | { ok: false; message: MessageId };
+
+/** SM-02: the chosen document is open, or the writer stays on the current one, with a notice. */
+export type SwitchOutcome =
+  | { kind: "opened"; state: ViewState }
+  | { kind: "stayed"; notice?: Notice };
+
 /** REQ-018: what "Keep a copy of my text" downloads. */
 export interface DocumentCopy {
   fileName: string;
@@ -165,12 +175,23 @@ function withRuns(
   });
 }
 
-const NO_DRAFTS: DraftStore = { load: () => null, save: () => {}, delete: () => {} };
+const NO_DRAFTS: DraftStore = {
+  load: () => null,
+  save: () => false,
+  delete: () => {},
+  drafted: () => new Set(),
+};
 
 export class Session {
   private projectName = "";
   private current: OpenDocument | null = null;
   private saving = false;
+  /** SM-02: the running save, which a switch waits for. */
+  private running: Promise<unknown> | null = null;
+  /** SM-02 Switching: the chosen document is loading. */
+  private switching = false;
+  /** SM-02: the latest document chosen during a save; earlier choices are forgotten. */
+  private choice: string | null = null;
   private phase: Phase = "editing";
   private draft: Draft | null = null;
   private draftScheduled = false;
@@ -194,7 +215,63 @@ export class Session {
 
   /** SM-01: text is read-only while saving (REQ-015), in a conflict, or until a draft is decided (REQ-022). */
   get isReadOnly(): boolean {
-    return this.saving || this.phase !== "editing";
+    return this.saving || this.switching || this.phase !== "editing";
+  }
+
+  /** SM-02, UC-06 5e: Open is disabled in Conflict, DraftOutdated and Switching. */
+  get canOpen(): boolean {
+    return this.current !== null && !this.switching && this.phase !== "conflict" &&
+      this.phase !== "draft-outdated";
+  }
+
+  /** UC-06 steps 2-3: the list of SUC-06, with the documents that have drafts (REQ-068). */
+  async documents(): Promise<DocumentList> {
+    const outcome = await this.store.list();
+    if (!outcome.ok) return { ok: false, message: outcome.reason === "rejected" ? "M-03" : "M-01" };
+    if (outcome.paths.length === 0) return { ok: false, message: "M-17" };
+    const list: DocumentList = {
+      ok: true,
+      paths: outcome.paths,
+      drafts: this.drafts.drafted(this.projectName),
+    };
+    if (outcome.truncated) list.message = "M-18"; // REQ-071
+    return list;
+  }
+
+  /**
+   * SM-02, REQ-069, BR-30: waits for a running save and stays unless it saved; stores unsaved text
+   * as a draft at once, or stays with M-20; loads the chosen document while the current one stays
+   * shown and read-only, and replaces it only once it has loaded.
+   */
+  async switchTo(path: string): Promise<SwitchOutcome> {
+    if (this.current === null || this.switching) return { kind: "stayed" };
+    if (this.saving) {
+      this.choice = path;
+      await this.running;
+      if (this.choice !== path || this.saving || this.switching) return { kind: "stayed" };
+      this.choice = null;
+      if (this.isDirty || this.phase !== "editing") return { kind: "stayed" };
+    }
+    if (!this.canOpen) return { kind: "stayed" };
+    const doc = this.current;
+    if (this.isDirty && this.draft === null) {
+      const stored = this.drafts.save(this.projectName, doc.path, {
+        baseRevision: doc.revision,
+        content: doc.written,
+      });
+      if (!stored) return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
+    }
+    this.switching = true;
+    let outcome: LoadOutcome;
+    try {
+      outcome = await this.store.load(path);
+    } finally {
+      this.switching = false;
+    }
+    if (!outcome.ok) {
+      return { kind: "stayed", notice: { message: LOAD_MESSAGE[outcome.reason], actions: [] } };
+    }
+    return { kind: "opened", state: this.present(path, outcome) };
   }
 
   /**
@@ -239,10 +316,15 @@ export class Session {
     this.saving = true;
     const sent = doc.written;
     let outcome: SaveOutcome;
+    const running = this.store.save(doc.path, doc.revision, sent);
+    // A switch waits for the save and for its outcome to be taken over (SM-02).
+    let settled = () => {};
+    this.running = new Promise<void>((resolve) => settled = resolve);
     try {
-      outcome = await this.store.save(doc.path, doc.revision, sent);
+      outcome = await running;
     } finally {
       this.saving = false;
+      queueMicrotask(settled);
     }
     if (!outcome.ok) {
       const failure = SAVE_FAILURE[outcome.reason];
@@ -399,11 +481,13 @@ export class Session {
   private storeDraftSoon(): void {
     if (this.draftScheduled) return;
     this.draftScheduled = true;
+    const path = this.current?.path;
     this.soon(() => {
       this.draftScheduled = false;
       const doc = this.current;
       // An offered draft waits for the writer's decision; a failed save keeps the newest text.
-      if (doc === null || this.draft !== null) return;
+      // After a switch the draft was stored at once; the next document is not this one (BR-30).
+      if (doc === null || this.draft !== null || doc.path !== path) return;
       if (this.isDirty) {
         this.drafts.save(this.projectName, doc.path, {
           baseRevision: doc.revision,

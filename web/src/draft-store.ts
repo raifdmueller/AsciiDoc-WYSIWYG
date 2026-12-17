@@ -9,8 +9,11 @@ export interface Draft {
 
 export interface DraftStore {
   load(project: string, path: string): Draft | null;
-  save(project: string, path: string, draft: Draft): void;
+  /** REQ-069, BR-30: false if the browser did not store the draft. */
+  save(project: string, path: string, draft: Draft): boolean;
   delete(project: string, path: string): void;
+  /** REQ-068: the paths of the project that have a draft. */
+  drafted(project: string): Set<string>;
 }
 
 const PREFIX = "asciidoc-wysiwyg.draft.v1:";
@@ -32,11 +35,13 @@ export class LocalStorageDraftStore implements DraftStore {
     }
   }
 
-  save(project: string, path: string, draft: Draft): void {
+  save(project: string, path: string, draft: Draft): boolean {
     try {
       this.storage.setItem(key(project, path), JSON.stringify(draft));
+      return true;
     } catch {
       // Quota exceeded or storage disabled: the text stays in the editor.
+      return false;
     }
   }
 
@@ -46,6 +51,33 @@ export class LocalStorageDraftStore implements DraftStore {
     } catch {
       // nothing to delete
     }
+  }
+
+  drafted(project: string): Set<string> {
+    const paths = new Set<string>();
+    try {
+      for (let i = 0; i < this.storage.length; i++) {
+        const name = this.storage.key(i);
+        if (name === null || !name.startsWith(PREFIX)) continue;
+        const parts = parseKey(name.slice(PREFIX.length));
+        if (parts !== null && parts[0] === project) paths.add(parts[1]);
+      }
+    } catch {
+      // Storage disabled: no marks.
+    }
+    return paths;
+  }
+}
+
+function parseKey(text: string): [string, string] | null {
+  try {
+    const parts = JSON.parse(text);
+    return Array.isArray(parts) && parts.length === 2 && typeof parts[0] === "string" &&
+        typeof parts[1] === "string"
+      ? [parts[0], parts[1]]
+      : null;
+  } catch {
+    return null;
   }
 }
 

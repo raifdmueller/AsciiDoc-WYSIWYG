@@ -1,26 +1,14 @@
 // UC-01 2e and 8a, REQ-019, REQ-021 to REQ-024: drafts and conflicts in the Session (in-memory fakes).
 import { assert, assertEquals } from "@std/assert";
-import { type Draft, type DraftStore, LocalStorageDraftStore } from "../src/draft-store.ts";
+import { type Draft, LocalStorageDraftStore } from "../src/draft-store.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
+import { MemoryDrafts } from "./memory-drafts.ts";
 import { para, textEdits } from "./runs.ts";
 
 const SOURCE = "= Guide\n\nFirst paragraph.\n";
 const REVISION = "sha256:" + "0".repeat(64);
 const OLDER = "sha256:" + "9".repeat(64);
-
-class MemoryDrafts implements DraftStore {
-  drafts = new Map<string, Draft>();
-  load(project: string, path: string) {
-    return this.drafts.get(`${project}:${path}`) ?? null;
-  }
-  save(project: string, path: string, draft: Draft) {
-    this.drafts.set(`${project}:${path}`, draft);
-  }
-  delete(project: string, path: string) {
-    this.drafts.delete(`${project}:${path}`);
-  }
-}
 
 /** Runs scheduled draft writes on demand, so the test controls time. */
 class Clock {
@@ -185,6 +173,13 @@ Deno.test("save-wiki-mode.feature: The writer keeps a copy after a conflict (Ses
 class MapStorage {
   items = new Map<string, string>();
   failing = false;
+  get length() {
+    if (this.failing) throw new Error("SecurityError");
+    return this.items.size;
+  }
+  key(index: number) {
+    return [...this.items.keys()][index] ?? null;
+  }
   getItem(key: string) {
     if (this.failing) throw new Error("SecurityError");
     return this.items.get(key) ?? null;
@@ -207,6 +202,8 @@ Deno.test("REQ-021: the local storage adapter keys drafts by project and path", 
   drafts.save("docs:a", "b.adoc", { baseRevision: OLDER, content: "other" });
   assertEquals(drafts.load("docs", "a/b.adoc"), draft);
   assertEquals(drafts.load("docs", "b.adoc"), null);
+  assertEquals([...drafts.drafted("docs")], ["a/b.adoc"]);
+  assertEquals([...drafts.drafted("docs:a")], ["b.adoc"]);
   drafts.delete("docs", "a/b.adoc");
   assertEquals(drafts.load("docs", "a/b.adoc"), null);
   assertEquals(storage.items.size, 1);
@@ -219,8 +216,13 @@ Deno.test("ARCH-01: broken or blocked storage never breaks the editor", () => {
   assertEquals(drafts.load("docs", "x.adoc"), null);
   storage.items.set('asciidoc-wysiwyg.draft.v1:["docs","y.adoc"]', '{"content":1}');
   assertEquals(drafts.load("docs", "y.adoc"), null);
+  storage.items.set("other.app:key", "{}");
+  assertEquals(drafts.save("docs", "z.adoc", { baseRevision: REVISION, content: "t" }), true);
+  assertEquals([...drafts.drafted("docs")].sort(), ["x.adoc", "y.adoc", "z.adoc"]);
   storage.failing = true;
-  drafts.save("docs", "x.adoc", { baseRevision: REVISION, content: "t" });
+  // REQ-069, BR-30: the Session learns that the draft was not stored.
+  assertEquals(drafts.save("docs", "x.adoc", { baseRevision: REVISION, content: "t" }), false);
+  assertEquals(drafts.drafted("docs"), new Set());
   drafts.delete("docs", "x.adoc");
   assertEquals(drafts.load("docs", "x.adoc"), null);
 });

@@ -20,7 +20,12 @@ export const MESSAGES = {
     "Please enter a web address that starts with http:// or https:// and has no spaces or special characters such as * ' { }.",
   "M-16":
     "Link text cannot contain special characters such as * _ [ ] { }. Please use plain words.",
+  "M-17": "This project contains no documents you can open.",
+  "M-18":
+    "Only the first 10,000 documents of this project are listed. To open another one, ask your administrator for its link.",
   "M-19": "This change is not possible here yet. Your text stays as it was.",
+  "M-20":
+    "Your unsaved changes could not be kept in this browser. Please save them or keep a copy before you open another document.",
   "M-21": "This text is too long to paste at once. Please paste at most 5,000 lines.",
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
