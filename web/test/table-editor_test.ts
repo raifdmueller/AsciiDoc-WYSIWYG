@@ -3,6 +3,7 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { Node as PMNode } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
+import { CellSelection } from "prosemirror-tables";
 import { classify } from "../src/model/classifier.ts";
 import { cellSelection } from "../src/tables.ts";
 import { toolbarState } from "../src/toolbar.ts";
@@ -215,6 +216,40 @@ Deno.test("REQ-131: typing or deleting over several cells empties the editable o
   assertEquals(cells(w)[0][2], "Build C++ code");
   assertEquals(w.hints, ["M-05"]);
   assertEquals(await w.save(), "|===\n| |p q |Build C++ code\n|x | |\n|===\n");
+});
+
+Deno.test("REQ-131: Shift+arrow at the edge of a cell selects it and its neighbour", async () => {
+  const w = await openedInEditor(DOC);
+  const selected = () => {
+    const sel = w.state.selection;
+    assert(sel instanceof CellSelection, sel.constructor.name);
+    const out: string[] = [];
+    sel.forEachCell((cell) => out.push(cell.textContent));
+    return out;
+  };
+  // Inside the text the browser extends the selection; the editor does not take the key.
+  w.at("Apple", 2);
+  assertFalse(w.handles("Shift+ArrowRight"));
+  w.at("Apple", 0);
+  w.press("Shift+ArrowDown");
+  assertEquals(selected(), ["Apple", "Pear"]);
+  // Selected cells grow by a cell, and at the table's edge they stay selected.
+  w.press("Shift+ArrowRight");
+  assertEquals(selected(), ["Apple", "1", "Pear", "2"]);
+  assert(w.handles("Shift+ArrowDown"));
+  assertEquals(selected(), ["Apple", "1", "Pear", "2"]);
+  w.at("Apple", 5);
+  w.press("Shift+ArrowRight");
+  assertEquals(selected(), ["Apple", "1"]);
+  w.at("1", 0);
+  w.press("Shift+ArrowLeft");
+  assertEquals(selected(), ["Apple", "1"]);
+  w.at("Pear", 0);
+  w.press("Shift+ArrowUp");
+  assertEquals(selected(), ["Apple", "Pear"]);
+  // At the table's edge there is no neighbour.
+  w.at("Pear", 4);
+  assertFalse(w.handles("Shift+ArrowDown"));
 });
 
 Deno.test("BR-17, BR-36: typing never removes, splits or adds to a table", async () => {

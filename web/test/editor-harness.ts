@@ -62,10 +62,14 @@ export async function openedInEditor(source: string) {
       state,
       dispatch,
       editable: true,
+      // As a browser: up and down by line, every other direction by character.
       endOfTextblock: (dir: string) => {
         const { $from, empty } = state.selection;
+        const text = $from.parent.textBetween(0, $from.parent.content.size, "\n", "x");
+        if (dir === "up") return empty && !text.slice(0, $from.parentOffset).includes("\n");
+        if (dir === "down") return empty && !text.slice($from.parentOffset).includes("\n");
         return empty &&
-          (dir === "backward"
+          (dir === "backward" || dir === "left"
             ? $from.parentOffset === 0
             : $from.parentOffset === $from.parent.content.size);
       },
@@ -107,19 +111,9 @@ export async function openedInEditor(source: string) {
     /** A key: the editor's own handling, else what the browser does natively (one character). */
     /** A key such as "Enter" or "Ctrl+b". */
     press: (keys: string) => {
+      if (w.handles(keys)) return;
       const parts = keys.split("+");
       const key = parts[parts.length - 1];
-      const event = {
-        key,
-        keyCode: 0,
-        shiftKey: parts.includes("Shift"),
-        altKey: false,
-        ctrlKey: parts.includes("Ctrl"),
-        metaKey: false,
-      };
-      const run = (f: (v: never, e: KeyboardEvent) => boolean) =>
-        f(fakeView(), event as KeyboardEvent);
-      if (prop("handleKeyDown", run)) return;
       const { from, empty } = state.selection;
       if ((key === "Backspace" || key === "Delete") && !empty) {
         dispatch(state.tr.deleteSelection());
@@ -128,6 +122,21 @@ export async function openedInEditor(source: string) {
       // The browser moves the focus or does nothing; the document stays.
       else if (key === "Tab" || key === "Escape" || parts.includes("Ctrl")) return;
       else throw new Error(`no native action for ${key}`);
+    },
+    /** Whether the editor's own handling takes the key, as `press` would run it. */
+    handles: (keys: string) => {
+      const parts = keys.split("+");
+      const event = {
+        key: parts[parts.length - 1],
+        keyCode: 0,
+        shiftKey: parts.includes("Shift"),
+        altKey: false,
+        ctrlKey: parts.includes("Ctrl"),
+        metaKey: false,
+      };
+      const run = (f: (v: never, e: KeyboardEvent) => boolean) =>
+        f(fakeView(), event as KeyboardEvent);
+      return prop("handleKeyDown", run);
     },
     /** Typing: the browser's key press, then ProseMirror's text input. */
     type: (text: string) => {

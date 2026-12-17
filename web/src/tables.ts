@@ -16,7 +16,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
-import { CellSelection, tableEditing } from "prosemirror-tables";
+import { CellSelection, nextCell, tableEditing } from "prosemirror-tables";
 
 export const isTable = (node: PMNode | null | undefined) => node?.type.name === "table";
 export const isCell = (node: PMNode | null | undefined) => node?.type.name === "tableCell";
@@ -109,6 +109,34 @@ export function goToCell(dir: 1 | -1): Command {
 }
 
 /**
+ * REQ-131: Shift+arrow at the edge of a cell selects the cell and its neighbour in that direction,
+ * as in Word; selected cells grow by a cell, and at the table's edge they stay selected.
+ * prosemirror-tables does the first step only for cells that hold paragraphs; ours hold text.
+ */
+export function selectCells(axis: "horiz" | "vert", dir: 1 | -1): Command {
+  return (state, dispatch, view) => {
+    const sel = state.selection;
+    if (sel instanceof CellSelection) {
+      const $head = nextCell(sel.$headCell, axis, dir);
+      if ($head !== null) {
+        dispatch?.(state.tr.setSelection(new CellSelection(sel.$anchorCell, $head)));
+      }
+      return true;
+    }
+    if (!(sel instanceof TextSelection) || !isCell(sel.$head.parent) || view === undefined) {
+      return false;
+    }
+    const side = axis === "vert" ? (dir > 0 ? "down" : "up") : (dir > 0 ? "right" : "left");
+    if (!view.endOfTextblock(side)) return false;
+    const $cell = state.doc.resolve(sel.$head.before());
+    const $next = nextCell($cell, axis, dir);
+    if ($next === null) return false;
+    dispatch?.(state.tr.setSelection(new CellSelection($cell, $next)));
+    return true;
+  };
+}
+
+/**
  * REQ-131: over several cells, typing and deleting empty the editable cells; typed text goes into
  * the first of them, and the cursor after it. Locked cells keep their text. Null without a cell
  * selection or an editable cell in it.
@@ -145,6 +173,10 @@ export function tablePlugins(onLocked: () => void): Plugin[] {
     keymap({
       "Tab": goToCell(1),
       "Shift-Tab": goToCell(-1),
+      "Shift-ArrowLeft": selectCells("horiz", -1),
+      "Shift-ArrowRight": selectCells("horiz", 1),
+      "Shift-ArrowUp": selectCells("vert", -1),
+      "Shift-ArrowDown": selectCells("vert", 1),
       // REQ-099: a cell holds one line; Enter changes nothing.
       "Enter": nothing,
       "Shift-Enter": nothing,
