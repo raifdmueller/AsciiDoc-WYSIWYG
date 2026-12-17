@@ -161,6 +161,32 @@ Deno.test("SUC-05 C-07b: two-line section titles", () => {
   assertEquals(summary("= T\n\nSub\n~~~\n"), ["header:T@1-1", "heading2:Sub@3-4"]);
 });
 
+Deno.test("SUC-07 C-07b (R1): two-line titles are read as Asciidoctor reads them", async (t) => {
+  // Asciidoctor: the title does not start with "." and holds a letter or digit; the underline is
+  // one character repeated, as long as the title give or take one.
+  const titles: [string, string, number | null][] = [
+    ["*bold* text", "-----------", 1],
+    ["(note) here", "-----------", 1],
+    [" ab", "---", 1],
+    ["ab::", "----", 1],
+    ["NOTE: x", "-------", 1],
+    ["ab", "-", 1],
+    ["a", "=", 0],
+    ["x", "~", 2],
+    ["x", "^", 3],
+    ["→ x", "~~~", 2],
+    ["abc", "-", null],
+    [".ab", "---", null],
+    ["!!", "--", null],
+  ];
+  for (const [title, underline, level] of titles) {
+    await t.step(`${title} / ${underline}`, () => {
+      const [b] = classify(`= T\n\n${title}\n${underline}\n`).slice(1);
+      assertEquals(b.kind === "heading" ? b.level : null, level);
+    });
+  }
+});
+
 Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => {
   const cases = [
     "* first item\n* second item",

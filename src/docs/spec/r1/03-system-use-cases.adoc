@@ -138,7 +138,7 @@ The rule stays too: when in doubt, a block is read-only.
 |Editable if the title text passes the inline reader (VR-14), the level is 1 to 5, the line has no closing `=` or `#` markers (`== Title ==`), the line is at most 64 KiB, and, when BR-29 could apply, VR-16 derives the ID with certainty. Style changes only without block metadata (C-06), except that an anchor-only metadata line allows level changes (BR-29). Otherwise read-only.
 
 |C-07b (R1)
-|Two-line section title, as in R0.
+|Two-line section title, as Asciidoctor reads it: a line that does not start with `.` and holds a letter or digit, followed by a line that repeats one of `=`, `-`, `~`, `^`, `+` and whose length differs from it by at most one character. R0 required a word character at the start; Asciidoctor also reads `+*bold* text+` or `ab` above `-` as a title.
 |Heading
 |Read-only
 
