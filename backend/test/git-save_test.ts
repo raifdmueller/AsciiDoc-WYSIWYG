@@ -300,6 +300,12 @@ Deno.test("SPEC-21: an untracked document blocks the save", () =>
     });
   }));
 
+Deno.test("SPEC-21: a document that is gone counts as untracked, never as clean", () =>
+  withSetup(async (s) => {
+    await Deno.remove(`${s.f.clone}/guide.adoc`);
+    assertEquals(await s.wc.documentStatus("guide.adoc"), "untracked");
+  }));
+
 Deno.test("save-wiki-mode.feature: Repeating a save that already went through (backend)", () =>
   withSetup(async (s) => {
     const before = s.remoteHead();

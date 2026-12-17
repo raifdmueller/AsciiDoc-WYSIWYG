@@ -76,7 +76,8 @@ export function mergeSources(
   if (expected === null || !sameKeys(expected, keys(merged, mergedBlocks))) {
     return { ok: false, reason: "shape" };
   }
-  const known = new Set([...keys(base, baseBlocks), ...keys(theirs, theirBlocks)]);
+  // BR-25: the editor adds list separators; they are hidden blocks of its own.
+  const known = new Set([...keys(base, baseBlocks), ...keys(theirs, theirBlocks), "hidden\0//-"]);
   if (mergedBlocks.some((b) => isReadOnly(b) && !known.has(key(merged, b)))) {
     return { ok: false, reason: "shape" };
   }
@@ -176,17 +177,20 @@ class LineOwners {
   }
 
   /**
-   * BR-26: the lines a hunk reaches. A hunk that inserts or deletes lines, or changes the blank
-   * lines between blocks, reaches over those blank lines to the blocks on both sides.
+   * BR-26: the lines a hunk reaches. A hunk that inserts or deletes lines, or changes blank lines,
+   * reaches over the rest of the blocks it touches and the blank lines around them, so it meets a
+   * change of the blocks on both sides.
    */
   reach(h: Hunk): [number, number] {
     const structural = h.start === h.end || h.lines.length === 0 ||
       h.lines.some((l) => l.trim() === "") ||
       this.gapIn(h.start, h.end);
     if (!structural) return [h.start, h.end];
+    const touched = this.blocks(h);
+    const spreads = (line: number) => this.gap(line) || touched.has(this.blockAt[line]);
     let start = h.start, end = h.end;
-    while (start > 0 && this.gap(start - 1)) start--;
-    while (end < this.blockAt.length && this.gap(end)) end++;
+    while (start > 0 && spreads(start - 1)) start--;
+    while (end < this.blockAt.length && spreads(end)) end++;
     return [start, end];
   }
 
@@ -205,11 +209,13 @@ function sameHunk(a: Hunk, b: Hunk): boolean {
     a.lines.every((l, i) => l === b.lines[i]);
 }
 
-/** SUC-08 step 5: both sides' hunks in order, or null when a block or a gap is touched by both. */
+/**
+ * SUC-08 step 5: both sides' hunks in order, or null when two hunks of different sides touch the
+ * same block or meet; a hunk that both sides made alike counts once.
+ */
 function combine(mine: readonly Hunk[], other: readonly Hunk[], owners: LineOwners): Hunk[] | null {
   const taken = other.filter((h) => !mine.some((m) => sameHunk(m, h)));
   for (const m of mine) {
-    if (other.some((o) => sameHunk(m, o))) continue;
     const mineBlocks = owners.blocks(m);
     const [ms, me] = owners.reach(m);
     for (const o of taken) {
@@ -328,7 +334,7 @@ function mergeBlocks(base: Side, ours: Side, theirs: Side): string[] | null {
   const meets = (a: Hunk, b: Hunk) =>
     (a.start < b.end && b.start < a.end) ||
     (a.start === b.start && (a.start === a.end || b.start === b.end));
-  if (mine.some((m) => !other.some((o) => sameHunk(m, o)) && taken.some((o) => meets(m, o)))) {
+  if (mine.some((m) => taken.some((o) => meets(m, o)))) {
     return null;
   }
   return apply(

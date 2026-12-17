@@ -1,6 +1,7 @@
 // SUC-08, BR-26, REQ-086: the merge of the writer's version with the latest version, block by block.
 import { assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
+import type { Block, Reader } from "../src/model/document.ts";
 import {
   diffLines,
   merge,
@@ -154,4 +155,146 @@ Deno.test("auto-merge.feature: Large documents are not merged (model, REQ-086)",
     await merge({ base: BASE, ours: BASE, theirs: big, revision: bigTheirs }, classifier),
     { ok: false, reason: "too-large" },
   );
+});
+
+/** A Reader that reads like the classifier, except where `rule` turns a block read-only. */
+function readerWith(
+  rule: (text: string, source: string) => "unsupported" | "read-only" | "item" | null,
+): Reader {
+  return {
+    read: (source) =>
+      classifier.read(source).map((b): Block => {
+        const verdict = rule(source.slice(b.range.start, b.range.end), source);
+        if (verdict === "unsupported") return { kind: "unsupported", range: b.range };
+        if (verdict === "read-only" && b.kind === "paragraph") return { ...b, content: null };
+        if (verdict === "item" && b.kind === "paragraph" && b.content !== null) {
+          return { ...b, kind: "item", list: "bulleted", level: 1, marker: "", content: b.content };
+        }
+        return b;
+      }),
+    contextAt: classifier.contextAt,
+  };
+}
+
+const FIVE = "Context.\n\nP1.\n\nP2.\n\nP3.\n\nP4.\n";
+const lines = (source: string) => source.split("\n");
+
+Deno.test("BR-26: the merged text must read block by block as the base with both sides' changes", () => {
+  // Each side alone reads as expected; together the two lines change how "Context." reads, as an
+  // attribute and a conditional can in AsciiDoc.
+  const reader = readerWith((text, source) =>
+    text === "Context." && lines(source).includes("Open.") && lines(source).includes("Close.")
+      ? "item"
+      : null
+  );
+  const ours = FIVE.replace("P1.", "Open."), theirs = FIVE.replace("P4.", "Close.");
+  assertEquals(mergeSources(FIVE, ours, theirs, reader), { ok: false, reason: "shape" });
+});
+
+Deno.test("BR-26: a side whose change makes an untouched block read differently is not merged", () => {
+  const reader = readerWith((text, source) =>
+    text === "Context." && lines(source).includes("Open.") && !lines(source).includes("Close.")
+      ? "unsupported"
+      : null
+  );
+  const ours = FIVE.replace("P1.", "Open."), theirs = FIVE.replace("P4.", "Close.");
+  assertEquals(mergeSources(FIVE, ours, theirs, reader), { ok: false, reason: "shape" });
+});
+
+Deno.test("BR-26: read-only blocks of the result come from the base or the latest version", () => {
+  // The editor never writes a new read-only block; one in the writer's version fails the merge.
+  assertEquals(
+    merged(FIVE, FIVE.replace("P1.", "----\ncode\n----"), FIVE.replace("P4.", "P4 changed.")),
+    { ok: false, reason: "shape" },
+  );
+  const reader = readerWith((text) => text.startsWith("RO") ? "read-only" : null);
+  assertEquals(
+    mergeSources(FIVE, FIVE.replace("P1.", "RO text."), FIVE.replace("P4.", "P4 changed."), reader),
+    { ok: false, reason: "shape" },
+  );
+  // New list items are editable, and so is the list separator the editor adds (BR-25).
+  assertEquals(
+    merged(FIVE, FIVE.replace("P1.", "* New item"), FIVE.replace("P4.", "P4 changed.")),
+    ok("Context.\n\n* New item\n\nP2.\n\nP3.\n\nP4 changed.\n"),
+  );
+  const lists = "* a\n\nMiddle.\n\n. b\n\nFar.\n\nEnd.\n";
+  assertEquals(
+    merged(lists, lists.replace("Middle.", "//-"), lists.replace("End.", "End changed.")),
+    ok("* a\n\n//-\n\n. b\n\nFar.\n\nEnd changed.\n"),
+  );
+});
+
+Deno.test("BR-26: changes to different lines of one block are a conflict", () => {
+  const base = "L1\nL2\nL3\n\nNext.\n";
+  assertEquals(merged(base, "L1 changed\nL2\nL3\n\nNext.\n", "L1\nL2\nL3 changed\n\nNext.\n"), {
+    ok: false,
+    reason: "overlap",
+  });
+  assertEquals(merged(base, "L1\nNew\nL2\nL3\n\nNext.\n", "L1\nL2\nL3 changed\n\nNext.\n"), {
+    ok: false,
+    reason: "overlap",
+  });
+});
+
+Deno.test("BR-26: changing a block's lines next to a change of the neighbour is a conflict", async (t) => {
+  const base = "A1\nA2\n\nB.\n\nC.\n";
+  const theirs = "A1\nA2\n\nB changed.\n\nC.\n";
+  await t.step("a deleted last line", () => {
+    assertEquals(merged(base, "A1\n\nB.\n\nC.\n", theirs), { ok: false, reason: "overlap" });
+  });
+  await t.step("an added last line", () => {
+    assertEquals(merged(base, "A1\nA2\nA3\n\nB.\n\nC.\n", theirs), {
+      ok: false,
+      reason: "overlap",
+    });
+  });
+  await t.step("a split", () => {
+    assertEquals(merged(base, "A1\n\nA2\n\nB.\n\nC.\n", theirs), { ok: false, reason: "overlap" });
+  });
+  await t.step("a split by replacing a line", () => {
+    // Nothing follows the last line, so the difference is one replacement with a blank line in it.
+    assertEquals(merged("B.\n\nA1\nA2", "B.\n\nA1\nA2b\n\nX.", "B changed.\n\nA1\nA2"), {
+      ok: false,
+      reason: "overlap",
+    });
+  });
+  await t.step("a blank line replaced by text", () => {
+    const wide = "A1\nA2\n\n\nB.\n\nC.\n";
+    assertEquals(merged(wide, "A1\nA2\nX.\n\nB.\n\nC.\n", "A1\nA2\n\n\nB changed.\n\nC.\n"), {
+      ok: false,
+      reason: "overlap",
+    });
+  });
+});
+
+Deno.test("BR-26: a change next to one that both sides made alike is a conflict", () => {
+  // The identical change counts once, but the latest version also inserts right after it.
+  assertEquals(
+    merged(BASE, "Alpha.\n\nBeta!\n\nGamma.\n", "Alpha.\n\nBeta!\n\nNew.\n\nGamma.\n"),
+    { ok: false, reason: "overlap" },
+  );
+  // Alike means the same lines replaced by the same lines.
+  assertEquals(
+    merged(BASE, "Alpha.\n\nBeta!\n\nGamma.\n", "Alpha.\n\nBeta!\nGamma.\n"),
+    { ok: false, reason: "overlap" },
+  );
+});
+
+Deno.test("SUC-08: 1,000 differing lines are merged, 1,001 are not", () => {
+  const base = Array.from({ length: 1200 }, (_, i) => `Line ${i}.`);
+  const changed = base.map((l, i) => i < 1000 ? `Changed ${i}.` : l);
+  assertEquals(diffLines(base, changed)?.length, 1);
+  assertEquals(diffLines(base, base.slice(1001)), null);
+  assertEquals(
+    diffLines(base, [...base, ...Array.from({ length: 1001 }, (_, i) => `New ${i}.`)]),
+    null,
+  );
+  assertEquals(diffLines(base, base.slice(1000))?.length, 1);
+});
+
+Deno.test("SUC-08: a deletion among equal lines goes as late as possible", () => {
+  assertEquals(diffLines(["a", "b", "a", "a"], ["a", "a", "b", "a"]), [
+    { start: 1, end: 1, lines: ["a"] },
+    { start: 3, end: 4, lines: [] },
+  ]);
 });
