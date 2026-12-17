@@ -64,6 +64,12 @@ e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async
   await measureKeystrokes(await largeDocument(), PARAGRAPHS, "1 MiB");
 });
 
+e2eTest("REQ-125: Keystrokes stay fast in a code block of 1,000 lines", async () => {
+  const lines = Array.from({ length: 1000 }, (_, i) => `step ${i}: echo "value ${i}"`);
+  const content = `${await largeDocument()}\n\n[source,bash]\n----\n${lines.join("\n")}\n----\n`;
+  await measureKeystrokes(content, ".ProseMirror .code", "code block of 1,000 lines in 1 MiB");
+});
+
 /**
  * QS-16: types at random places in the blocks that `blocks` selects in `content`, reports median
  * and 99th percentile as `title`, and asserts the limits where they hold.
@@ -80,6 +86,7 @@ async function measureKeystrokes(content: string, blocks: string, title: string)
           (globalThis as { keydownAt?: number }).keydownAt = performance.now();
         }, true)
       );
+      assert(await page.locator(blocks).count() > 0, `no ${blocks}`);
       const times: number[] = [];
       for (let place = 0; place < PLACES; place++) {
         await caretAtRandomPlace(page, 7 + place * 7919, blocks);
@@ -95,7 +102,7 @@ async function measureKeystrokes(content: string, blocks: string, title: string)
       const line = `| ${BROWSER} | ${times.length} | ${median.toFixed(1)} ms | ${
         p99.toFixed(1)
       } ms | ${times[times.length - 1].toFixed(1)} ms | ${asserted ? "limit" : "reported only"} |`;
-      console.log(`QS-16 keystroke latency: ${line}`);
+      console.log(`QS-16 keystroke latency (${title}): ${line}`);
       const summary = Deno.env.get("GITHUB_STEP_SUMMARY");
       if (summary) {
         const head =
