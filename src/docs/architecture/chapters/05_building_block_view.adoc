@@ -45,13 +45,13 @@ plantuml::generated/browser-editor-components.puml[target=bs-browser-editor-comp
 |Building block |Responsibility
 
 |Editor View
-|ProseMirror schema, view and editing rules. Shows editable headings, fixed headings, paragraphs and read-only blocks and keeps hidden blocks as invisible nodes (ADR-007). The transaction guard also refuses edits that drop a heading's metadata (BR-18) or make a heading skip a level (BR-24). Splits, joins, inserts and deletes paragraphs; the transaction guard keeps every other block unchanged and in its place (REQ-048 to REQ-053, BR-17). Pastes plain text as paragraphs (REQ-052, REQ-083). Reports the final sequence in stable keys that outlive a save (BR-28). Shows read-only blocks as source text in a box (REQ-002), the status and the message texts from the catalogue. The toolbar (`toolbar.ts`) derives which controls are enabled and active from the editor state (REQ-076, REQ-077); the entry module draws it after each transaction. The link dialog logic (`link.ts`) decides what Ctrl+K works on and builds the link transactions; it checks VR-12 and VR-13 and percent-encodes new targets, and the entry module only shows the dialog (REQ-059). Bold, Italic and Monospace stay off link text (BR-22).
+|ProseMirror schema, view and editing rules. Shows editable headings, fixed headings, paragraphs and read-only blocks and keeps hidden blocks as invisible nodes (ADR-007). The transaction guard also refuses edits that drop a heading's metadata (BR-18) or make a heading skip a level (BR-24). Splits, joins, inserts and deletes paragraphs; the transaction guard keeps every other block unchanged and in its place (REQ-048 to REQ-053, BR-17). Pastes plain text as paragraphs (REQ-052, REQ-083). Shows the items of simple lists as flat item nodes with a kind and a level; `lists.ts` holds the list commands (Tab, Shift+Tab, Enter and Backspace in an item, the list buttons) and the list rules that run after each transaction: they repair levels after a deletion and insert or remove the `//-` comment that keeps two neighbouring lists of different kinds apart (REQ-063 to REQ-067, BR-25). Reports the final sequence in stable keys that outlive a save (BR-28). Shows read-only blocks as source text in a box (REQ-002), the status and the message texts from the catalogue. The toolbar (`toolbar.ts`) derives which controls are enabled and active from the editor state (REQ-076, REQ-077); the entry module draws it after each transaction. The link dialog logic (`link.ts`) decides what Ctrl+K works on and builds the link transactions; it checks VR-12 and VR-13 and percent-encodes new targets, and the entry module only shows the dialog (REQ-059). Bold, Italic and Monospace stay off link text (BR-22).
 
 |Session
 |The application core of the browser. Owns the editor states (SM-01) and the use-case flow: open, edit, save, restore a draft. Decides which message M-01 to M-13 the writer sees. Owns the `DocumentStore` port (in its own module, `document-store.ts`) (connect, load, save with an optional `latest` on a conflict, list) and depends on no DTO.
 
 |Document Model
-|Splits the source into blocks with exact source ranges and classifies them by rules C-01 to C-09 (SUC-05, ADR-002). The splitting sits behind a Reader interface, so R1 can swap in another reader (ADR-004). Keeps line ending, byte order mark and final newline (BR-13). Pure TypeScript, no DOM.
+|Splits the source into blocks with exact source ranges and classifies them by rules C-01 to C-10 (SUC-05, ADR-002); R1 adds simple list items (C-10, built in #33). The splitting sits behind a Reader interface, so R1 can swap in another reader (ADR-004). Keeps line ending, byte order mark and final newline (BR-13). Pure TypeScript, no DOM.
 
 |Serializer
 |Writes edited paragraphs back: reads blocks and source ranges from the Document Model, keeps unchanged lines, applies the line break rules (BR-05), removes emptied paragraphs (BR-09), escapes typed markup (ADR-003). Pure TypeScript, no DOM.
@@ -119,6 +119,10 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |Section IDs (built in #32)
 |Derives the ID Asciidoctor gives each heading, and whether it is certain (VR-16). `headings.ts` decides which headings are editable, what the style menu may do with each (REQ-057), and writes the anchor line of a changed heading (BR-29). `kept-ids.ts` numbers each planned sequence as Asciidoctor would and gives every loaded heading whose ID would change the same anchor line, or refuses the sequence (#38).
 |`web/src/model/section-id.ts`, `web/src/model/headings.ts`, `web/src/model/kept-ids.ts`
+
+|Lists (built in #33)
+|The classifier reads a simple list as one item block per item and every other list as one read-only block (C-10). The list region writer keeps the marker of an item whose kind, level and symbol stay, writes `*` or `.` repeated per level otherwise, and keeps the list's spacing (BR-25). The editor side is `lists.ts` in the Editor View.
+|`web/src/model/classifier.ts`, `web/src/model/serializer.ts`, `web/src/lists.ts`
 
 |Toolbar, Commands, Folder Tree
 |Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06).

@@ -61,7 +61,7 @@
           "children": {
             "editor-view": {
               "kind": "component", "title": "Editor View", "technology": "ProseMirror",
-              "description": "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraphs and headings and choose a heading's style; one transaction guard enforces the editing rules (ADR-004)"
+              "description": "Shows blocks with formatting and read-only inline atoms, lets the writer edit paragraphs, headings and simple lists, choose a heading's style and change list levels and kinds; one transaction guard enforces the editing rules (ADR-004)"
             },
             "session": {
               "kind": "component", "title": "Session", "technology": "TypeScript",
@@ -73,11 +73,11 @@
             },
             "document-model": {
               "kind": "component", "title": "Document Model", "technology": "TypeScript",
-              "description": "Splits the source into blocks with exact line ranges and classifies them (SUC-05, ADR-002)"
+              "description": "Splits the source into blocks with exact line ranges and classifies them, simple list items included (SUC-05, ADR-002, C-10)"
             },
             "serializer": {
               "kind": "component", "title": "Serializer", "technology": "TypeScript",
-              "description": "Writes edited paragraphs back into the source with minimal diffs and escape forms (BR-01 to BR-05, ADR-003)"
+              "description": "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms; keeps list markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)"
             },
             "inline-reader": {
               "kind": "component", "title": "Inline Reader", "technology": "TypeScript",

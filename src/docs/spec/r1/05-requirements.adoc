@@ -138,7 +138,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-05 5, 6, 5a, 5b; BR-25
 
 |REQ-066
-|When two lists of the same kind become neighbours, or only empty blocks or a `//-` separator line lie between them, the editor shall join them into one list and remove the separator. When two lists of different kinds become neighbours, the editor shall keep them apart as BR-25 describes. A comment other than `//-`, or any other hidden block, keeps lists apart as it is.
+|When two lists of the same kind become neighbours, or only empty blocks or a `//-` separator line lie between them, the editor shall join them into one list and remove the separator. When two lists of different kinds become neighbours, the editor shall keep them apart as BR-25 describes. A comment other than `//-`, or any other hidden block, keeps lists apart as it is. A `//-` line that the source already had between two lists of the same kind stays: the author kept those lists apart on purpose. The editor removes it only when an edit gives the two lists the same kind.
 |UC-05 8a
 
 |REQ-067
