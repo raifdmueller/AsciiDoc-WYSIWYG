@@ -1,7 +1,7 @@
 // VR-12 (link address) and VR-13 (link text) as the link dialog checks them.
 import { assertEquals } from "@std/assert";
 import { webAddress } from "../src/link.ts";
-import { refusedInLinkText } from "../src/model/inline.ts";
+import { isReadableTarget, refusedInLinkText } from "../src/model/inline.ts";
 
 Deno.test("VR-12: web addresses with http or https pass, the scheme in any case", () => {
   assertEquals(webAddress("https://example.com/a?b=c#d"), "https://example.com/a?b=c#d");
@@ -56,4 +56,34 @@ Deno.test("VR-13: markup characters cannot be link text; spaces and words can", 
   }
   assertEquals(refusedInLinkText("two words, and more."), false);
   assertEquals(refusedInLinkText(" "), false);
+});
+
+Deno.test("VR-12, Fagan C-01: sequences Asciidoctor replaces in a target are encoded or refused", () => {
+  // `-` and `.` are unreserved: encoded, RFC 3986 treats the address as the same.
+  assertEquals(webAddress("https://a.b/a--b"), "https://a.b/a%2D%2Db");
+  assertEquals(webAddress("https://a.b/a---b-c"), "https://a.b/a%2D%2D%2Db-c");
+  assertEquals(webAddress("https://a.b/x..."), "https://a.b/x%2E%2E%2E");
+  assertEquals(webAddress("https://a.b/x..y"), "https://a.b/x..y");
+  // Parentheses and `&` are delimiters: encoding would change the address, so it is refused.
+  for (
+    const input of [
+      "https://a.b/(C)",
+      "https://a.b/(R)x",
+      "https://a.b/(TM)",
+      "https://a.b/?a=&amp;b",
+      "https://a.b/&#38;",
+    ]
+  ) {
+    assertEquals(webAddress(input), null, input);
+  }
+  assertEquals(webAddress("https://a.b/?a=1&b=2"), "https://a.b/?a=1&b=2");
+});
+
+Deno.test("VR-14, Fagan C-01: a link whose target Asciidoctor would change is not editable", () => {
+  for (
+    const target of ["https://a.b/a--b", "https://a.b/x...", "https://a.b/(C)", "https://a.b/&amp;"]
+  ) {
+    assertEquals(isReadableTarget(target), false, target);
+  }
+  assertEquals(isReadableTarget("https://a.b/a-b.c?d=1&e=2"), true);
 });

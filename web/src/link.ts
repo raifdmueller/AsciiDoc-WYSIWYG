@@ -6,7 +6,7 @@ import type { Mark, Node as PMNode, ResolvedPos } from "prosemirror-model";
 import { type EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { isLinkMark } from "./editing.ts";
 import { selectionEditable } from "./editor-nodes.ts";
-import { isPlainLinkText } from "./model/inline.ts";
+import { isPlainLinkText, isReadableTarget } from "./model/inline.ts";
 
 /** What the link dialog works on. */
 export type LinkContext =
@@ -40,9 +40,13 @@ export function webAddress(input: string): string | null {
   const address = input.trim();
   if (!ADDRESS.test(address) || address.split("#").length > 2) return null;
   const scheme = address.indexOf(":");
+  // `-` and `.` in runs Asciidoctor would replace (`--`, `...`) are encoded like `_` and `~`;
+  // what is left that it would still change is refused (Fagan C-01).
   const target = address.slice(0, scheme).toLowerCase() +
-    address.slice(scheme).replaceAll("_", "%5F").replaceAll("~", "%7E");
-  return target.length <= MAX_ADDRESS ? target : null;
+    address.slice(scheme).replaceAll("_", "%5F").replaceAll("~", "%7E")
+      .replace(/-{2,}/g, (run) => "%2D".repeat(run.length))
+      .replace(/\.{3,}/g, (run) => "%2E".repeat(run.length));
+  return target.length <= MAX_ADDRESS && isReadableTarget(target) ? target : null;
 }
 
 /** The link around the cursor or the selection, if the selection lies within one. */

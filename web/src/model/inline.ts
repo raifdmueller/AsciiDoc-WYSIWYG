@@ -198,6 +198,12 @@ const LINK_SCHEME = /(?:https?|file|ftp|irc)$/;
 const TEXT_REFUSED = "*_`+{}[]\\#^~@|";
 // deno-lint-ignore no-control-regex -- VR-14 refuses control characters on purpose
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+/**
+ * Sequences Asciidoctor replaces in a link target too: typographic replacements and entity
+ * references (`->` and `=>` cannot occur, `>` is refused). Fagan C-01 (R1 review).
+ */
+const REPLACED_IN_TARGET = /--|\.\.\.|\((C|R|TM)\)|&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i;
+
 /** VR-12 without `_` and `~`, which Asciidoctor would read as markup in a target (F-04). */
 const TARGET = /^[A-Za-z0-9.:/?#@!&()%,;=-]+$/;
 /** VR-13: characters link text must not contain. */
@@ -206,7 +212,8 @@ const LINK_TEXT_REFUSED =
   /[*_`#+{}[\]<>\\|^~@&="\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]|:\/\//;
 
 export function isReadableTarget(target: string): boolean {
-  return target.length <= 2048 && TARGET.test(target) && target.split("#").length <= 2;
+  return target.length <= 2048 && TARGET.test(target) && target.split("#").length <= 2 &&
+    !REPLACED_IN_TARGET.test(target);
 }
 
 export function isPlainLinkText(text: string): boolean {

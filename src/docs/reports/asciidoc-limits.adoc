@@ -138,6 +138,16 @@ Handling:: Story #33 edits the simple subset (C-10) and keeps every other list a
 Markdown:: Lists are similar but have no attached-block syntax.
 Evidence:: S-6, S-7; `web/test/classifier_test.ts`, `web/test/oracle.ts`, `web/test/list-edits_test.ts`.
 
+=== AL-11: Link targets go through typographic replacements
+
+[horizontal]
+Property:: Asciidoctor applies its replacements to the target of a URL link as well as to text: `https://a.b/a--b[x]` links to `a—b`, `...` becomes `…`, `(C)` becomes `©`, and an entity reference such as `&amp;` turns into its character. The only literal form is percent-encoding.
+Goal:: G-1, G-2.
+Effect:: A web address that a writer pastes is not always the address the published page links to. An existing link with such a target reads differently from its source, so an editor cannot show and keep it as an ordinary link.
+Handling:: The link dialog percent-encodes `-` in `--` runs and `.` in `...` runs, which RFC 3986 treats as the same address, and refuses `(C)`, `(R)`, `(TM)` and entity references with M-15, because encoding parentheses or `&` could change the address. An existing link whose target contains such a sequence is read-only (VR-12, VR-14; R1 review, Fagan C-01).
+Markdown:: Link destinations are taken literally.
+Evidence:: `web/test/link_test.ts`; Asciidoctor.js 3.0.4 renders `href="https://a.b/a&#8212;&#8203;b"` for `https://a.b/a--b[x]`.
+
 == What this means for the goals
 
 [cols="1,3,3"]
