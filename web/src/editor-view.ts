@@ -14,7 +14,7 @@ import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
-import { isText } from "./editor-nodes.ts";
+import { isText, textItem } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
@@ -257,8 +257,7 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
 export function editorSequence(doc: PMNode): SequenceItem[] {
   const items: SequenceItem[] = [];
   doc.forEach((node) => {
-    const name = node.type.name;
-    if (name !== "paragraph" && name !== "heading" && name !== "item") {
+    if (!isText(node)) {
       // BR-25: a separator the editor added has no block in the base until it is saved.
       const added = node.attrs.separator === "added";
       items.push(added ? { separator: node.attrs.blockId } : { fixed: node.attrs.blockId });
@@ -269,14 +268,7 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
       runs = paragraphRuns(node);
       runsOfNode.set(node, runs);
     }
-    const { blockId, level, list } = node.attrs;
-    items.push(
-      name === "heading"
-        ? { heading: blockId, level, runs }
-        : name === "item"
-        ? { item: blockId, list, level, runs }
-        : { paragraph: blockId, runs },
-    );
+    items.push(textItem(node, runs));
   });
   return items;
 }

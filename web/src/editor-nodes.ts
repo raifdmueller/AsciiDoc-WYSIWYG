@@ -3,9 +3,28 @@
 import type { Node as PMNode } from "prosemirror-model";
 import { type EditorState, TextSelection } from "prosemirror-state";
 import { GapCursor } from "prosemirror-gapcursor";
+import type { SequenceItem } from "./model/document.ts";
+import type { Run } from "./model/inline.ts";
+
+/**
+ * Block-kind registry of the editor (ADR-010, #49): the nodes that hold text the writer edits, and
+ * the sequence item each becomes (ADR-007). A new text kind registers here.
+ */
+// deno-lint-ignore no-explicit-any -- node attributes are untyped in ProseMirror
+type Attrs = Readonly<Record<string, any>>;
+const TEXT_NODES: Readonly<Record<string, (attrs: Attrs, runs: readonly Run[]) => SequenceItem>> = {
+  paragraph: (a, runs) => ({ paragraph: a.blockId, runs }),
+  heading: (a, runs) => ({ heading: a.blockId, level: a.level, runs }),
+  item: (a, runs) => ({ item: a.blockId, list: a.list, level: a.level, runs }),
+};
 
 export const isText = (node: PMNode | null | undefined) =>
-  node?.type.name === "paragraph" || node?.type.name === "heading" || node?.type.name === "item";
+  node !== null && node !== undefined && Object.hasOwn(TEXT_NODES, node.type.name);
+
+/** The sequence item of a text node with these runs. */
+export function textItem(node: PMNode, runs: readonly Run[]): SequenceItem {
+  return TEXT_NODES[node.type.name](node.attrs, runs);
+}
 
 /**
  * REQ-050: the selection is a place to type: a gap cursor, or text in paragraphs only, with no
