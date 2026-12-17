@@ -212,6 +212,67 @@ main {
 }
 
 /*
+ * C-12, REQ-098: a simple table with grid lines, its header row in bold, its title as caption.
+ * A locked cell (BR-35) shows its text as an atom; with the cursor in it, it says so.
+ */
+.editor .table-block {
+  overflow-x: auto;
+}
+.editor .table-block table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.editor .table-block caption {
+  caption-side: top;
+  text-align: left;
+  font-style: italic;
+  color: #59636e;
+  padding-bottom: 0.25rem;
+}
+.editor .table-block th,
+.editor .table-block td {
+  border: 1px solid #d0d7de;
+  padding: 0.25rem 0.5rem;
+  vertical-align: top;
+  min-width: 2rem;
+}
+.editor .table-block th {
+  background: #f6f8fa;
+  font-weight: 600;
+  text-align: left;
+}
+.editor .cell-strong,
+.editor .cell-header {
+  font-weight: 600;
+}
+.editor .cell-emphasis {
+  font-style: italic;
+}
+.editor .cell-monospaced {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.editor .cell.locked .atom {
+  border: none;
+  background: none;
+  padding: 0;
+}
+.editor .cell.locked.focused {
+  outline: 2px solid #d0d7de;
+}
+.editor .cell.locked.focused::after {
+  content: "not editable yet";
+  display: block;
+  font-size: 0.75rem;
+  color: #59636e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+/* REQ-131: the cells of a cell selection (prosemirror-tables). */
+.editor .selectedCell {
+  background: #ddf4ff;
+}
+
+/*
  * UC-05: list items are flat blocks (editor-view.ts). Markers and indentation follow their list
  * kind and level; numbers count within a list, which any other block ends, as in Asciidoctor:
  * arabic, then lower alpha, lower roman, upper alpha and upper roman.

@@ -37,6 +37,7 @@ import {
   leaveBox,
 } from "./boxes.ts";
 import { codeKeys } from "./code.ts";
+import { clearCells, inCell, inTable, isTable, sameTableShape, tablePlugins } from "./tables.ts";
 import {
   changedSpan,
   inCode,
@@ -85,6 +86,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
   return [
     history({ depth: UNDO_DEPTH }),
     ...codeKeys(),
+    ...tablePlugins(() => opts.onHint("M-05")),
     keymap({
       "Enter": enter,
       // R1 creates no hard line breaks: Shift+Enter is Enter (keyboard map).
@@ -144,10 +146,10 @@ export function toggleFormat(mark: "strong" | "emphasis" | "monospace"): Command
   };
 }
 
-/** REQ-058, REQ-077, BR-22: Bold, Italic and Monospace apply here. */
+/** REQ-058, REQ-077, BR-22: Bold, Italic and Monospace apply here, in a cell too (REQ-099). */
 export function formattable(state: EditorState): boolean {
-  return selectionEditable(state) && state.selection.$from.parent.inlineContent &&
-    !touchesLink(state);
+  return (selectionEditable(state) || inCell(state)) &&
+    state.selection.$from.parent.inlineContent && !touchesLink(state);
 }
 
 /** A link with its own text, or a bare web address that is its own text (editor-view.ts). */
@@ -179,8 +181,11 @@ function linkTextInput(onHint: HintSink): Plugin {
   });
 }
 
-/** REQ-050, REQ-114: the selection is a place to type: editable text, or text in one code block. */
-const typeable = (state: EditorState) => selectionEditable(state) || inCode(state);
+/**
+ * REQ-050, REQ-114, REQ-099: the selection is a place to type: editable text, text in one code
+ * block, or text in one editable cell.
+ */
+const typeable = (state: EditorState) => selectionEditable(state) || inCode(state) || inCell(state);
 
 /**
  * REQ-050: stops typing and deleting before the browser changes the DOM when the selection touches
@@ -228,7 +233,7 @@ export function transactionGuard(onHint: HintSink): Plugin {
         return false;
       }
       if (
-        (structureFree || codeChangesAlone(before, after, span)) &&
+        (structureFree || managedTextChangesAlone(before, after, span)) &&
         fixedBlocksKept(before, after, structureFree) &&
         headingsWithMetadataKept(before, after, span) &&
         !breaksSectionSequence(before, after, span) &&
@@ -251,25 +256,29 @@ export function codeClosed(after: PMNode, span: Span): boolean {
   return false;
 }
 
-/** The code nodes among the top-level blocks `from` to `to` of `doc`. */
-function codesIn(doc: PMNode, from: number, to: number): PMNode[] {
-  const codes: PMNode[] = [];
-  for (let i = from; i < to; i++) if (isCode(doc.child(i))) codes.push(doc.child(i));
-  return codes;
+/** Blocks whose text changes only on its own: code blocks and tables. */
+const managedText = (node: PMNode) => isCode(node) || isTable(node);
+
+/** The code and table nodes among the top-level blocks `from` to `to` of `doc`. */
+function managedTextIn(doc: PMNode, from: number, to: number): PMNode[] {
+  const nodes: PMNode[] = [];
+  for (let i = from; i < to; i++) if (managedText(doc.child(i))) nodes.push(doc.child(i));
+  return nodes;
 }
 
 /**
- * BR-40: typing changes the text of a code block only on its own: text never moves between code
- * and the blocks around it. Either every code block among the changed blocks stays as it was, or
- * the change is one code block, with the same key and managed pieces.
+ * BR-40, BR-36: typing changes the text of a code block or a table only on its own: text never
+ * moves between them and the blocks around them. Either every code block and table among the
+ * changed blocks stays as it was, or the change is one of them, with the same key and managed
+ * pieces (a table's rows and cells: `fixedBlocksKept`).
  */
-export function codeChangesAlone(before: PMNode, after: PMNode, span: Span): boolean {
-  const old = codesIn(before, span.start, span.beforeEnd);
-  const now = codesIn(after, span.start, span.afterEnd);
+export function managedTextChangesAlone(before: PMNode, after: PMNode, span: Span): boolean {
+  const old = managedTextIn(before, span.start, span.beforeEnd);
+  const now = managedTextIn(after, span.start, span.afterEnd);
   if (old.length === now.length && old.every((n, i) => n.eq(now[i]))) return true;
   if (span.beforeEnd - span.start !== 1 || span.afterEnd - span.start !== 1) return false;
   const [a, b] = [before.child(span.start), after.child(span.start)];
-  return isCode(a) && a.hasMarkup(b.type, b.attrs);
+  return managedText(a) && a.hasMarkup(b.type, b.attrs);
 }
 
 /** BR-18, REQ-057: every heading with metadata is still a heading with text, at a level it may have. */
@@ -336,7 +345,8 @@ export function breaksSectionSequence(
 
 /**
  * The blocks other than paragraphs, editable headings, list items and list separators are the same,
- * in the same order; code blocks keep their key and managed pieces, their text may change.
+ * in the same order; code blocks keep their key and managed pieces, their text may change; tables
+ * keep their rows, cells and locked cells, the text of other cells may change (BR-36).
  * Separators come and go with the lists around them (BR-25); with `structureFree`, fences and code
  * blocks too (BR-31, BR-40).
  */
@@ -353,9 +363,13 @@ export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = f
     const a = before.child(i);
     if (free(a)) continue;
     const b = nextFixed();
-    if (b === null || (isCode(a) ? !a.hasMarkup(b.type, b.attrs) : a !== b && !a.eq(b))) {
-      return false;
-    }
+    if (b === null) return false;
+    const kept = isCode(a)
+      ? a.hasMarkup(b.type, b.attrs)
+      : isTable(a)
+      ? a === b || sameTableShape(a, b)
+      : a === b || a.eq(b);
+    if (!kept) return false;
   }
   return nextFixed() === null;
 }
@@ -481,6 +495,15 @@ function settle(doc: PMNode, pos: number, dir: 1 | -1): Selection {
   const node = doc.child(index);
   if (isText(node) || isCode(node)) {
     return TextSelection.create(doc, dir > 0 ? start + 1 : start + node.nodeSize - 1);
+  }
+  // REQ-097: into a table's first or last cell.
+  if (isTable(node)) {
+    const inside = Selection.findFrom(
+      doc.resolve(dir > 0 ? start + 1 : start + node.nodeSize - 1),
+      dir,
+      true,
+    );
+    if (inside !== null) return inside;
   }
   return NodeSelection.create(doc, start);
 }
@@ -621,12 +644,12 @@ export function pasteTooLarge(raw: string): boolean {
 
 /**
  * REQ-052: the first line goes at the cursor, each further non-empty line becomes a paragraph, and
- * the text after the cursor follows the last line. In a heading or in link text the lines are joined
- * with spaces.
+ * the text after the cursor follows the last line. In a heading, a cell (REQ-131) or in link text
+ * the lines are joined with spaces.
  */
 export function pasteText(state: EditorState, raw: string) {
   const lines = pastedLines(raw);
-  const oneLine = touchesLink(state) || isHeading(state.selection.$from.parent);
+  const oneLine = touchesLink(state) || isHeading(state.selection.$from.parent) || inCell(state);
   const [first, ...rest] = oneLine ? [lines.join(" ")] : lines;
   const further = rest.filter((line) => line.trim() !== "");
   if (further.length === 0) return first === "" ? null : state.tr.insertText(first);
@@ -654,7 +677,14 @@ function plainTextInput(onHint: HintSink): Plugin {
             view.dispatch(view.state.tr.insertText(pastedLines(raw).join("\n")).scrollIntoView());
             return true;
           }
-          if (!selectionEditable(view.state)) {
+          // REQ-131: over several cells, the pasted line goes into the first editable one.
+          if (inTable(view.state) && !inCell(view.state)) {
+            const tr = clearCells(view.state, pastedLines(raw).join(" "));
+            if (tr === null) onHint("M-05");
+            else view.dispatch(tr);
+            return true;
+          }
+          if (!selectionEditable(view.state) && !inCell(view.state)) {
             onHint("M-05");
             return true;
           }

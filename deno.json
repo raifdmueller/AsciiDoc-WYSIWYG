@@ -23,7 +23,8 @@
     "prosemirror-history": "npm:prosemirror-history@1.5.3",
     "prosemirror-keymap": "npm:prosemirror-keymap@1.2.3",
     "prosemirror-commands": "npm:prosemirror-commands@1.7.2",
-    "prosemirror-gapcursor": "npm:prosemirror-gapcursor@1.4.1"
+    "prosemirror-gapcursor": "npm:prosemirror-gapcursor@1.4.1",
+    "prosemirror-tables": "npm:prosemirror-tables@1.8.5"
   },
   "compilerOptions": {
     "strict": true,

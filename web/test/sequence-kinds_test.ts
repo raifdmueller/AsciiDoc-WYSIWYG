@@ -65,3 +65,17 @@ Deno.test("#49, QS-14: the Session names no sequence kind", async () => {
   );
   assertEquals(named, []);
 });
+
+Deno.test("ADR-011: only the table module imports prosemirror-tables", async () => {
+  const importers: string[] = [];
+  const walk = async (dir: URL, prefix: string) => {
+    for await (const entry of Deno.readDir(dir)) {
+      if (entry.isDirectory) await walk(new URL(`${entry.name}/`, dir), `${prefix}${entry.name}/`);
+      if (!entry.isFile || !entry.name.endsWith(".ts")) continue;
+      const text = await Deno.readTextFile(new URL(entry.name, dir));
+      if (/from\s+["']prosemirror-tables["']/.test(text)) importers.push(prefix + entry.name);
+    }
+  };
+  await walk(new URL("../src/", import.meta.url), "");
+  assertEquals(importers, ["tables.ts"]);
+});

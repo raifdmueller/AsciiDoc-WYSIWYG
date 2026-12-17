@@ -16,7 +16,7 @@ import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
 import { isCode, isText, textItem } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
-import type { SequenceItem } from "./model/document.ts";
+import type { SequenceItem, TableCellItem, TableRowItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
 import type { ViewBlock } from "./view-model.ts";
 import { admonitionName, boxName } from "./messages.ts";
@@ -168,6 +168,78 @@ export const schema = new Schema({
           },
           ["pre", ["code", 0]],
         ];
+      },
+    },
+    /**
+     * A simple table (C-12, REQ-098): rows of cells, its title as caption, its column widths from
+     * `cols`. Its structure and managed pieces never change by typing (BR-31, tables.ts); ids of
+     * rows and columns are their indices in the base table (ADR-011).
+     */
+    table: {
+      group: "block",
+      content: "tableRow+",
+      tableRole: "table",
+      isolating: true,
+      attrs: {
+        blockId: { default: null },
+        title: { default: null },
+        header: { default: false },
+        widths: { default: null },
+        attached: { default: false },
+      },
+      toDOM: (node) => {
+        const { title, widths } = node.attrs as { title: string | null; widths: number[] | null };
+        const parts: DOMOutputSpec[] = [];
+        if (title !== null) parts.push(["caption", { contenteditable: "false" }, title]);
+        if (widths !== null) {
+          const col = (w: number) => ["col", { style: `width: ${(w * 100).toFixed(2)}%` }];
+          parts.push(["colgroup", ...widths.map(col)] as DOMOutputSpec);
+        }
+        return [
+          "div",
+          { class: `${textClass()} table-block`, "data-block": String(node.attrs.blockId) },
+          ["table", ...parts, ["tbody", 0]],
+        ];
+      },
+    },
+    tableRow: {
+      content: "tableCell+",
+      tableRole: "row",
+      attrs: { rowId: { default: null } },
+      toDOM: () => ["tr", 0],
+    },
+    /**
+     * A cell (REQ-098, REQ-099): text like a paragraph's, or a locked cell whose text is one inline
+     * atom (BR-35). Spans stay 1: prosemirror-tables needs the attributes, the editor never sets them.
+     */
+    tableCell: {
+      content: "inline*",
+      marks: "_",
+      tableRole: "cell",
+      isolating: true,
+      attrs: {
+        colspan: { default: 1 },
+        rowspan: { default: 1 },
+        colwidth: { default: null },
+        colId: { default: null },
+        header: { default: false },
+        locked: { default: false },
+        halign: { default: null },
+        valign: { default: null },
+        style: { default: null },
+      },
+      toDOM: (node) => {
+        const { header, locked, halign, valign, style } = node.attrs;
+        const attrs: Record<string, string> = {};
+        const classes = [locked ? "cell locked" : "cell"];
+        if (style !== null) classes.push(`cell-${style}`);
+        attrs.class = classes.join(" ");
+        const css: string[] = [];
+        if (halign !== null) css.push(`text-align: ${halign}`);
+        if (valign !== null) css.push(`vertical-align: ${valign}`);
+        if (css.length > 0) attrs.style = css.join("; ");
+        if (header) attrs.scope = "col";
+        return [header ? "th" : "td", attrs, 0];
       },
     },
     /** `blockId` null: a new paragraph that has no key yet (editing.ts gives it one). */
@@ -341,6 +413,8 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
         }
         case "readonly":
           return schema.node("readonly", { blockId: b.id, source: b.source, attached });
+        case "table":
+          return tableNode(b, attached);
         case "item": {
           const attrs = { blockId: b.id, list: b.list, level: b.level, attached };
           const node = schema.node("item", attrs, inlineNodes(b.runs));
@@ -369,6 +443,64 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
   );
 }
 
+/** C-12, REQ-098: the table node of a view block; each editable cell keeps its runs (REQ-082). */
+function tableNode(b: Extract<ViewBlock, { type: "table" }>, attached: boolean): PMNode {
+  const rows = b.rows.map((cells, r) =>
+    schema.node(
+      "tableRow",
+      { rowId: r },
+      cells.map((c, col) => {
+        const attrs = {
+          colId: col,
+          header: b.header && r === 0,
+          locked: c.runs === null,
+          halign: c.halign,
+          valign: c.valign,
+          style: c.style,
+        };
+        // BR-35: a locked cell shows its text as one atom; the guard keeps it unchanged.
+        const content = c.runs === null
+          ? [schema.node("atom", { source: c.text })]
+          : inlineNodes(c.runs);
+        const node = schema.node("tableCell", attrs, content);
+        if (c.runs !== null) runsOfNode.set(node, c.runs);
+        return node;
+      }),
+    )
+  );
+  const { id, title, header, widths } = b;
+  return schema.node("table", { blockId: id, title, header, widths, attached }, rows);
+}
+
+/** REQ-082: the sequence item of each table node; an unchanged table keeps its item. */
+const tableOfNode = new WeakMap<PMNode, SequenceItem>();
+
+function tableItem(node: PMNode): SequenceItem {
+  let item = tableOfNode.get(node);
+  if (item === undefined) {
+    const rows: TableRowItem[] = [];
+    node.forEach((row) => {
+      const cells: TableCellItem[] = [];
+      row.forEach((cell) => {
+        if (cell.attrs.locked) {
+          cells.push({ col: cell.attrs.colId, runs: null });
+          return;
+        }
+        let runs = runsOfNode.get(cell);
+        if (runs === undefined) {
+          runs = paragraphRuns(cell);
+          runsOfNode.set(cell, runs);
+        }
+        cells.push({ col: cell.attrs.colId, runs });
+      });
+      rows.push({ row: row.attrs.rowId, cells });
+    });
+    item = { table: node.attrs.blockId, rows };
+    tableOfNode.set(node, item);
+  }
+  return item;
+}
+
 /** REQ-082: the sequence item of each code node; an unchanged block keeps its item. */
 const codeOfNode = new WeakMap<PMNode, SequenceItem>();
 
@@ -388,6 +520,10 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
   doc.forEach((node) => {
     if (isCode(node)) {
       items.push(codeItem(node));
+      return;
+    }
+    if (node.type.name === "table") {
+      items.push(tableItem(node));
       return;
     }
     if (node.type.name === "fence") {

@@ -3,9 +3,10 @@
  * Every block has a place, hidden ones too, so that the editor document is the final sequence
  * (ADR-007). `id` is the block's id in the document that was read.
  */
-import type { AdmonitionLabel, Block, BoxKind, ListKind } from "./model/document.ts";
+import type { AdmonitionLabel, Block, BoxKind, ListKind, TableCell } from "./model/document.ts";
 import { editableHeadings, type HeadingStyle } from "./model/headings.ts";
 import type { Run } from "./model/inline.ts";
+import type { CellStyle, HorizontalAlign, VerticalAlign } from "./model/table-lexer.ts";
 
 /**
  * `attached`: a new paragraph cannot go directly before this block, because it starts right after
@@ -65,9 +66,59 @@ export type ViewBlock =
     text: string;
     attached?: boolean;
   }
+  /**
+   * A simple table (C-12, REQ-098): its title, whether its first row is a header row, the share
+   * of each column in its width (from `cols`; null for equal columns), and its cells.
+   */
+  | {
+    type: "table";
+    id: number;
+    title: string | null;
+    header: boolean;
+    widths: readonly number[] | null;
+    rows: readonly (readonly ViewCell[])[];
+    attached?: boolean;
+  }
   | { type: "readonly"; id: number; source: string; attached?: boolean }
   /** `separator`: the list separator line `//-` (BR-25). */
   | { type: "hidden"; id: number; separator?: boolean };
+
+/** A cell of a table (REQ-098): its text, null `runs` for a locked cell (BR-35), and its look. */
+export interface ViewCell {
+  runs: readonly Run[] | null;
+  text: string;
+  halign: HorizontalAlign | null;
+  valign: VerticalAlign | null;
+  style: CellStyle | null;
+}
+
+const viewCell = (c: TableCell): ViewCell => ({
+  runs: c.content?.runs ?? null,
+  text: c.text,
+  halign: c.halign,
+  valign: c.valign,
+  style: c.style,
+});
+
+/**
+ * REQ-098: each column's share of the table width from a `cols` list (VR-20): its width, a
+ * percentage counted as a number, `~` and none as 1; null for a column count, which means equal
+ * columns.
+ */
+export function columnWidths(cols: string | null): number[] | null {
+  if (cols === null) return null;
+  const value = cols.replaceAll(" ", "");
+  if (/^\d+$/.test(value)) return null;
+  const widths: number[] = [];
+  for (const entry of value.split(value.includes(",") ? "," : ";")) {
+    const m = entry.match(/^(?:(\d+)\*)?[<^>.]*(\d+)?/)!;
+    for (let i = 0; i < (m[1] === undefined ? 1 : Number(m[1])); i++) {
+      widths.push(Number(m[2] ?? 1));
+    }
+  }
+  const total = widths.reduce((a, b) => a + b, 0);
+  return total === 0 ? null : widths.map((w) => w / total);
+}
 
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
   const headings = editableHeadings(source, blocks);
@@ -117,6 +168,16 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
         const { language, literal, delimiter, text } = b;
         return { type: "code", id, language, literal, delimiter, text, ...attached };
       }
+      case "table":
+        return {
+          type: "table",
+          id,
+          title: b.title,
+          header: b.header,
+          widths: columnWidths(b.cols),
+          rows: b.rows.map((r) => r.map(viewCell)),
+          ...attached,
+        };
       case "paragraph":
         if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }
