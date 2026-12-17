@@ -13,7 +13,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { type Box, boxAround, boxes, isFence, MAX_BOX_DEPTH } from "./boxes.ts";
-import { isText, STRUCTURE_COMMAND } from "./editor-nodes.ts";
+import { isCode, isText, STRUCTURE_COMMAND } from "./editor-nodes.ts";
 import { isSeparator } from "./lists.ts";
 import { ADMONITION_LABELS, type AdmonitionLabel, type BoxKind } from "./model/document.ts";
 
@@ -48,7 +48,7 @@ function touched(state: EditorState): { from: number; to: number } | null {
  * REQ-094, BR-32: the top-level blocks a new box would hold, or null where *Insert* offers no box.
  * They are the blocks the selection touches. A box among them counts as a whole when the selection
  * ends in its last block or starts in its first; a selection that reaches further into a box
- * offers none. The blocks must be paragraphs, list items or admonition paragraphs, and the new box
+ * offers none. The blocks must be paragraphs, list items, admonition paragraphs or code blocks, and the new box
  * may nest at most two levels deep (D-R2-8). A box around some items of a list splits the list.
  */
 export function insertRange(state: EditorState): { from: number; to: number } | null {
@@ -79,7 +79,7 @@ export function insertRange(state: EditorState): { from: number; to: number } | 
       continue;
     }
     if (node.type.name === "heading") return null;
-    if (!isText(node) && !isSeparator(node)) return null;
+    if (!isText(node) && !isSeparator(node) && !isCode(node)) return null;
   }
   const around = all.filter((b) => b.open < from && b.close > to).length;
   return around + 1 + deepest <= MAX_BOX_DEPTH ? { from, to } : null;

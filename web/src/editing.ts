@@ -36,7 +36,17 @@ import {
   isFence,
   leaveBox,
 } from "./boxes.ts";
-import { changedSpan, isText, selectionEditable, STRUCTURE_COMMAND } from "./editor-nodes.ts";
+import { codeKeys } from "./code.ts";
+import {
+  changedSpan,
+  inCode,
+  isCode,
+  isText,
+  selectionEditable,
+  type Span,
+  STRUCTURE_COMMAND,
+} from "./editor-nodes.ts";
+import { closesCode } from "./model/code-writer.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
@@ -74,6 +84,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
   const nothing: Command = () => true;
   return [
     history({ depth: UNDO_DEPTH }),
+    ...codeKeys(),
     keymap({
       "Enter": enter,
       // R1 creates no hard line breaks: Shift+Enter is Enter (keyboard map).
@@ -168,6 +179,9 @@ function linkTextInput(onHint: HintSink): Plugin {
   });
 }
 
+/** REQ-050, REQ-114: the selection is a place to type: editable text, or text in one code block. */
+const typeable = (state: EditorState) => selectionEditable(state) || inCode(state);
+
 /**
  * REQ-050: stops typing and deleting before the browser changes the DOM when the selection touches
  * another block. Browsers apply typed text to the DOM first; a transaction rejected afterwards would
@@ -180,11 +194,11 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
   };
   return new Plugin({
     props: {
-      handleKeyPress: (view) => !selectionEditable(view.state) && refuse(),
+      handleKeyPress: (view) => !typeable(view.state) && refuse(),
       handleDOMEvents: {
         beforeinput: (view, event) => {
           const type = (event as InputEvent).inputType;
-          if (selectionEditable(view.state) || !/^(insert|delete)/.test(type)) return false;
+          if (typeable(view.state) || !/^(insert|delete)/.test(type)) return false;
           event.preventDefault();
           return refuse();
         },
@@ -198,7 +212,8 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
  * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
  * skip a level where none did; BR-32: that puts a heading into a box; REQ-135: after which the
  * fences of the boxes do not pair up. BR-31: fences change only by a box command, or by undo and
- * redo, which return to a document the editor had.
+ * redo, which return to a document the editor had. BR-40: code blocks are managed like fences, and
+ * their text changes only on its own; REQ-116: no line of it ends the block (M-23).
  */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
@@ -208,7 +223,12 @@ export function transactionGuard(onHint: HintSink): Plugin {
       const after = tr.doc;
       const span = changedSpan(before, after);
       const structureFree = tr.getMeta(STRUCTURE_COMMAND) === true || isHistoryTransaction(tr);
+      if (codeClosed(after, span)) {
+        onHint("M-23");
+        return false;
+      }
       if (
+        (structureFree || codeChangesAlone(before, after, span)) &&
         fixedBlocksKept(before, after, structureFree) &&
         headingsWithMetadataKept(before, after, span) &&
         !breaksSectionSequence(before, after, span) &&
@@ -220,6 +240,36 @@ export function transactionGuard(onHint: HintSink): Plugin {
       return false;
     },
   });
+}
+
+/** REQ-116: a code block among the changed blocks has a line that would end it. */
+export function codeClosed(after: PMNode, span: Span): boolean {
+  for (let i = span.start; i < span.afterEnd; i++) {
+    const node = after.child(i);
+    if (isCode(node) && closesCode(node.textContent, node.attrs.delimiter)) return true;
+  }
+  return false;
+}
+
+/** The code nodes among the top-level blocks `from` to `to` of `doc`. */
+function codesIn(doc: PMNode, from: number, to: number): PMNode[] {
+  const codes: PMNode[] = [];
+  for (let i = from; i < to; i++) if (isCode(doc.child(i))) codes.push(doc.child(i));
+  return codes;
+}
+
+/**
+ * BR-40: typing changes the text of a code block only on its own: text never moves between code
+ * and the blocks around it. Either every code block among the changed blocks stays as it was, or
+ * the change is one code block, with the same key and managed pieces.
+ */
+export function codeChangesAlone(before: PMNode, after: PMNode, span: Span): boolean {
+  const old = codesIn(before, span.start, span.beforeEnd);
+  const now = codesIn(after, span.start, span.afterEnd);
+  if (old.length === now.length && old.every((n, i) => n.eq(now[i]))) return true;
+  if (span.beforeEnd - span.start !== 1 || span.afterEnd - span.start !== 1) return false;
+  const [a, b] = [before.child(span.start), after.child(span.start)];
+  return isCode(a) && a.hasMarkup(b.type, b.attrs);
 }
 
 /** BR-18, REQ-057: every heading with metadata is still a heading with text, at a level it may have. */
@@ -286,11 +336,14 @@ export function breaksSectionSequence(
 
 /**
  * The blocks other than paragraphs, editable headings, list items and list separators are the same,
- * in the same order. Separators come and go with the lists around them (BR-25); with `fencesFree`,
- * fences too (BR-31).
+ * in the same order; code blocks keep their key and managed pieces, their text may change.
+ * Separators come and go with the lists around them (BR-25); with `structureFree`, fences and code
+ * blocks too (BR-31, BR-40).
  */
-export function fixedBlocksKept(before: PMNode, after: PMNode, fencesFree = false): boolean {
-  const free = (node: PMNode) => isText(node) || isSeparator(node) || (fencesFree && isFence(node));
+export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = false): boolean {
+  const managed = (node: PMNode) => isFence(node) || isCode(node);
+  const free = (node: PMNode) =>
+    isText(node) || isSeparator(node) || (structureFree && managed(node));
   let j = 0;
   const nextFixed = () => {
     while (j < after.childCount && free(after.child(j))) j++;
@@ -300,7 +353,9 @@ export function fixedBlocksKept(before: PMNode, after: PMNode, fencesFree = fals
     const a = before.child(i);
     if (free(a)) continue;
     const b = nextFixed();
-    if (b === null || (a !== b && !a.eq(b))) return false;
+    if (b === null || (isCode(a) ? !a.hasMarkup(b.type, b.attrs) : a !== b && !a.eq(b))) {
+      return false;
+    }
   }
   return nextFixed() === null;
 }
@@ -424,7 +479,7 @@ function settle(doc: PMNode, pos: number, dir: 1 | -1): Selection {
   let start = 0;
   for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
   const node = doc.child(index);
-  if (isText(node)) {
+  if (isText(node) || isCode(node)) {
     return TextSelection.create(doc, dir > 0 ? start + 1 : start + node.nodeSize - 1);
   }
   return NodeSelection.create(doc, start);
@@ -474,7 +529,7 @@ export function paragraphAtGap(state: EditorState) {
 
 /**
  * BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one, and
- * so does a new fence, as part of its box command (BR-31).
+ * so does a new fence or code block, as part of its command (BR-31).
  */
 export function uniqueKeys(firstFree: number): Plugin {
   const key = new PluginKey<number>("uniqueKeys");
@@ -487,17 +542,18 @@ export function uniqueKeys(firstFree: number): Plugin {
       let next = key.getState(state)!;
       const tr = state.tr;
       let pos = 0;
-      let fences = false;
+      let managed = false;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        const own = isText(node) || node.attrs.separator === "added" || isFence(node);
+        const piece = isFence(node) || isCode(node);
+        const own = isText(node) || node.attrs.separator === "added" || piece;
         if (own && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);
-          fences ||= isFence(node);
+          managed ||= piece;
         } else if (id !== null) seen.add(id);
         pos += node.nodeSize;
       });
-      if (fences) tr.setMeta(STRUCTURE_COMMAND, true);
+      if (managed) tr.setMeta(STRUCTURE_COMMAND, true);
       return tr.docChanged ? tr.setMeta(key, next) : null;
     },
   });
@@ -591,6 +647,11 @@ function plainTextInput(onHint: HintSink): Plugin {
           const raw = event.clipboardData?.getData("text/plain") ?? "";
           if (pasteTooLarge(raw)) {
             onHint("M-21");
+            return true;
+          }
+          // REQ-114: in code, pasted text goes in literally, line breaks included.
+          if (inCode(view.state)) {
+            view.dispatch(view.state.tr.insertText(pastedLines(raw).join("\n")).scrollIntoView());
             return true;
           }
           if (!selectionEditable(view.state)) {

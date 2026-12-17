@@ -184,6 +184,34 @@ main {
 }
 
 /*
+ * C-14, REQ-114: a code block keeps every space, tab and line break, in a monospace font; its
+ * label shows the language and is drawn from `data-label`, so it is no text (BR-31).
+ */
+.editor .code {
+  padding: 0.5rem 0.75rem;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-left: 3px solid #2da44e;
+  border-radius: 6px;
+}
+.editor .code::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 0.75rem;
+  color: #59636e;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.25rem;
+}
+.editor .code pre {
+  margin: 0;
+  white-space: pre;
+  overflow-x: auto;
+  tab-size: 4;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+/*
  * UC-05: list items are flat blocks (editor-view.ts). Markers and indentation follow their list
  * kind and level; numbers count within a list, which any other block ends, as in Asciidoctor:
  * arabic, then lower alpha, lower roman, upper alpha and upper roman.

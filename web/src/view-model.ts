@@ -55,6 +55,16 @@ export type ViewBlock =
     title: string | null;
     named: boolean;
   }
+  /** A code block (C-14, REQ-114): its text, raw, and what the writer cannot change (BR-40). */
+  | {
+    type: "code";
+    id: number;
+    language: string | null;
+    literal: boolean;
+    delimiter: string;
+    text: string;
+    attached?: boolean;
+  }
   | { type: "readonly"; id: number; source: string; attached?: boolean }
   /** `separator`: the list separator line `//-` (BR-25). */
   | { type: "hidden"; id: number; separator?: boolean };
@@ -103,6 +113,10 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
           title: b.title,
           named: b.title !== null || b.id !== null,
         };
+      case "code": {
+        const { language, literal, delimiter, text } = b;
+        return { type: "code", id, language, literal, delimiter, text, ...attached };
+      }
       case "paragraph":
         if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }

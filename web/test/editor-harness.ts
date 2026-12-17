@@ -124,6 +124,8 @@ export async function openedInEditor(source: string) {
         dispatch(state.tr.deleteSelection());
       } else if (key === "Backspace") dispatch(state.tr.delete(from - 1, from));
       else if (key === "Delete") dispatch(state.tr.delete(from, from + 1));
+      // The browser moves the focus or does nothing; the document stays.
+      else if (key === "Tab" || key === "Escape" || parts.includes("Ctrl")) return;
       else throw new Error(`no native action for ${key}`);
     },
     /** Typing: the browser's key press, then ProseMirror's text input. */

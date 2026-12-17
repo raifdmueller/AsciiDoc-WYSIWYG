@@ -28,6 +28,15 @@ export const STRUCTURE_COMMAND = "structureCommand";
 export const isText = (node: PMNode | null | undefined) =>
   node !== null && node !== undefined && Object.hasOwn(TEXT_NODES, node.type.name);
 
+/** C-14: a code block, whose text is plain and raw (REQ-114). */
+export const isCode = (node: PMNode | null | undefined) => node?.type.name === "code";
+
+/** REQ-114: the selection is text in one code block. */
+export function inCode(state: EditorState): boolean {
+  const sel = state.selection;
+  return sel instanceof TextSelection && isCode(sel.$from.parent) && sel.$from.sameParent(sel.$to);
+}
+
 /** The sequence item of a text node with these runs. */
 export function textItem(node: PMNode, runs: readonly Run[]): SequenceItem {
   return TEXT_NODES[node.type.name](node.attrs, runs);

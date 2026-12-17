@@ -14,7 +14,7 @@ import { type DOMOutputSpec, type Mark, type Node as PMNode, Schema } from "pros
 import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
-import { isText, textItem } from "./editor-nodes.ts";
+import { isCode, isText, textItem } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
@@ -40,6 +40,9 @@ const linkSpec = (inclusive: boolean) => ({
 let firstRendering = false;
 export const REDRAWN = "redrawn";
 const textClass = () => firstRendering ? "editable" : `editable ${REDRAWN}`;
+
+/** REQ-114: the label of a code block: its own language, or "Code" (AL-15). */
+export const codeLabel = (language: string | null) => language ?? "Code";
 
 export const schema = new Schema({
   nodes: {
@@ -132,6 +135,40 @@ export const schema = new Schema({
         },
         0,
       ],
+    },
+    /**
+     * A code block (C-14, REQ-114): plain text with every space, tab and line break, no marks. Its
+     * label shows the language and is drawn by app.css from `data-label`, so it is no text. The
+     * delimiter, the language and whether it is a literal block are managed pieces (BR-31, BR-40);
+     * `blockId` null: a new block that has no key yet (editing.ts gives it one).
+     */
+    code: {
+      group: "block",
+      content: "text*",
+      marks: "",
+      code: true,
+      defining: true,
+      attrs: {
+        blockId: { default: null },
+        language: { default: null },
+        literal: { default: false },
+        delimiter: { default: "----" },
+        attached: { default: false },
+      },
+      toDOM: (node) => {
+        const label = codeLabel(node.attrs.language);
+        return [
+          "div",
+          {
+            class: `${textClass()} code`,
+            "data-block": String(node.attrs.blockId),
+            "data-label": label,
+            role: "group",
+            "aria-label": label,
+          },
+          ["pre", ["code", 0]],
+        ];
+      },
     },
     /** `blockId` null: a new paragraph that has no key yet (editing.ts gives it one). */
     paragraph: {
@@ -297,6 +334,11 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
           runsOfNode.set(node, b.runs);
           return node;
         }
+        case "code": {
+          const { language, literal, delimiter } = b;
+          const attrs = { blockId: b.id, language, literal, delimiter, attached };
+          return schema.node("code", attrs, b.text === "" ? [] : [schema.text(b.text)]);
+        }
         case "readonly":
           return schema.node("readonly", { blockId: b.id, source: b.source, attached });
         case "item": {
@@ -327,10 +369,27 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
   );
 }
 
+/** REQ-082: the sequence item of each code node; an unchanged block keeps its item. */
+const codeOfNode = new WeakMap<PMNode, SequenceItem>();
+
+function codeItem(node: PMNode): SequenceItem {
+  let item = codeOfNode.get(node);
+  if (item === undefined) {
+    const { blockId, language, literal } = node.attrs;
+    item = { code: blockId, language, literal, text: node.textContent };
+    codeOfNode.set(node, item);
+  }
+  return item;
+}
+
 /** ADR-007: the final sequence the editor shows, in editor keys. */
 export function editorSequence(doc: PMNode): SequenceItem[] {
   const items: SequenceItem[] = [];
   doc.forEach((node) => {
+    if (isCode(node)) {
+      items.push(codeItem(node));
+      return;
+    }
     if (node.type.name === "fence") {
       const { blockId, side, box, label } = node.attrs;
       items.push({ fence: blockId, side, box, label });

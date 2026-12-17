@@ -31,6 +31,7 @@ export const MESSAGES = {
   "M-21": "This text is too long to paste at once. Please paste at most 5,000 lines.",
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
+  "M-23": "This line would end the code box. Please change it, for example by adding a space.",
   "M-35": "This box has a title or a link target that will be lost. Remove the box anyway?",
 } as const;
 
