@@ -465,6 +465,16 @@ Deno.test("SUC-05 C-00: compat mode makes the whole document read-only (SPEC-02)
   ]);
 });
 
+Deno.test("SUC-05 C-00: a block attribute line above a box is no setext document title", () => {
+  // Asciidoctor reads `[TIP]` as block metadata before it looks for a section title.
+  assertEquals(classify("[TIP]\n====\nX.\n====\n").map((b) => b.kind), [
+    "fence",
+    "paragraph",
+    "fence",
+  ]);
+  assertEquals(summary("[[a]]\nMy Doc\n======\n\nText.\n"), ["unsupported@1-5"]);
+});
+
 Deno.test("BR-13: byte order mark and CRLF do not change classification or ranges", () => {
   const source = "\ufeff= T\r\n\r\nText one.\r\nText two.\r\n";
   assertEquals(summary(source), ["header:T@1-1", "text:Text one. Text two.@3-4"]);

@@ -103,7 +103,8 @@ function isWholeDocumentUnsupported(lines: SourceLines): boolean {
   const n = lines.normalised;
   if (n.slice(0, 50).some((l) => P.MANPAGE.test(l))) return true;
   if (n.some((l) => P.COMPAT.test(l))) return true;
-  const first = n.findIndex((l) => l !== "" && !P.COMMENT.test(l));
+  // Asciidoctor reads block attribute lines as metadata before it looks for a section title.
+  const first = n.findIndex((l) => l !== "" && !P.COMMENT.test(l) && !/^\[.*\]$/.test(l));
   return first >= 0 && setextLevel(n[first], n[first + 1]) === 0;
 }
 
