@@ -2,7 +2,7 @@
  * Box commands (UC-07 steps 3 to 5, #70): *Insert* puts blocks into a new box (REQ-094), the box
  * menu changes the kind of the box at the cursor (REQ-095) or removes it (REQ-096). Each command is
  * one transaction, and so one undo step (REQ-135). Only these commands change fences (BR-31): the
- * transaction guard lets a fence change pass only with `BOX_COMMAND` set.
+ * transaction guard lets a fence change pass only with `STRUCTURE_COMMAND` set.
  */
 import type { Node as PMNode } from "prosemirror-model";
 import {
@@ -13,12 +13,9 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { type Box, boxAround, boxes, isFence, MAX_BOX_DEPTH } from "./boxes.ts";
-import { isText } from "./editor-nodes.ts";
+import { isText, STRUCTURE_COMMAND } from "./editor-nodes.ts";
 import { isSeparator } from "./lists.ts";
 import { ADMONITION_LABELS, type AdmonitionLabel, type BoxKind } from "./model/document.ts";
-
-/** The transaction meta of a box command: it may add, change and remove fences (BR-31). */
-export const BOX_COMMAND = "boxCommand";
 
 /** C-11: the seven kinds a box can have, as the menus offer them. */
 export type BoxChoice = "sidebar" | "example" | AdmonitionLabel;
@@ -100,7 +97,7 @@ export function insertBox(choice: BoxChoice): Command {
       const end = posOf(state.doc, range.to + 1);
       const tr = state.tr.insert(end, fence.create({ ...attrs, side: "close" }));
       tr.insert(start, fence.create({ ...attrs, side: "open" }));
-      dispatch(tr.setMeta(BOX_COMMAND, true).scrollIntoView());
+      dispatch(tr.setMeta(STRUCTURE_COMMAND, true).scrollIntoView());
     }
     return true;
   };
@@ -138,7 +135,7 @@ export function changeBoxKind(choice: BoxChoice): Command {
         const at = posOf(state.doc, index);
         tr.setNodeMarkup(at, null, { ...state.doc.child(index).attrs, ...fenceAttrs(choice) });
       }
-      dispatch(tr.setMeta(BOX_COMMAND, true));
+      dispatch(tr.setMeta(STRUCTURE_COMMAND, true));
     }
     return true;
   };
@@ -148,7 +145,7 @@ export function changeBoxKind(choice: BoxChoice): Command {
 export const removeBox: Command = (state, dispatch) => {
   const box = boxAtCursor(state);
   if (box === null) return false;
-  if (dispatch) dispatch(withoutFences(state, box).setMeta(BOX_COMMAND, true));
+  if (dispatch) dispatch(withoutFences(state, box).setMeta(STRUCTURE_COMMAND, true));
   return true;
 };
 

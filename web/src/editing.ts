@@ -36,8 +36,7 @@ import {
   isFence,
   leaveBox,
 } from "./boxes.ts";
-import { BOX_COMMAND } from "./box-commands.ts";
-import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
+import { changedSpan, isText, selectionEditable, STRUCTURE_COMMAND } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
@@ -208,9 +207,9 @@ export function transactionGuard(onHint: HintSink): Plugin {
       const before = state.doc;
       const after = tr.doc;
       const span = changedSpan(before, after);
-      const fencesFree = tr.getMeta(BOX_COMMAND) === true || isHistoryTransaction(tr);
+      const structureFree = tr.getMeta(STRUCTURE_COMMAND) === true || isHistoryTransaction(tr);
       if (
-        fixedBlocksKept(before, after, fencesFree) &&
+        fixedBlocksKept(before, after, structureFree) &&
         headingsWithMetadataKept(before, after, span) &&
         !breaksSectionSequence(before, after, span) &&
         !headingInBox(after, span.start, span.afterEnd) && fencesPair(after)
@@ -498,7 +497,7 @@ export function uniqueKeys(firstFree: number): Plugin {
         } else if (id !== null) seen.add(id);
         pos += node.nodeSize;
       });
-      if (fences) tr.setMeta(BOX_COMMAND, true);
+      if (fences) tr.setMeta(STRUCTURE_COMMAND, true);
       return tr.docChanged ? tr.setMeta(key, next) : null;
     },
   });

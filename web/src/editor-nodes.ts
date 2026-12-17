@@ -19,6 +19,12 @@ const TEXT_NODES: Readonly<Record<string, (attrs: Attrs, runs: readonly Run[]) =
   admonition: (a, runs) => ({ admonition: a.blockId, label: a.label, runs }),
 };
 
+/**
+ * BR-31: the transaction meta of a structure command (box and code commands): it may add, change
+ * and remove managed pieces, which typing never changes.
+ */
+export const STRUCTURE_COMMAND = "structureCommand";
+
 export const isText = (node: PMNode | null | undefined) =>
   node !== null && node !== undefined && Object.hasOwn(TEXT_NODES, node.type.name);
 
