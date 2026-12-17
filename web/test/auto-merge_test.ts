@@ -142,7 +142,7 @@ Deno.test("SUC-08: the merge takes the loaded version as base, not a restored dr
   });
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "index.adoc");
-  assert(session.restoreDraft()!.ok);
+  assert((await session.restoreDraft())!.ok);
   const latest = "Alpha.\n\nBeta.\n\nGamma changed.\n";
   store.saveOutcome = {
     ok: false,

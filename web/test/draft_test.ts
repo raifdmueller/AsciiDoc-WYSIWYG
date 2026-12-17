@@ -63,7 +63,7 @@ Deno.test("edit-paragraph.feature: Unsaved text survives reloading the page (Ses
   });
   assert(session.isReadOnly);
   assert(!session.isDirty);
-  assertEquals(session.restoreDraft(), {
+  assertEquals(await session.restoreDraft(), {
     ok: true,
     blocks: [
       { type: "title", id: 0, text: "Guide", attached: true },
@@ -80,7 +80,7 @@ Deno.test("edit-paragraph.feature: Unsaved text survives reloading the page (Ses
 Deno.test("REQ-016, REQ-024: saving a restored draft sends it on the loaded revision and deletes it", async () => {
   const draft = { baseRevision: REVISION, content: "= Guide\n\nFirst paragraph. More.\n" };
   const { store, drafts, session } = await opened(draft);
-  session.restoreDraft();
+  await session.restoreDraft();
   assert((await session.save())!.ok);
   assertEquals(store.saves, [{
     path: "guide.adoc",
@@ -94,7 +94,7 @@ Deno.test("REQ-016, REQ-024: saving a restored draft sends it on the loaded revi
 Deno.test("edit-paragraph.feature: A draft for an outdated version is not applied (Session)", async () => {
   const draft = { baseRevision: OLDER, content: "= Guide\n\nOld words.\n" };
   const { drafts, session } = await opened(draft);
-  assertEquals(session.restoreDraft(), {
+  assertEquals(await session.restoreDraft(), {
     ok: false,
     notice: { message: "M-07", actions: ["keep-copy", "discard"] },
   });
@@ -115,7 +115,7 @@ Deno.test("edit-paragraph.feature: Discarding a draft deletes it (Session)", asy
   assertEquals(drafts.drafts.size, 0);
   assert(!session.isReadOnly);
   assert(!session.isDirty);
-  assertEquals(session.restoreDraft(), null);
+  assertEquals(await session.restoreDraft(), null);
 });
 
 Deno.test("REQ-022: a draft equal to the loaded text is deleted, not offered", async () => {
@@ -207,6 +207,28 @@ Deno.test("REQ-021: the local storage adapter keys drafts by project and path", 
   drafts.delete("docs", "a/b.adoc");
   assertEquals(drafts.load("docs", "a/b.adoc"), null);
   assertEquals(storage.items.size, 1);
+});
+
+Deno.test("REQ-112, A-11: the local storage adapter keeps the list of the draft's files", () => {
+  const storage = new MapStorage();
+  const drafts = new LocalStorageDraftStore(storage as unknown as Storage);
+  const files = [{ path: "images/a.png", size: 3 }, { path: "images/b.svg", size: 0 }];
+  drafts.save("docs", "a.adoc", { baseRevision: REVISION, content: "text", files });
+  assertEquals(drafts.load("docs", "a.adoc"), { baseRevision: REVISION, content: "text", files });
+  const key = 'asciidoc-wysiwyg.draft.v1:["docs","a.adoc"]';
+  for (
+    const broken of [
+      "{}",
+      '[{"path":"a.png"}]',
+      '[{"path":1,"size":1}]',
+      '[{"path":"a.png","size":-1}]',
+      '[{"path":"a.png","size":1.5}]',
+    ]
+  ) {
+    storage.items.set(key, `{"baseRevision":"${REVISION}","content":"t","files":${broken}}`);
+    // A draft whose file list cannot be trusted is no draft (it is never offered half).
+    assertEquals(drafts.load("docs", "a.adoc"), null, broken);
+  }
 });
 
 Deno.test("ARCH-01: broken or blocked storage never breaks the editor", () => {

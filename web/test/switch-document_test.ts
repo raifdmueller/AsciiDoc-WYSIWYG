@@ -187,7 +187,7 @@ Deno.test("UC-06 5e: Open is disabled while a draft is outdated", async () => {
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "README.adoc");
   assert(session.canOpen); // DraftOffered
-  session.restoreDraft();
+  await session.restoreDraft();
   assert(!session.canOpen); // DraftOutdated
 });
 
@@ -257,7 +257,7 @@ Deno.test("UC-06 5e: no switch from a conflict or an outdated draft", async () =
   drafts.save("docs", "README.adoc", { baseRevision: "sha256:" + "9".repeat(64), content: "x\n" });
   const outdated = new Session(store, undefined, drafts, () => {});
   await outdated.start("tok", "README.adoc");
-  outdated.restoreDraft();
+  await outdated.restoreDraft();
   assertEquals(await outdated.switchTo("docs/guide.adoc"), { kind: "stayed" });
   assertEquals(outdated.openDocument?.path, "README.adoc");
 });

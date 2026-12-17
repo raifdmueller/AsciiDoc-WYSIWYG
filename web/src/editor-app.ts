@@ -1,6 +1,7 @@
 /** The editor page: wires Session, Editor View and the page controls to a DocumentStore (arc42 chapter 5). */
 import { type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import type { DocumentStore } from "./document-store.ts";
 import { mountEditor, syncHeadingStyles } from "./editor-view.ts";
@@ -47,6 +48,9 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     store,
     undefined,
     new LocalStorageDraftStore(localStorage),
+    undefined,
+    // REQ-112: a browser without IndexedDB keeps no file drafts; storing one then shows M-20.
+    globalThis.indexedDB ? new IndexedDbDraftFileStore(globalThis.indexedDB) : NO_FILE_DRAFTS,
   );
   const el = {
     project: document.getElementById("project")!,
@@ -368,7 +372,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       case "keep-copy":
         return keepCopy();
       case "restore": {
-        const outcome = session.restoreDraft();
+        const outcome = await session.restoreDraft();
         if (outcome === null) return;
         if (outcome.ok) {
           notify(undefined);
