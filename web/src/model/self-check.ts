@@ -208,7 +208,7 @@ function expectedShapes(
         );
       }
     }
-    if (k < 0 || k >= plan.anchors.length) continue;
+    if (k < 0 || k >= plan.anchors.length || plan.dropped.has(plan.anchors[k])) continue;
     const id = plan.anchors[k];
     const heading = plan.headings.get(id);
     const item = plan.items.get(id);

@@ -12,6 +12,7 @@ import type {
   Block,
   FinalSequence,
   ListItem,
+  OpenFence,
   RegionItem,
   SequenceItem,
   TextItem,
@@ -49,6 +50,17 @@ export type { HeadingItem, Plan } from "./writer-base.ts";
 export { hasUnits, sameUnits } from "./unit-writers.ts";
 
 const BOM = "\ufeff";
+
+/**
+ * BR-33 like BR-09: a box that is not written takes the blank line after it along; before a fence
+ * or at the end of the document, which stand without a blank line, the blank line before it.
+ * `gap` is where the box stood in `out`.
+ */
+function removeGap(out: Line[], gap: number, nextIsEdge: boolean): void {
+  const isBlank = (i: number) => i >= 0 && i < out.length && out[i].text.trim() === "";
+  if (isBlank(gap)) out.splice(gap, 1);
+  else if (nextIsEdge && gap === out.length && isBlank(gap - 1)) out.splice(gap - 1, 1);
+}
 
 /** The edited source, or null if an edited unit cannot be written so that it reads back (REQ-075). */
 export function writeBack(
@@ -234,7 +246,31 @@ export class SourceWriter implements WriterBase {
     const keep = this.ids.check(sequence, headings);
     if (keep === null) return null;
     const markers = this.markers(sequence);
-    return { anchors, regions, headings, items, admonitions, markers, keep };
+    const dropped = this.droppedBoxes(anchors, regions);
+    return { anchors, regions, headings, items, admonitions, markers, keep, dropped };
+  }
+
+  /**
+   * BR-33: the fences of the boxes that are not written: boxes that had blocks in the base, whose
+   * blocks are all empty in the editor or boxes not written themselves, and that have no block
+   * title and no ID. Fences are fixed blocks, so both fences of every box are anchors, in order.
+   */
+  private droppedBoxes(anchors: readonly number[], regions: readonly RegionItem[][]): Set<number> {
+    const dropped = new Set<number>();
+    const open: number[] = [];
+    anchors.forEach((id, k) => {
+      if (this.isFence(id, "open")) open.push(k);
+      if (!this.isFence(id, "close")) return;
+      const a = open.pop()!;
+      const fence = this.blocks[anchors[a]] as OpenFence;
+      const empty = fence.title === null && fence.id === null && id > anchors[a] + 1 &&
+        anchors.slice(a + 1, k).every((inner) => dropped.has(inner)) &&
+        regions.slice(a + 1, k + 1).every((items) =>
+          items.every((it) => !("runs" in it) || !hasUnits(it.runs))
+        );
+      if (empty) dropped.add(anchors[a]).add(id);
+    });
+    return dropped;
   }
 
   /**
@@ -289,6 +325,9 @@ export class SourceWriter implements WriterBase {
 
   private render(plan: Plan, from: number, to: number): Line[] | null {
     const out: Line[] = [];
+    // BR-33: where a box that is not written stood; its blank line goes with it once the region
+    // after it is written.
+    let gap: number | null = null;
     // The last base line may lack a line end (BR-13); a line that gets a successor needs one.
     const push = (lines: readonly Line[]) => {
       for (const l of lines) {
@@ -298,10 +337,19 @@ export class SourceWriter implements WriterBase {
       }
     };
     for (let k = Math.max(0, from); k <= to; k++) {
-      if (k > from) {
+      if (k > from && !this.insideDropped(plan, k)) {
         const region = this.region(plan, k);
         if (region === null) return null;
         push(region);
+        if (gap !== null) {
+          const nextIsEdge = k === plan.anchors.length || this.isFence(plan.anchors[k], "close");
+          removeGap(out, gap, nextIsEdge);
+          gap = null;
+        }
+      }
+      if (k < plan.anchors.length && plan.dropped.has(plan.anchors[k])) {
+        if (this.isFence(plan.anchors[k], "open") && !this.insideDropped(plan, k)) gap = out.length;
+        continue;
       }
       if (k < plan.anchors.length) {
         const id = plan.anchors[k];
@@ -327,6 +375,14 @@ export class SourceWriter implements WriterBase {
       }
     }
     return out;
+  }
+
+  /** BR-33: whether region k lies inside a box that is not written. */
+  private insideDropped(plan: Plan, k: number): boolean {
+    const before = k === 0 ? -1 : plan.anchors[k - 1];
+    const after = k === plan.anchors.length ? -1 : plan.anchors[k];
+    return plan.dropped.has(before) && this.isFence(before, "open") ||
+      plan.dropped.has(after) && this.isFence(after, "close");
   }
 
   /** The lines of region k, between anchor k - 1 and anchor k. */

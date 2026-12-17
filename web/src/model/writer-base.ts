@@ -40,6 +40,8 @@ export interface Plan {
   admonitions: Map<number, AdmonitionItem>;
   markers: Map<ListItem, string>;
   keep: ReadonlySet<number>;
+  /** BR-33: the fences of the boxes that are not written, as the editor emptied them. */
+  dropped: ReadonlySet<number>;
 }
 
 export interface WriterBase {

@@ -4,7 +4,7 @@
 import { assertEquals } from "@std/assert";
 import { classifier, classify } from "../src/model/classifier.ts";
 import type { FinalSequence, SequenceItem } from "../src/model/document.ts";
-import { readsBackWhole } from "../src/model/self-check.ts";
+import { changedRegions, readsBackAround, readsBackWhole } from "../src/model/self-check.ts";
 import { SourceWriter } from "../src/model/serializer.ts";
 import { textRuns } from "./runs.ts";
 
@@ -93,4 +93,66 @@ Deno.test("BR-19, REQ-063: a paragraph with hard line breaks becomes a list item
   const p = s[i] as { paragraph: number; runs: readonly never[] };
   s[i] = { item: p.paragraph, list: "bulleted", level: 1, runs: p.runs };
   assertEquals(write(source, s), "Intro.\n\n====\n* You like it? +\nWhat about it?\n====\n");
+});
+
+/** The base sequence with the text of every block between `from` and `to` (base indices) removed. */
+function emptied(source: string, from: string, to = from): SequenceItem[] {
+  const s = base(source);
+  const end = at(s, to);
+  for (let i = at(s, from); i <= end; i++) {
+    const it = s[i];
+    if ("runs" in it) s[i] = { ...it, runs: [] } as SequenceItem;
+  }
+  return s;
+}
+
+Deno.test("BR-33, BR-18: an emptied box is not written, fences included", () => {
+  const source = "Intro.\n\n****\nSide note.\n****\n\nEnd.\n";
+  assertEquals(write(source, emptied(source, "Side note.")), "Intro.\n\nEnd.\n");
+});
+
+Deno.test("BR-33: an emptied box at the end of the document leaves no blank line", () => {
+  const source = "Intro.\n\n[NOTE]\n====\nOne.\n\n* two\n====\n";
+  assertEquals(write(source, emptied(source, "One.", "two")), "Intro.\n");
+});
+
+Deno.test("BR-33: an emptied box with a title keeps title and fences", () => {
+  assertEquals(
+    write(DOC, emptied(DOC, "Back up first.", "two")),
+    "Intro.\n\n[WARNING]\n.Careful\n====\n====\n\nEnd.\n",
+  );
+});
+
+Deno.test("BR-33: an emptied box with an ID keeps its fences", () => {
+  const source = "Intro.\n\n[[side]]\n****\nSide note.\n****\n";
+  assertEquals(write(source, emptied(source, "Side note.")), "Intro.\n\n[[side]]\n****\n****\n");
+});
+
+Deno.test("BR-33: an emptied inner box goes; the outer box keeps its other blocks", () => {
+  const source = "====\nA.\n\n****\nB.\n****\n====\n";
+  assertEquals(write(source, emptied(source, "B.")), "====\nA.\n====\n");
+  const first = "====\n****\nB.\n****\n\nA.\n====\n";
+  assertEquals(write(first, emptied(first, "B.")), "====\nA.\n====\n");
+});
+
+Deno.test("BR-33: an emptied box with an emptied box inside goes as a whole", () => {
+  const source = "Intro.\n\n====\nA.\n\n****\nB.\n****\n====\n\nEnd.\n";
+  assertEquals(write(source, emptied(source, "A.", "B.")), "Intro.\n\nEnd.\n");
+});
+
+Deno.test("BR-33: a box that was empty in the base stays", () => {
+  const source = "Intro.\n\n****\n****\n";
+  const s = base(source);
+  s[at(s, "Intro.")] = para(0, "Intro today.");
+  assertEquals(write(source, s), "Intro today.\n\n****\n****\n");
+});
+
+Deno.test("BR-33, REQ-082: the check while typing reads an emptied box back as gone", () => {
+  const source = "Intro.\n\n====\nA.\n\n****\nB.\n****\n====\n\nEnd.\n";
+  const blocks = classify(source);
+  const writer = new SourceWriter(source, blocks);
+  const before = writer.plan(base(source))!;
+  const after = writer.plan(emptied(source, "A.", "B."))!;
+  const changed = changedRegions(before, after);
+  assertEquals(readsBackAround(classifier, source, blocks, writer, after, changed), true);
 });

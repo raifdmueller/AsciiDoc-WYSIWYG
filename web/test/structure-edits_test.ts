@@ -145,7 +145,23 @@ function regionLines(blocks: Block[], plan: Plan, lines: number): [number, numbe
     from = Math.min(from, before === -1 ? 0 : blocks[before].range.endLine + 1);
     to = Math.max(to, after === blocks.length ? lines - 1 : blocks[after].range.startLine - 1);
   });
+  // BR-33: a box the edit emptied goes with its fences and one blank line next to it.
+  for (const id of plan.dropped) {
+    from = Math.min(from, Math.max(0, blocks[id].range.startLine - 1));
+    to = Math.max(to, Math.min(lines - 1, blocks[id].range.endLine + 1));
+  }
   return [from, to];
+}
+
+/** BR-33: the lines that boxes emptied by the edit take along: their fences and a blank line. */
+function droppedLines(blocks: Block[], plan: Plan): number {
+  let count = 0;
+  for (const id of plan.dropped) {
+    const { startLine, endLine } = blocks[id].range;
+    count += endLine - startLine + 1 +
+      (blocks[id].kind === "fence" && blocks[id].side === "open" ? 1 : 0);
+  }
+  return count;
 }
 
 Deno.test("round-trip-r1.feature: Random structural edits stay local and correct", async (t) => {
@@ -190,7 +206,7 @@ Deno.test("round-trip-r1.feature: Random structural edits stay local and correct
         );
       }
       worst[kind] = Math.max(worst[kind] ?? 0, diff.changed);
-      if (diff.changed > BUDGET[kind]) {
+      if (diff.changed > BUDGET[kind] + droppedLines(blocks, plan)) {
         overBudget.push(`${name} ${kind}: ${diff.changed} lines changed`);
       }
       // Asciidoctor reads every editable paragraph as the classifier does (one kind per file).
