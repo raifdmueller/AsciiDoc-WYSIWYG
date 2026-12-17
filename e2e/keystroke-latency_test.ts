@@ -12,11 +12,17 @@ const ASSERTED = ["chromium", "firefox"];
 const PLACES = 100;
 const KEYS_PER_PLACE = 10;
 
-/** Puts the caret at a pseudo-random place in editable text, outside inline atoms. */
-function caretAtRandomPlace(page: Page, seed: number) {
-  return page.evaluate((seed) => {
+/** Paragraphs of editable text. */
+const PARAGRAPHS = ".ProseMirror p.editable";
+
+/**
+ * Puts the caret at a pseudo-random place in the text of a block that `blocks` selects, outside
+ * inline atoms.
+ */
+function caretAtRandomPlace(page: Page, seed: number, blocks: string) {
+  return page.evaluate(([seed, blocks]) => {
     const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-    const paragraphs = [...document.querySelectorAll(".ProseMirror p.editable")];
+    const paragraphs = [...document.querySelectorAll(blocks)];
     for (;;) {
       const p = paragraphs[random(paragraphs.length)];
       const texts: Text[] = [];
@@ -35,7 +41,7 @@ function caretAtRandomPlace(page: Page, seed: number) {
       p.scrollIntoView({ block: "center" });
       return;
     }
-  }, seed);
+  }, [seed, blocks] as const);
 }
 
 /** Milliseconds from the last keydown to the first moment after the next frame was drawn. */
@@ -55,7 +61,14 @@ function percentile(sorted: number[], p: number): number {
 }
 
 e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async () => {
-  const content = await largeDocument();
+  await measureKeystrokes(await largeDocument(), PARAGRAPHS, "1 MiB");
+});
+
+/**
+ * QS-16: types at random places in the blocks that `blocks` selects in `content`, reports median
+ * and 99th percentile as `title`, and asserts the limits where they hold.
+ */
+async function measureKeystrokes(content: string, blocks: string, title: string) {
   await withEditorPage(
     { "index.adoc": content },
     ["--doc", "index.adoc"],
@@ -69,7 +82,7 @@ e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async
       );
       const times: number[] = [];
       for (let place = 0; place < PLACES; place++) {
-        await caretAtRandomPlace(page, 7 + place * 7919);
+        await caretAtRandomPlace(page, 7 + place * 7919, blocks);
         for (let k = 0; k < KEYS_PER_PLACE; k++) {
           await page.keyboard.press("abcdefghij"[k]);
           times.push(await sinceKeydown(page));
@@ -89,7 +102,7 @@ e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async
           "| Browser | Keystrokes | Median | 99th percentile | Slowest | Check |\n|---|---|---|---|---|---|\n";
         await Deno.writeTextFile(
           summary,
-          `\n### QS-16 keystroke latency (1 MiB)\n\n${head}${line}\n`,
+          `\n### QS-16 keystroke latency (${title})\n\n${head}${line}\n`,
           {
             append: true,
           },
@@ -107,4 +120,4 @@ e2eTest("round-trip-r1.feature: Keystrokes stay fast in a large document", async
       return Promise.resolve();
     },
   );
-});
+}
