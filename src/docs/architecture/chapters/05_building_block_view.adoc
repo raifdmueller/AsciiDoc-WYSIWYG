@@ -57,7 +57,7 @@ plantuml::generated/browser-editor-components.puml[target=bs-browser-editor-comp
 |Writes edited paragraphs back: reads blocks and source ranges from the Document Model, keeps unchanged lines, applies the line break rules (BR-05), removes emptied paragraphs (BR-09), escapes typed markup (ADR-003). Pure TypeScript, no DOM.
 
 |Draft Store
-|Keeps the unsaved text in the browser's local storage, keyed by project and path and stored with its base revision; restores and deletes drafts (REQ-021 to REQ-024). Reports whether a draft was stored (REQ-069, BR-30) and names the paths with drafts for the tree (REQ-068).
+|Keeps the unsaved text in the browser's local storage, keyed by project and path and stored with its base revision; restores and deletes drafts (REQ-021 to REQ-024). Reports whether a draft was stored (REQ-069, BR-30) and names the paths with drafts for the tree (REQ-068). Since #75 two ports sit behind it: `DraftStore` for the text (synchronous, `localStorage`) and `DraftFileStore` for new files (asynchronous, IndexedDB, at most 20 MiB per document, REQ-112). `drafts.ts` makes the two one unit (ATAM A-11): files are written before the text that lists them by path and size, and deleted after it; a switch waits until every write has ended (BR-30).
 
 |API Client
 |Implements the `DocumentStore` port with `/api/v1` and the access token from the URL fragment. Maps DTOs to the Document Model and error codes to outcomes. Nothing else in the browser sees DTOs. In R6 a Git host adapter implements the same port (ADR-006).
@@ -86,7 +86,7 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.
 Tests replace the adapter with an in-memory fake (chapter 8.3).
-Browser and backend share TypeScript code only through `shared/`: DTO types written by hand after the OpenAPI contract (`src/docs/spec/r1/api/openapi.yaml`). No generator and no contract test keeps them in step yet; the HTTP handler tests and the end-to-end tests cover the fields both sides use (ATAM A-08). The backend does not classify documents in R0, so the Document Model stays in the browser.
+Browser and backend share TypeScript code only through `shared/`: DTO types written by hand after the OpenAPI contract (`src/docs/spec/r2/api/openapi.yaml`). Since #75 a contract test keeps them in step (ATAM A-08, #50): every DTO has exactly the properties of its schema, the error codes are the same set, and every JSON answer of the backend fits its schema. One contract suite runs against every `DocumentStore` adapter, the API Client against the real backend process included (#17). The backend does not classify documents in R0, so the Document Model stays in the browser.
 
 == R1 adds building blocks inside the browser and one endpoint
 

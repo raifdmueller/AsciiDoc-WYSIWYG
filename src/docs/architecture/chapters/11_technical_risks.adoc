@@ -91,7 +91,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The storage port and the HTTP API assume one file, one save, Wiki mode. Git mode (R3), several files per change (R2, R4) and browser-only mode (R6) each change them (ATAM review 2026-12-16, RK3, RK4, RK8).
 |high
 |medium
-|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10).
+|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10). R2 (#75) adds pictures and new files to the port; one contract suite runs against every adapter, the API Client against the real backend process included (#17). Spike S-3 is still open.
 
 |R-15
 |The merge (SUC-08) has no spike evidence. A wrong merge could lose, duplicate or misplace a block, and ambiguous blank lines make line differences depend on the algorithm (R1 specification review A-04, F-08, S-05).
@@ -266,7 +266,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-06
 |`shared/api.ts` is written by hand after the OpenAPI contract; nothing detects drift (ATAM A-08).
-|A contract test compares the DTOs with the YAML (#50).
+|Repaid in #75: a contract test compares every DTO, the error codes and the backend's answers with the R2 YAML (#50).
 
 |TD-07
 |Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
