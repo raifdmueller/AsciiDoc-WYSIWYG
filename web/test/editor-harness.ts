@@ -22,6 +22,7 @@ import {
   removeBox,
 } from "../src/box-commands.ts";
 import type { ViewBlock } from "../src/view-model.ts";
+import { codeMenu, deleteCode, insertCode, setCodeLanguage } from "../src/code-commands.ts";
 
 /** A writer at the editor: what the browser would do, through the editor's plugins. */
 export async function openedInEditor(source: string) {
@@ -183,6 +184,13 @@ export async function openedInEditor(source: string) {
     chooseBox: (choice: BoxChoice) => assert(changeBoxKind(choice)(state, dispatch), "not offered"),
     /** REQ-096: Remove box, after the confirmation main.ts asks for (M-35). */
     removeBox: () => assert(removeBox(state, dispatch), "no box here"),
+    /** REQ-115: Insert > Code. */
+    insertCode: () => assert(insertCode(state, dispatch), "Code is not offered"),
+    /** REQ-115: the code menu of the block at the cursor. */
+    codeMenu: () => codeMenu(state),
+    chooseLanguage: (language: string | null) =>
+      assert(setCodeLanguage(language)(state, dispatch), `${language} is not offered`),
+    deleteCode: () => assert(deleteCode(state, dispatch), "no code block here"),
     /** The top-level blocks as kind and text, hidden ones left out. */
     blocks: () => {
       const out: string[] = [];

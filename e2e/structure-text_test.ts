@@ -7,7 +7,7 @@ import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
 
 const INDEX =
-  "= Title\n\nFirst paragraph\ngoes on here.\n\n----\ncode\n----\n\nSecond paragraph.\n";
+  "= Title\n\nFirst paragraph\ngoes on here.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
 /** Opens `content` as index.adoc, committed and pushed. */
 function withDoc(content: string, fn: (page: Page, f: Fixture) => Promise<void>) {
@@ -66,7 +66,7 @@ e2eTest(
       await save(page);
       assertEquals(
         saved(f),
-        "= Title\n\nFirst paragraph\n\ngoes on here.\n\n----\ncode\n----\n\nSecond paragraph.\n",
+        "= Title\n\nFirst paragraph\n\ngoes on here.\n\n++++\ncode\n++++\n\nSecond paragraph.\n",
       );
     }),
 );
@@ -125,7 +125,7 @@ e2eTest(
 e2eTest(
   `structure-text.feature: Typing between two read-only blocks creates a paragraph (${BROWSER})`,
   () =>
-    withDoc("----\none\n----\n\n----\ntwo\n----\n", async (page, f) => {
+    withDoc("++++\none\n++++\n\n++++\ntwo\n++++\n", async (page, f) => {
       // The gap: below the first block, above the second.
       const [first, second] = await page.$$eval(
         ".readonly",
@@ -135,7 +135,7 @@ e2eTest(
       await page.keyboard.type("Between.");
       assertEquals(await texts(page), ["Between."]);
       await save(page);
-      assertEquals(saved(f), "----\none\n----\n\nBetween.\n\n----\ntwo\n----\n");
+      assertEquals(saved(f), "++++\none\n++++\n\nBetween.\n\n++++\ntwo\n++++\n");
     }),
 );
 

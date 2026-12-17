@@ -13,7 +13,7 @@ const DOC = [
   "* [x] first item",
   "* [ ] second item",
   "",
-  "[source,java]",
+  '[source,java,subs="attributes+"]',
   "----",
   "class A {}",
   "----",
@@ -57,7 +57,7 @@ test("open-document.feature: Unsupported blocks are shown read-only (browser)", 
     assertEquals(boxes.map((x) => x.label), ["not editable yet", "not editable yet"]);
     assertEquals(boxes.map((x) => x.source), [
       "* [x] first item\n* [ ] second item",
-      "[source,java]\n----\nclass A {}\n----",
+      '[source,java,subs="attributes+"]\n----\nclass A {}\n----',
     ]);
     assert(boxes.every((x) => /mono|Menlo|Consolas/i.test(x.font ?? "")), boxes[0].font);
   }));

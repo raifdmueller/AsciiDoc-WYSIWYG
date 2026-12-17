@@ -10,6 +10,7 @@ import { linkContext } from "./link.ts";
 import { listActive, listEnabled, toggleList } from "./lists.ts";
 import { styleMenuEnabled } from "./styles.ts";
 import { boxMenu, insertRange } from "./box-commands.ts";
+import { codeInsertPos, codeMenu } from "./code-commands.ts";
 
 export type ControlId =
   | "open"
@@ -24,7 +25,8 @@ export type ControlId =
   | "bulleted"
   | "numbered"
   | "insert"
-  | "box";
+  | "box"
+  | "code";
 
 export interface Control {
   id: ControlId;
@@ -49,6 +51,7 @@ export const CONTROLS: readonly Control[] = [
   { id: "numbered", label: "Numbered list" },
   { id: "insert", label: "Insert" },
   { id: "box", label: "Box" },
+  { id: "code", label: "Code" },
 ];
 
 /** The mark each formatting control sets (editor-view.ts schema). */
@@ -86,7 +89,8 @@ function markActive(state: EditorState, mark: MarkType): boolean {
 
 /**
  * REQ-077: the formatting controls need editable text at the cursor that is no link text (BR-22),
- * Link needs a place for a link (REQ-059), Insert blocks a new box can hold, the box menu a box,
+ * Link needs a place for a link (REQ-059), Insert blocks a new box can hold or a place for code,
+ * the box menu a box, the code menu code (REQ-115),
  * and every control but Save needs the text to be editable; Open follows the Session's `canOpen` (SM-02), Save the Session too (main.ts).
  */
 export function toolbarState(
@@ -108,15 +112,25 @@ export function toolbarState(
     if (id === "open") enabled = canOpen;
     if (id === "undo") enabled = !readOnly && undoDepth(state) > 0;
     if (id === "redo") enabled = !readOnly && redoDepth(state) > 0;
-    // REQ-094 to REQ-096: Insert offers box kinds here; the box menu needs a box at the cursor.
-    if (id === "insert") enabled = !readOnly && insertRange(state) !== null;
+    // REQ-094 to REQ-096, REQ-115: Insert offers box kinds or code here; the box menu needs a box
+    // at the cursor, the code menu code.
+    if (id === "insert") enabled = !readOnly && insertOffers(state).length > 0;
     if (id === "box") enabled = !readOnly && boxMenu(state) !== null;
+    if (id === "code") enabled = !readOnly && codeMenu(state) !== null;
     if (id === "bulleted" || id === "numbered") {
       [enabled, active] = [!readOnly && listEnabled(state), listActive(state, id)];
     }
     result[id] = { enabled, active };
   }
   return result;
+}
+
+/** REQ-094, REQ-115: what *Insert* offers at the selection. */
+export function insertOffers(state: EditorState): ("box" | "code")[] {
+  const offers: ("box" | "code")[] = [];
+  if (insertRange(state) !== null) offers.push("box");
+  if (codeInsertPos(state) !== null) offers.push("code");
+  return offers;
 }
 
 const COMMANDS: Partial<Record<ControlId, Command>> = {

@@ -27,6 +27,17 @@ function withDoc(content: string, fn: (page: Page, f: Fixture) => Promise<void>)
   );
 }
 
+/** REQ-094: the Insert menu offers box kinds; code it may offer anyway (REQ-115). */
+const boxOffered = async (page: Page) => {
+  await page.waitForTimeout(50);
+  return await page.$eval(
+    '[data-control="insert"]',
+    (s) =>
+      !(s as HTMLSelectElement).disabled &&
+      !s.querySelector<HTMLOptionElement>('option[value="sidebar"]')!.disabled,
+  );
+};
+
 const saved = (f: Fixture) => f.git(f.remote, "show", "main:index.adoc") + "\n";
 
 async function save(page: Page) {
@@ -225,9 +236,9 @@ e2eTest(
   () =>
     withDoc(BOXES, async (page) => {
       await select(page, ["Intro", 0], ["Back up first", 13]);
-      assert(await page.isDisabled(insertSelect));
+      assertEquals(await boxOffered(page), false);
       await select(page, ["Intro.", 2]);
-      assert(!(await page.isDisabled(insertSelect)));
+      assertEquals(await boxOffered(page), true);
     }),
 );
 
@@ -236,7 +247,7 @@ e2eTest(
   () =>
     withDoc("====\n****\nDeep.\n****\n====\n", async (page) => {
       await select(page, ["Deep.", 2]);
-      assert(await page.isDisabled(insertSelect));
+      assertEquals(await boxOffered(page), false);
     }),
 );
 

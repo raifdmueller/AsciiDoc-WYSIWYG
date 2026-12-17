@@ -164,7 +164,7 @@ export const schema = new Schema({
             "data-block": String(node.attrs.blockId),
             "data-label": label,
             role: "group",
-            "aria-label": label,
+            "aria-label": node.attrs.language === null ? "Code" : `Code: ${label}`,
           },
           ["pre", ["code", 0]],
         ];

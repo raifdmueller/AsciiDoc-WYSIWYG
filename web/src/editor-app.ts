@@ -10,7 +10,21 @@ import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
 import { type BoxChoice, boxMenu, changeBoxKind, insertBox, removeBox } from "./box-commands.ts";
-import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
+import {
+  CODE_LANGUAGES,
+  codeMenu,
+  deleteCode,
+  insertCode,
+  setCodeLanguage,
+} from "./code-commands.ts";
+import {
+  type ControlId,
+  CONTROLS,
+  insertOffers,
+  runControl,
+  toolbarState,
+  tooltip,
+} from "./toolbar.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -91,13 +105,45 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     editor.focus();
   });
 
-  /** REQ-094: Insert puts the blocks at the cursor into a new box; the menu then shows "Insert". */
+  /**
+   * REQ-094, REQ-115: Insert puts the blocks at the cursor into a new box, or a code block after
+   * them; the menu then shows "Insert".
+   */
   const insertSelect = controls.get("insert") as HTMLSelectElement;
   insertSelect.addEventListener("change", () => {
-    const choice = insertSelect.value as BoxChoice;
+    const choice = insertSelect.value;
     insertSelect.value = "";
     if (editor === null) return;
-    insertBox(choice)(editor.state, editor.dispatch);
+    if (choice === "code") insertCode(editor.state, editor.dispatch);
+    else insertBox(choice as BoxChoice)(editor.state, editor.dispatch);
+    editor.focus();
+  });
+
+  /**
+   * REQ-115, VR-22: the code menu sets the language of the code block at the cursor or deletes
+   * the block. Languages are `lang:` options, built from the fixed list; a kept language that is
+   * not on it gets an option of its own while the cursor is in its block.
+   */
+  const codeSelect = controls.get("code") as HTMLSelectElement;
+  const deleteOption = codeSelect.querySelector<HTMLOptionElement>('option[value="delete"]')!;
+  const languageOption = (value: string, label: string) => {
+    const option = document.createElement("option");
+    option.value = `lang:${value}`;
+    option.textContent = label;
+    codeSelect.insertBefore(option, deleteOption);
+    return option;
+  };
+  const listedLanguages = CODE_LANGUAGES.map((l) => languageOption(l.value, l.label));
+  const keptLanguage = languageOption("", "");
+  codeSelect.addEventListener("change", () => {
+    if (editor === null) return;
+    const value = codeSelect.value;
+    drawCodeMenu(editor.state);
+    if (value === "delete") deleteCode(editor.state, editor.dispatch);
+    else if (value === "nolang") setCodeLanguage(null)(editor.state, editor.dispatch);
+    else if (value.startsWith("lang:")) {
+      setCodeLanguage(value.slice(5))(editor.state, editor.dispatch);
+    }
     editor.focus();
   });
 
@@ -406,6 +452,38 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
     drawStyleMenu(state);
     drawBoxMenu(state);
+    drawInsertMenu(state);
+    drawCodeMenu(state);
+  }
+
+  /** REQ-094, REQ-115: Insert offers box kinds and code only where they can go. */
+  function drawInsertMenu(state: EditorState) {
+    const offers = insertOffers(state);
+    for (const option of insertSelect.options) {
+      if (option.value === "") continue;
+      const kind = option.value === "code" ? "code" : "box";
+      const disabled = !offers.includes(kind);
+      if (option.disabled !== disabled) option.disabled = disabled;
+    }
+  }
+
+  /** REQ-115, VR-22: the code menu shows the language of the block at the cursor. */
+  function drawCodeMenu(state: EditorState) {
+    const menu = codeMenu(state);
+    const offered = menu !== null && menu.languages.length > 0;
+    for (const option of [...listedLanguages, codeSelect.options[1]]) {
+      if (option.hidden === offered) option.hidden = !offered;
+    }
+    const current = menu?.current ?? null;
+    const kept = current !== null && !CODE_LANGUAGES.some((l) => l.value === current);
+    keptLanguage.hidden = !kept;
+    if (kept) {
+      keptLanguage.value = `lang:${current}`;
+      keptLanguage.textContent = current;
+    }
+    // A literal block offers no language: the menu shows its name only.
+    const value = !offered ? "" : current === null ? "nolang" : `lang:${current}`;
+    if (codeSelect.value !== value) codeSelect.value = value;
   }
 
   /** REQ-095: the box menu shows the kind of the box at the cursor. */
