@@ -36,6 +36,7 @@ export function disagreements(source: string): Disagreement[] {
   result.push(...itemDisagreements(doc, blocks, rawLines, boxes));
   result.push(...admonitionDisagreements(doc, blocks, rawLines, boxes));
   result.push(...boxDisagreements(doc, blocks));
+  result.push(...codeDisagreements(doc, blocks, boxes));
   for (const [id, b] of blocks.entries()) {
     if (b.kind !== "paragraph" || b.content === null) continue;
     const line = b.range.startLine + 1;
@@ -154,6 +155,43 @@ function boxDisagreements(doc: any, blocks: Block[]): Disagreement[] {
     else if (x.hasTitle() !== (b.title !== null)) fail("title differs");
     else if ((x.getId() ?? null) !== b.id) fail(`id ${x.getId()}`);
     else if (x.getContentModel() !== "compound") fail(`content model ${x.getContentModel()}`);
+  }
+  return result;
+}
+
+/**
+ * C-14: every code block the reader finds is an Asciidoctor listing (`source` or `listing` style)
+ * or literal block on its delimiter line, in the same boxes, with the same language and lines.
+ */
+// deno-lint-ignore no-explicit-any
+function codeDisagreements(doc: any, blocks: Block[], boxes: Fence[][]): Disagreement[] {
+  // deno-lint-ignore no-explicit-any
+  const found = new Map<number, any>();
+  for (const context of ["listing", "literal"]) {
+    // deno-lint-ignore no-explicit-any
+    for (const x of doc.findBy({ context }) as any[]) found.set(x.getLineNumber(), x);
+  }
+  const result: Disagreement[] = [];
+  // AL-15: a block without a language of its own may take the document's `source-language`.
+  const inherits = doc.hasAttribute("source-language");
+  for (const [id, b] of blocks.entries()) {
+    if (b.kind !== "code") continue;
+    const line = b.delimiterLine + 1;
+    const x = found.get(line);
+    const fail = (why: string) => result.push({ line, text: b.delimiter, why });
+    const context = b.literal ? "literal" : "listing";
+    const lines = b.text === "" ? [] : b.text.split("\n").map((l) => l.replace(/\s+$/, ""));
+    const outside = x ? parentsDisagree(x, boxes[id]) : null;
+    if (!x) fail("no Asciidoctor code block on this line");
+    else if (outside !== null) fail(outside);
+    else if (x.getContext() !== context) fail(`code block is ${x.getContext()}`);
+    else if (
+      (x.getAttribute("language") ?? null) !== b.language && !(b.language === null && inherits)
+    ) {
+      fail(`language ${x.getAttribute("language")}`);
+    } else if (JSON.stringify(x.lines) !== JSON.stringify(lines)) {
+      fail(`lines differ: ${JSON.stringify(x.lines)}`);
+    }
   }
   return result;
 }

@@ -24,6 +24,8 @@ export const classifier: Reader = { read: classify, contextAt };
 export const MAX_BLOCK_BYTES = 64 * 1024;
 /** C-11: a larger box stays read-only as a whole. */
 export const MAX_BOX_BYTES = 1024 * 1024;
+/** BR-40: the largest editable code block, metadata and delimiters included. */
+export const MAX_CODE_BYTES = 64 * 1024;
 /** C-11, D-R2-8: boxes nest at most this deep. */
 export const MAX_BOX_DEPTH = 2;
 
@@ -163,6 +165,39 @@ function attributeList(line: string): { style: string | null; id: string | null 
     id = shorthand[2].match(/#([A-Za-z_][\w-]*)/)?.[1] ?? null;
   }
   return { style, id };
+}
+
+/**
+ * C-14, BR-40: the metadata lines above a code block, if they hold only comments, a block title, an
+ * anchor and one attribute line: a style a listing (`source`, `listing`, none) or a literal block
+ * (`literal`, none) keeps, with shorthands; for a source block a language; then any attributes but
+ * `subs`. Null for anything else and for any attribute reference, which Asciidoctor would replace.
+ */
+function codeMeta(lines: readonly string[], literal: boolean): { language: string | null } | null {
+  let language: string | null = null;
+  let attributes = false;
+  let title = false;
+  for (const line of lines) {
+    if (P.COMMENT.test(line)) continue;
+    if (/^\.[^\s.]/.test(line) && !title) {
+      title = true;
+      continue;
+    }
+    if (/^\[\[[A-Za-z_][\w:.-]*\]\]$/.test(line)) continue;
+    const m = line.match(/^\[(.*)\]$/);
+    if (m === null || attributes || m[1].includes("{")) return null;
+    attributes = true;
+    const [first, ...rest] = m[1].split(",").map((e) => e.trim());
+    const style = first.match(/^([a-z]*)(?:[%#.][\w-]+)*$/)?.[1];
+    const styles = literal ? ["", "literal"] : ["", "source", "listing"];
+    if (style === undefined || !styles.includes(style)) return null;
+    if (rest.some((e) => /^subs\s*=/.test(e))) return null;
+    if (rest.length > 0 && !rest[0].includes("=")) {
+      if (literal || style === "listing" || !/^[\w+#.-]+$/.test(rest[0])) return null;
+      language = rest[0];
+    }
+  }
+  return { language };
 }
 
 /** C-11: the kind of a box with this delimiter and style, or null if it stays read-only. */
@@ -314,6 +349,7 @@ class Scan {
     while (j < this.limit && this.n[j] !== closing) j++;
     const limit = this.limit;
     if ((j < limit || (this.region && limit === this.end)) && this.box(line, j)) return;
+    if (j < limit && this.code(line, j)) return;
     const end = j < this.limit ? j : this.lastNonBlank();
     if (line.startsWith("////")) this.pushHidden(this.i, end);
     else this.pushBlock("unsupported", this.i, end);
@@ -585,6 +621,33 @@ class Scan {
     this.blocks.push(...scan.run());
     // SUC-07: a region may end inside a box; its closing fence then lies after the region.
     if (closed) this.blocks.push(fence("close", close, close));
+    this.i = close + 1;
+    this.inList = false;
+    return true;
+  }
+
+  /** C-14, BR-40: a code block from the delimiter at the current line to line `close`. */
+  private code(delimiter: string, close: number): boolean {
+    const literal = delimiter[0] === ".";
+    if (!/^(-{4,}|\.{4,})$/.test(delimiter)) return false;
+    const start = this.metaStart ?? this.i;
+    const meta = codeMeta(this.n.slice(start, this.i), literal);
+    if (meta === null || !this.standsAlone(start) || this.holdsDirective(close)) return false;
+    // BR-40: Asciidoctor drops the backslash of an escaped directive.
+    if (this.n.slice(this.i + 1, close).some((l) => /^\\(include|if\w*|endif)::/.test(l))) {
+      return false;
+    }
+    const range = this.lines.range(start, close);
+    if (utf8Length(this.lines.source.slice(range.start, range.end)) > MAX_CODE_BYTES) return false;
+    this.blocks.push({
+      kind: "code",
+      range: this.lines.range(this.takeMeta(start), close),
+      delimiter,
+      delimiterLine: this.i,
+      literal,
+      language: meta.language,
+      text: close > this.i + 1 ? this.lines.text(this.i + 1, close - 1) : "",
+    });
     this.i = close + 1;
     this.inList = false;
     return true;

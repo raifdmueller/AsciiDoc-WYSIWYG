@@ -178,6 +178,16 @@ Handling:: Read-only in R2; a spike asks whether the editor can show such text h
 Markdown:: Has no conditionals.
 Evidence:: Spike S-8.
 
+=== AL-15: A code block's language can come from outside the document
+
+[horizontal]
+Property:: The `source-language` attribute gives every source block without a language of its own a language, and Asciidoctor even turns plain listing blocks into source blocks with it. The attribute may stand in the document or come from the build, for example from docToolchain's configuration.
+Goal:: G-1.
+Effect:: The editor cannot know a language the build sets. In the corpus, 23 listing blocks of the Asciidoctor READMEs take `ruby` this way.
+Handling:: The editor shows only a block's own language (the second positional attribute of its style line). A block without one shows no label, though the published page may highlight it. Code text is written byte for byte either way; choosing a language writes `[source,language]` and overrides the inherited one (BR-40).
+Markdown:: A fenced code block names its language itself or has none.
+Evidence:: Asciidoctor oracle on the corpus (#71).
+
 == What this means for the goals
 
 [cols="1,3,3"]

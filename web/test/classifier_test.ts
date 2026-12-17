@@ -89,8 +89,9 @@ Deno.test("SUC-05 C-02: comment lines and comment blocks are hidden; /// is not 
 });
 
 Deno.test("SUC-05 C-03: delimited blocks, also unclosed, with fences and long table delimiters", () => {
+  // C-14: a closed listing or literal block is a code block.
   assertEquals(summary("----\ncode\n\nmore\n----\n\nText."), [
-    "unsupported@1-5",
+    "code@1-5",
     "text:Text.@7-7",
   ]);
   assertEquals(summary("....\nliteral"), ["unsupported@1-2"]);
@@ -106,7 +107,7 @@ Deno.test("SUC-05 C-03: delimited blocks, also unclosed, with fences and long ta
 Deno.test("SUC-05 C-03: delimiters with trailing whitespace still count (SPEC-01)", () => {
   assertEquals(summary("Intro.\n\n---- \ncode\n\ncode2\n---- \n"), [
     "text:Intro.@1-1",
-    "unsupported@3-7",
+    "code@3-7",
   ]);
   assertEquals(summary("-- \ntext\n--"), ["unsupported@1-3"]);
 });
@@ -139,7 +140,7 @@ Deno.test("SUC-05 C-05: attribute entries are hidden, including continuation lin
 });
 
 Deno.test("SUC-05 C-06: metadata makes the next block read-only and belongs to its range", () => {
-  assertEquals(summary("[source,java]\n----\nclass A {}\n----"), ["unsupported@1-4"]);
+  assertEquals(summary("[source,java]\n----\nclass A {}\n----"), ["code@1-4"]);
   assertEquals(summary(".Title\nA paragraph."), ["unsupported@1-2"]);
   assertEquals(summary("[[anchor]]\nA paragraph."), ["unsupported@1-2"]);
   assertEquals(summary("Intro.\n\n[source]\n\nsome code\n"), [
@@ -274,7 +275,7 @@ Deno.test("SUC-07 C-10: hidden lines and other blocks end a list", () => {
   ]);
   assertEquals(summary("* a\n\n----\nx\n----\n\n* b").map((s) => s.split(":")[0]), [
     "item",
-    "unsupported@3-5",
+    "code@3-5",
     "item",
   ]);
   assertEquals(summary("== T\n* a\n\n== U").map((s) => s.split(":")[0]), [
@@ -371,7 +372,7 @@ Deno.test("SUC-07 C-10: a list where Asciidoctor may still be inside a list is r
   // An empty term takes the next block across comments, a list too.
   assertEquals(kinds("Term::\n\n// note\n\n* a"), ["unsupported", "hidden", "unsupported"]);
   // List lines inside a delimited block do not count.
-  assertEquals(kinds("----\n* x\n----\n\n* a"), ["unsupported", "item"]);
+  assertEquals(kinds("----\n* x\n----\n\n* a"), ["code", "item"]);
 });
 
 Deno.test("SUC-07 C-10: a region read knows that it may be inside a list", () => {
@@ -592,7 +593,6 @@ Deno.test("C-11, BR-32: a section title inside a box is read-only", () => {
 Deno.test("C-11: other boxes stay read-only as a whole", () => {
   const whole = (source: string) =>
     assertEquals(summary(source).map((s) => s.split("@")[0]), ["unsupported"]);
-  whole("[source]\n----\ncode\n----");
   whole("____\nQuote.\n____");
   whole("--\nOpen.\n--");
   whole("[abstract]\n====\nX.\n====");

@@ -67,6 +67,21 @@ export type Block =
     id: string | null;
     depth: number;
   }
+  /**
+   * C-14: a code block, a listing (`----`) or literal (`....`) block with its metadata lines.
+   * `delimiterLine` is the line of its opening delimiter; `text` the lines between its delimiters,
+   * byte for byte without carriage returns; `language` the second positional attribute of a
+   * `source` style (BR-40). Delimiters and metadata are managed pieces (BR-31).
+   */
+  | {
+    kind: "code";
+    range: SourceRange;
+    delimiter: string;
+    delimiterLine: number;
+    literal: boolean;
+    language: string | null;
+    text: string;
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 

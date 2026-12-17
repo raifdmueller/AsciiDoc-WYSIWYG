@@ -35,6 +35,11 @@ export class SourceLines {
     return i;
   }
 
+  /** The raw lines from `startLine` to `endLine` without carriage returns, joined by `\n`. */
+  text(startLine: number, endLine: number): string {
+    return this.raw.slice(startLine, endLine + 1).map((l) => l.replace(/\r$/, "")).join("\n");
+  }
+
   range(startLine: number, endLine: number): SourceRange {
     const bomShift = startLine === 0 && this.source.startsWith("\ufeff") ? 1 : 0;
     const last = this.raw[endLine];
