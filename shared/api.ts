@@ -1,4 +1,7 @@
-/** DTOs of /api/v1 (src/docs/spec/r1/api/openapi.yaml). Only the HTTP API and the API Client use them. */
+/**
+ * DTOs of /api/v1 (src/docs/spec/r2/api/openapi.yaml; checked by shared/openapi-contract_test.ts).
+ * Only the HTTP API and the API Client use them.
+ */
 
 export type Mode = "wiki";
 
@@ -15,10 +18,18 @@ export interface DocumentDto {
   revision: string;
 }
 
-/** Body of PUT /api/v1/document (SUC-04). */
+/** A new file in the save request: its path and its bytes in base64 (SUC-11). */
+export interface NewFileDto {
+  path: string;
+  data: string;
+}
+
+/** Body of PUT /api/v1/document (SUC-04, SUC-11). */
 export interface SaveRequestDto {
   baseRevision: string;
   content: string;
+  /** New image files written in the same commit (BR-42); at most 20. */
+  files?: NewFileDto[];
 }
 
 export interface SaveResultDto {
@@ -28,27 +39,48 @@ export interface SaveResultDto {
   adopted?: false;
 }
 
-export type ErrorCode =
-  | "UNAUTHORIZED"
-  | "FORBIDDEN_HOST"
-  | "FORBIDDEN_ORIGIN"
-  | "INVALID_PATH"
-  | "INVALID_REQUEST"
-  | "NOT_FOUND"
-  | "TOO_LARGE"
-  | "LENGTH_REQUIRED"
-  | "UNSUPPORTED_ENCODING"
-  | "CHANGED_ON_DISK"
-  | "CHANGED_BY_OTHERS"
-  | "WORKING_COPY_NOT_READY"
-  | "REMOTE_REJECTED"
-  | "REMOTE_UNREACHABLE"
-  | "BUSY"
-  | "INTERNAL";
+/** Every error code of the API; `ErrorCode` is derived from it, so a test can compare both sets. */
+export const ERROR_CODES = [
+  "UNAUTHORIZED",
+  "FORBIDDEN_HOST",
+  "FORBIDDEN_ORIGIN",
+  "INVALID_PATH",
+  "INVALID_REQUEST",
+  "NOT_FOUND",
+  "TOO_LARGE",
+  "LENGTH_REQUIRED",
+  "UNSUPPORTED_ENCODING",
+  "UNSUPPORTED_MEDIA_TYPE",
+  "CHANGED_ON_DISK",
+  "CHANGED_BY_OTHERS",
+  "WORKING_COPY_NOT_READY",
+  "NAME_TAKEN",
+  "LFS",
+  "INVALID_FILE",
+  "REMOTE_REJECTED",
+  "REMOTE_UNREACHABLE",
+  "BUSY",
+  "INTERNAL",
+] as const;
+
+export type ErrorCode = typeof ERROR_CODES[number];
+
+/** Why a new file was refused (INVALID_FILE, SUC-11). */
+export type InvalidFileReason =
+  | "name"
+  | "content"
+  | "duplicate"
+  | "folder"
+  | "ignored"
+  | "attributes";
 
 export interface ErrorDto {
   code: ErrorCode;
   message: string;
+  /** Only with NAME_TAKEN and INVALID_FILE: the new file's path. */
+  path?: string;
+  /** Only with INVALID_FILE. */
+  reason?: InvalidFileReason;
 }
 
 /** SUC-04 in R1: content and revision of a file, without its path. */
@@ -66,4 +98,16 @@ export interface ConflictDto extends ErrorDto {
 export interface DocumentListDto {
   documents: { path: string }[];
   truncated: boolean;
+}
+
+/** Answer of GET /api/v1/images (SUC-10). */
+export interface ImageListDto {
+  images: { path: string }[];
+  truncated: boolean;
+}
+
+/** Answer of GET /api/v1/new-file (SUC-12): advice, the save checks again. */
+export interface NewFileCheckDto {
+  free: boolean;
+  reason?: "taken" | "lfs" | "unavailable";
 }
