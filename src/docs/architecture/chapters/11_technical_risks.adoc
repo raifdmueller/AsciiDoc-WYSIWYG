@@ -3,6 +3,8 @@
 
 == Risks
 
+Risks that come from AsciiDoc itself, and the goals they put out of reach, are collected in the link:../../reports/asciidoc-limits.adoc[report on AsciiDoc's limits].
+
 [cols="1,4,1,1,4"]
 |===
 |ID |Risk |Probability |Impact |Mitigation
