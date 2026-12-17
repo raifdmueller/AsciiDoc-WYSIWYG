@@ -218,7 +218,10 @@ Deno.test("BR-28: an empty paragraph is no block of the saved source", async () 
   w.type(" one");
   await w.save();
   // Every written block is an anchor again: only the empty paragraph is left between anchors.
-  assertEquals(w.session.openDocument!.plan.regions.flat().map((i) => i.runs), [[]]);
+  assertEquals(
+    w.session.openDocument!.plan.regions.flat().map((i) => "runs" in i ? i.runs : null),
+    [[]],
+  );
   w.at("Second paragraph.", 17);
   w.type(" Two");
   assertEquals(

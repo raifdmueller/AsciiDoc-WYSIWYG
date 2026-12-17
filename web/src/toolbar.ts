@@ -7,6 +7,7 @@ import type { MarkType } from "prosemirror-model";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { formattable, toggleFormat } from "./editing.ts";
 import { linkContext } from "./link.ts";
+import { listActive, listEnabled, toggleList } from "./lists.ts";
 import { styleMenuEnabled } from "./styles.ts";
 
 export type ControlId =
@@ -45,8 +46,8 @@ export const CONTROLS: readonly Control[] = [
   { id: "numbered", label: "Numbered list" },
 ];
 
-/** Controls whose function their own story brings: lists #33, open #34. */
-const LATER: ReadonlySet<ControlId> = new Set(["open", "bulleted", "numbered"]);
+/** Controls whose function their own story brings: open #34. */
+const LATER: ReadonlySet<ControlId> = new Set(["open"]);
 
 /** The mark each formatting control sets (editor-view.ts schema). */
 const MARKS: Partial<Record<ControlId, string>> = {
@@ -103,6 +104,9 @@ export function toolbarState(
     if (id === "style") enabled = !readOnly && styleMenuEnabled(state);
     if (id === "undo") enabled = !readOnly && undoDepth(state) > 0;
     if (id === "redo") enabled = !readOnly && redoDepth(state) > 0;
+    if (id === "bulleted" || id === "numbered") {
+      [enabled, active] = [!readOnly && listEnabled(state), listActive(state, id)];
+    }
     result[id] = { enabled, active };
   }
   return result;
@@ -114,6 +118,8 @@ const COMMANDS: Partial<Record<ControlId, Command>> = {
   bold: toggleFormat("strong"),
   italic: toggleFormat("emphasis"),
   monospace: toggleFormat("monospace"),
+  bulleted: toggleList("bulleted"),
+  numbered: toggleList("numbered"),
 };
 
 /** The command of a control that works on the editor; false if it has none or cannot run. */

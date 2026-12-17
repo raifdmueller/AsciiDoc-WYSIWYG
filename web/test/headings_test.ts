@@ -38,13 +38,13 @@ async function opened(source: string) {
 
 /** The item at `i` as a heading with `level` and `runs`, keeping its key. */
 function heading(item: SequenceItem, level: number, runs?: Run[]): SequenceItem {
-  assert(!("fixed" in item));
+  assert("paragraph" in item || "heading" in item);
   const key = "paragraph" in item ? item.paragraph : item.heading;
   return { heading: key, level, runs: runs ?? item.runs };
 }
 
 function paragraph(item: SequenceItem, runs?: Run[]): SequenceItem {
-  assert(!("fixed" in item));
+  assert("paragraph" in item || "heading" in item);
   const key = "paragraph" in item ? item.paragraph : item.heading;
   return { paragraph: key, runs: runs ?? item.runs };
 }

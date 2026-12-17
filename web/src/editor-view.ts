@@ -13,7 +13,7 @@
 import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { editingPlugins } from "./editing.ts";
+import { editingPlugins, isText } from "./editing.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
@@ -80,6 +80,31 @@ export const schema = new Schema({
         0,
       ],
     },
+    /**
+     * A list item (UC-05): text like a paragraph's, its list kind and level (1 is the outermost).
+     * Items are flat blocks; app.css draws markers and indentation from the attributes.
+     */
+    item: {
+      group: "block",
+      content: "inline*",
+      marks: "_",
+      attrs: {
+        blockId: { default: null },
+        list: { default: "bulleted" },
+        level: { default: 1 },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        "p",
+        {
+          class: `${textClass()} item`,
+          "data-block": String(node.attrs.blockId),
+          "data-list": node.attrs.list,
+          "data-level": String(node.attrs.level),
+        },
+        0,
+      ],
+    },
     /** `blockId` null: a new paragraph that has no key yet (editing.ts gives it one). */
     paragraph: {
       group: "block",
@@ -113,12 +138,16 @@ export const schema = new Schema({
         ["pre", node.attrs.source],
       ],
     },
-    /** A hidden block (comment, attribute entry, ...): not shown, never selected or changed. */
+    /**
+     * A hidden block (comment, attribute entry, ...): not shown, never selected or changed. A list
+     * separator `//-` (`separator` "base", or "added" by the editor) comes and goes with the lists
+     * around it (BR-25).
+     */
     hidden: {
       group: "block",
       atom: true,
       selectable: false,
-      attrs: { blockId: {} },
+      attrs: { blockId: {}, separator: { default: null } },
       toDOM: () => ["div", { class: "hidden-block", hidden: "", contenteditable: "false" }],
     },
   },
@@ -210,8 +239,14 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
         }
         case "readonly":
           return schema.node("readonly", { blockId: b.id, source: b.source, attached });
+        case "item": {
+          const attrs = { blockId: b.id, list: b.list, level: b.level, attached };
+          const node = schema.node("item", attrs, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
         case "hidden":
-          return schema.node("hidden", { blockId: b.id });
+          return schema.node("hidden", { blockId: b.id, separator: b.separator ? "base" : null });
       }
     }),
   );
@@ -222,8 +257,10 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
   const items: SequenceItem[] = [];
   doc.forEach((node) => {
     const name = node.type.name;
-    if (name !== "paragraph" && name !== "heading") {
-      items.push({ fixed: node.attrs.blockId });
+    if (name !== "paragraph" && name !== "heading" && name !== "item") {
+      // BR-25: a separator the editor added has no block in the base until it is saved.
+      const added = node.attrs.separator === "added";
+      items.push(added ? { separator: node.attrs.blockId } : { fixed: node.attrs.blockId });
       return;
     }
     let runs = runsOfNode.get(node);
@@ -231,10 +268,13 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
       runs = paragraphRuns(node);
       runsOfNode.set(node, runs);
     }
+    const { blockId, level, list } = node.attrs;
     items.push(
       name === "heading"
-        ? { heading: node.attrs.blockId, level: node.attrs.level, runs }
-        : { paragraph: node.attrs.blockId, runs },
+        ? { heading: blockId, level, runs }
+        : name === "item"
+        ? { item: blockId, list, level, runs }
+        : { paragraph: blockId, runs },
     );
   });
   return items;
@@ -301,8 +341,7 @@ export function headingStyles(
   const tr = state.tr;
   let next = 0;
   state.doc.forEach((node, pos) => {
-    const text = node.type.name === "paragraph" || node.type.name === "heading";
-    if (text && toUnits(paragraphRuns(node)).length === 0) return;
+    if (isText(node) && toUnits(paragraphRuns(node)).length === 0) return;
     const block = blocks[next++];
     if (node.type.name !== "heading" || block?.type !== "heading") return;
     const style = block.style ?? "none";

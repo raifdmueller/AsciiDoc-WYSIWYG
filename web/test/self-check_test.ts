@@ -137,6 +137,8 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
     anchors: [0, 2],
     regions: [[], [a], []],
     headings: new Map(),
+    items: new Map(),
+    markers: new Map(),
     keep: new Set<number>(),
   };
   assertEquals(
@@ -144,6 +146,8 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
       anchors: [0, 2],
       regions: [[], [a, b], []],
       headings: new Map(),
+      items: new Map(),
+      markers: new Map(),
       keep: new Set<number>(),
     }),
     [1],
@@ -153,6 +157,8 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
       anchors: [0, 2],
       regions: [[], [b, a], []],
       headings: new Map(),
+      items: new Map(),
+      markers: new Map(),
       keep: new Set<number>(),
     }),
     [1],
@@ -193,6 +199,8 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     anchors: [0, 2, 4],
     regions: [[], [a], [b], []],
     headings: new Map(),
+    items: new Map(),
+    markers: new Map(),
     keep: new Set<number>(),
   };
   // Anchor 2 is gone: the region between 0 and 4 is new; the ones before 0 and after 4 are not.
@@ -200,6 +208,8 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     anchors: [0, 4],
     regions: [[], [a, b], []],
     headings: new Map(),
+    items: new Map(),
+    markers: new Map(),
     keep: new Set<number>(),
   };
   assertEquals(changedRegions(previous, next), [1]);
@@ -208,6 +218,8 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     anchors: [0, 2, 3, 4],
     regions: [[], [a], [], [], []],
     headings: new Map(),
+    items: new Map(),
+    markers: new Map(),
     keep: new Set<number>(),
   };
   assertEquals(changedRegions(previous, split), [2, 3]);
@@ -225,6 +237,8 @@ Deno.test("REQ-082: a heading anchor that gains an anchor line counts as changed
     anchors: [0, 2],
     regions: [[], [], []],
     headings: new Map([[2, h]]),
+    items: new Map(),
+    markers: new Map(),
     keep: new Set(keep),
   });
   assertEquals(changedRegions(plan([]), plan([2])), [1]);

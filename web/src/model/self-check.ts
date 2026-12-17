@@ -3,7 +3,7 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, Reader, TextItem } from "./document.ts";
+import type { Block, ListKind, Reader, RegionItem } from "./document.ts";
 import { metadataLines } from "./headings.ts";
 import { type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
@@ -88,15 +88,22 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const headingChanged = heading !== undefined &&
       (was === undefined || was.runs !== heading.runs || was.level !== heading.level ||
         previous.keep.has(anchor) !== next.keep.has(anchor));
-    if (!same || headingChanged) changed.push(k);
+    const item = next.items.get(anchor);
+    const before = previous.items.get(anchor);
+    const itemChanged = item !== undefined &&
+      (before === undefined || before.runs !== item.runs || before.level !== item.level ||
+        before.list !== item.list || previous.markers.get(before) !== next.markers.get(item));
+    if (!same || headingChanged || itemChanged) changed.push(k);
   });
   return changed;
 }
 
-function sameItem(a: TextItem, b: TextItem): boolean {
-  if (a.runs !== b.runs) return false;
+function sameItem(a: RegionItem, b: RegionItem): boolean {
+  if ("separator" in a) return "separator" in b;
+  if ("separator" in b || a.runs !== b.runs) return false;
   if ("paragraph" in a) return "paragraph" in b && a.paragraph === b.paragraph;
-  return "heading" in b && a.heading === b.heading && a.level === b.level;
+  if ("heading" in a) return "heading" in b && a.heading === b.heading && a.level === b.level;
+  return "item" in b && a.item === b.item && a.level === b.level && a.list === b.list;
 }
 
 /**
@@ -177,28 +184,48 @@ function expectedShapes(
   for (let k = first; k <= last; k++) {
     if (k > first) {
       for (const item of plan.regions[k]) {
+        if ("separator" in item) {
+          expected.push(SEPARATOR_SHAPE);
+          continue;
+        }
         const units = toUnits(item.runs).map(unitKey);
         if (units.length === 0) continue;
         expected.push(
-          "heading" in item ? headingShape(item.level, [], units) : paragraphShape(units),
+          "heading" in item
+            ? headingShape(item.level, [], units)
+            : "item" in item
+            ? itemShape(item.list, item.level, units)
+            : paragraphShape(units),
         );
       }
     }
     if (k < 0 || k >= plan.anchors.length) continue;
     const id = plan.anchors[k];
     const heading = plan.headings.get(id);
+    const item = plan.items.get(id);
     expected.push(
-      heading === undefined ? anchorShape(id) : headingShape(
-        heading.level,
-        writer.headingMetadata(id, heading.runs, plan.keep.has(id)),
-        toUnits(heading.runs).map(unitKey),
-      ),
+      heading !== undefined
+        ? headingShape(
+          heading.level,
+          writer.headingMetadata(id, heading.runs, plan.keep.has(id)),
+          toUnits(heading.runs).map(unitKey),
+        )
+        : item !== undefined
+        ? itemShape(item.list, item.level, toUnits(item.runs).map(unitKey))
+        : anchorShape(id),
     );
   }
   return expected;
 }
 
 const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`;
+
+/** A list item as the writer sees it: list kind, level and units; the marker follows from them. */
+const itemShape = (list: ListKind, level: number, units: string[]) =>
+  `item:${list}:${level}:${JSON.stringify(units)}`;
+
+/** BR-25: a separator line the editor added reads back as this hidden block. */
+const SEPARATOR_SHAPE = "hidden://-";
 
 /** A heading as the writer sees it: level, metadata lines and units (BR-18, BR-29). */
 const headingShape = (level: number, metadata: readonly string[], units: string[]) =>
@@ -219,9 +246,11 @@ function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [numb
   const out: [number, number][] = [];
   const n = plan.anchors.length;
   const hidden = (k: number) => blocks[plan.anchors[k]].kind === "hidden";
+  // C-10: a list read from a nested item is not simple; the window starts at a level-1 item.
+  const nested = (k: number) => (plan.items.get(plan.anchors[k])?.level ?? 1) > 1;
   for (const k of changed) {
     let first = k - 1;
-    while (first >= 0 && hidden(first)) first--;
+    while (first >= 0 && (hidden(first) || nested(first))) first--;
     // A change before hidden blocks can change how the next shown block reads (the header).
     let last = k;
     while (last < n && hidden(last)) last++;
@@ -243,6 +272,13 @@ export function blockShape(b: Block, source: string): string {
   if (b.kind === "heading" && b.atx && b.content !== null) {
     const units = b.content.units.map((u) => unitKey(u.runs));
     return headingShape(b.level, metadataLines(source, b), units);
+  }
+  if (b.kind === "item") {
+    return itemShape(
+      b.list,
+      b.level,
+      b.content.units.map((u) => unitKey(u.runs)),
+    );
   }
   return shape(b, source);
 }

@@ -10,6 +10,7 @@ import { applyLink, type LinkContext, removeLink, startLink } from "../src/link.
 import type { MessageId } from "../src/messages.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "../src/styles.ts";
 import { Session } from "../src/session.ts";
+import { type ControlId, runControl } from "../src/toolbar.ts";
 import { FakeStore } from "./fake-store.ts";
 
 /** A writer at the editor: what the browser would do, through the editor's plugins. */
@@ -144,6 +145,8 @@ export async function openedInEditor(source: string) {
       dispatch(removeLink(state));
       dialog = null;
     },
+    /** A toolbar control, as main.ts runs it. */
+    control: (id: ControlId) => runControl(id, state, dispatch),
     /** The style menu (REQ-055): what it offers, and the writer's choice. */
     menu: () => styleMenu(state),
     chooseStyle: (choice: StyleChoice) => {

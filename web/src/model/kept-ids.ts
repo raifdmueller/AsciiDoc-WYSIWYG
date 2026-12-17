@@ -77,7 +77,7 @@ export class KeptIds {
     const numbering = new Numbering(this.claims);
     const keep = new Set<number>();
     for (const item of sequence) {
-      if ("paragraph" in item) continue;
+      if (!("fixed" in item) && !("heading" in item)) continue;
       if ("fixed" in item) {
         const entry = this.entries[item.fixed];
         if (entry === null) continue;

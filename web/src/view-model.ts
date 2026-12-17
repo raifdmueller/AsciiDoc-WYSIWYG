@@ -3,7 +3,7 @@
  * Every block has a place, hidden ones too, so that the editor document is the final sequence
  * (ADR-007). `id` is the block's id in the document that was read.
  */
-import type { Block } from "./model/document.ts";
+import type { Block, ListKind } from "./model/document.ts";
 import { editableHeadings, type HeadingStyle } from "./model/headings.ts";
 import type { Run } from "./model/inline.ts";
 
@@ -24,8 +24,18 @@ export type ViewBlock =
     style?: HeadingStyle;
   }
   | { type: "paragraph"; id: number; runs: readonly Run[] }
+  /** A list item (UC-05) of a simple list (C-10). */
+  | {
+    type: "item";
+    id: number;
+    list: ListKind;
+    level: number;
+    runs: readonly Run[];
+    attached?: boolean;
+  }
   | { type: "readonly"; id: number; source: string; attached?: boolean }
-  | { type: "hidden"; id: number };
+  /** `separator`: the list separator line `//-` (BR-25). */
+  | { type: "hidden"; id: number; separator?: boolean };
 
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
   const headings = editableHeadings(source, blocks);
@@ -36,7 +46,18 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
       : {};
     switch (b.kind) {
       case "hidden":
-        return { type: "hidden", id };
+        return source.slice(b.range.start, b.range.end).trimEnd() === "//-"
+          ? { type: "hidden", id, separator: true }
+          : { type: "hidden", id };
+      case "item":
+        return {
+          type: "item",
+          id,
+          list: b.list,
+          level: b.level,
+          runs: b.content.runs,
+          ...attached,
+        };
       case "header":
         return b.title === null
           ? { type: "hidden", id }

@@ -146,6 +146,46 @@ main {
   font-size: 0.875rem;
 }
 
+/*
+ * UC-05: list items are flat blocks (editor-view.ts). Markers and indentation follow their list
+ * kind and level; numbers count within a list, which any other block ends, as in Asciidoctor:
+ * arabic, then lower alpha, lower roman, upper alpha and upper roman.
+ */
+.editor .item {
+  position: relative;
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+.editor .item[data-level="1"] { margin-left: 1.5rem; }
+.editor .item[data-level="2"] { margin-left: 3rem; }
+.editor .item[data-level="3"] { margin-left: 4.5rem; }
+.editor .item[data-level="4"] { margin-left: 6rem; }
+.editor .item[data-level="5"] { margin-left: 7.5rem; }
+.editor .item::before {
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  color: #59636e;
+}
+.editor .item[data-list="bulleted"]::before { content: "•"; }
+.editor .item[data-list="bulleted"][data-level="2"]::before { content: "◦"; }
+.editor .item[data-list="bulleted"][data-level="3"]::before { content: "▪"; }
+.editor .item[data-list="bulleted"][data-level="4"]::before,
+.editor .item[data-list="bulleted"][data-level="5"]::before { content: "–"; }
+.editor :not(.item[data-list="numbered"]) + .item[data-list="numbered"],
+.editor .ProseMirror > .item[data-list="numbered"]:first-child {
+  counter-reset: l1 l2 l3 l4 l5;
+}
+.editor .item[data-list="numbered"][data-level="1"] { counter-increment: l1; counter-reset: l2 l3 l4 l5; }
+.editor .item[data-list="numbered"][data-level="2"] { counter-increment: l2; counter-reset: l3 l4 l5; }
+.editor .item[data-list="numbered"][data-level="3"] { counter-increment: l3; counter-reset: l4 l5; }
+.editor .item[data-list="numbered"][data-level="4"] { counter-increment: l4; counter-reset: l5; }
+.editor .item[data-list="numbered"][data-level="5"] { counter-increment: l5; }
+.editor .item[data-list="numbered"][data-level="1"]::before { content: counter(l1) "."; }
+.editor .item[data-list="numbered"][data-level="2"]::before { content: counter(l2, lower-alpha) "."; }
+.editor .item[data-list="numbered"][data-level="3"]::before { content: counter(l3, lower-roman) "."; }
+.editor .item[data-list="numbered"][data-level="4"]::before { content: counter(l4, upper-alpha) "."; }
+.editor .item[data-list="numbered"][data-level="5"]::before { content: counter(l5, upper-roman) "."; }
+
 /* REQ-053: an empty paragraph says that it is not saved. */
 .editor .editable.empty::before {
   content: attr(data-placeholder);

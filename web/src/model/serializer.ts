@@ -8,7 +8,15 @@
  */
 import { needsLineGuard } from "./block-syntax.ts";
 import { writeUnit } from "./canonical-writer.ts";
-import type { Block, FinalSequence, SequenceItem, TextItem } from "./document.ts";
+import type {
+  Block,
+  FinalSequence,
+  ListItem,
+  ListKind,
+  RegionItem,
+  SequenceItem,
+  TextItem,
+} from "./document.ts";
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { type Inline, type Run, toUnits, type Unit, unitKey } from "./inline.ts";
 import { editableHeadings, type HeadingInfo, marker } from "./headings.ts";
@@ -40,20 +48,26 @@ type ParagraphItem = Extract<SequenceItem, { paragraph: number | null }>;
 export type HeadingItem = Extract<SequenceItem, { heading: number | null }>;
 type EditableParagraph = Extract<Block, { kind: "paragraph" }> & { content: Inline };
 type EditableHeading = Extract<Block, { kind: "heading" }> & { content: Inline };
-/** A paragraph or a heading of the base that the writer may rewrite. */
-type TextBlock = EditableParagraph | EditableHeading;
+type EditableItem = Extract<Block, { kind: "item" }>;
+/** A paragraph, a heading or a list item of the base that the writer may rewrite. */
+type TextBlock = EditableParagraph | EditableHeading | EditableItem;
+/** BR-25: the list separator line. */
+const SEPARATOR = "//-";
 
 /**
- * SUC-07: the anchors of a final sequence (base block ids, in source order) and the paragraphs and
- * headings of the regions between them: region k lies before anchor k; the last region follows the
- * last anchor. An editable heading that stays at its place is an anchor even if the writer changed
- * it; `headings` holds what the editor shows for each such anchor, `keep` the heading anchors that
- * get an anchor line because their ID would change otherwise (BR-29).
+ * SUC-07: the anchors of a final sequence (base block ids, in source order) and the items of the
+ * regions between them: region k lies before anchor k; the last region follows the last anchor. An
+ * editable heading or list item that stays at its place is an anchor even if the writer changed it;
+ * `headings` and `items` hold what the editor shows for each such anchor, `keep` the heading anchors
+ * that get an anchor line because their ID would change otherwise (BR-29). `markers` holds the
+ * marker every list item of the sequence is written with (BR-25).
  */
 export interface Plan {
   anchors: number[];
-  regions: TextItem[][];
+  regions: RegionItem[][];
   headings: Map<number, HeadingItem>;
+  items: Map<number, ListItem>;
+  markers: Map<ListItem, string>;
   keep: ReadonlySet<number>;
 }
 
@@ -72,9 +86,17 @@ export class SourceWriter {
     number,
     { item: HeadingItem; keep: boolean; lines: Line[] | null }
   >();
+  private readonly itemCache = new Map<
+    number,
+    { runs: readonly Run[]; marker: string; lines: Line[] | null }
+  >();
   private readonly headings: Map<number, HeadingInfo>;
   private readonly ids: KeptIds;
   private readonly fixedCount: number;
+  /** BR-25: per base list item, the level-1 marker of its list and whether the list is spaced. */
+  private readonly lists = new Map<number, { first: string; spaced: boolean | null }>();
+  /** BR-25: the list separator lines `//-` of the base. */
+  private readonly separators = new Set<number>();
 
   constructor(private readonly source: string, private readonly blocks: readonly Block[]) {
     this.bom = source.startsWith(BOM) ? BOM : "";
@@ -83,7 +105,32 @@ export class SourceWriter {
     this.eol = this.lines.find((l) => l.eol !== "")?.eol ?? "\n";
     this.ids = new KeptIds(source, blocks);
     this.headings = editableHeadings(source, blocks, this.ids.loaded);
-    this.fixedCount = blocks.filter((_, id) => !this.isEditable(id) && !this.isHeading(id)).length;
+    blocks.forEach((b, id) => {
+      if (b.kind === "hidden" && source.slice(b.range.start, b.range.end).trimEnd() === SEPARATOR) {
+        this.separators.add(id);
+      }
+    });
+    this.fixedCount =
+      blocks.filter((_, id) =>
+        !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) && !this.isSeparator(id)
+      ).length;
+    this.readLists();
+  }
+
+  /** BR-25, REQ-064: consecutive item blocks form one list (C-10). */
+  private readLists(): void {
+    for (let start = 0; start < this.blocks.length; start++) {
+      if (!this.isItem(start) || this.isItem(start - 1)) continue;
+      let end = start;
+      while (this.isItem(end + 1)) end++;
+      let spaced: boolean | null = null;
+      for (let id = start; id < end; id++) {
+        const gap = this.blocks[id + 1].range.startLine - this.blocks[id].range.endLine > 1;
+        spaced = (spaced ?? false) || gap;
+      }
+      const first = (this.blocks[start] as EditableItem).marker.trimEnd();
+      for (let id = start; id <= end; id++) this.lists.set(id, { first, spaced });
+    }
   }
 
   get lineCount(): number {
@@ -99,6 +146,9 @@ export class SourceWriter {
       if (this.isHeading(id)) {
         const h = b as EditableHeading;
         return { heading: id, level: h.level, runs: h.content.runs };
+      }
+      if (b.kind === "item") {
+        return { item: id, list: b.list, level: b.level, runs: b.content.runs };
       }
       return { fixed: id };
     });
@@ -130,8 +180,9 @@ export class SourceWriter {
 
   /**
    * Anchors and regions of a sequence; null if the sequence drops, repeats or reorders a fixed block
-   * (BR-17). A paragraph is an anchor if it is unchanged and its id lies between
-   * the anchors around it; of two paragraphs with the same id, at most one qualifies.
+   * (BR-17); only a list separator may be dropped (BR-25). A paragraph is an anchor if it is
+   * unchanged and its id lies between the anchors around it; of two paragraphs with the same id, at
+   * most one qualifies. A heading or a list item at its place is an anchor unless it is empty.
    */
   plan(sequence: FinalSequence): Plan | null {
     const nextFixed: number[] = new Array(sequence.length + 1);
@@ -141,8 +192,9 @@ export class SourceWriter {
       nextFixed[i] = "fixed" in item ? item.fixed : nextFixed[i + 1];
     }
     const anchors: number[] = [];
-    const regions: TextItem[][] = [[]];
+    const regions: RegionItem[][] = [[]];
     const headings = new Map<number, HeadingItem>();
+    const items = new Map<number, ListItem>();
     let last = -1;
     let fixed = 0;
     for (let i = 0; i < sequence.length; i++) {
@@ -151,24 +203,31 @@ export class SourceWriter {
       if ("fixed" in item) {
         id = item.fixed;
         if (
-          this.isEditable(id) || this.isHeading(id) || id <= last || id >= this.blocks.length
+          this.isEditable(id) || this.isHeading(id) || this.isItem(id) || id <= last ||
+          id >= this.blocks.length
         ) {
           return null;
         }
-        fixed++;
+        if (!this.isSeparator(id)) fixed++;
+      } else if ("separator" in item) {
+        regions[regions.length - 1].push(item);
+        continue;
       } else {
-        const hint = "paragraph" in item ? item.paragraph : item.heading;
+        const hint = hintOf(item);
         const inPlace = hint !== null && hint > last && hint < nextFixed[i + 1];
         const anchor = inPlace &&
           ("paragraph" in item
             ? this.isEditable(hint) && this.isUnchanged(hint, item.runs)
-            : this.isHeading(hint) && hasUnits(item.runs));
+            : "heading" in item
+            ? this.isHeading(hint) && hasUnits(item.runs)
+            : this.isItem(hint) && hasUnits(item.runs));
         if (!anchor) {
           regions[regions.length - 1].push(item);
           continue;
         }
         id = hint;
         if ("heading" in item) headings.set(id, item);
+        if ("item" in item) items.set(id, item);
       }
       last = id;
       anchors.push(last);
@@ -176,7 +235,49 @@ export class SourceWriter {
     }
     if (fixed !== this.fixedCount) return null;
     const keep = this.ids.check(sequence, headings);
-    return keep === null ? null : { anchors, regions, headings, keep };
+    if (keep === null) return null;
+    return { anchors, regions, headings, items, markers: this.markers(sequence), keep };
+  }
+
+  /**
+   * BR-25: the marker of every list item. A list is a run of items of one kind; empty blocks do not
+   * end it, as they are not written. A kept item keeps its marker bytes; any other gets `*` or `.`
+   * repeated level times, except that a bulleted list whose base list starts with `-` keeps `-` at
+   * level 1: the base list of its first item that was a bulleted item.
+   */
+  private markers(sequence: FinalSequence): Map<ListItem, string> {
+    const markers = new Map<ListItem, string>();
+    let run: ListItem[] = [];
+    const flush = () => {
+      const from = run.find((it) =>
+        it.list === "bulleted" && this.baseItem(it)?.list === "bulleted"
+      );
+      const first = from === undefined ? "*" : this.lists.get(from.item!)!.first;
+      for (const it of run) {
+        const symbol = it.list === "numbered"
+          ? ".".repeat(it.level)
+          : it.level === 1
+          ? first
+          : "*".repeat(it.level);
+        const base = this.baseItem(it);
+        const kept = base !== null && base.list === it.list && base.level === it.level &&
+          base.marker.trimEnd() === symbol;
+        markers.set(it, kept ? base.marker : `${symbol} `);
+      }
+      run = [];
+    };
+    for (const it of sequence) {
+      if ("runs" in it && !hasUnits(it.runs)) continue;
+      if (!("item" in it) || (run.length > 0 && run[0].list !== it.list)) flush();
+      if ("item" in it) run.push(it);
+    }
+    flush();
+    return markers;
+  }
+
+  /** The base item a list item came from, if it was one. */
+  private baseItem(it: ListItem): EditableItem | null {
+    return it.item !== null && this.isItem(it.item) ? this.blocks[it.item] as EditableItem : null;
   }
 
   /**
@@ -207,8 +308,11 @@ export class SourceWriter {
       if (k < plan.anchors.length) {
         const id = plan.anchors[k];
         const heading = plan.headings.get(id);
-        if (heading !== undefined) {
-          const lines = this.headingLines(id, heading, plan.keep.has(id));
+        const item = plan.items.get(id);
+        if (heading !== undefined || item !== undefined) {
+          const lines = heading !== undefined
+            ? this.headingLines(id, heading, plan.keep.has(id))
+            : this.itemLines(id, item!.runs, plan.markers.get(item!)!);
           if (lines === null) return null;
           push(lines);
         } else {
@@ -234,6 +338,14 @@ export class SourceWriter {
     if (items.length === 0 && old.length === 0) return this.lines.slice(from, to + 1);
     // BR-18: a heading with metadata keeps its place; its metadata would lose its block.
     if (old.some((id) => (this.headings.get(id)?.metadata.length ?? 0) > 0)) return null;
+    const touching = from > to;
+    if (
+      old.some((id) => this.isItem(id) || this.isSeparator(id)) ||
+      items.some((it) => "item" in it || "separator" in it) ||
+      touching && (plan.items.has(before) || plan.items.has(after))
+    ) {
+      return new ListRegionWriter(this, plan, from, to, before, after, old, items).write();
+    }
     const atEnd = after === this.blocks.length;
     const paragraphs = items.every((it, i) =>
       "paragraph" in it && it.paragraph === old[i] && this.isEditable(old[i])
@@ -241,8 +353,9 @@ export class SourceWriter {
     if (items.length === old.length && paragraphs) {
       return this.paragraphByParagraph(from, to, items as ParagraphItem[], atEnd);
     }
-    const blockwise = items.some((it) => "heading" in it) || old.some((id) => this.isHeading(id));
-    return new RegionWriter(this, from, to, old, items, before !== -1, !atEnd, blockwise).write();
+    const texts = items as TextItem[];
+    const blockwise = texts.some((it) => "heading" in it) || old.some((id) => this.isHeading(id));
+    return new RegionWriter(this, from, to, old, texts, before !== -1, !atEnd, blockwise).write();
   }
 
   /**
@@ -277,6 +390,37 @@ export class SourceWriter {
     }
     this.headingCache.set(id, { item, keep, lines });
     return lines;
+  }
+
+  /**
+   * A list item (BR-25, BR-19): its marker, then its text, rewritten with the word aligner if it
+   * changed; continuation lines keep their place. Null if a unit cannot be written.
+   */
+  itemLines(id: number, runs: readonly Run[], marker: string): Line[] | null {
+    const cached = this.itemCache.get(id);
+    if (cached?.runs === runs && cached.marker === marker) return cached.lines;
+    const b = this.blocks[id] as EditableItem;
+    const base = this.lines.slice(b.range.startLine, b.range.endLine + 1);
+    let lines: Line[] | null = base;
+    const same = this.isUnchanged(id, runs);
+    if (!same || marker !== b.marker) {
+      const text = [
+        { text: base[0].text.slice(b.marker.length), eol: base[0].eol },
+        ...base.slice(1),
+      ];
+      const rewritten = same ? text : rewriteParagraph(text, b.content, runs, undefined);
+      lines = rewritten === null || rewritten.length === 0 ? null : [
+        { text: marker + withoutGuard(rewritten[0].text), eol: rewritten[0].eol },
+        ...rewritten.slice(1),
+      ];
+    }
+    this.itemCache.set(id, { runs, marker, lines });
+    return lines;
+  }
+
+  /** REQ-064: whether the base list of an item has blank lines between its items; null if unknown. */
+  spacing(id: number | null): boolean | null {
+    return id === null ? null : this.lists.get(id)?.spaced ?? null;
   }
 
   /** BR-29: the anchor line of the loaded ID, unless the heading needs none. */
@@ -333,6 +477,14 @@ export class SourceWriter {
     return this.lines[l];
   }
 
+  baseLines(from: number, to: number): Line[] {
+    return this.lines.slice(from, to + 1);
+  }
+
+  get blockCount(): number {
+    return this.blocks.length;
+  }
+
   baseBlock(id: number): TextBlock {
     return this.blocks[id] as TextBlock;
   }
@@ -352,6 +504,16 @@ export class SourceWriter {
     return this.headings.has(id);
   }
 
+  /** A list item of the base (C-10). */
+  isItem(id: number): boolean {
+    return this.blocks[id]?.kind === "item";
+  }
+
+  /** A list separator line `//-` of the base (BR-25). */
+  isSeparator(id: number): boolean {
+    return this.separators.has(id);
+  }
+
   private isUnchanged(id: number, runs: readonly Run[]): boolean {
     const cached = this.unchanged.get(id);
     if (cached?.runs === runs) return cached.same;
@@ -359,6 +521,10 @@ export class SourceWriter {
     this.unchanged.set(id, { runs, same });
     return same;
   }
+}
+
+function hintOf(item: TextItem): number | null {
+  return "paragraph" in item ? item.paragraph : "heading" in item ? item.heading : item.item;
 }
 
 /** Whether `runs` hold a unit: `toUnits(runs).length > 0`, without building the units (REQ-082). */
@@ -554,6 +720,132 @@ class RegionWriter {
       }
     }
   }
+}
+
+/** A block of a list region, or an anchor next to it: its list kind if it is an item. */
+interface Piece {
+  list: ListKind | null;
+  hint: number | null;
+  lines: Line[];
+}
+
+/**
+ * BR-25, REQ-064, REQ-066: a region with list items or separators, or one between touching blocks
+ * of which one is an item. Each block is written on its own: a kept item or paragraph with the word
+ * aligner, anything else canonically. Two items of one list stand apart by a blank line only if the
+ * list is spaced; any other two blocks by one blank line, the region's own where it has one.
+ */
+class ListRegionWriter {
+  private readonly base: Line[];
+  private readonly eol: string;
+
+  constructor(
+    private readonly w: SourceWriter,
+    private readonly plan: Plan,
+    from: number,
+    to: number,
+    private readonly before: number,
+    private readonly after: number,
+    private readonly old: number[],
+    private readonly items: RegionItem[],
+  ) {
+    this.base = w.baseLines(from, to);
+    this.eol = w.lineEnd;
+  }
+
+  write(): Line[] | null {
+    const pieces: Piece[] = [];
+    for (const it of this.items) {
+      const piece = this.piece(it);
+      if (piece === null) return null;
+      if (piece !== undefined) pieces.push(piece);
+    }
+    const atStart = this.before === -1;
+    const atEnd = this.after === this.w.blockCount;
+    const first = this.leadingBlanks();
+    const last = this.trailingBlanks();
+    const anchor = (id: number): Piece => ({
+      list: this.plan.items.get(id)?.list ?? null,
+      hint: id,
+      lines: [],
+    });
+    if (pieces.length === 0) {
+      return atStart || atEnd ? [] : this.gap(anchor(this.before), anchor(this.after), last);
+    }
+    // BR-17: two blocks that touch may be one structure for Asciidoctor, unless one is an item.
+    if (this.base.length === 0 && !atStart && !atEnd) {
+      if (!this.plan.items.has(this.before) && !this.plan.items.has(this.after)) return null;
+    }
+    const out: Line[] = [];
+    if (atStart) out.push(...first);
+    else out.push(...this.gap(anchor(this.before), pieces[0], first));
+    pieces.forEach((p, i) => {
+      if (i > 0) out.push(...this.gap(pieces[i - 1], p, []));
+      out.push(...p.lines);
+    });
+    if (atEnd) out.push(...(this.base.length > first.length ? last : []));
+    else out.push(...this.gap(pieces[pieces.length - 1], anchor(this.after), last));
+    return out;
+  }
+
+  /** The written block of an item; undefined for an empty one (BR-18), null if it cannot be written. */
+  private piece(it: RegionItem): Piece | null | undefined {
+    if ("separator" in it) {
+      return { list: null, hint: null, lines: [{ text: SEPARATOR, eol: this.eol }] };
+    }
+    if (!hasUnits(it.runs)) return undefined;
+    const hint = hintOf(it);
+    const kept = hint !== null && this.old.includes(hint);
+    let lines: Line[] | null;
+    if ("item" in it) {
+      const marker = this.plan.markers.get(it)!;
+      lines = kept && this.w.isItem(hint)
+        ? this.w.itemLines(hint, it.runs, marker)
+        : writeItem(marker, it.runs, this.eol);
+      return lines === null ? null : { list: it.list, hint, lines };
+    }
+    lines = "heading" in it
+      ? writeHeading(it.level, it.runs, this.eol)
+      : kept && this.w.isEditable(hint)
+      ? this.w.rewrite(hint, it.runs)
+      : writeFresh(it.runs, this.eol);
+    return lines === null ? null : { list: null, hint, lines };
+  }
+
+  private gap(a: Piece, b: Piece, blanks: Line[]): Line[] {
+    if (a.list !== null && a.list === b.list) {
+      // A list without a known spacing is compact, unless it joins two lists of the base: then the
+      // blank line between them stays (REQ-066).
+      const joined = a.hint !== null && b.hint !== null && this.w.isItem(a.hint) &&
+        this.w.isItem(b.hint) && this.base.some((l) => l.text.trim() === "");
+      const spaced = this.w.spacing(a.hint) ?? this.w.spacing(b.hint) ?? joined;
+      return spaced ? [{ text: "", eol: this.eol }] : [];
+    }
+    return blanks.length > 0 ? blanks : [{ text: "", eol: this.eol }];
+  }
+
+  private leadingBlanks(): Line[] {
+    let n = 0;
+    while (n < this.base.length && this.base[n].text.trim() === "") n++;
+    return this.base.slice(0, n);
+  }
+
+  private trailingBlanks(): Line[] {
+    let n = this.base.length;
+    while (n > 0 && this.base[n - 1].text.trim() === "") n--;
+    return this.base.slice(n);
+  }
+}
+
+/** A new list item (BR-25): its marker and its units, written canonically, on one line. */
+function writeItem(marker: string, runs: readonly Run[], eol: string): Line[] | null {
+  const parts: string[] = [];
+  for (const unit of toUnits(runs)) {
+    const written = writeUnit(unit);
+    if (written === null) return null;
+    parts.push(written);
+  }
+  return [{ text: marker + parts.join(" "), eol }];
 }
 
 /** A new paragraph: all its units written canonically on one line. */

@@ -18,6 +18,14 @@ import {
   TextSelection,
 } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
+import {
+  backspaceAtItemStart,
+  enterInEmptyItem,
+  indentItem,
+  isSeparator,
+  listRules,
+  outdentItem,
+} from "./lists.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
@@ -40,8 +48,12 @@ export interface EditingOptions {
 }
 
 export function editingPlugins(opts: EditingOptions): Plugin[] {
-  const enter = chainCommands(refuseOutside(opts.onHint), splitParagraph);
-  const backward = chainCommands(deleteAtom("backward"), joinParagraphs("backward"));
+  const enter = chainCommands(refuseOutside(opts.onHint), enterInEmptyItem, splitParagraph);
+  const backward = chainCommands(
+    deleteAtom("backward"),
+    backspaceAtItemStart,
+    joinParagraphs("backward"),
+  );
   const forward = chainCommands(deleteAtom("forward"), joinParagraphs("forward"));
   const nothing: Command = () => true;
   return [
@@ -56,6 +68,9 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
       "Shift-Backspace": backward,
       "Delete": forward,
       "Mod-Delete": forward,
+      // REQ-065: in a list item; elsewhere the browser keeps the keys.
+      "Tab": indentItem,
+      "Shift-Tab": outdentItem,
       // REQ-058, REQ-088: formatting; the browser's own formatting would bypass the model.
       "Mod-b": toggleFormat("strong"),
       "Mod-i": toggleFormat("emphasis"),
@@ -75,6 +90,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     gapCursor(),
     gapRules(),
     uniqueKeys(opts.nextKey),
+    listRules(),
     transactionGuard(opts.onHint),
     inputOutsideParagraphs(opts.onHint),
     linkTextInput(opts.onHint),
@@ -85,9 +101,9 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
 
 const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
 const isHeading = (node: PMNode | null | undefined) => node?.type.name === "heading";
-/** A block with text the writer edits: a paragraph or an editable heading. */
+/** A block with text the writer edits: a paragraph, an editable heading or a list item. */
 export const isText = (node: PMNode | null | undefined) =>
-  node?.type.name === "paragraph" || node?.type.name === "heading";
+  node?.type.name === "paragraph" || node?.type.name === "heading" || node?.type.name === "item";
 
 /**
  * REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable and not
@@ -211,7 +227,7 @@ export interface Span {
   afterEnd: number;
 }
 
-function changedSpan(before: PMNode, after: PMNode): Span {
+export function changedSpan(before: PMNode, after: PMNode): Span {
   const n = Math.min(before.childCount, after.childCount);
   let start = 0;
   while (start < n && before.child(start) === after.child(start)) start++;
@@ -284,16 +300,20 @@ export function breaksSectionSequence(
   return [...sectionBreaks(after, span.start, span.afterEnd)].some((b) => !old.has(b));
 }
 
-/** The blocks other than paragraphs and editable headings are the same, in the same order. */
+/**
+ * The blocks other than paragraphs, editable headings, list items and list separators are the same,
+ * in the same order. Separators come and go with the lists around them (BR-25).
+ */
 export function fixedBlocksKept(before: PMNode, after: PMNode): boolean {
+  const free = (node: PMNode) => isText(node) || isSeparator(node);
   let j = 0;
   const nextFixed = () => {
-    while (j < after.childCount && isText(after.child(j))) j++;
+    while (j < after.childCount && free(after.child(j))) j++;
     return j < after.childCount ? after.child(j++) : null;
   };
   for (let i = 0; i < before.childCount; i++) {
     const a = before.child(i);
-    if (isText(a)) continue;
+    if (free(a)) continue;
     const b = nextFixed();
     if (b === null || (a !== b && !a.eq(b))) return false;
   }
@@ -310,16 +330,22 @@ export function refuseOutside(onHint: HintSink): Command {
 }
 
 /**
- * REQ-048, BR-16: Enter splits the paragraph or heading at the cursor and drops the whitespace at
- * the cut; at its end the new part is an empty paragraph. The part after the cut of a heading is a
- * paragraph. At the start of a non-empty block, an empty paragraph goes before it instead.
+ * REQ-048, REQ-064, BR-16: Enter splits the paragraph, heading or list item at the cursor and drops
+ * the whitespace at the cut; at its end the new part is an empty block. The part after the cut of a
+ * heading is a paragraph; that of an item an item at the same level. At the start of a non-empty
+ * block, an empty paragraph, or an empty item for an item, goes before it instead.
  */
 export const splitParagraph: Command = (state, dispatch) => {
   const sel = state.selection;
   if (!(sel instanceof TextSelection)) return true;
   const { $from } = sel;
   if (sel.empty && $from.parentOffset === 0 && $from.parent.content.size > 0) {
-    dispatch?.(state.tr.insert($from.before(), state.schema.nodes.paragraph.create()));
+    const { item, paragraph } = state.schema.nodes;
+    const parent = $from.parent;
+    const node = parent.type === item
+      ? item.create({ list: parent.attrs.list, level: parent.attrs.level })
+      : paragraph.create();
+    dispatch?.(state.tr.insert($from.before(), node));
     return true;
   }
   if (!dispatch) return true;
@@ -475,7 +501,8 @@ export function uniqueKeys(firstFree: number): Plugin {
       let pos = 0;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        if (isText(node) && (id === null || seen.has(id))) {
+        const own = isText(node) || node.attrs.separator === "added";
+        if (own && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);
         } else if (id !== null) seen.add(id);
         pos += node.nodeSize;

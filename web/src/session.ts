@@ -115,18 +115,29 @@ function inBlockIds(shown: FinalSequence, origins: ReadonlyMap<number, number>):
     if ("heading" in item) {
       return { heading: origin(item.heading), level: item.level, runs: item.runs };
     }
+    if ("item" in item) {
+      return { item: origin(item.item), list: item.list, level: item.level, runs: item.runs };
+    }
+    // BR-25: a separator the editor added is a hidden block of the base once it is saved.
+    if ("separator" in item) {
+      const id = origin(item.separator);
+      return id === null ? { separator: null } : { fixed: id };
+    }
     return { paragraph: origin(item.paragraph), runs: item.runs };
   });
 }
 
 /** The editor key of an item. */
 function keyOf(item: FinalSequence[number]): number | null {
-  return "fixed" in item ? item.fixed : "heading" in item ? item.heading : item.paragraph;
+  if ("fixed" in item) return item.fixed;
+  if ("separator" in item) return item.separator;
+  return "heading" in item ? item.heading : "item" in item ? item.item : item.paragraph;
 }
 
 /**
  * BR-28: after a save, the key of every written block names its block in the saved source. The
- * written blocks are the shown ones without the empty paragraphs, in order (SUC-07 checked this).
+ * written blocks are the shown ones without the empty paragraphs, headings and items, in order
+ * (SUC-07 checked this).
  */
 function savedOrigins(shown: FinalSequence): Map<number, number> {
   const origins = new Map<number, number>();

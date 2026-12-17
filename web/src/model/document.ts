@@ -65,13 +65,19 @@ export interface Reader {
 
 /**
  * ADR-007, SUC-07: what the editor shows, in order. A fixed item is a read-only or hidden block of
- * the base; a paragraph or a heading carries the id of the block it came from (a hint, or null) and
- * its runs; a heading also its level (1 is `==`).
+ * the base; a paragraph, a heading or a list item carries the id of the block it came from (a hint,
+ * or null) and its runs; a heading also its level (1 is `==`), a list item its list kind and level
+ * (1 is the outermost). A separator is a list separator line `//-` that the editor added (BR-25).
  */
 export type SequenceItem =
   | { fixed: number }
   | { paragraph: number | null; runs: readonly Run[] }
-  | { heading: number | null; level: number; runs: readonly Run[] };
-/** An item the writer may change: a paragraph or a heading. */
-export type TextItem = Exclude<SequenceItem, { fixed: number }>;
+  | { heading: number | null; level: number; runs: readonly Run[] }
+  | { item: number | null; list: ListKind; level: number; runs: readonly Run[] }
+  | { separator: number | null };
+/** An item the writer may change: a paragraph, a heading or a list item. */
+export type TextItem = Exclude<SequenceItem, { fixed: number } | { separator: number | null }>;
+/** What lies between two anchors: text items and the separators the editor added. */
+export type RegionItem = Exclude<SequenceItem, { fixed: number }>;
+export type ListItem = Extract<SequenceItem, { item: number | null }>;
 export type FinalSequence = readonly SequenceItem[];

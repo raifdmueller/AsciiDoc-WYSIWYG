@@ -88,14 +88,14 @@ Deno.test("format-text.feature: Controls are disabled in read-only parts (state)
   const inText = toolbarState(e.state, false);
   e.at(1, readonlyAt + 2);
   const across = toolbarState(e.state, false);
-  for (const id of ["style", "bold", "italic", "monospace", "link"] as const) {
+  for (
+    const id of ["style", "bold", "italic", "monospace", "link", "bulleted", "numbered"] as const
+  ) {
     assert(inText[id].enabled, id);
     assertEquals(across[id].enabled, false, id);
   }
-  // Their stories make these work: until then they are disabled everywhere.
-  for (const id of ["bulleted", "numbered", "open"] as const) {
-    assertEquals(inText[id].enabled, false, id);
-  }
+  // Story #34 makes Open work: until then it is disabled everywhere.
+  assertEquals(inText.open.enabled, false);
 });
 
 Deno.test("REQ-077: while the text is read-only, every control is disabled", () => {

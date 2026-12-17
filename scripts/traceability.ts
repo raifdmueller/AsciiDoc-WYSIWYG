@@ -33,22 +33,6 @@ const PENDING: Record<string, string> = Object.fromEntries([
   ...waitFor("#33", "round-trip-r1.feature", [
     "Random heading, list kind and hidden-block edits stay local and correct",
   ]),
-  ...waitFor("#33", "edit-list.feature", [
-    "Enter adds an item and keeps the list's markers",
-    "Tab indents an item by one level",
-    "Tab cannot skip a level",
-    "Enter in an empty top-level item ends the list",
-    "A paragraph becomes a numbered list, kept apart from the bulleted list",
-    "Bulleted list on an item turns it into a paragraph",
-    "Backspace at the start of a nested item outdents it",
-    "Neighbouring lists of the same kind are joined",
-    "Shift+Tab at level 1 moves the nested items into a list after the paragraph",
-    "Numbered list on one item splits the list",
-    "Lists that become the same kind are joined and lose their separator",
-    "Lists separated by a comment stay apart",
-    "Delete at the end of the last item joins the next paragraph into it",
-    "Lists outside the simple subset stay read-only",
-  ]),
   ...waitFor("#34", "open-from-tree.feature", [
     "The tree opens with folders collapsed",
     "Filtering by name opens the matching folders",
