@@ -11,6 +11,7 @@ import type {
 import { readsBackWhole } from "../src/model/self-check.ts";
 import { SourceWriter } from "../src/model/serializer.ts";
 import { disagreements } from "./oracle.ts";
+import { textRuns } from "./runs.ts";
 import { editorSequence } from "../src/editor-view.ts";
 import { openedInEditor } from "./editor-harness.ts";
 
@@ -131,4 +132,95 @@ Deno.test("REQ-096: two neighbouring boxes do not merge by losing the fences bet
   const s = base(source);
   const fences = s.flatMap((it, i) => isFence(it) ? [i] : []);
   assertEquals(write(source, s.filter((_, i) => i !== fences[1] && i !== fences[2])), null);
+});
+
+const fence = (side: "open" | "close", box: BoxKind, label: AdmonitionLabel | null = null) =>
+  ({ fence: null, side, box, label }) as SequenceItem;
+
+/** The base sequence with a new box of `box` around the items from `from` to `to` (indices). */
+function wrapped(
+  source: string,
+  from: number,
+  to: number,
+  box: BoxKind,
+  label: AdmonitionLabel | null = null,
+) {
+  const s = base(source);
+  s.splice(to + 1, 0, fence("close", box, label));
+  s.splice(from, 0, fence("open", box, label));
+  return s;
+}
+
+/** The base sequence without the `n`th box's fences. */
+function unwrapped(source: string, n: number) {
+  const s = base(source);
+  const open = s.flatMap((it, i) => isFence(it) && it.side === "open" ? [i] : [])[n];
+  let depth = 0;
+  let close = open;
+  for (let i = open; i < s.length; i++) {
+    const it = s[i];
+    if (!isFence(it)) continue;
+    depth += it.side === "open" ? 1 : -1;
+    if (depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  return s.filter((_, i) => i !== open && i !== close);
+}
+
+Deno.test("edit-box.feature: Insert a note around a paragraph", () => {
+  const source = "Intro.\n\nMore.\n";
+  assertEquals(
+    write(source, wrapped(source, 0, 0, "admonition", "TIP")),
+    "[TIP]\n====\nIntro.\n====\n\nMore.\n",
+  );
+  assertEquals(write(source, wrapped(source, 1, 1, "sidebar")), "Intro.\n\n****\nMore.\n****\n");
+});
+
+Deno.test("REQ-094: a new box holds several neighbouring blocks, edited ones included", () => {
+  const source = "Intro.\n\nOne.\n\n* a\n* b\n\nEnd.\n";
+  const s = wrapped(source, 1, 3, "example");
+  s[2] = { paragraph: 1, runs: textRuns("One more.") };
+  assertEquals(write(source, s), "Intro.\n\n====\nOne more.\n\n* a\n* b\n====\n\nEnd.\n");
+});
+
+Deno.test("edit-box.feature: A box inserted around a box gets its own delimiter length", () => {
+  const source = "Intro.\n\n====\nInner.\n====\n";
+  assertEquals(
+    write(source, wrapped(source, 0, 3, "example")),
+    "=====\nIntro.\n\n====\nInner.\n====\n=====\n",
+  );
+});
+
+Deno.test("BR-33: a new box inside a box gets a delimiter the box around it does not use", () => {
+  const source = "====\nA.\n\nB.\n====\n";
+  assertEquals(
+    write(source, wrapped(source, 2, 2, "admonition", "NOTE")),
+    "====\nA.\n\n[NOTE]\n=====\nB.\n=====\n====\n",
+  );
+});
+
+Deno.test("BR-33: a new box that stays empty is not written", () => {
+  const source = "Intro.\n";
+  const s = base(source);
+  s.push(fence("open", "sidebar"), { paragraph: null, runs: [] }, fence("close", "sidebar"));
+  assertEquals(write(source, s), source);
+  s[2] = { paragraph: null, runs: textRuns("New.") };
+  assertEquals(write(source, s), "Intro.\n\n****\nNew.\n****\n");
+});
+
+Deno.test("edit-box.feature: Removing a box keeps its content", () => {
+  const source = "Intro.\n\n****\nSide note.\n****\n\nEnd.\n";
+  assertEquals(write(source, unwrapped(source, 0)), "Intro.\n\nSide note.\n\nEnd.\n");
+  const titled = "Intro.\n\n[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n====\n";
+  assertEquals(write(titled, unwrapped(titled, 0)), "Intro.\n\nBack up first.\n\n* one\n");
+  const first = "****\nSide note.\n****\n\nEnd.\n";
+  assertEquals(write(first, unwrapped(first, 0)), "Side note.\n\nEnd.\n");
+});
+
+Deno.test("REQ-096: removing a box inside a box keeps the outer box", () => {
+  const source = "====\nA.\n\n****\nB.\n****\n====\n";
+  assertEquals(write(source, unwrapped(source, 1)), "====\nA.\n\nB.\n====\n");
+  assertEquals(write(source, unwrapped(source, 0)), "A.\n\n****\nB.\n****\n");
 });
