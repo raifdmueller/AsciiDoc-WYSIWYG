@@ -109,7 +109,14 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const fenceChanged = fence !== undefined &&
       (kept === undefined || kept.box !== fence.box || kept.label !== fence.label ||
         previous.delimiters.get(kept) !== next.delimiters.get(fence));
-    if (!same || headingChanged || itemChanged || admonitionChanged || fenceChanged) {
+    // BR-40: a code block of the base with other text or another language.
+    const code = next.codes.get(anchor);
+    const wasCode = previous.codes.get(anchor);
+    const codeChanged = code !== undefined &&
+      (wasCode === undefined || wasCode.text !== code.text || wasCode.language !== code.language);
+    if (
+      !same || headingChanged || itemChanged || admonitionChanged || fenceChanged || codeChanged
+    ) {
       changed.push(k);
     }
   });
@@ -118,6 +125,9 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
 
 function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in a) return "separator" in b;
+  if ("code" in a || "code" in b) {
+    return "code" in a && "code" in b && a.text === b.text && a.language === b.language;
+  }
   if ("fence" in a || "fence" in b) {
     return "fence" in a && "fence" in b && a.side === b.side && a.box === b.box &&
       a.label === b.label;
@@ -213,6 +223,10 @@ function expectedShapes(
           expected.push(SEPARATOR_SHAPE);
           continue;
         }
+        if ("code" in item) {
+          expected.push(`code:${writer.codeSource(null, item)}`);
+          continue;
+        }
         if ("fence" in item) {
           if (!plan.dropped.has(item)) {
             expected.push(`fence:${writer.fenceSource(null, item, plan.delimiters.get(item)!)}`);
@@ -238,6 +252,12 @@ function expectedShapes(
     const fence = plan.fences.get(id);
     if (fence !== undefined) {
       expected.push(`fence:${writer.fenceSource(id, fence, plan.delimiters.get(fence)!)}`);
+      continue;
+    }
+    // BR-40: code as written.
+    const code = plan.codes.get(id);
+    if (code !== undefined) {
+      expected.push(`code:${writer.codeSource(id, code)}`);
       continue;
     }
     const heading = plan.headings.get(id);

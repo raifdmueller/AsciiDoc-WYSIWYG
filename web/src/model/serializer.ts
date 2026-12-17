@@ -10,6 +10,7 @@ import type {
   AdmonitionItem,
   AdmonitionLabel,
   Block,
+  CodeItem,
   FenceItem,
   FinalSequence,
   ListItem,
@@ -44,6 +45,13 @@ import {
 } from "./writer-base.ts";
 import { keyOf } from "./sequence-kinds.ts";
 import { changedOpenFence, delimiterChar, freeDelimiter, newOpenFence } from "./fence-writer.ts";
+import {
+  closesCode,
+  codeTextLines,
+  NEW_CODE_DELIMITER,
+  newStyleLine,
+  withLanguage,
+} from "./code-writer.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { needsLineGuard } from "./block-syntax.ts";
@@ -83,6 +91,7 @@ export function unwrittenFences(plan: Plan, sequence: FinalSequence): Set<number
 }
 
 type ParagraphItem = Extract<SequenceItem, { paragraph: number | null }>;
+type CodeBlock = Extract<Block, { kind: "code" }>;
 
 /**
  * Writes final sequences into one base source (REQ-082): the base is split into lines once, and
@@ -128,7 +137,8 @@ export class SourceWriter implements WriterBase {
     this.fixedCount =
       blocks.filter((_, id) =>
         !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) &&
-        !this.isAdmonition(id) && !this.isSeparator(id) && !this.isFenceBlock(id)
+        !this.isAdmonition(id) && !this.isSeparator(id) && !this.isFenceBlock(id) &&
+        !this.isCode(id)
       ).length;
     this.pairFences();
     this.readLists();
@@ -182,6 +192,9 @@ export class SourceWriter implements WriterBase {
       }
       if (b.kind === "admonition") return { admonition: id, label: b.label, runs: b.content.runs };
       if (b.kind === "fence") return { fence: id, side: b.side, box: b.box, label: b.label };
+      if (b.kind === "code") {
+        return { code: id, language: b.language, literal: b.literal, text: b.text };
+      }
       return { fixed: id };
     });
   }
@@ -233,6 +246,7 @@ export class SourceWriter implements WriterBase {
     const items = new Map<number, ListItem>();
     const admonitions = new Map<number, AdmonitionItem>();
     const fences = new Map<number, FenceItem>();
+    const codes = new Map<number, CodeItem>();
     let last = -1;
     let fixed = 0;
     for (let i = 0; i < sequence.length; i++) {
@@ -247,7 +261,8 @@ export class SourceWriter implements WriterBase {
         ) {
           return null;
         }
-        if (!this.isSeparator(id)) fixed++;
+        // BR-40: a code block shown read-only stays as it is; like any code block it may go.
+        if (!this.isSeparator(id) && !this.isCode(id)) fixed++;
       } else if ("fence" in item) {
         // BR-31: a fence of the base stays at its place; a new box's fences lie in a region.
         if (item.fence === null) {
@@ -257,6 +272,15 @@ export class SourceWriter implements WriterBase {
         id = item.fence;
         if (!this.isFence(id, item.side) || id <= last || id >= nextFixed[i + 1]) return null;
         fences.set(id, item);
+      } else if ("code" in item) {
+        // BR-40: a code block of the base stays at its place; a new one lies in a region.
+        if (item.code === null) {
+          regions[regions.length - 1].push(item);
+          continue;
+        }
+        id = item.code;
+        if (!this.isCode(id) || id <= last || id >= nextFixed[i + 1]) return null;
+        codes.set(id, item);
       } else if ("separator" in item) {
         regions[regions.length - 1].push(item);
         continue;
@@ -300,6 +324,7 @@ export class SourceWriter implements WriterBase {
       items,
       admonitions,
       fences,
+      codes,
       markers,
       keep,
       delimiters,
@@ -329,7 +354,8 @@ export class SourceWriter implements WriterBase {
     const dropped = new Set<FenceItem>();
     for (const item of sequence) {
       if (!("fence" in item)) {
-        const content = "runs" in item ? hasUnits(item.runs) : "fixed" in item;
+        // BR-40: a code block is content, also an empty one.
+        const content = "runs" in item ? hasUnits(item.runs) : "fixed" in item || "code" in item;
         if (content) { for (const b of stack) b.empty = false; }
         continue;
       }
@@ -473,8 +499,13 @@ export class SourceWriter implements WriterBase {
         const item = plan.items.get(id);
         const admonition = plan.admonitions.get(id);
         const fence = plan.fences.get(id);
+        const code = plan.codes.get(id);
         if (fence !== undefined) {
           push(this.fenceLines(id, fence, plan.delimiters.get(fence)!));
+        } else if (code !== undefined) {
+          const lines = this.codeLines(id, code);
+          if (lines === null) return null;
+          push(lines);
         } else if (heading !== undefined || item !== undefined || admonition !== undefined) {
           const lines = heading !== undefined
             ? this.headingLines(id, heading, plan.keep.has(id))
@@ -533,6 +564,44 @@ export class SourceWriter implements WriterBase {
     return text.replace(/\r?\n$/, "");
   }
 
+  /**
+   * BR-40, REQ-116: the lines of a code block as `item`; a kept block keeps its metadata and
+   * delimiters, and its unchanged lines their bytes. `id` null: a new block. Null for a line that
+   * would end the block, or for a language on a literal block.
+   */
+  codeLines(id: number | null, item: CodeItem): Line[] | null {
+    if (item.literal && item.language !== null) return null;
+    if (id === null) {
+      if (item.literal || closesCode(item.text, NEW_CODE_DELIMITER)) return null;
+      const delimiter = { text: NEW_CODE_DELIMITER, eol: this.eol };
+      return [
+        ...newStyleLine(item.language, this.eol),
+        delimiter,
+        ...codeTextLines(item.text, this.eol),
+        delimiter,
+      ];
+    }
+    const b = this.blocks[id] as CodeBlock;
+    if (closesCode(item.text, b.delimiter) || item.literal !== b.literal) return null;
+    const { startLine, endLine } = b.range;
+    if (item.text === b.text && item.language === b.language) {
+      return this.lines.slice(startLine, endLine + 1);
+    }
+    const meta = this.lines.slice(startLine, b.delimiterLine);
+    return [
+      ...(item.language === b.language ? meta : withLanguage(meta, item.language, this.eol)),
+      this.lines[b.delimiterLine],
+      ...codeTextLines(item.text, this.eol, this.lines.slice(b.delimiterLine + 1, endLine)),
+      this.lines[endLine],
+    ];
+  }
+
+  /** The source of a code block as written, as a reader's block range spans it (self-check). */
+  codeSource(id: number | null, item: CodeItem): string | null {
+    const lines = this.codeLines(id, item);
+    return lines === null ? null : join(lines).replace(/\r?\n$/, "");
+  }
+
   /** The lines of region k, between anchor k - 1 and anchor k. */
   private region(plan: Plan, k: number): Line[] | null {
     const before = k === 0 ? -1 : plan.anchors[k - 1];
@@ -554,10 +623,11 @@ export class SourceWriter implements WriterBase {
     const atEnd = after === this.blocks.length || this.isFence(after, "close");
     if (
       old.some((id) =>
-        this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id) || this.isFenceBlock(id)
+        this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id) ||
+        this.isFenceBlock(id) || this.isCode(id)
       ) ||
       items.some((it) =>
-        "item" in it || "separator" in it || "admonition" in it || "fence" in it
+        "item" in it || "separator" in it || "admonition" in it || "fence" in it || "code" in it
       ) ||
       touching && (plan.items.has(before) || plan.items.has(after))
     ) {
@@ -740,6 +810,11 @@ export class SourceWriter implements WriterBase {
   /** A list item of the base (C-10). */
   isItem(id: number): boolean {
     return this.blocks[id]?.kind === "item";
+  }
+
+  /** C-14: a code block. */
+  isCode(id: number): boolean {
+    return this.blocks[id]?.kind === "code";
   }
 
   /** C-11: a fence of a box. */

@@ -134,13 +134,18 @@ export type SequenceItem =
   /** An admonition paragraph (C-15) with its label (BR-34). */
   | { admonition: number | null; label: AdmonitionLabel; runs: readonly Run[] }
   /** A fence of a box (C-11) with the box's kind and label (BR-33, BR-34); null for a new box. */
-  | { fence: number | null; side: "open" | "close"; box: BoxKind; label: AdmonitionLabel | null };
+  | { fence: number | null; side: "open" | "close"; box: BoxKind; label: AdmonitionLabel | null }
+  /** A code block (C-14) with its language and text (BR-40); null for a new one. */
+  | { code: number | null; language: string | null; literal: boolean; text: string };
 /** An item the writer may change: a paragraph, a heading or a list item. */
 export type TextItem = Exclude<
   SequenceItem,
-  { fixed: number } | { separator: number | null } | { fence: number | null }
+  { fixed: number } | { separator: number | null } | { fence: number | null } | {
+    code: number | null;
+  }
 >;
 export type FenceItem = Extract<SequenceItem, { fence: number | null }>;
+export type CodeItem = Extract<SequenceItem, { code: number | null }>;
 /** What lies between two anchors: text items and the separators the editor added. */
 export type RegionItem = Exclude<SequenceItem, { fixed: number }>;
 export type ListItem = Extract<SequenceItem, { item: number | null }>;

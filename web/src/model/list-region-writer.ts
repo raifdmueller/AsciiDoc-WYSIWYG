@@ -91,6 +91,11 @@ export class ListRegionWriter {
       const lines = this.w.fenceLines(null, it, this.plan.delimiters.get(it)!);
       return { list: null, hint: null, lines, fence: it.side };
     }
+    // BR-40: a new code block, also an empty one.
+    if ("code" in it) {
+      const lines = this.w.codeLines(null, it);
+      return lines === null ? null : { list: null, hint: null, lines };
+    }
     if (!hasUnits(it.runs)) return undefined;
     const hint = keyOf(it);
     const kept = hint !== null && this.old.includes(hint);

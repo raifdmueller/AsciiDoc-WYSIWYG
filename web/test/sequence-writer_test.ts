@@ -156,10 +156,12 @@ Deno.test("BR-16: a paragraph moved below its neighbour is a delete and an inser
 });
 
 Deno.test("BR-17: a sequence that drops, repeats or reorders a fixed block is not written", () => {
-  const s = base(DOC);
-  assertEquals(write(DOC, s.filter((i) => !("fixed" in i && i.fixed === 2))), null);
-  assertEquals(write(DOC, [...s, { fixed: 2 }]), null);
-  assertEquals(write(DOC, [s[0], s[2], s[1], s[3]].reverse()), null);
+  // A table is fixed; a code block may go (BR-40).
+  const doc = DOC.replace("----\ncode\n----", "|===\n|a\n|===");
+  const s = base(doc);
+  assertEquals(write(doc, s.filter((i) => !("fixed" in i && i.fixed === 2))), null);
+  assertEquals(write(doc, [...s, { fixed: 2 }]), null);
+  assertEquals(write(doc, [s[0], s[2], s[1], s[3]].reverse()), null);
 });
 
 Deno.test("BR-16: a text-only edit writes the same bytes as the per-paragraph writer", () => {

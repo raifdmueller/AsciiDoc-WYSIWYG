@@ -6,6 +6,7 @@ import type {
   AdmonitionItem,
   AdmonitionLabel,
   Block,
+  CodeItem,
   FenceItem,
   ListItem,
   RegionItem,
@@ -41,6 +42,8 @@ export interface Plan {
   admonitions: Map<number, AdmonitionItem>;
   /** C-11: the fences of the base at their place, with the kind the editor shows (BR-34). */
   fences: Map<number, FenceItem>;
+  /** C-14: the code blocks of the base at their place, with the text the editor shows (BR-40). */
+  codes: Map<number, CodeItem>;
   markers: Map<ListItem, string>;
   keep: ReadonlySet<number>;
   /** BR-33: the delimiter every fence of the sequence is written with. */
@@ -63,4 +66,5 @@ export interface WriterBase {
   markedLines(id: number, runs: readonly Run[], marker: string): Line[] | null;
   spacing(id: number | null): boolean | null;
   fenceLines(id: number | null, item: FenceItem, delimiter: string): Line[];
+  codeLines(id: number | null, item: CodeItem): Line[] | null;
 }
