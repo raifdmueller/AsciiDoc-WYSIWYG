@@ -4,6 +4,13 @@
  */
 import { execFile } from "node:child_process";
 
+/** ADR-012: what a single call may add: standard input, and a temporary index. */
+export interface GitOptions {
+  input?: Uint8Array;
+  /** Sets `GIT_INDEX_FILE` for this call only. */
+  indexFile?: string;
+}
+
 export interface GitResult {
   code: number;
   stdout: string;
@@ -38,15 +45,25 @@ export class GitCli {
   }
 
   /** Paths in `args` must follow a `--` separator; `--literal-pathspecs` disables pathspec magic. */
-  run(cwd: string, args: string[], timeoutMs = this.localTimeoutMs): Promise<GitResult> {
-    return this.runBytes(cwd, args, timeoutMs).then((r) => ({
+  run(
+    cwd: string,
+    args: string[],
+    timeoutMs = this.localTimeoutMs,
+    options: GitOptions = {},
+  ): Promise<GitResult> {
+    return this.runBytes(cwd, args, timeoutMs, options).then((r) => ({
       ...r,
       stdout: new TextDecoder().decode(r.stdout),
     }));
   }
 
   /** As `run`, but standard output is returned as raw bytes. */
-  runBytes(cwd: string, args: string[], timeoutMs = this.localTimeoutMs): Promise<GitBytesResult> {
+  runBytes(
+    cwd: string,
+    args: string[],
+    timeoutMs = this.localTimeoutMs,
+    options: GitOptions = {},
+  ): Promise<GitBytesResult> {
     const fixed = [
       "-c",
       `core.hooksPath=${this.emptyHooksDir}`,
@@ -54,13 +71,17 @@ export class GitCli {
       "core.fsmonitor=false",
       "--literal-pathspecs",
     ];
+    // ADR-012: the one environment override a call may set.
+    const env = options.indexFile === undefined
+      ? this.env
+      : { ...this.env, GIT_INDEX_FILE: options.indexFile };
     return new Promise((resolve) => {
-      execFile(
+      const child = execFile(
         this.executable,
         [...fixed, ...args],
         {
           cwd,
-          env: this.env,
+          env,
           shell: false,
           windowsHide: true,
           maxBuffer: 64 * 1024 * 1024,
@@ -79,6 +100,12 @@ export class GitCli {
           });
         },
       );
+      // Without input, standard input stays open, as before (a command that reads it waits).
+      if (options.input !== undefined) {
+        // A command that exits before reading all input must not crash the backend (EPIPE).
+        child.stdin?.on("error", () => {});
+        child.stdin?.end(options.input);
+      }
     });
   }
 

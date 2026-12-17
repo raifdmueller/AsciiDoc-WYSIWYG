@@ -246,6 +246,21 @@ Deno.test("SUC-04: PUT /api/v1/document saves and returns the new revision", asy
   assert(/^save "index\.adoc" 200 SAVED \d+ms$/.test(log[0]), log[0]);
 });
 
+Deno.test("SUC-11: a save the working copy did not take over answers 200 with adopted false", async () => {
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  fake.beforeAdopt = () => fake.commitByOthers("colleague");
+  const { handler, log } = setup({ documents: new DocumentService(fake) });
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content: "= T\n" })),
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals([body.unchanged, body.adopted], [false, false]);
+  assertEquals(log[1], 'save "index.adoc" detail: the working copy changed during the save');
+});
+
 Deno.test("api-security.feature: Every save attempt is logged", async () => {
   const { handler, log } = setup();
   const base = await INDEX_REVISION();

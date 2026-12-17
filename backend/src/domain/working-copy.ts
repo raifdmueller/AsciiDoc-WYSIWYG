@@ -35,10 +35,14 @@ export interface Incoming {
   commits: number;
   touchesDocument: boolean;
 }
-/** `commit` is the new commit, `parent` the commit the branch pointed to before it. */
-export type CommitResult =
-  | { kind: "committed"; commit: string; parent: string }
+/**
+ * ADR-012: `commit` is the new commit, built off the working tree; `parent` the commit the branch
+ * pointed to when it was built.
+ */
+export type PrepareResult =
+  | { kind: "prepared"; commit: string; parent: string }
   | { kind: "no-identity" }
+  | { kind: "signing-failed" }
   | { kind: "not-found" };
 export type PushResult = "accepted" | "outdated" | "rejected" | "unreachable";
 /** State before writing, for the restore of BR-08. */
@@ -65,14 +69,25 @@ export interface SavingWorkingCopy extends WorkingCopy {
   incoming(path: string): Promise<Incoming>;
   fastForward(): Promise<boolean>;
   snapshot(): Promise<Snapshot>;
-  /** SEC-09: resolves the path again right before writing; commits only this file (BR-07, REQ-039). */
-  writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult>;
+  /**
+   * SUC-11 prepare, ADR-012: builds one commit with the document's new bytes on top of the branch,
+   * without touching the working tree, the index or the branch (BR-42). Identity, message encoding
+   * and signing as `git commit` (REQ-130). SEC-09: resolves the path again first.
+   */
+  prepareCommit(path: string, bytes: Uint8Array, message: string): Promise<PrepareResult>;
   /** Pushes exactly this commit to the upstream branch (Fagan F-02: never whatever HEAD is by then). */
   push(commit: string): Promise<PushResult>;
   /**
-   * ARCH-08, BR-08: undoes a save. With `commit`, moves the branch back to `to` only if it still
-   * points at `commit`, and throws otherwise (Fagan F-02: a commit made meanwhile is never dropped).
-   * Then checks out only the document from `to`.
+   * SUC-11 adopt, after the remote accepted `commit`: only if the document still holds `before` and
+   * the branch still points at `parent`, moves the branch to `commit` and writes `after` with its
+   * index entry. False if it found anything else; it then leaves what it found untouched. A step
+   * that fails after the branch moved is undone (the only restore left, ADR-012).
    */
-  restore(path: string, to: string, commit: string | null): Promise<void>;
+  adopt(
+    path: string,
+    commit: string,
+    parent: string,
+    before: Uint8Array,
+    after: Uint8Array,
+  ): Promise<boolean>;
 }

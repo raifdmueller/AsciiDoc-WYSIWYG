@@ -137,7 +137,7 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   const code = result.ok ? (result.unchanged ? "UNCHANGED" : "SAVED") : result.error;
   const ms = Math.round(performance.now() - started);
   cfg.log(`save ${JSON.stringify(path)} ${status} ${code} ${ms}ms`);
-  if (!result.ok && result.detail) cfg.log(`save ${JSON.stringify(path)} detail: ${result.detail}`);
+  if (result.detail) cfg.log(`save ${JSON.stringify(path)} detail: ${result.detail}`);
   if (!result.ok && result.error === "BUSY") {
     return error(status, result.error, "document not saved", { "retry-after": "5" });
   }
@@ -151,6 +151,7 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   }
   if (!result.ok) return error(status, result.error, "document not saved");
   const dto: SaveResultDto = { revision: result.revision, unchanged: result.unchanged };
+  if (result.adopted === false) dto.adopted = false;
   return json(200, dto);
 }
 

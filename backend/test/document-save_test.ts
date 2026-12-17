@@ -151,23 +151,24 @@ Deno.test("SUC-04 BR-08: an unreachable remote stops the save before or after th
   assertEquals(text(after.wc), ORIGINAL);
 });
 
-Deno.test("SUC-04 REQ-034: an outdated push is restored and retried once", async () => {
+Deno.test("SUC-04 REQ-034: an outdated push leaves nothing to undo and is retried once", async () => {
   const once = await setup();
   once.wc.pushResults = ["outdated"];
   assertEquals((await once.service.save("guide.adoc", once.base, CHANGED)).ok, true);
-  assertEquals(once.wc.restores, 1);
+  assertEquals(once.wc.prepared.size, 2);
   assertEquals(once.wc.pushed, ["Update guide.adoc"]);
+  assertEquals(once.wc.history.length, 2);
   const twice = await setup();
   twice.wc.pushResults = ["outdated", "outdated"];
   assertEquals(await twice.service.save("guide.adoc", twice.base, CHANGED), {
     ok: false,
     error: "REMOTE_REJECTED",
   });
-  assertEquals(twice.wc.restores, 2);
+  assertEquals(twice.wc.history.length, 1);
   assertEquals(text(twice.wc), ORIGINAL);
 });
 
-Deno.test("SUC-04 REQ-035: a refused push restores file and branch", async () => {
+Deno.test("SUC-04 REQ-035, BR-42: a refused push leaves file and branch as they were", async () => {
   const { wc, base, service } = await setup();
   wc.pushResults = ["rejected"];
   assertEquals(await service.save("guide.adoc", base, CHANGED), {
@@ -178,17 +179,51 @@ Deno.test("SUC-04 REQ-035: a refused push restores file and branch", async () =>
   assertEquals(text(wc), ORIGINAL);
 });
 
-Deno.test("SUC-04: a missing commit identity is a setup problem and restores the file", async () => {
-  const { wc, base, service } = await setup();
-  wc.identity = false;
-  assertEquals(await service.save("guide.adoc", base, CHANGED), {
-    ok: false,
-    error: "WORKING_COPY_NOT_READY",
-  });
-  assertEquals(text(wc), ORIGINAL);
+Deno.test("SUC-04, REQ-130: a missing commit identity or a failed signing is a setup problem", async () => {
+  for (const setting of ["identity", "signing"] as const) {
+    const { wc, base, service } = await setup();
+    wc[setting] = false;
+    assertEquals(await service.save("guide.adoc", base, CHANGED), {
+      ok: false,
+      error: "WORKING_COPY_NOT_READY",
+      detail: setting === "identity" ? "no-identity" : "signing-failed",
+    });
+    assertEquals(text(wc), ORIGINAL);
+    assertEquals(wc.pushed, []);
+  }
 });
 
-Deno.test("SUC-04 REQ-035: an unexpected failure restores and reports INTERNAL with a loggable detail", async () => {
+Deno.test("SUC-11, BR-42: a document changed after the push is not adopted, the save still counts", async () => {
+  const { wc, base, service } = await setup();
+  wc.beforeAdopt = () => wc.files.set("guide.adoc", enc("= Guide\n\nHand edit.\n"));
+  const r = await service.save("guide.adoc", base, CHANGED);
+  assertEquals(r, {
+    ok: true,
+    revision: await revisionOf(enc(CHANGED)),
+    unchanged: false,
+    adopted: false,
+    detail: "the working copy changed during the save",
+  });
+  assertEquals(wc.pushed, ["Update guide.adoc"]);
+  assertEquals(text(wc), "= Guide\n\nHand edit.\n");
+  assertEquals(wc.history.length, 1);
+});
+
+Deno.test("SUC-11: a branch moved after the push is not adopted; a failing adoption is logged", async () => {
+  const moved = await setup();
+  moved.wc.beforeAdopt = () => moved.wc.commitByOthers("colleague");
+  const r = await moved.service.save("guide.adoc", moved.base, CHANGED);
+  assert(r.ok && r.adopted === false);
+  assertEquals(moved.wc.history.map((c) => c.message), ["init", "colleague"]);
+  assertEquals(text(moved.wc), ORIGINAL);
+  const failing = await setup();
+  failing.wc.failOn = "adopt";
+  const f = await failing.service.save("guide.adoc", failing.base, CHANGED);
+  assert(f.ok && f.adopted === false);
+  assertEquals(f.detail, "not adopted: adopt failed");
+});
+
+Deno.test("SUC-04 REQ-035: an unexpected failure changes nothing and reports INTERNAL with a loggable detail", async () => {
   const { wc, base, service } = await setup();
   wc.failOn = "push";
   assertEquals(await service.save("guide.adoc", base, CHANGED), {
@@ -263,18 +298,22 @@ Deno.test("Fagan F-02: a commit by others right before ours is neither pushed no
   assertEquals(new TextDecoder().decode(wc.files.get("guide.adoc")), ORIGINAL);
 });
 
-Deno.test("Fagan F-02: a commit by others during the push survives the restore", async () => {
+Deno.test("Fagan F-02: a commit by others during the push is kept and blocks the retry", async () => {
   const { wc, base, service } = await setup();
   wc.pushResults = ["outdated"];
-  wc.beforePush = () => Promise.resolve(wc.commitByOthers("colleague"));
+  wc.beforePush = () => {
+    wc.commitByOthers("colleague");
+    wc.unshared = true;
+    return Promise.resolve();
+  };
   const result = await service.save("guide.adoc", base, CHANGED);
   assertEquals(result.ok ? "saved" : result.error, "WORKING_COPY_NOT_READY");
-  assertEquals(wc.history.map((c) => c.message), ["init", "Update guide.adoc", "colleague"]);
+  assertEquals(wc.history.map((c) => c.message), ["init", "colleague"]);
   assertEquals(wc.pushed, []);
 });
 
 Deno.test("Fagan F-02: the push names our commit, not whatever HEAD is", async () => {
   const { wc, base, service } = await setup();
   assert((await service.save("guide.adoc", base, CHANGED)).ok);
-  assertEquals(wc.pushedCommits, ["2"]);
+  assertEquals(wc.pushedCommits, ["c1"]);
 });

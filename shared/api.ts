@@ -24,6 +24,8 @@ export interface SaveRequestDto {
 export interface SaveResultDto {
   revision: string;
   unchanged: boolean;
+  /** SUC-11: the save is on the remote, but the working copy did not take it over yet. */
+  adopted?: false;
 }
 
 export type ErrorCode =

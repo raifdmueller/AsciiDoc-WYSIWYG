@@ -41,8 +41,12 @@ export type ListResult =
   | { ok: true; paths: string[]; truncated: boolean }
   | { ok: false; error: "BUSY" | "INTERNAL"; detail?: string };
 
+/**
+ * `adopted: false` (SUC-11): the save is on the remote, but the working copy was not brought up to
+ * it; `detail` says why, for the log.
+ */
 export type SaveResult =
-  | { ok: true; revision: string; unchanged: boolean }
+  | { ok: true; revision: string; unchanged: boolean; adopted?: false; detail?: string }
   | { ok: false; error: SaveError; detail?: string; latest?: Version };
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
@@ -182,7 +186,7 @@ export class DocumentService {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
       }
       const snapshot = await wc.snapshot();
-      const outcome = await this.commitAndPush(wc, snapshot, path, bytes);
+      const outcome = await this.preparePushAdopt(wc, snapshot, path, current.bytes, bytes);
       if (outcome !== "outdated") return outcome;
       if (attempt === 2) return { ok: false, error: "REMOTE_REJECTED" };
     }
@@ -216,37 +220,38 @@ export class DocumentService {
     return await wc.documentStatus(path) === "clean" && !(await wc.hasUnsharedCommits());
   }
 
-  /** SUC-04 steps 8 and 9; every failure restores (BR-08), but never over a commit made meanwhile. */
-  private async commitAndPush(
+  /**
+   * SUC-11 prepare, push, adopt (ADR-012, BR-42): nothing in the working copy changes before the
+   * remote accepted the commit, so a failure leaves nothing to undo. Once accepted, the save counts
+   * as done, also if the working copy cannot take it over (`adopted: false`).
+   */
+  private async preparePushAdopt(
     wc: SavingWorkingCopy,
     snapshot: Snapshot,
     path: string,
+    before: Uint8Array,
     bytes: Uint8Array,
   ): Promise<SaveResult | "outdated"> {
-    let committed: { commit: string; parent: string } | null = null;
-    let result: SaveResult | "outdated";
-    try {
-      const commit = await wc.writeAndCommit(path, bytes, `Update ${path}`);
-      if (commit.kind === "no-identity") result = { ok: false, error: "WORKING_COPY_NOT_READY" };
-      else if (commit.kind === "not-found") result = { ok: false, error: "NOT_FOUND" };
-      else {
-        committed = commit;
-        result = commit.parent === snapshot.head ? await this.push(wc, commit.commit, bytes) : {
-          ok: false,
-          error: "WORKING_COPY_NOT_READY",
-          detail: "the branch moved during the save",
-        };
-        if (result !== "outdated" && result.ok) return result;
-      }
-    } catch (e) {
-      result = { ok: false, error: "INTERNAL", detail: detailOf(e) };
+    const prepared = await wc.prepareCommit(path, bytes, `Update ${path}`);
+    if (prepared.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
+    if (prepared.kind !== "prepared") {
+      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: prepared.kind };
     }
-    try {
-      await wc.restore(path, committed?.parent ?? snapshot.head, committed?.commit ?? null);
-    } catch (e) {
-      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: `not restored: ${detailOf(e)}` };
+    if (prepared.parent !== snapshot.head) {
+      return {
+        ok: false,
+        error: "WORKING_COPY_NOT_READY",
+        detail: "the branch moved during the save",
+      };
     }
-    return result;
+    const pushed = await this.push(wc, prepared.commit, bytes);
+    if (pushed === "outdated" || !pushed.ok) return pushed;
+    try {
+      if (await wc.adopt(path, prepared.commit, prepared.parent, before, bytes)) return pushed;
+      return { ...pushed, adopted: false, detail: "the working copy changed during the save" };
+    } catch (e) {
+      return { ...pushed, adopted: false, detail: `not adopted: ${detailOf(e)}` };
+    }
   }
 
   private async push(
