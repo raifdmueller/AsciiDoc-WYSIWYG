@@ -199,10 +199,10 @@ export type FenceItem = Extract<SequenceItem, { fence: number | null }>;
 export type CodeItem = Extract<SequenceItem, { code: number | null }>;
 export type TableItem = Extract<SequenceItem, { table: number | null }>;
 /**
- * What lies between two anchors: text items, the separators the editor added, new fences and code
- * blocks. A table is always an anchor.
+ * What lies between two anchors: text items, the separators the editor added, new fences, code
+ * blocks and tables. A table of the base at its place is an anchor.
  */
-export type RegionItem = Exclude<SequenceItem, { fixed: number } | { table: number | null }>;
+export type RegionItem = Exclude<SequenceItem, { fixed: number }>;
 export type ListItem = Extract<SequenceItem, { item: number | null }>;
 export type AdmonitionItem = Extract<SequenceItem, { admonition: number | null }>;
 export type FinalSequence = readonly SequenceItem[];

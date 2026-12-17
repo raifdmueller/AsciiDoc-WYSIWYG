@@ -70,4 +70,5 @@ export interface WriterBase {
   spacing(id: number | null): boolean | null;
   fenceLines(id: number | null, item: FenceItem, delimiter: string): Line[];
   codeLines(id: number | null, item: CodeItem): Line[] | null;
+  tableLines(id: number | null, item: TableItem): Line[] | null;
 }

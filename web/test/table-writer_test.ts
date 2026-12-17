@@ -2,7 +2,7 @@
 // text; every write reads back as shown (SUC-07) and Asciidoctor reads the grid the editor shows.
 import { assert, assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
-import type { SequenceItem, TableItem } from "../src/model/document.ts";
+import type { SequenceItem, TableItem, TableRowItem } from "../src/model/document.ts";
 import type { Run } from "../src/model/inline.ts";
 import { changedRegions, readsBackWhole } from "../src/model/self-check.ts";
 import { SourceWriter } from "../src/model/serializer.ts";
@@ -10,6 +10,7 @@ import { disagreements } from "./oracle.ts";
 import { textRuns } from "./runs.ts";
 import { asciidoctorTables } from "./table-oracle.ts";
 import { endsWithSpecifier } from "../src/model/table-lexer.ts";
+import { newTable } from "../src/model/table-writer.ts";
 
 function base(source: string): SequenceItem[] {
   return new SourceWriter(source, classifier.read(source)).sequenceFor(new Map());
@@ -177,13 +178,10 @@ Deno.test("BR-37: typed markup characters and line-start syntax stay text", () =
   }
 });
 
-Deno.test("BR-36: a table whose rows or cells the editor changed is refused until #73", () => {
+Deno.test("BR-36: rows keep their order, cells their columns, and locked cells their text", () => {
   const s = base(PRICES);
   const at = s.findIndex((it) => "table" in it);
   const table = s[at] as TableItem;
-  const fewer = [...s];
-  fewer[at] = { ...table, rows: table.rows.slice(0, 2) };
-  assertEquals(write(PRICES, fewer), null);
   const moved = [...s];
   moved[at] = { ...table, rows: [table.rows[0], table.rows[2], table.rows[1]] };
   assertEquals(write(PRICES, moved), null);
@@ -194,6 +192,20 @@ Deno.test("BR-36: a table whose rows or cells the editor changed is refused unti
     rows: [table.rows[0], { ...table.rows[1], cells: [b, a] }, table.rows[2]],
   };
   assertEquals(write(PRICES, swapped), null);
+  // Columns swapped in every row.
+  const columns = [...s];
+  columns[at] = {
+    ...table,
+    rows: table.rows.map((r) => ({ ...r, cells: [r.cells[1], r.cells[0]] })),
+  };
+  assertEquals(write(PRICES, columns), null);
+  // Every row has the same columns.
+  const ragged = [...s];
+  ragged[at] = {
+    ...table,
+    rows: [table.rows[0], { ...table.rows[1], cells: [a] }, table.rows[2]],
+  };
+  assertEquals(write(PRICES, ragged), null);
   // A readable cell cannot be kept as if it were locked.
   const unread = [...s];
   unread[at] = {
@@ -201,8 +213,219 @@ Deno.test("BR-36: a table whose rows or cells the editor changed is refused unti
     rows: [table.rows[0], { ...table.rows[1], cells: [{ col: 0, runs: null }, b] }, table.rows[2]],
   };
   assertEquals(write(PRICES, unread), null);
-  // A table of the base cannot go away yet.
-  assertEquals(write(PRICES, s.filter((it) => !("table" in it))), null);
+});
+
+/** The base sequence with the rows of the first table changed by `change`. */
+function withRows(
+  source: string,
+  change: (rows: TableRowItem[]) => TableRowItem[],
+): SequenceItem[] {
+  const s = base(source);
+  const at = s.findIndex((it) => "table" in it);
+  const table = s[at] as TableItem;
+  s[at] = { ...table, rows: change([...table.rows]) };
+  return s;
+}
+
+/** A new row with the columns of `like` and the texts `texts`. */
+const newRow = (like: TableRowItem, texts: string[]): TableRowItem => ({
+  row: null,
+  cells: like.cells.map((c, i) => ({ col: c.col, runs: textRuns(texts[i] ?? "") })),
+});
+
+/** Every row with a new cell of text `text` at column position `at`. */
+const withColumn = (rows: TableRowItem[], at: number, text = ""): TableRowItem[] =>
+  rows.map((r) => ({
+    ...r,
+    cells: [...r.cells.slice(0, at), { col: null, runs: textRuns(text) }, ...r.cells.slice(at)],
+  }));
+
+/** Every row without the cell at column position `at`. */
+const withoutColumn = (rows: TableRowItem[], at: number): TableRowItem[] =>
+  rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => i !== at) }));
+
+Deno.test("edit-table.feature: Inserting a row keeps the table's layout (writer)", () => {
+  const written = write(
+    PRICES,
+    withRows(PRICES, (rows) => {
+      rows.splice(2, 0, newRow(rows[1], []));
+      return rows;
+    }),
+  )!;
+  assertEquals(written, PRICES.replace("|Apple |1\n", "|Apple |1\n| |\n"));
+  assertEquals(grid(written), [["Item", "Price"], ["Apple", "1"], ["", ""], ["Pear", "2"]]);
+});
+
+Deno.test("edit-table.feature: Tab moves to the next cell and adds a row at the end (writer)", () => {
+  const written = write(
+    PRICES,
+    withRows(PRICES, (rows) => [...rows, newRow(rows[1], ["Plum", "3"])]),
+  );
+  assertEquals(written, PRICES.replace("|Pear |2\n", "|Pear |2\n|Plum |3\n"));
+});
+
+Deno.test("edit-table.feature: A row in one-cell-per-line layout gets one line per cell (writer)", () => {
+  const source = '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n|===\n';
+  const written = write(source, withRows(source, (rows) => [...rows, newRow(rows[1], ["3"])]));
+  assertEquals(written, '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n\n|3\n|\n|===\n');
+  // Before a row, the new one keeps the blank line between them.
+  const above = write(
+    source,
+    withRows(source, (rows) => {
+      rows.splice(1, 0, newRow(rows[1], ["0"]));
+      return rows;
+    }),
+  );
+  assertEquals(above, '[cols="2"]\n|===\n|A\n|B\n\n|0\n|\n\n|1\n|2\n|===\n');
+});
+
+Deno.test("edit-table.feature: Inserting a column updates every row and the cols attribute (writer)", () => {
+  const written = write(PRICES, withRows(PRICES, (rows) => withColumn(rows, 1)));
+  assertEquals(
+    written,
+    'Intro.\n\n.Prices\n[cols="2,2,1"]\n|===\n|Item | |Price\n\n|Apple | |1\n|Pear | |2\n|===\n',
+  );
+});
+
+Deno.test("edit-table.feature: Deleting a column updates every row and the cols attribute (writer)", () => {
+  const written = write(PRICES, withRows(PRICES, (rows) => withoutColumn(rows, 1)));
+  assertEquals(written, 'Intro.\n\n.Prices\n[cols="1"]\n|===\n|Item\n\n|Apple\n|Pear\n|===\n');
+  const first = write(PRICES, withRows(PRICES, (rows) => withoutColumn(rows, 0)));
+  assertEquals(first, 'Intro.\n\n.Prices\n[cols="1"]\n|===\n|Price\n\n|1\n|2\n|===\n');
+});
+
+Deno.test("BR-36: a new or deleted cell follows its neighbours' lines in a row of mixed layout", () => {
+  // As in ADR-001: a long first cell on its own line, the short cells together on the next.
+  const source = '[cols="3,1,1"]\n|===\n|Criterion |A |B\n\n|Consistency\n|0 |+1\n|===\n';
+  const at = (n: number) => write(source, withRows(source, (rows) => withColumn(rows, n)));
+  assertEquals(
+    at(0),
+    '[cols="3,3,1,1"]\n|===\n| |Criterion |A |B\n\n|\n|Consistency\n|0 |+1\n|===\n',
+  );
+  assertEquals(
+    at(1),
+    '[cols="3,3,1,1"]\n|===\n|Criterion | |A |B\n\n|Consistency\n|\n|0 |+1\n|===\n',
+  );
+  assertEquals(
+    at(3),
+    '[cols="3,1,1,1"]\n|===\n|Criterion |A |B |\n\n|Consistency\n|0 |+1 |\n|===\n',
+  );
+  const drop = (n: number) => write(source, withRows(source, (rows) => withoutColumn(rows, n)));
+  assertEquals(drop(0), '[cols="1,1"]\n|===\n|A |B\n\n|0 |+1\n|===\n');
+  assertEquals(drop(1), '[cols="3,1"]\n|===\n|Criterion |B\n\n|Consistency\n|+1\n|===\n');
+  assertEquals(drop(2), '[cols="3,1"]\n|===\n|Criterion |A\n\n|Consistency\n|0\n|===\n');
+  // A cell that shares its line with the cell before it, but not with the one after it.
+  const split = '[cols="3"]\n|===\n|a |b\n|c\n\n|d |e\n|f\n|===\n';
+  assertEquals(
+    write(split, withRows(split, (rows) => withoutColumn(rows, 1))),
+    '[cols="2"]\n|===\n|a\n|c\n\n|d\n|f\n|===\n',
+  );
+  assertEquals(
+    write(split, withRows(split, (rows) => withColumn(rows, 2))),
+    '[cols="4"]\n|===\n|a |b |\n|c\n\n|d |e |\n|f\n|===\n',
+  );
+  // One cell per line: a new last cell gets its own line; in a single column it joins the line.
+  const lines = '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n|===\n';
+  assertEquals(
+    write(lines, withRows(lines, (rows) => withColumn(rows, 2))),
+    '[cols="3"]\n|===\n|A\n|B\n|\n\n|1\n|2\n|\n|===\n',
+  );
+  const single = '[cols="1"]\n|===\n|A\n\n|1\n|===\n';
+  assertEquals(
+    write(single, withRows(single, (rows) => withColumn(rows, 1))),
+    '[cols="2"]\n|===\n|A |\n\n|1 |\n|===\n',
+  );
+  assertEquals(
+    write(single, withRows(single, (rows) => withColumn(rows, 0))),
+    '[cols="2"]\n|===\n| |A\n\n| |1\n|===\n',
+  );
+});
+
+Deno.test("edit-table.feature: Deleting the first body row keeps the implicit header (writer)", () => {
+  const written = write(PRICES, withRows(PRICES, (rows) => rows.filter((_, i) => i !== 1)))!;
+  assertEquals(written, PRICES.replace("|Apple |1\n", ""));
+  assertEquals(grid(written), [["Item", "Price"], ["Pear", "2"]]);
+  assertEquals(asciidoctorTables(written).tables[0].grid.header, true);
+});
+
+Deno.test("BR-36: a deleted row takes its lines and one blank line", () => {
+  const source = '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n\n|3\n|4\n\n|5\n|6\n|===\n';
+  const without = (keep: (i: number) => boolean) =>
+    write(source, withRows(source, (rows) => rows.filter((_, i) => keep(i))));
+  assertEquals(without((i) => i !== 2), '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n\n|5\n|6\n|===\n');
+  assertEquals(without((i) => i !== 3), '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n\n|3\n|4\n|===\n');
+  // The first row has no blank line before it and takes the one after it; two rows share none.
+  assertEquals(without((i) => i !== 0), '[cols="2"]\n|===\n|1\n|2\n\n|3\n|4\n\n|5\n|6\n|===\n');
+  assertEquals(without((i) => i !== 1), '[cols="2"]\n|===\n|A\n|B\n\n|3\n|4\n\n|5\n|6\n|===\n');
+  assertEquals(without((i) => i === 0 || i === 3), '[cols="2"]\n|===\n|A\n|B\n\n|5\n|6\n|===\n');
+});
+
+Deno.test("BR-36, D-R2-12: cols counts, multipliers and lists follow the columns", () => {
+  const table = (cols: string) => `[cols=${cols}]\n|===\n|a |b |c\n|===\n`;
+  const attribute = (written: string | null) => written?.split("\n")[0];
+  const add = (cols: string, at: number) =>
+    attribute(write(table(cols), withRows(table(cols), (rows) => withColumn(rows, at))));
+  const drop = (cols: string, at: number) =>
+    attribute(write(table(cols), withRows(table(cols), (rows) => withoutColumn(rows, at))));
+  assertEquals(add('"3"', 3), '[cols="4"]');
+  assertEquals(drop("3", 1), "[cols=2]");
+  assertEquals(add('"3*e"', 1), '[cols="4*e"]');
+  assertEquals(drop('"3*e"', 2), '[cols="2*e"]');
+  assertEquals(add('"<1,^2,>3"', 0), '[cols="<1,<1,^2,>3"]');
+  assertEquals(add('"<1,^2,>3"', 2), '[cols="<1,^2,^2,>3"]');
+  assertEquals(drop('"<1;^2;>3"', 0), '[cols="^2;>3"]');
+  assertEquals(add('"2*<1,>3"', 3), '[cols="2*<1,>3,>3"]');
+  const two = '[cols="^.>2e,1"]\n|===\n|a |b\n|===\n';
+  assertEquals(
+    attribute(write(two, withRows(two, (rows) => withoutColumn(rows, 1)))),
+    '[cols="^.>1e"]',
+  );
+});
+
+Deno.test("BR-36, BR-37: new cells are written like typed text", () => {
+  const written = write(
+    PRICES,
+    withRows(PRICES, (rows) => [...rows, newRow(rows[1], ["a|b", "*x*"])]),
+  )!;
+  assert(written.includes("|a\\|b |"), written);
+  // write() checks that both cells read back as typed.
+  assertEquals(grid(written)[3][0], "a|b");
+  const left = write(PRICES, withRows(PRICES, (rows) => withColumn(rows, 0, "n")))!;
+  assertEquals(left.split("\n").slice(5, 9), [
+    "|n |Item |Price",
+    "",
+    "|n |Apple |1",
+    "|n |Pear |2",
+  ]);
+});
+
+Deno.test("D-R2-11: the header row stays the first row; without one, rows go anywhere", () => {
+  assertEquals(write(PRICES, withRows(PRICES, (rows) => [newRow(rows[1], ["x"]), ...rows])), null);
+  assertEquals(write(PRICES, withRows(PRICES, (rows) => rows.slice(1))), null);
+  const plain = "|===\n|a |b\n|c |d\n|===\n";
+  assertEquals(
+    write(plain, withRows(plain, (rows) => [newRow(rows[0], ["x", "y"]), ...rows])),
+    "|===\n|x |y\n|a |b\n|c |d\n|===\n",
+  );
+  assertEquals(write(plain, withRows(plain, (rows) => rows.slice(1))), "|===\n|c |d\n|===\n");
+});
+
+Deno.test("BR-36: a column replaced in one save, and cell edits beside new columns", () => {
+  const replaced = write(
+    PRICES,
+    withRows(PRICES, (rows) => withColumn(withoutColumn(rows, 1), 1, "x")),
+  );
+  assertEquals(
+    replaced,
+    'Intro.\n\n.Prices\n[cols="2,2"]\n|===\n|Item |x\n\n|Apple |x\n|Pear |x\n|===\n',
+  );
+  const edited = withRows(PRICES, (rows) => {
+    const wide = withColumn(rows, 1);
+    return wide.map((r, i) =>
+      i !== 1 ? r : { ...r, cells: [{ col: 0, runs: textRuns("Apples") }, ...r.cells.slice(1)] }
+    );
+  });
+  assertEquals(write(PRICES, edited)!.split("\n")[7], "|Apples | |1");
 });
 
 Deno.test("REQ-082: a changed cell marks the region before its table as changed", () => {
@@ -223,4 +446,51 @@ Deno.test("REQ-082: a changed cell marks the region before its table as changed"
   const k = after.anchors.indexOf(blocks.findIndex((b) => b.kind === "table"));
   assertEquals(changedRegions(before, after), [k]);
   assertEquals(changedRegions(before, writer.plan(writer.sequenceFor(new Map()))!), []);
+});
+
+/** A new table item of `rows` rows of `texts`, row by row. */
+const freshTable = (texts: string[][]): SequenceItem => ({
+  table: null,
+  rows: texts.map((r) => ({ row: null, cells: r.map((t) => ({ col: null, runs: textRuns(t) })) })),
+});
+
+Deno.test("edit-table.feature: Insert a new table (writer)", () => {
+  const source = "Intro.\n\nAfter.\n";
+  const s = base(source);
+  s.splice(1, 0, freshTable([["Name", "", ""], ["", "", ""], ["", "", ""]]));
+  assertEquals(
+    write(source, s),
+    "Intro.\n\n[%header]\n|===\n|Name | |\n| | |\n| | |\n|===\n\nAfter.\n",
+  );
+  // At the end of the document, and with a bar typed in.
+  const end = base(source);
+  end.push(freshTable([["a|b", "c"], ["", ""]]));
+  assertEquals(write(source, end), "Intro.\n\nAfter.\n\n[%header]\n|===\n|a\\|b |c\n| |\n|===\n");
+});
+
+Deno.test("edit-table.feature: Delete a table with its title (writer)", () => {
+  assertEquals(write(PRICES, base(PRICES).filter((it) => !("table" in it))), "Intro.\n");
+  const between = "Intro.\n\n|===\n|a |b\n|===\n\nAfter.\n";
+  assertEquals(
+    write(between, base(between).filter((it) => !("table" in it))),
+    "Intro.\n\nAfter.\n",
+  );
+});
+
+Deno.test("REQ-101: a new table needs rows of one width and new cells", () => {
+  const source = "Intro.\n";
+  const ragged = base(source);
+  ragged.push(freshTable([["a", "b"], ["c"]]));
+  assertEquals(write(source, ragged), null);
+  const none = base(source);
+  none.push({ table: null, rows: [] });
+  assertEquals(write(source, none), null);
+  // Only new cells with text make a new table.
+  const cells = (col: number | null, runs: Run[] | null) => ({
+    table: null,
+    rows: [{ row: null, cells: [{ col, runs }] }],
+  });
+  assertEquals(newTable(cells(null, textRuns("a")), "\n"), "[%header]\n|===\n|a\n|===");
+  assertEquals(newTable(cells(0, textRuns("a")), "\n"), null);
+  assertEquals(newTable(cells(null, null), "\n"), null);
 });

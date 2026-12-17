@@ -74,15 +74,7 @@ const PENDING: Record<string, string> = {
   "choose-version.feature: Cancel returns to the conflict message": "#78",
   "choose-version.feature: Too many conflicts fall back to the conflict message": "#78",
   "choose-version.feature: An overlapping table shows as a table on both sides": "#78",
-  "edit-table.feature: Tab moves to the next cell and adds a row at the end": "#73",
-  "edit-table.feature: Inserting a row keeps the table's layout": "#73",
-  "edit-table.feature: A row in one-cell-per-line layout gets one line per cell": "#73",
-  "edit-table.feature: Inserting a column updates every row and the cols attribute": "#73",
-  "edit-table.feature: Deleting a column updates every row and the cols attribute": "#73",
-  "edit-table.feature: Deleting the first body row keeps the implicit header": "#73",
   "edit-table.feature: The menu protects the last row and the header row": "#73",
-  "edit-table.feature: Insert a new table": "#73",
-  "edit-table.feature: Delete a table with its title": "#73",
   "edit-table.feature: A table at its limit does not grow": "#73",
   "edit-table.feature: Undo restores a deleted column": "#73",
   "fixes-r2.feature: A plus sign between words keeps a list editable": "#57",
@@ -94,7 +86,6 @@ const PENDING: Record<string, string> = {
   "fixes-r2.feature: A Markdown-style quote stays read-only": "#61",
   "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
     "#79",
-  "round-trip-r2.feature: Random table edits stay local and correct": "#73",
   "round-trip-r2.feature: Random description edits keep the other image attributes": "#76",
   "round-trip-r2.feature: Random command sequences keep the document readable": "#79",
 };

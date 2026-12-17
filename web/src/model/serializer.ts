@@ -53,7 +53,7 @@ import {
   newStyleLine,
   withLanguage,
 } from "./code-writer.ts";
-import { writeTable } from "./table-writer.ts";
+import { newTable, writeTable } from "./table-writer.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { needsLineGuard } from "./block-syntax.ts";
@@ -141,7 +141,7 @@ export class SourceWriter implements WriterBase {
       blocks.filter((_, id) =>
         !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) &&
         !this.isAdmonition(id) && !this.isSeparator(id) && !this.isFenceBlock(id) &&
-        !this.isCode(id)
+        !this.isCode(id) && !this.isTable(id)
       ).length;
     this.pairFences();
     this.readLists();
@@ -269,7 +269,7 @@ export class SourceWriter implements WriterBase {
           return null;
         }
         // BR-40: a code block shown read-only stays as it is; like any code block it may go.
-        if (!this.isSeparator(id) && !this.isCode(id)) fixed++;
+        if (!this.isSeparator(id) && !this.isCode(id) && !this.isTable(id)) fixed++;
       } else if ("fence" in item) {
         // BR-31: a fence of the base stays at its place; a new box's fences lie in a region.
         if (item.fence === null) {
@@ -289,11 +289,14 @@ export class SourceWriter implements WriterBase {
         if (!this.isCode(id) || id <= last || id >= nextFixed[i + 1]) return null;
         codes.set(id, item);
       } else if ("table" in item) {
-        // BR-36: a table of the base stays at its place; new and removed tables come in #73.
-        id = item.table ?? -1;
-        if (!this.isTable(id) || id <= last) return null;
+        // BR-36, REQ-101: a table of the base stays at its place or goes; a new one lies in a region.
+        if (item.table === null) {
+          regions[regions.length - 1].push(item);
+          continue;
+        }
+        id = item.table;
+        if (!this.isTable(id) || id <= last || id >= nextFixed[i + 1]) return null;
         tables.set(id, item);
-        fixed++;
       } else if ("separator" in item) {
         regions[regions.length - 1].push(item);
         continue;
@@ -369,7 +372,9 @@ export class SourceWriter implements WriterBase {
     for (const item of sequence) {
       if (!("fence" in item)) {
         // BR-40: a code block is content, also an empty one.
-        const content = "runs" in item ? hasUnits(item.runs) : "fixed" in item || "code" in item;
+        const content = "runs" in item
+          ? hasUnits(item.runs)
+          : "fixed" in item || "code" in item || "table" in item;
         if (content) { for (const b of stack) b.empty = false; }
         continue;
       }
@@ -621,8 +626,15 @@ export class SourceWriter implements WriterBase {
     return lines === null ? null : join(lines).replace(/\r?\n$/, "");
   }
 
-  /** BR-36, BR-37: the lines of a table of the base with the cells of `item`. */
-  tableLines(id: number, item: TableItem): Line[] | null {
+  /**
+   * BR-36, BR-37: the lines of a table of the base with the rows and cells of `item`; `id` null: a
+   * new table (REQ-101).
+   */
+  tableLines(id: number | null, item: TableItem): Line[] | null {
+    if (id === null) {
+      const written = newTable(item, this.eol);
+      return written === null ? null : toLines(written).map((l) => ({ ...l, eol: this.eol }));
+    }
     const b = this.blocks[id] as TableBlock;
     const { startLine, endLine } = b.range;
     const kept = this.lines.slice(startLine, endLine + 1);
@@ -633,13 +645,17 @@ export class SourceWriter implements WriterBase {
     return toLines(written);
   }
 
-  /** C-12: whether a table of the base has a header row; the editor keeps it (D-R2-11). */
-  tableHeader(id: number): boolean {
-    return (this.blocks[id] as TableBlock).header;
+  /**
+   * C-12: whether a table of the base has a header row; the editor keeps it (D-R2-11). A new
+   * table has one (D-R2-3).
+   */
+  tableHeader(id: number | null): boolean {
+    return id === null || (this.blocks[id] as TableBlock).header;
   }
 
   /** The source of a table as written, as a reader's block range spans it (self-check). */
-  tableSource(id: number, item: TableItem): string | null {
+  tableSource(id: number | null, item: TableItem): string | null {
+    if (id === null) return newTable(item, this.eol);
     const b = this.blocks[id] as TableBlock;
     return writeTable(this.source, b, item);
   }
@@ -666,10 +682,11 @@ export class SourceWriter implements WriterBase {
     if (
       old.some((id) =>
         this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id) ||
-        this.isFenceBlock(id) || this.isCode(id)
+        this.isFenceBlock(id) || this.isCode(id) || this.isTable(id)
       ) ||
       items.some((it) =>
-        "item" in it || "separator" in it || "admonition" in it || "fence" in it || "code" in it
+        "item" in it || "separator" in it || "admonition" in it || "fence" in it ||
+        "code" in it || "table" in it
       ) ||
       touching && (plan.items.has(before) || plan.items.has(after))
     ) {

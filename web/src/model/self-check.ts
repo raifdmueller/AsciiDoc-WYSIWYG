@@ -139,6 +139,7 @@ function sameTable(a: TableItem | undefined, b: TableItem): boolean {
 
 function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in a) return "separator" in b;
+  if ("table" in a || "table" in b) return "table" in a && "table" in b && sameTable(a, b);
   if ("code" in a || "code" in b) {
     return "code" in a && "code" in b && a.text === b.text && a.language === b.language;
   }
@@ -241,6 +242,10 @@ function expectedShapes(
           expected.push(`code:${writer.codeSource(null, item)}`);
           continue;
         }
+        if ("table" in item) {
+          expected.push(writtenTableShape(writer, null, item));
+          continue;
+        }
         if ("fence" in item) {
           if (!plan.dropped.has(item)) {
             expected.push(`fence:${writer.fenceSource(null, item, plan.delimiters.get(item)!)}`);
@@ -277,10 +282,7 @@ function expectedShapes(
     // BR-36: a table as written, with the cells the editor shows.
     const table = plan.tables.get(id);
     if (table !== undefined) {
-      const cells = table.rows.map((r) =>
-        r.cells.map((c) => c.runs === null ? null : toUnits(c.runs).map(unitKey))
-      );
-      expected.push(tableShape(writer.tableSource(id, table), writer.tableHeader(id), cells));
+      expected.push(writtenTableShape(writer, id, table));
       continue;
     }
     const heading = plan.headings.get(id);
@@ -306,6 +308,14 @@ function expectedShapes(
 const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`;
 
 const unitKeys = (content: Inline) => content.units.map((u) => unitKey(u.runs));
+
+/** BR-36: a table as written, with the cells the editor shows; `id` null for a new one. */
+function writtenTableShape(writer: SourceWriter, id: number | null, table: TableItem): string {
+  const cells = table.rows.map((r) =>
+    r.cells.map((c) => c.runs === null ? null : toUnits(c.runs).map(unitKey))
+  );
+  return tableShape(writer.tableSource(id, table), writer.tableHeader(id), cells);
+}
 
 /**
  * C-12: a table as the writer sees it: its source, whether it has a header row, and per cell the

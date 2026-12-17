@@ -156,8 +156,8 @@ Deno.test("BR-16: a paragraph moved below its neighbour is a delete and an inser
 });
 
 Deno.test("BR-17: a sequence that drops, repeats or reorders a fixed block is not written", () => {
-  // A table is fixed; a code block may go (BR-40).
-  const doc = DOC.replace("----\ncode\n----", "|===\n|a\n|===");
+  // A passthrough block is fixed; a code block (BR-40) and a table (REQ-101) may go.
+  const doc = DOC.replace("----\ncode\n----", "++++\n<b>a</b>\n++++");
   const s = base(doc);
   assertEquals(write(doc, s.filter((i) => !("fixed" in i && i.fixed === 2))), null);
   assertEquals(write(doc, [...s, { fixed: 2 }]), null);
