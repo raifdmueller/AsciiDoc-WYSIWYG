@@ -29,18 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#34", "open-from-tree.feature", [
-    "The tree opens with folders collapsed",
-    "Filtering by name opens the matching folders",
-    "Switching documents keeps unsaved text as a draft",
-    "The editor stays when the draft cannot be stored",
-    "A document that cannot be loaded keeps the current one open",
-    "A save that ends in a conflict keeps the writer on the document",
-    "Documents with drafts are marked",
-    "Large projects list the first 10,000 documents",
-    "Paths are encoded in the address",
-    "File names are shown as text",
-  ]),
   ...waitFor("#18", "auto-merge.feature", [
     "Changes in different blocks are merged and shown before saving",
     "The text is read-only while the editor merges",

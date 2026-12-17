@@ -94,8 +94,16 @@ Deno.test("format-text.feature: Controls are disabled in read-only parts (state)
     assert(inText[id].enabled, id);
     assertEquals(across[id].enabled, false, id);
   }
-  // Story #34 makes Open work: until then it is disabled everywhere.
+  // Open follows the Session alone (SM-02).
   assertEquals(inText.open.enabled, false);
+  assertEquals(toolbarState(e.state, false, true).open.enabled, true);
+});
+
+Deno.test("SM-02, UC-06 5e: Open follows the Session, also while the text is read-only", () => {
+  const e = setup();
+  e.at(1);
+  assertEquals(toolbarState(e.state, true, true).open, { enabled: true, active: false });
+  assertEquals(toolbarState(e.state, false, false).open, { enabled: false, active: false });
 });
 
 Deno.test("REQ-077: while the text is read-only, every control is disabled", () => {

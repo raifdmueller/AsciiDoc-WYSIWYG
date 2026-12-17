@@ -333,6 +333,62 @@ main {
   padding: 0.35rem 0.5rem;
   font: inherit;
 }
+/* UC-06, REQ-068: the folder tree */
+.tree-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(36rem, 90vw);
+}
+.tree-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.tree-dialog label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+.tree-dialog input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+.tree {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+.tree [role="treeitem"] {
+  cursor: pointer;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.tree [role="treeitem"]:focus {
+  outline: 2px solid #0b57d0;
+  outline-offset: -2px;
+}
+.tree [role="treeitem"]:hover {
+  background: #f0f3f6;
+}
+.tree [role="treeitem"][aria-current="page"] {
+  font-weight: 600;
+}
+.tree .twisty {
+  display: inline-block;
+  width: 1rem;
+  color: #59636e;
+}
+.tree .draft-mark {
+  margin-left: 0.5rem;
+  color: #9a6700;
+  font-size: 0.85rem;
+}
 .dialog-buttons {
   display: flex;
   gap: 0.5rem;

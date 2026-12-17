@@ -46,9 +46,6 @@ export const CONTROLS: readonly Control[] = [
   { id: "numbered", label: "Numbered list" },
 ];
 
-/** Controls whose function their own story brings: open #34. */
-const LATER: ReadonlySet<ControlId> = new Set(["open"]);
-
 /** The mark each formatting control sets (editor-view.ts schema). */
 const MARKS: Partial<Record<ControlId, string>> = {
   bold: "strong",
@@ -85,11 +82,12 @@ function markActive(state: EditorState, mark: MarkType): boolean {
 /**
  * REQ-077: the formatting controls need editable text at the cursor that is no link text (BR-22),
  * Link needs a place for a link (REQ-059), and every control but Save needs the text to be
- * editable; Save follows the Session (main.ts).
+ * editable; Open follows the Session's `canOpen` (SM-02), Save the Session too (main.ts).
  */
 export function toolbarState(
   state: EditorState,
   readOnly: boolean,
+  canOpen = false,
 ): Record<ControlId, ControlState> {
   const format = !readOnly && formattable(state);
   const link = readOnly ? "none" : linkContext(state).kind;
@@ -97,11 +95,12 @@ export function toolbarState(
   for (const { id } of CONTROLS) {
     const name = MARKS[id];
     const mark = name === undefined ? undefined : state.schema.marks[name];
-    let enabled = !readOnly && !LATER.has(id);
+    let enabled = !readOnly;
     let active = mark !== undefined && markActive(state, mark);
     if (mark !== undefined) enabled = format;
     if (id === "link") [enabled, active] = [link !== "none", link === "edit"];
     if (id === "style") enabled = !readOnly && styleMenuEnabled(state);
+    if (id === "open") enabled = canOpen;
     if (id === "undo") enabled = !readOnly && undoDepth(state) > 0;
     if (id === "redo") enabled = !readOnly && redoDepth(state) > 0;
     if (id === "bulleted" || id === "numbered") {

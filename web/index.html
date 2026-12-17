@@ -75,5 +75,16 @@
         </div>
       </form>
     </dialog>
+    <dialog id="tree-dialog" class="tree-dialog" aria-labelledby="tree-title">
+      <h2 id="tree-title">Open a document</h2>
+      <label>Find a document
+        <input id="tree-filter" type="search" autocomplete="off" spellcheck="false">
+      </label>
+      <p id="tree-message" class="message" role="alert" hidden></p>
+      <ul id="tree" class="tree" role="tree" aria-labelledby="tree-title"></ul>
+      <div class="dialog-buttons">
+        <button id="tree-close" type="button">Close</button>
+      </div>
+    </dialog>
   </body>
 </html>

@@ -10,12 +10,18 @@ import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
 import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
+import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 const launch = readLaunch(location.hash, sessionStorage);
 // SUC-01: a new editor URL opened in this tab differs only in its fragment; start again with its token.
+// UC-06 *a, REQ-069: Back and Forward change the fragment; the editor opens the document it names.
 addEventListener("hashchange", () => {
-  if (new URLSearchParams(location.hash.slice(1)).has("token")) location.reload();
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.has("token")) return location.reload();
+  const doc = params.get("doc");
+  const current = session.openDocument?.path;
+  if (doc !== null && current !== undefined && doc !== current) void openDocument(doc, "history");
 });
 history.replaceState(null, "", location.pathname + launch.cleanFragment);
 
@@ -63,6 +69,7 @@ for (const control of CONTROLS) {
   // The editor keeps the focus and the selection when a control is clicked.
   element.addEventListener("mousedown", (event) => event.preventDefault());
   element.addEventListener("click", () => {
+    if (control.id === "open") return void openTree();
     if (editor === null) return;
     if (control.id === "link") return openLinkDialog();
     runControl(control.id, editor.state, editor.dispatch);
@@ -90,6 +97,51 @@ const ACTION_LABEL: Record<Action, string> = {
   "load-latest": "Load the latest version",
 };
 let editor: EditorView | null = null;
+
+/** UC-06: the Open dialog with the folder tree. */
+const tree = new TreeDialog({
+  dialog: document.getElementById("tree-dialog") as HTMLDialogElement,
+  filter: document.getElementById("tree-filter") as HTMLInputElement,
+  message: document.getElementById("tree-message")!,
+  tree: document.getElementById("tree")!,
+  close: document.getElementById("tree-close") as HTMLButtonElement,
+}, (path) => void openDocument(path, "tree"));
+
+/** UC-06 steps 1-3: Open or Ctrl+O shows the documents of the project. */
+async function openTree() {
+  if (!session.canOpen) return;
+  const list = await session.documents();
+  const current = session.openDocument?.path ?? null;
+  if (list.ok) tree.show(list, list.message, current);
+  else tree.show(null, list.message, current);
+}
+
+/**
+ * UC-06 step 5, SM-02, REQ-069, REQ-070: switches to `path`. From the tree, the address gets a new
+ * history entry; from Back or Forward it already names the document and is restored if the editor
+ * stays.
+ */
+async function openDocument(path: string, from: "tree" | "history") {
+  tree.close();
+  if (path === session.openDocument?.path) return;
+  const pending = session.switchTo(path);
+  refreshEditable(); // SM-02 Switching: the current document is read-only while the chosen one loads
+  const outcome = await pending;
+  if (outcome.kind === "opened") return render(outcome.state, from === "tree" ? "push" : "replace");
+  if (outcome.notice !== undefined) notify(outcome.notice);
+  if (from === "history") setFragment(session.openDocument?.path ?? null, "replace");
+  refreshEditable();
+  showDirty(session.isDirty);
+}
+
+/** REQ-070: `doc=` and the path encoded with encodeURIComponent. */
+function setFragment(path: string | null, how: "push" | "replace") {
+  const url = path === null
+    ? location.pathname
+    : `${location.pathname}#doc=${encodeURIComponent(path)}`;
+  if (how === "push") history.pushState(null, "", url);
+  else history.replaceState(null, "", url);
+}
 
 el.form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -179,7 +231,7 @@ async function act(action: Action) {
 }
 
 // UC-01 step 6 and REQ-014: Save button, Ctrl+S or Cmd+S; the browser's own dialog never opens.
-// REQ-088: neither does the browser's own Open (Ctrl+O); Open itself comes with #34.
+// REQ-088, UC-06: Ctrl+O or Cmd+O opens the tree, never the browser's own Open dialog.
 el.save.addEventListener("click", () => void saveNow());
 addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -187,7 +239,10 @@ addEventListener("keydown", (event) => {
   if (key === "s") {
     event.preventDefault();
     void saveNow();
-  } else if (key === "o") event.preventDefault();
+  } else if (key === "o") {
+    event.preventDefault();
+    void openTree();
+  }
 });
 
 // REQ-013: leaving the page with unsaved changes asks for confirmation.
@@ -278,7 +333,7 @@ function refreshEditable() {
 
 /** REQ-076, REQ-077: enabled and active state of the controls; writes only what changes (REQ-082). */
 function drawToolbar(state: EditorState) {
-  const states = toolbarState(state, session.isReadOnly);
+  const states = toolbarState(state, session.isReadOnly, session.canOpen);
   for (const [id, element] of controls) {
     if (id === "save") continue;
     const { enabled, active } = states[id];
@@ -309,7 +364,7 @@ function drawStyleMenu(state: EditorState) {
   }
 }
 
-function render(state: ViewState) {
+function render(state: ViewState, address: "push" | "replace" = "replace") {
   if (state.kind === "document") notify(state.notice);
   else notify(state.message === undefined ? undefined : { message: state.message, actions: [] });
   show(el.hint, state.kind === "document" ? state.hint : undefined);
@@ -321,7 +376,7 @@ function render(state: ViewState) {
   if (state.kind === "document") {
     el.path.textContent = state.path;
     mountBlocks(state.blocks);
-    history.replaceState(null, "", `${location.pathname}#doc=${encodeURIComponent(state.path)}`);
+    setFragment(state.path, address);
   }
   el.toolbar.hidden = state.kind !== "document";
   showDirty(false);
