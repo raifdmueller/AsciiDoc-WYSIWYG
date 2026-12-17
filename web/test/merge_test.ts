@@ -298,3 +298,11 @@ Deno.test("SUC-08: a deletion among equal lines goes as late as possible", () =>
     { start: 3, end: 4, lines: [] },
   ]);
 });
+
+Deno.test("SUC-08, OWASP S-02: a merge of a document with many lines does not overflow the stack", () => {
+  const base = Array.from({ length: 70_000 }, (_, i) => `P${i}.`).join("\n\n") + "\n";
+  const ours = base.replace("P0.", "P0 changed.");
+  const theirs = base.replace("P69999.", "P69999 changed.");
+  const outcome = mergeSources(base, ours, theirs, classifier);
+  assertEquals(outcome.ok && outcome.merged === ours.replace("P69999.", "P69999 changed."), true);
+});

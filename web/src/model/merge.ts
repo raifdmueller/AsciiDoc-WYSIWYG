@@ -228,13 +228,15 @@ function apply<T>(
   base: readonly T[],
   hunks: readonly { start: number; end: number; lines: T[] }[],
 ): T[] {
+  // A loop, not push(...slice): spreading a long slice into arguments overflows the stack.
   const out: T[] = [];
   let at = 0;
   for (const h of hunks) {
-    out.push(...base.slice(at, h.start), ...h.lines);
+    for (let i = at; i < h.start; i++) out.push(base[i]);
+    for (const line of h.lines) out.push(line);
     at = h.end;
   }
-  out.push(...base.slice(at));
+  for (let i = at; i < base.length; i++) out.push(base[i]);
   return out;
 }
 
