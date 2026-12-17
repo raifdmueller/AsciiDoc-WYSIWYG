@@ -46,6 +46,8 @@ e2eTest(
         "Link",
         "Bulleted list",
         "Numbered list",
+        "Insert",
+        "Box",
       ]);
       assertEquals(await control(page, "bold").getAttribute("title"), "Bold (Ctrl+B)");
       await select(page, ["bold", 2]);
@@ -107,10 +109,10 @@ e2eTest(
       await select(page, ["words", 2]);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Shift+Tab");
-      // The last enabled control before the editor.
+      // The last enabled control before the editor: the box menu needs a box at the cursor.
       assertEquals(
         await page.evaluate(() => document.activeElement?.getAttribute("data-control")),
-        "numbered",
+        "insert",
       );
     }),
 );
