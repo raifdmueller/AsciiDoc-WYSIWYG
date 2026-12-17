@@ -128,7 +128,6 @@ function backtrack(
 ): Hunk[] {
   const hunks: Hunk[] = [];
   let x = n, y = m;
-  let startY = -1; // the line of `b` where hunks[0] starts
   for (let d = steps; d > 0; d--) {
     const k = x - y;
     const insert = down(d, k, get);
@@ -138,16 +137,14 @@ function backtrack(
     const edit: Hunk = insert
       ? { start: px, end: px, lines: [b[py]] }
       : { start: px, end: px + 1, lines: [] };
-    // No equal lines between this edit and the hunk after it: they are one hunk.
-    const joins = first !== undefined && x === (insert ? px : px + 1) && first.start === x &&
-      startY === y;
+    // (x, y) is where hunks[0] starts; without equal lines in between, the edit joins it.
+    const joins = first !== undefined && x === (insert ? px : px + 1);
     if (joins) {
       first.start = edit.start;
       first.lines.unshift(...edit.lines);
     } else {
       hunks.unshift(edit);
     }
-    startY = py;
     x = px, y = py;
   }
   return hunks;
@@ -330,10 +327,9 @@ function mergeBlocks(base: Side, ours: Side, theirs: Side): string[] | null {
   const mine = blockHunks(base, ours), other = blockHunks(base, theirs);
   if (mine === null || other === null) return null;
   const taken = other.filter((h) => !mine.some((m) => sameHunk(m, h)));
-  // Two changes meet when they share a block, or when one inserts where the other starts.
-  const meets = (a: Hunk, b: Hunk) =>
-    (a.start < b.end && b.start < a.end) ||
-    (a.start === b.start && (a.start === a.end || b.start === b.end));
+  // Two block changes meet when they share a block. Step 5 already refused two insertions at one
+  // place and an insertion right before a changed block.
+  const meets = (a: Hunk, b: Hunk) => a.start < b.end && b.start < a.end;
   if (mine.some((m) => taken.some((o) => meets(m, o)))) {
     return null;
   }
