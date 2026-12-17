@@ -18,7 +18,8 @@ import {
 import { attachesToList, classify, contextAt } from "../src/model/classifier.ts";
 import type { Block } from "../src/model/document.ts";
 import { isDirective } from "../src/model/block-syntax.ts";
-import { runText } from "../src/model/inline.ts";
+import { readInline, runText } from "../src/model/inline.ts";
+import { P } from "../src/model/patterns.ts";
 import { Session } from "../src/session.ts";
 import { corpusFiles, corpusRoots } from "./corpus.ts";
 import { FakeStore } from "./fake-store.ts";
@@ -171,6 +172,28 @@ function joinsReadOnlyList(source: string, blocks: Block[], id: number, kind: Ki
   }
 }
 
+/**
+ * An edit that refuses legitimately because its read-back differs (structure-text.feature: An edit
+ * that would not read back is refused): Delete joins two texts whose markup characters pair across
+ * the seam, such as the backtick of `kbd:[Alt+`]` and a later monospace span.
+ */
+function joinReadsDifferently(source: string, blocks: Block[], id: number, kind: Kind): boolean {
+  if (kind !== "delete" || id + 1 >= blocks.length) return false;
+  const lines = source.split("\n");
+  const text = (b: Block) => {
+    if (b.kind !== "item" && b.kind !== "paragraph") return null;
+    const own = lines.slice(b.range.startLine, b.range.endLine + 1);
+    if (b.kind === "item") own[0] = own[0].slice(own[0].match(P.ITEM)![1].length);
+    return own;
+  };
+  const [a, b] = [text(blocks[id]), text(blocks[id + 1])];
+  if (a === null || b === null) return false;
+  const [first, second, joined] = [readInline(a), readInline(b), readInline([...a, ...b])];
+  if (first === null || second === null) return false;
+  return joined === null ||
+    runText(joined.runs) !== `${runText(first.runs)} ${runText(second.runs)}`;
+}
+
 /** The items of a document as kind, level and text: what the editor shows and the source holds. */
 const shownItems = (state: EditorState) => {
   const out: string[] = [];
@@ -193,6 +216,7 @@ Deno.test("round-trip-r1.feature: Random heading, list kind and hidden-block edi
     accepted: 0,
     refused: 0,
     "refused, as it would join a read-only list": 0,
+    "refused, as the joined text would read differently": 0,
     unchanged: 0,
   } as Record<string, number>;
   for await (const { name, source } of corpusFiles(roots)) {
@@ -226,8 +250,15 @@ Deno.test("round-trip-r1.feature: Random heading, list kind and hidden-block edi
       const where = `${name} ${kind} at ${blocks[id].range.startLine + 1}`;
       const joins = joinsReadOnlyList(source, blocks, id, kind);
       if (!session.edit(editorSequence(edited.doc)).accepted) {
-        counts[joins ? "refused, as it would join a read-only list" : "refused"]++;
-        if (!joins) failures.push(`${where}: refused`);
+        const readsDifferently = joinReadsDifferently(source, blocks, id, kind);
+        counts[
+          joins
+            ? "refused, as it would join a read-only list"
+            : readsDifferently
+            ? "refused, as the joined text would read differently"
+            : "refused"
+        ]++;
+        if (!joins && !readsDifferently) failures.push(`${where}: refused`);
         continue;
       }
       if (joins && kind === "to list") {
@@ -258,6 +289,10 @@ Deno.test("round-trip-r1.feature: Random heading, list kind and hidden-block edi
   assert(counts.accepted > 1000, JSON.stringify(counts));
   assert(
     counts["refused, as it would join a read-only list"] < counts.accepted / 20,
+    JSON.stringify(counts),
+  );
+  assert(
+    counts["refused, as the joined text would read differently"] < counts.accepted / 100,
     JSON.stringify(counts),
   );
   for (const kind of KINDS) assert((counts[kind] ?? 0) > 20, JSON.stringify(counts));
