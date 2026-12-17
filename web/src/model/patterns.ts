@@ -19,7 +19,8 @@ export const P = {
   EMPTY_TERM: /\S(::|:::|::::|;;)$/,
   CALLOUT: /^<(\d+|\.)>\s/,
   ADMONITION: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s/,
-  MACRO: /^[a-z][a-z0-9_-]*::\S*\[.*\]$/,
+  // The target ends at the first `[`, which matches the same lines in linear time (OWASP S-01).
+  MACRO: /^[a-z][a-z0-9_-]*::[^\s[]*\[.*\]$/,
   BREAK: /^('{3,}|<{3,}|-{3}|\*{3})$/,
   CONT: /^\+$/,
   HARDBREAK: /\s\+$/,

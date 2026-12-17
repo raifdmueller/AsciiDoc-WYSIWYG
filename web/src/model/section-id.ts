@@ -33,9 +33,12 @@ const INVALID = /[^ \p{L}\p{Nl}\p{Nd}\p{Pc}\-.]/gu;
 const REPLACED = /--|\.\.\.|->|=>|<-|<=|\(C\)|\(R\)|\(TM\)/;
 /** Characters outside the Basic Multilingual Plane: Asciidoctor's letter class ends there. */
 const ASTRAL = /[\u{10000}-\u{10FFFF}]/u;
-/** Text in the source that could claim an ID (BlockAnchor, shorthand, attribute, macro). */
+/**
+ * Text in the source that could claim an ID (BlockAnchor, shorthand, attribute, macro). The
+ * shorthand scan stops at the next `[`, so a line of many `[` takes linear time (OWASP S-01).
+ */
 const EXPLICIT =
-  /\[\[\[?([^\],\s]+)|\[[^\]\n]*#([^\].,%\s\]]+)|\bid=["']?([^\],"'\s]+)|anchor:([^\[\s]+)/g;
+  /\[\[\[?([^\],\s]+)|\[[^\[\]\n]*#([^\].,%\s\]]+)|\bid=["']?([^\],"'\s]+)|anchor:([^\[\s]+)/g;
 /** Attribute entries that change how IDs are made. */
 const ID_ATTRIBUTE = /^:(sectids|idprefix|idseparator)!?:/m;
 
