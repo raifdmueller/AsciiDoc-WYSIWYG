@@ -29,10 +29,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** R1 scenarios wait for the stories of epic #26. */
 const PENDING: Record<string, string> = Object.fromEntries([
-  // Headings and hidden blocks: web/test/heading-edits_test.ts and structure-edits_test.ts (#32).
-  ...waitFor("#33", "round-trip-r1.feature", [
-    "Random heading, list kind and hidden-block edits stay local and correct",
-  ]),
   ...waitFor("#34", "open-from-tree.feature", [
     "The tree opens with folders collapsed",
     "Filtering by name opens the matching folders",

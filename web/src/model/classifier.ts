@@ -100,7 +100,7 @@ function fits(item: Item, first: Item, before: Item | null): boolean {
 }
 
 /** Lines after a blank line that Asciidoctor still adds to the list before them (C-10). */
-function attachesToList(line: string): boolean {
+export function attachesToList(line: string): boolean {
   return /^\s/.test(line) || P.LIST.test(line) || P.DLIST.test(line) || P.CONT.test(line) ||
     isDirective(line);
 }
