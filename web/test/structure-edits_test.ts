@@ -6,6 +6,7 @@ import type { Block, SequenceItem } from "../src/model/document.ts";
 import { type Run, toUnits } from "../src/model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "../src/model/self-check.ts";
 import { type Plan, SourceWriter } from "../src/model/serializer.ts";
+import { keyOf } from "../src/model/sequence-kinds.ts";
 import { corpusFiles, corpusRoots } from "./corpus.ts";
 import { disagreements } from "./oracle.ts";
 
@@ -50,18 +51,7 @@ function display(units: Run[][]): Run[] {
 type Para = Extract<SequenceItem, { paragraph: number | null }>;
 const isPara = (i: SequenceItem | undefined): i is Para => i !== undefined && "paragraph" in i;
 
-const blockOf = (i: SequenceItem | undefined): number | null =>
-  i === undefined
-    ? null
-    : "fixed" in i
-    ? i.fixed
-    : "separator" in i
-    ? i.separator
-    : "heading" in i
-    ? i.heading
-    : "item" in i
-    ? i.item
-    : i.paragraph;
+const blockOf = (i: SequenceItem | undefined): number | null => i === undefined ? null : keyOf(i);
 
 /** One random edit of `kind` on the base sequence; null if the document has no place for it. */
 function edit(

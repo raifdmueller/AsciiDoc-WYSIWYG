@@ -34,3 +34,15 @@ export const MESSAGES = {
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;
+
+/** C-15, REQ-090: the name of an admonition kind as the writer sees it. */
+export const ADMONITION_NAMES = {
+  NOTE: "Note",
+  TIP: "Tip",
+  IMPORTANT: "Important",
+  CAUTION: "Caution",
+  WARNING: "Warning",
+} as const;
+
+export const admonitionName = (label: string): string =>
+  ADMONITION_NAMES[label as keyof typeof ADMONITION_NAMES] ?? label;

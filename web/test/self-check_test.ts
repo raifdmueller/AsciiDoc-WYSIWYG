@@ -138,6 +138,7 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
     regions: [[], [a], []],
     headings: new Map(),
     items: new Map(),
+    admonitions: new Map(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -147,6 +148,7 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
       regions: [[], [a, b], []],
       headings: new Map(),
       items: new Map(),
+      admonitions: new Map(),
       markers: new Map(),
       keep: new Set<number>(),
     }),
@@ -158,6 +160,7 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
       regions: [[], [b, a], []],
       headings: new Map(),
       items: new Map(),
+      admonitions: new Map(),
       markers: new Map(),
       keep: new Set<number>(),
     }),
@@ -200,6 +203,7 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     regions: [[], [a], [b], []],
     headings: new Map(),
     items: new Map(),
+    admonitions: new Map(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -209,6 +213,7 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     regions: [[], [a, b], []],
     headings: new Map(),
     items: new Map(),
+    admonitions: new Map(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -219,6 +224,7 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     regions: [[], [a], [], [], []],
     headings: new Map(),
     items: new Map(),
+    admonitions: new Map(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -238,6 +244,7 @@ Deno.test("REQ-082: a heading anchor that gains an anchor line counts as changed
     regions: [[], [], []],
     headings: new Map([[2, h]]),
     items: new Map(),
+    admonitions: new Map(),
     markers: new Map(),
     keep: new Set(keep),
   });

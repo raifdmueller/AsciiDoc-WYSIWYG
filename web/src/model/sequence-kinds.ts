@@ -35,6 +35,10 @@ const KINDS: { [K in Kind]: SequenceKind<K> } = {
       runs: it.runs,
     }),
   },
+  admonition: {
+    key: (it) => it.admonition,
+    rekey: (it, origin) => ({ admonition: origin(it.admonition), label: it.label, runs: it.runs }),
+  },
   // BR-25: a separator the editor added is a hidden block of the base once it is saved.
   separator: {
     key: (it) => it.separator,
@@ -45,7 +49,7 @@ const KINDS: { [K in Kind]: SequenceKind<K> } = {
   },
 };
 
-type Kind = "fixed" | "paragraph" | "heading" | "item" | "separator";
+type Kind = "fixed" | "paragraph" | "heading" | "item" | "admonition" | "separator";
 
 /** The names of all sequence kinds. */
 export const SEQUENCE_KINDS = Object.keys(KINDS) as readonly Kind[];

@@ -127,7 +127,7 @@ export function keptSource(unit: Unit): string {
 }
 
 /** C-07b: the first line must not become a two-line title with the line below it (SPEC-12). */
-function guardTitleLine(lines: Line[], after: string | undefined): void {
+export function guardTitleLine(lines: Line[], after: string | undefined): void {
   const below = lines.length > 1 ? lines[1].text : after;
   const first = lines[0].text.trimEnd();
   if (setextLevel(first, below?.trimEnd()) !== null) {

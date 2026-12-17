@@ -90,10 +90,13 @@ export type SequenceItem =
   | { paragraph: number | null; runs: readonly Run[] }
   | { heading: number | null; level: number; runs: readonly Run[] }
   | { item: number | null; list: ListKind; level: number; runs: readonly Run[] }
-  | { separator: number | null };
+  | { separator: number | null }
+  /** An admonition paragraph (C-15) with its label (BR-34). */
+  | { admonition: number | null; label: AdmonitionLabel; runs: readonly Run[] };
 /** An item the writer may change: a paragraph, a heading or a list item. */
 export type TextItem = Exclude<SequenceItem, { fixed: number } | { separator: number | null }>;
 /** What lies between two anchors: text items and the separators the editor added. */
 export type RegionItem = Exclude<SequenceItem, { fixed: number }>;
 export type ListItem = Extract<SequenceItem, { item: number | null }>;
+export type AdmonitionItem = Extract<SequenceItem, { admonition: number | null }>;
 export type FinalSequence = readonly SequenceItem[];

@@ -16,6 +16,7 @@ const TEXT_NODES: Readonly<Record<string, (attrs: Attrs, runs: readonly Run[]) =
   paragraph: (a, runs) => ({ paragraph: a.blockId, runs }),
   heading: (a, runs) => ({ heading: a.blockId, level: a.level, runs }),
   item: (a, runs) => ({ item: a.blockId, list: a.list, level: a.level, runs }),
+  admonition: (a, runs) => ({ admonition: a.blockId, label: a.label, runs }),
 };
 
 export const isText = (node: PMNode | null | undefined) =>

@@ -7,6 +7,8 @@
  * paragraphs are not written (BR-09, BR-18); line endings, BOM and final newline follow BR-13.
  */
 import type {
+  AdmonitionItem,
+  AdmonitionLabel,
   Block,
   FinalSequence,
   ListItem,
@@ -20,6 +22,7 @@ import { KeptIds } from "./kept-ids.ts";
 import { ListRegionWriter } from "./list-region-writer.ts";
 import { RegionWriter } from "./region-writer.ts";
 import {
+  guardTitleLine,
   hasUnits,
   removeParagraph,
   rewriteParagraph,
@@ -27,6 +30,7 @@ import {
   writeTitle,
 } from "./unit-writers.ts";
 import {
+  type EditableAdmonition,
   type EditableHeading,
   type EditableItem,
   type EditableParagraph,
@@ -38,7 +42,8 @@ import {
 } from "./writer-base.ts";
 import { keyOf } from "./sequence-kinds.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
-import { withoutGuard } from "./escapes.ts";
+import { guardLine, withoutGuard } from "./escapes.ts";
+import { needsLineGuard } from "./block-syntax.ts";
 
 export type { HeadingItem, Plan } from "./writer-base.ts";
 export { hasUnits, sameUnits } from "./unit-writers.ts";
@@ -71,7 +76,7 @@ export class SourceWriter implements WriterBase {
     number,
     { item: HeadingItem; keep: boolean; lines: Line[] | null }
   >();
-  private readonly itemCache = new Map<
+  private readonly markedCache = new Map<
     number,
     { runs: readonly Run[]; marker: string; lines: Line[] | null }
   >();
@@ -97,7 +102,8 @@ export class SourceWriter implements WriterBase {
     });
     this.fixedCount =
       blocks.filter((_, id) =>
-        !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) && !this.isSeparator(id)
+        !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) &&
+        !this.isAdmonition(id) && !this.isSeparator(id)
       ).length;
     this.readLists();
   }
@@ -135,6 +141,7 @@ export class SourceWriter implements WriterBase {
       if (b.kind === "item") {
         return { item: id, list: b.list, level: b.level, runs: b.content.runs };
       }
+      if (b.kind === "admonition") return { admonition: id, label: b.label, runs: b.content.runs };
       return { fixed: id };
     });
   }
@@ -180,6 +187,7 @@ export class SourceWriter implements WriterBase {
     const regions: RegionItem[][] = [[]];
     const headings = new Map<number, HeadingItem>();
     const items = new Map<number, ListItem>();
+    const admonitions = new Map<number, AdmonitionItem>();
     let last = -1;
     let fixed = 0;
     for (let i = 0; i < sequence.length; i++) {
@@ -188,7 +196,8 @@ export class SourceWriter implements WriterBase {
       if ("fixed" in item) {
         id = item.fixed;
         if (
-          this.isEditable(id) || this.isHeading(id) || this.isItem(id) || id <= last ||
+          this.isEditable(id) || this.isHeading(id) || this.isItem(id) ||
+          this.isAdmonition(id) || id <= last ||
           id >= this.blocks.length
         ) {
           return null;
@@ -205,7 +214,9 @@ export class SourceWriter implements WriterBase {
             ? this.isEditable(hint) && this.isUnchanged(hint, item.runs)
             : "heading" in item
             ? this.isHeading(hint) && hasUnits(item.runs)
-            : this.isItem(hint) && hasUnits(item.runs));
+            : "item" in item
+            ? this.isItem(hint) && hasUnits(item.runs)
+            : this.isAdmonition(hint) && hasUnits(item.runs));
         if (!anchor) {
           regions[regions.length - 1].push(item);
           continue;
@@ -213,6 +224,7 @@ export class SourceWriter implements WriterBase {
         id = hint;
         if ("heading" in item) headings.set(id, item);
         if ("item" in item) items.set(id, item);
+        if ("admonition" in item) admonitions.set(id, item);
       }
       last = id;
       anchors.push(last);
@@ -221,7 +233,8 @@ export class SourceWriter implements WriterBase {
     if (fixed !== this.fixedCount) return null;
     const keep = this.ids.check(sequence, headings);
     if (keep === null) return null;
-    return { anchors, regions, headings, items, markers: this.markers(sequence), keep };
+    const markers = this.markers(sequence);
+    return { anchors, regions, headings, items, admonitions, markers, keep };
   }
 
   /**
@@ -294,10 +307,17 @@ export class SourceWriter implements WriterBase {
         const id = plan.anchors[k];
         const heading = plan.headings.get(id);
         const item = plan.items.get(id);
-        if (heading !== undefined || item !== undefined) {
+        const admonition = plan.admonitions.get(id);
+        if (heading !== undefined || item !== undefined || admonition !== undefined) {
           const lines = heading !== undefined
             ? this.headingLines(id, heading, plan.keep.has(id))
-            : this.itemLines(id, item!.runs, plan.markers.get(item!)!);
+            : item !== undefined
+            ? this.markedLines(id, item.runs, plan.markers.get(item)!)
+            : this.markedLines(
+              id,
+              admonition!.runs,
+              this.admonitionMarker(id, admonition!.label),
+            );
           if (lines === null) return null;
           push(lines);
         } else {
@@ -325,8 +345,8 @@ export class SourceWriter implements WriterBase {
     if (old.some((id) => (this.headings.get(id)?.metadata.length ?? 0) > 0)) return null;
     const touching = from > to;
     if (
-      old.some((id) => this.isItem(id) || this.isSeparator(id)) ||
-      items.some((it) => "item" in it || "separator" in it) ||
+      old.some((id) => this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id)) ||
+      items.some((it) => "item" in it || "separator" in it || "admonition" in it) ||
       touching && (plan.items.has(before) || plan.items.has(after))
     ) {
       return new ListRegionWriter(this, plan, from, to, before, after, old, items).write();
@@ -378,19 +398,22 @@ export class SourceWriter implements WriterBase {
   }
 
   /**
-   * A list item (BR-25, BR-19): its marker, then its text, rewritten with the word aligner if it
-   * changed; continuation lines keep their place. Null if a unit cannot be written.
+   * A base paragraph, list item or admonition paragraph written with `marker` before its text
+   * (BR-19, BR-25, BR-34): the text is rewritten with the word aligner if it changed; continuation
+   * lines keep their place. A paragraph has the empty marker. Null if a unit cannot be written.
    */
-  itemLines(id: number, runs: readonly Run[], marker: string): Line[] | null {
-    const cached = this.itemCache.get(id);
+  markedLines(id: number, runs: readonly Run[], marker: string): Line[] | null {
+    const b = this.blocks[id] as EditableParagraph | EditableItem | EditableAdmonition;
+    const own = b.kind === "paragraph" ? "" : b.marker;
+    if (own === "" && marker === "") return this.rewrite(id, runs);
+    const cached = this.markedCache.get(id);
     if (cached?.runs === runs && cached.marker === marker) return cached.lines;
-    const b = this.blocks[id] as EditableItem;
     const base = this.lines.slice(b.range.startLine, b.range.endLine + 1);
     let lines: Line[] | null = base;
     const same = this.isUnchanged(id, runs);
-    if (!same || marker !== b.marker) {
+    if (!same || marker !== own) {
       const text = [
-        { text: base[0].text.slice(b.marker.length), eol: base[0].eol },
+        { text: base[0].text.slice(own.length), eol: base[0].eol },
         ...base.slice(1),
       ];
       const rewritten = same ? text : rewriteParagraph(text, b.content, runs, undefined);
@@ -398,9 +421,22 @@ export class SourceWriter implements WriterBase {
         { text: marker + withoutGuard(rewritten[0].text), eol: rewritten[0].eol },
         ...rewritten.slice(1),
       ];
+      // BR-34: text that loses its label starts a line, so it gets the line guards a paragraph has.
+      if (lines !== null && marker === "") {
+        if (needsLineGuard(lines[0].text)) {
+          lines[0] = { text: guardLine(lines[0].text), eol: lines[0].eol };
+        }
+        guardTitleLine(lines, this.lines[b.range.endLine + 1]?.text);
+      }
     }
-    this.itemCache.set(id, { runs, marker, lines });
+    this.markedCache.set(id, { runs, marker, lines });
     return lines;
+  }
+
+  /** BR-34: the marker of an admonition paragraph; a kept one changes only its label. */
+  admonitionMarker(id: number | null, label: AdmonitionLabel): string {
+    const b = id === null ? undefined : this.blocks[id];
+    return b?.kind === "admonition" ? label + b.marker.slice(b.label.length) : `${label}: `;
   }
 
   /** REQ-064: whether the base list of an item has blank lines between its items; null if unknown. */
@@ -492,6 +528,11 @@ export class SourceWriter implements WriterBase {
   /** A list item of the base (C-10). */
   isItem(id: number): boolean {
     return this.blocks[id]?.kind === "item";
+  }
+
+  /** An admonition paragraph of the base (C-15). */
+  isAdmonition(id: number): boolean {
+    return this.blocks[id]?.kind === "admonition";
   }
 
   /** A list separator line `//-` of the base (BR-25). */

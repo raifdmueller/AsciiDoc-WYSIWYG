@@ -19,6 +19,7 @@ import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
 import type { ViewBlock } from "./view-model.ts";
+import { admonitionName } from "./messages.ts";
 
 /** REQ-061: the tooltip of an inline atom. */
 export const ATOM_TOOLTIP = "This part cannot be edited yet.";
@@ -102,6 +103,32 @@ export const schema = new Schema({
           "data-block": String(node.attrs.blockId),
           "data-list": node.attrs.list,
           "data-level": String(node.attrs.level),
+        },
+        0,
+      ],
+    },
+    /**
+     * An admonition paragraph (C-15, REQ-090): text like a paragraph's and its label, drawn as a box
+     * whose label app.css shows from `data-label`; the label itself is no text (BR-31).
+     */
+    admonition: {
+      group: "block",
+      content: "inline*",
+      marks: "_",
+      attrs: {
+        blockId: { default: null },
+        label: { default: "NOTE" },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        "p",
+        {
+          class: `${textClass()} admonition`,
+          "data-block": String(node.attrs.blockId),
+          "data-label": admonitionName(node.attrs.label),
+          "data-kind": node.attrs.label.toLowerCase(),
+          role: "note",
+          "aria-label": admonitionName(node.attrs.label),
         },
         0,
       ],
@@ -243,6 +270,12 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
         case "item": {
           const attrs = { blockId: b.id, list: b.list, level: b.level, attached };
           const node = schema.node("item", attrs, inlineNodes(b.runs));
+          runsOfNode.set(node, b.runs);
+          return node;
+        }
+        case "admonition": {
+          const attrs = { blockId: b.id, label: b.label, attached };
+          const node = schema.node("admonition", attrs, inlineNodes(b.runs));
           runsOfNode.set(node, b.runs);
           return node;
         }

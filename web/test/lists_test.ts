@@ -5,6 +5,7 @@ import type { ListKind, SequenceItem } from "../src/model/document.ts";
 import type { Run } from "../src/model/inline.ts";
 import { classify } from "../src/model/classifier.ts";
 import { SourceWriter } from "../src/model/serializer.ts";
+import { keyOf as sequenceKey } from "../src/model/sequence-kinds.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
 
@@ -41,7 +42,7 @@ async function opened(source: string) {
 
 function keyOf(item: SequenceItem): number | null {
   assert(!("fixed" in item) && !("separator" in item));
-  return "paragraph" in item ? item.paragraph : "heading" in item ? item.heading : item.item;
+  return sequenceKey(item);
 }
 
 /** The item as a list item of `list` at `level`, keeping its key and, unless given, its runs. */

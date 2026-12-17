@@ -93,7 +93,11 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const itemChanged = item !== undefined &&
       (before === undefined || before.runs !== item.runs || before.level !== item.level ||
         before.list !== item.list || previous.markers.get(before) !== next.markers.get(item));
-    if (!same || headingChanged || itemChanged) changed.push(k);
+    const admonition = next.admonitions.get(anchor);
+    const had = previous.admonitions.get(anchor);
+    const admonitionChanged = admonition !== undefined &&
+      (had === undefined || had.runs !== admonition.runs || had.label !== admonition.label);
+    if (!same || headingChanged || itemChanged || admonitionChanged) changed.push(k);
   });
   return changed;
 }
@@ -103,6 +107,9 @@ function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in b || a.runs !== b.runs) return false;
   if ("paragraph" in a) return "paragraph" in b && a.paragraph === b.paragraph;
   if ("heading" in a) return "heading" in b && a.heading === b.heading && a.level === b.level;
+  if ("admonition" in a) {
+    return "admonition" in b && a.admonition === b.admonition && a.label === b.label;
+  }
   return "item" in b && a.item === b.item && a.level === b.level && a.list === b.list;
 }
 
@@ -195,6 +202,8 @@ function expectedShapes(
             ? headingShape(item.level, [], units)
             : "item" in item
             ? itemShape(item.list, item.level, units)
+            : "admonition" in item
+            ? admonitionShape(item.label, units)
             : paragraphShape(units),
         );
       }
@@ -203,6 +212,7 @@ function expectedShapes(
     const id = plan.anchors[k];
     const heading = plan.headings.get(id);
     const item = plan.items.get(id);
+    const admonition = plan.admonitions.get(id);
     expected.push(
       heading !== undefined
         ? headingShape(
@@ -212,6 +222,8 @@ function expectedShapes(
         )
         : item !== undefined
         ? itemShape(item.list, item.level, toUnits(item.runs).map(unitKey))
+        : admonition !== undefined
+        ? admonitionShape(admonition.label, toUnits(admonition.runs).map(unitKey))
         : anchorShape(id),
     );
   }
@@ -223,6 +235,10 @@ const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`
 /** A list item as the writer sees it: list kind, level and units; the marker follows from them. */
 const itemShape = (list: ListKind, level: number, units: string[]) =>
   `item:${list}:${level}:${JSON.stringify(units)}`;
+
+/** C-15: an admonition paragraph as the writer sees it: label and units (BR-34). */
+const admonitionShape = (label: string, units: string[]) =>
+  `admonition:${label}:${JSON.stringify(units)}`;
 
 /** BR-25: a separator line the editor added reads back as this hidden block. */
 const SEPARATOR_SHAPE = "hidden://-";
@@ -279,6 +295,9 @@ export function blockShape(b: Block, source: string): string {
       b.level,
       b.content.units.map((u) => unitKey(u.runs)),
     );
+  }
+  if (b.kind === "admonition") {
+    return admonitionShape(b.label, b.content.units.map((u) => unitKey(u.runs)));
   }
   return shape(b, source);
 }

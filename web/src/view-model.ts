@@ -3,7 +3,7 @@
  * Every block has a place, hidden ones too, so that the editor document is the final sequence
  * (ADR-007). `id` is the block's id in the document that was read.
  */
-import type { Block, ListKind } from "./model/document.ts";
+import type { AdmonitionLabel, Block, ListKind } from "./model/document.ts";
 import { editableHeadings, type HeadingStyle } from "./model/headings.ts";
 import type { Run } from "./model/inline.ts";
 
@@ -30,6 +30,14 @@ export type ViewBlock =
     id: number;
     list: ListKind;
     level: number;
+    runs: readonly Run[];
+    attached?: boolean;
+  }
+  /** An admonition paragraph (C-15): its label and its text (REQ-090). */
+  | {
+    type: "admonition";
+    id: number;
+    label: AdmonitionLabel;
     runs: readonly Run[];
     attached?: boolean;
   }
@@ -69,6 +77,8 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
           : { runs: b.content.runs, style: info.style };
         return { type: "heading", id, level: b.level, text: b.text, ...attached, ...editable };
       }
+      case "admonition":
+        return { type: "admonition", id, label: b.label, runs: b.content.runs, ...attached };
       case "paragraph":
         if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }

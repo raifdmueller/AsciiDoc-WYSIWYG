@@ -2,7 +2,14 @@
  * What the region writers need from the Source Writer (SUC-07): the base lines and blocks, and the
  * writers of single base blocks. The region writers depend on this interface, not on the class.
  */
-import type { Block, ListItem, RegionItem, SequenceItem } from "./document.ts";
+import type {
+  AdmonitionItem,
+  AdmonitionLabel,
+  Block,
+  ListItem,
+  RegionItem,
+  SequenceItem,
+} from "./document.ts";
 import type { Inline, Run } from "./inline.ts";
 import type { Line } from "./written-lines.ts";
 
@@ -10,8 +17,9 @@ export type HeadingItem = Extract<SequenceItem, { heading: number | null }>;
 export type EditableParagraph = Extract<Block, { kind: "paragraph" }> & { content: Inline };
 export type EditableHeading = Extract<Block, { kind: "heading" }> & { content: Inline };
 export type EditableItem = Extract<Block, { kind: "item" }>;
-/** A paragraph, a heading or a list item of the base that the writer may rewrite. */
-export type TextBlock = EditableParagraph | EditableHeading | EditableItem;
+export type EditableAdmonition = Extract<Block, { kind: "admonition" }>;
+/** A paragraph, a heading, a list item or an admonition paragraph the writer may rewrite. */
+export type TextBlock = EditableParagraph | EditableHeading | EditableItem | EditableAdmonition;
 /** BR-25: the list separator line. */
 export const SEPARATOR = "//-";
 
@@ -28,6 +36,8 @@ export interface Plan {
   regions: RegionItem[][];
   headings: Map<number, HeadingItem>;
   items: Map<number, ListItem>;
+  /** C-15: the admonition paragraphs at their place, as the editor shows them. */
+  admonitions: Map<number, AdmonitionItem>;
   markers: Map<ListItem, string>;
   keep: ReadonlySet<number>;
 }
@@ -40,7 +50,9 @@ export interface WriterBase {
   baseBlock(id: number): TextBlock;
   isEditable(id: number): boolean;
   isItem(id: number): boolean;
+  isAdmonition(id: number): boolean;
+  admonitionMarker(id: number | null, label: AdmonitionLabel): string;
   rewrite(id: number, runs: readonly Run[]): Line[] | null;
-  itemLines(id: number, runs: readonly Run[], marker: string): Line[] | null;
+  markedLines(id: number, runs: readonly Run[], marker: string): Line[] | null;
   spacing(id: number | null): boolean | null;
 }

@@ -80,17 +80,26 @@ export class ListRegionWriter {
     const hint = keyOf(it);
     const kept = hint !== null && this.old.includes(hint);
     let lines: Line[] | null;
+    // BR-34: a kept block keeps its text bytes, also when it gains or loses a label.
+    const text = kept && (this.w.isEditable(hint) || this.w.isAdmonition(hint));
     if ("item" in it) {
       const marker = this.plan.markers.get(it)!;
       lines = kept && this.w.isItem(hint)
-        ? this.w.itemLines(hint, it.runs, marker)
+        ? this.w.markedLines(hint, it.runs, marker)
         : writeItem(marker, it.runs, this.eol);
       return lines === null ? null : { list: it.list, hint, lines };
     }
+    if ("admonition" in it) {
+      const marker = this.w.admonitionMarker(kept ? hint : null, it.label);
+      lines = text
+        ? this.w.markedLines(hint!, it.runs, marker)
+        : writeItem(marker, it.runs, this.eol);
+      return lines === null ? null : { list: null, hint, lines };
+    }
     lines = "heading" in it
       ? writeHeading(it.level, it.runs, this.eol)
-      : kept && this.w.isEditable(hint)
-      ? this.w.rewrite(hint, it.runs)
+      : text
+      ? this.w.markedLines(hint!, it.runs, "")
       : writeFresh(it.runs, this.eol);
     return lines === null ? null : { list: null, hint, lines };
   }

@@ -151,6 +151,39 @@ main {
 }
 
 /*
+ * C-15, REQ-090: an admonition paragraph is a box with its kind's colour; the label is drawn from
+ * `data-label` and is no text the writer can change (BR-31).
+ */
+.editor .admonition {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d0d7de;
+  border-left: 4px solid var(--kind, #0969da);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--kind, #0969da) 6%, white);
+}
+.editor .admonition::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--kind, #0969da);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.editor .admonition[data-kind="tip"] {
+  --kind: #1a7f37;
+}
+.editor .admonition[data-kind="important"] {
+  --kind: #8250df;
+}
+.editor .admonition[data-kind="caution"] {
+  --kind: #9a6700;
+}
+.editor .admonition[data-kind="warning"] {
+  --kind: #cf222e;
+}
+
+/*
  * UC-05: list items are flat blocks (editor-view.ts). Markers and indentation follow their list
  * kind and level; numbers count within a list, which any other block ends, as in Asciidoctor:
  * arabic, then lower alpha, lower roman, upper alpha and upper roman.
