@@ -260,8 +260,8 @@ export class SourceWriter {
           ? first
           : "*".repeat(it.level);
         const base = this.baseItem(it);
-        const kept = base !== null && base.list === it.list && base.level === it.level &&
-          base.marker.trimEnd() === symbol;
+        // C-10 allows only these markers, so the symbol also tells the kind and the level.
+        const kept = base !== null && base.marker.trimEnd() === symbol;
         markers.set(it, kept ? base.marker : `${symbol} `);
       }
       run = [];
