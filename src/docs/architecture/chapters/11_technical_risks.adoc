@@ -200,6 +200,36 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |high
 |low
 |Admonition paragraphs first; a spike on conditionals (#62).
+
+|R-33
+|Fences lose their pairs through cut, paste, undo or box commands, so a box's content leaks out or a closing line closes the wrong box (R2 review A-02, F-12).
+|medium
+|high
+|Depth derived from fences; an invariant check after every transaction (REQ-135); delimiter lengths unique per nesting (BR-33); a property test over random command sequences, proven by mutation.
+
+|R-34
+|Table size against keystroke latency: every cell keystroke checks and decorates the whole table (R2 review A-05).
+|medium
+|medium
+|Editable tables limited to 500 cells (D-R2-14); per-row guard and self-check; one incremental decoration plugin; a CI benchmark (REQ-125).
+
+|R-35
+|prosemirror-tables bypasses the transaction guard or creates merged cells on paste (R2 review A-13).
+|medium
+|medium
+|One wrapper module, exact pin, schema without span attributes, paste filter (REQ-131), tests for paste and undo (ADR-011).
+
+|R-36
+|The browser ports and the save request freeze too early for R3, R4 and R6 (R2 review A-04, A-07, A-08).
+|medium
+|medium
+|`DocumentStore` and the new `DraftFileStore` defined in R2 with contract tests (#17, #50); spike S-3 before R3; R4 adds existing files to the save request (D-R2-16).
+
+|R-37
+|Git attributes, filters, letter case or Unicode forms make a save write other bytes or another file than checked (T-024, T-025, T-027; OWASP S-03 to S-05).
+|medium
+|high
+|Pictures stored without filters after an attribute check; a comparison key per segment; exclusive creation on adopt; a test table of at least 40 names on Linux, Windows and macOS (VR-24).
 |===
 
 == Technical debt

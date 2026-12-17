@@ -34,8 +34,12 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-07 5, 3c, 5a; BR-34
 
 |REQ-096
-|When the writer chooses *Remove box*, the editor shall replace the box by its blocks. If the box has a block title or an ID, the editor shall ask for confirmation first, naming what is lost.
+|When the writer chooses *Remove box*, the editor shall replace the box by its blocks. If the box has a block title or an ID, the editor shall ask for confirmation first with M-35.
 |UC-07 5b; BR-33
+
+|REQ-135
+|After every transaction, the editor shall check that opening and closing fences pair up in order, nest at most two levels and have the same kind, and that no fence was changed by typing; a transaction that breaks this is refused with M-05. Inserting, removing and changing a box are each one transaction and one undo step.
+|BR-31, BR-32; ADR-010
 |===
 
 == Editor: tables
@@ -53,11 +57,11 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-08 1; SUC-09 C-12
 
 |REQ-099
-|While the cursor is in an editable cell, the editor shall apply typing, deleting, formatting and links as in a paragraph (REQ-058 to REQ-061). kbd:[Enter] and kbd:[Shift+Enter] shall leave the document unchanged. A read-only cell shall refuse edits with M-05.
+|While the cursor is in an editable cell, the editor shall apply typing, deleting, formatting and links as in a paragraph (REQ-058 to REQ-061). kbd:[Enter] and kbd:[Shift+Enter] shall leave the document unchanged. A locked cell shall refuse edits with M-05.
 |UC-08 1, 1a, 1b; BR-35, BR-37
 
 |REQ-100
-|When the writer chooses *Insert row above*, *Insert row below*, *Delete row*, *Insert column left*, *Insert column right* or *Delete column* in the *Table* menu or the cell's context menu, the editor shall change the table as BR-36 demands. The menu shall not offer *Insert row above* or *Delete row* in the header row, *Delete row* for the only body row, *Delete column* for the only column, nor a column beyond 64.
+|When the writer chooses *Insert row above*, *Insert row below*, *Delete row*, *Insert column left*, *Insert column right* or *Delete column* in the *Table* menu or the cell's context menu, the editor shall change the table as BR-36 demands. After inserting a row, the cursor moves to the first cell of the new row; after inserting a column, to the new column's cell in the cursor's row. The menu shall not offer *Insert row above* or *Delete row* in the header row, *Delete row* for the only body row, *Delete column* for the only column, nor a row or column that would exceed the limits of BR-35; kbd:[Tab] in the last cell of a table at its limit shows M-34.
 |UC-08 3, 3a, 3b, 5a; BR-36; D-R2-11
 
 |REQ-101
@@ -80,7 +84,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-103
-|The editor shall show a block image as the picture, at most as wide as the text column, with its title as a caption below it, and an inline image as the picture at the height of the line. The picture's alt text is the description. The editor finds the file by VR-23 and loads it only through the backend's image request (SUC-10) with `fetch`, shown from a `blob:` address; it never puts a `blob:` address into a link, a new window or the page address.
+|The editor shall show a block image as the picture, at most as wide as the text column, with its title as a caption below it, and an inline image as the picture at the height of the line. The picture's alt text is the description. The editor finds the file by VR-23 and loads it only through the backend's image request (SUC-10) with `fetch`, or, for a file added and not saved yet, from its bytes in the browser. It creates the `blob:` address with the content type the backend reported, shows it only in an `img` element, revokes it as soon as the picture is decoded, and never puts a `blob:` address into a link, a frame, a new window or the page address. Pictures load when they come into view, at most four at a time; the same picture is fetched once per opened document.
 |UC-09 1, 1b; SUC-09 C-13
 
 |REQ-104
@@ -100,11 +104,11 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-09; BR-39
 
 |REQ-108
-|If an image's file does not exist in the project, its path contains an attribute reference other than `{imagesdir}`, or it points to a web address or a data URI, then the editor shall show a placeholder with the path and the text "Picture not found" or "Picture from the web", and shall not load it.
+|An image target is a file reference only if it contains no attribute reference other than `{imagesdir}`, does not start with a URI scheme (`^[A-Za-z][A-Za-z0-9+.-]*:`), `/`, `\\` or `//`, and, joined with its base (VR-23), passes VR-01 to VR-03 and lies inside the project. For any other target, the editor shall show a placeholder with the target as text and "Picture from the web" for a scheme or `//`, else "Picture not found", and shall send no request for it. A file reference whose file is missing, or that the backend answers with anything but `200`, shall show "Picture not found" or "Picture cannot be shown" and not be requested again while the document is open. An image's `link` attribute shows as text, never as an active link.
 |UC-09 1a, 1d
 
 |REQ-109
-|If a picked file is not PNG, JPEG, GIF, WebP or SVG by its first bytes, or its extension does not match its content (VR-19), then the editor shall refuse it with M-25. The backend shall answer image requests for SVG files with a content security policy that runs no script and loads nothing (SUC-10), and the editor shall show SVG files only in `img` elements.
+|If a picked file is not PNG, JPEG, GIF, WebP or SVG by its first bytes, its extension does not match its content (VR-19), or its header declares more than 40 million pixels, then the editor shall refuse it with M-25. The editor shall show SVG files only in `img` elements (REQ-103).
 |UC-09 7a; BR-38; D-R2-2
 
 |REQ-110
@@ -112,15 +116,15 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-09 7c, 7d; BR-38; D-R2-1; SUC-12
 
 |REQ-111
-|If a picked file is larger than 10 MiB, or the new files of the save would together exceed 20 MiB, then the editor shall refuse it with M-25 and name the limit.
+|If a picked file is larger than 10 MiB, the new files of the save would together exceed 20 MiB, or the save would carry more than 20 new files, then the editor shall refuse it with M-25 (sizes) or M-32 (count).
 |UC-09 7b
 
 |REQ-112
-|The editor shall keep the new image files of an unsaved document with its draft, up to the limits of REQ-111. If the draft cannot store them, the editor shall show M-20 at once.
+|The editor shall keep the new image files of an unsaved document in the browser's file draft store (IndexedDB, DraftFileStore port), next to the text draft, up to the limits of REQ-111. A restored draft brings its files back. After a successful save or a discarded draft, the editor shall delete the stored files. If the file draft cannot be stored, the editor shall show M-20 at once. Before switching documents, the editor waits until the file draft is stored (BR-30).
 |UC-09 10a; BR-30; D-R2-6
 
 |REQ-113
-|When the writer saves, the editor shall send the document and every new image file that the document refers to in one request (SUC-11). Files the writer added and removed again shall not be sent.
+|When the writer saves, the editor shall send the document and every new image file that the document refers to and that is not stored yet, in one request (SUC-11). The editor keeps the files it added for as long as the document is open, also after a save, so that undo and redo can bring a picture back; a file that a save stored is not sent again. Files the writer added and removed again shall not be sent.
 |UC-01 7; BR-42
 |===
 
@@ -135,7 +139,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-10 1, 2; BR-40
 
 |REQ-115
-|When the writer chooses a language in a code block's menu, or *No language*, the editor shall change the block as BR-40 demands. When the writer chooses *Insert* > *Code*, the editor shall insert an empty listing block without language after the cursor's block and place the cursor in it. *Delete code block* removes the block with its metadata.
+|When the writer chooses a language in a listing block's menu, or *No language*, the editor shall change the block as BR-40 demands; literal blocks offer no language. When the writer chooses *Insert* > *Code*, the editor shall insert an empty listing block without language after the cursor's block and place the cursor in it. *Delete code block* removes the block with its metadata.
 |UC-10 3 to 6, 2c; D-R2-3
 
 |REQ-116
@@ -150,7 +154,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-117
-|When a merge finds between 1 and 50 blocks that both sides changed (SUC-08 in R2), the editor shall show M-24 and, per such block, the writer's version and the latest version next to each other, rendered as in the editor, with *Keep mine* and *Take theirs*, plus *Keep mine for all* and *Take theirs for all*. *Use these versions* shall be enabled only when every block has a choice.
+|When a merge finds between 1 and 50 conflicts (SUC-08 in R2), the editor shall show M-24 and, per conflict, the writer's version and the latest version next to each other, rendered as in the editor, with *Keep mine* and *Take theirs*, plus *Keep mine for all*, *Take theirs for all* and "Keep a copy of my text". *Use these versions* shall be enabled only when every conflict has a choice.
 |UC-11 1, 2, 2a, 1b; BR-41; D-R2-5
 
 |REQ-118
@@ -158,7 +162,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-11 4; BR-41, BR-26
 
 |REQ-119
-|If the merge finds more than 50 such blocks, or fails for another reason than overlap, or the writer cancels the choice, then the editor shall continue as R0 REQ-023 demands (M-07).
+|If the merge finds more than 50 conflicts, or fails for another reason than overlap, or the writer cancels the choice, then the editor shall continue as R0 REQ-023 demands (M-07).
 |UC-11 1a, 3a; BR-10
 |===
 
@@ -184,6 +188,14 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |If storing a draft fails after typing or after a merge, then the editor shall show M-20 with "Keep a copy of my text".
 |#43; BR-30
 
+|REQ-132
+|The editor shall offer no place to type a new paragraph (REQ-051) where Asciidoctor may still be inside a list (the read context's list state), and the whole-document self-check shall compare the list structure of the read-only blocks around an edit with Asciidoctor's.
+|#60
+
+|REQ-133
+|The Reader shall classify a paragraph whose first line starts with `> ` as read-only (C-08), because Asciidoctor reads it as a quote.
+|#61
+
 |REQ-124
 |The editor shall mark a link whose target is not `http`, `https`, `mailto` or a relative path with a warning icon and show the full target as text in its tooltip and the link dialog. The link dialog shall show M-29 when a web address contains a user name or password, and still accept it.
 |#46; BR-21
@@ -196,7 +208,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-125
-|The editor shall meet REQ-082 also while the cursor is in a cell of a table of 50 rows and 10 columns, in a box nested two levels deep, and in a code block of 1,000 lines, each inside a 1 MiB document.
+|The editor shall meet REQ-082 also while the cursor is in a cell of a table of 500 cells, in a box nested two levels deep, and in a code block of 1,000 lines, each inside a 1 MiB document, and in a 1 MiB document with 50 tables. A benchmark in CI asserts it in Chromium and Firefox and reports WebKit (R-21). The table limit of BR-35 rises only with a measured result.
 |QS-16; BR-35
 
 |REQ-126
@@ -204,8 +216,8 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |SUC-10; REQ-111
 
 |REQ-128
-|The backend shall decide from `Content-Length`, before it reads the body, whether a save fits its body limit (SUC-11), and shall answer `503 BUSY` to a save with files while another save with files waits.
-|SUC-11; T-012
+|The backend shall require `Content-Length` on saves, reserve it atomically against a budget of 64 MiB before reading the body, read no more than declared, abort a body that stalls for 30 seconds or takes longer than 120 seconds, and answer `503 BUSY` when the budget or the queue of image requests and new-file checks (64 waiting) is full (SUC-10, SUC-11).
+|SUC-11; T-012, T-026
 |===
 
 == Security of pictures
@@ -215,14 +227,14 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-127
-|The backend shall serve the editor page with `Content-Security-Policy: default-src 'self'; img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'`, and the image request for SVG files with the policy of SUC-10. All other responses keep REQ-040. A test shall pin both policies, and a source check shall refuse code that assigns a `blob:` address to a link, a window or the page address.
+|The backend shall serve the editor page with `Content-Security-Policy: default-src 'self'; script-src 'self'; img-src 'self' blob:; object-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'` and `Cross-Origin-Opener-Policy: same-origin`, and the image request for SVG files with the policy of SUC-10. All other responses keep REQ-040. A test shall check the headers of the page, a PNG, an SVG, an error and a static file. A browser test shall load an SVG with a script and an `onload` handler, also with the SVG's own policy removed, and assert that the picture shows and that no script runs, also when its `blob:` address is navigated to, framed or opened in a window. A source check shall refuse code that sets `href`, `src` of `iframe`, `object`, `embed` or `a`, `location`, `window.open` or a form action to a `blob:` address.
 |SUC-10; T-020; replaces REQ-040 for the editor page
 
 |REQ-129
-|When the writer uploads a JPEG, PNG or WebP file whose metadata holds a GPS location, the editor shall show hint M-30 and upload the file unchanged.
+|When the writer uploads a JPEG, PNG or WebP file whose EXIF or XMP metadata holds a GPS location, the editor shall show hint M-30 and upload the file unchanged. The check reads at most the first 1 MiB, never blocks the upload, and treats any error as "no location".
 |UC-09 7; T-023; D-R2-10
 
 |REQ-130
-|The backend shall build a save's commit with the commit identity and the signing settings that `git commit` would use in the working copy (`commit.gpgSign`, `user.signingKey`), and log path, size and blob id of each new file, never its content.
+|The backend shall build a save's commit with the commit identity, the message encoding and the signing settings that `git commit` would use in the working copy (`commit.gpgSign`, `user.signingKey`, `i18n.commitEncoding`). Signing runs without a terminal; a signing failure or timeout answers `409 WORKING_COPY_NOT_READY`. The backend logs the JSON-escaped path, the size and the blob id of each new file after validation, never its content.
 |SUC-11; T-008; ADR-012
 |===

@@ -41,3 +41,10 @@ Feature: Round trip preserves the source in R2
     Given random description and title edits on every corpus block image
     When the editor writes them back
     Then Asciidoctor reads the new alt text and title and the old other attributes
+
+  @REQ-135 @BR-33 @BR-36
+  Scenario: Random command sequences keep the document readable
+    Given random sequences of typing, box, table, code and image commands, undo and redo on every corpus document
+    When the editor writes the document after every step
+    Then fences pair up and nest at most two levels
+    And the source reads back as the editor shows it, and Asciidoctor agrees

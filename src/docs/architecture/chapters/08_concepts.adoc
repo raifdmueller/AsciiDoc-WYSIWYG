@@ -84,8 +84,8 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 
 |T-015
 |I, E
-|Rendered islands (R2 and later) insert Asciidoctor HTML into the editor; a crafted document injects script.
-|Browser Editor (from R2)
+|Rendered islands (later releases, for example diagrams in R5) insert Asciidoctor HTML into the editor; a crafted document injects script. R2 builds no islands: boxes, tables, code and pictures are editor nodes.
+|Browser Editor (later)
 
 |T-016
 |I
@@ -126,6 +126,26 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |I
 |An uploaded photo publishes the place where it was taken through its metadata (R2).
 |Browser Editor (from R2)
+
+|T-024
+|T, E
+|Git attributes or filters of the project change the bytes of an uploaded picture or run a program while a save stores or checks out files (R2).
+|Local Backend (from R2)
+
+|T-025
+|T
+|Names that differ only in letter case, Unicode form, a trailing dot or space, a short 8.3 name or a Windows device name address another file on Windows or macOS than the checks saw (R2).
+|Local Backend (from R2)
+
+|T-026
+|D
+|Many parallel saves with large bodies are read before they are queued and exhaust the backend's memory, or a slow body blocks the queue (R2).
+|Local Backend (from R2)
+
+|T-027
+|T
+|Adopting a save overwrites a file that appeared in the working tree after the checks (R2).
+|Local Backend (from R2)
 |===
 
 T-015 and T-016 do not apply to R0 and R1. They are listed so that R2 and R6 start from a known threat.
@@ -182,7 +202,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-008
 |BR-07, REQ-036
 
-|Render document text only as text nodes (ProseMirror), never as HTML. Serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`.
+|Render document text only as text nodes (ProseMirror), never as HTML. Serve every response with `Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`; from R2 the editor page has the policy of REQ-127 and image responses their own.
 |T-007
 |REQ-043, REQ-040
 
@@ -210,13 +230,17 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-018
 |REQ-083, REQ-084, REQ-086, SUC-07, SUC-08
 
-|Show pictures only in `img` elements from `blob:` addresses fetched with the token; never put a `blob:` address into a link, a window or the page address; the page policy allows `img-src 'self' blob:` and no inline script, pinned by a test; the image request sends SVG with a sandbox policy, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`; pictures from web addresses are never loaded.
+|Show pictures only in `img` elements from `blob:` addresses fetched with the token and revoked once decoded; never put a `blob:` address into a link, a frame, a window or the page address; the page policy (REQ-127) allows `img-src 'self' blob:`, `script-src 'self'` and no objects, proven by a browser test that removes the SVG's own policy; the image request sends SVG with a sandbox policy for requests outside the editor, `nosniff`, `no-store` and `Cross-Origin-Resource-Policy: same-origin`; targets that are not file references are never loaded.
 |T-020, T-021
 |REQ-103, REQ-108, REQ-127, SUC-10
 
-|Check every new file before anything is written: name (VR-18), content (VR-19), taken in any letter case, Git LFS, ignored, a symbolic link among its folders; build the commit off the working tree and adopt it only after the push; the backend never renames.
-|T-022
-|SUC-11, SUC-12, BR-38, BR-42, ADR-012
+|Check every new file before anything is written: path (VR-24), content (VR-19), taken by the comparison key, Git LFS, ignored, attributes, a link among its folders; store pictures without filters; never replace index entries; build the commit off the working tree, adopt it only after the push, write new files with exclusive creation; the backend never renames.
+|T-022, T-024, T-025, T-027
+|SUC-11, SUC-12, BR-38, BR-42, VR-24, ADR-012
+
+|Require `Content-Length` on saves and reserve it against a 64 MiB budget before reading; read no more than declared; abort stalled bodies; bound the queue of image requests and new-file checks.
+|T-026, T-012
+|REQ-128, SUC-10, SUC-11
 
 |Warn when an uploaded photo carries a location (M-30).
 |T-023

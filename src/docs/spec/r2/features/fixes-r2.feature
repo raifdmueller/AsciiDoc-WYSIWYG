@@ -40,3 +40,27 @@ Feature: Fixes from the R1 backlog
     When the writer opens "index.adoc"
     Then the link "this" has a warning icon
     And its tooltip shows "javascript:alert(1)"
+
+  @REQ-132
+  Scenario: No paragraph can be typed between blocks of one list
+    Given the document "steps.adoc" contains:
+      """
+      . Step one
+      +
+      --
+      inside
+      --
+
+      . Step two
+      """
+    When the writer opens "steps.adoc"
+    Then the editor offers no place to type between "inside" and "Step two"
+
+  @REQ-133
+  Scenario: A Markdown-style quote stays read-only
+    Given the document "q.adoc" contains:
+      """
+      > quoted text
+      """
+    When the writer opens "q.adoc"
+    Then the block "quoted text" is read-only

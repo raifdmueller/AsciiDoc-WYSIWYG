@@ -17,11 +17,11 @@ Step 8:: The backend commits the document and the images in one commit and pushe
 8a. (changed) The file changed on disk or in the remote repository since it was loaded:::
 . As in R1: the editor merges the two versions (SUC-08).
 .. No block was touched by both: as in R1 (M-14).
-.. Some blocks were touched by both: the writer chooses per block (<<UC-11>>).
-.. The latest version is missing or too large, or the versions differ in more than 50 blocks: as in R0 (M-07).
+.. Some blocks were touched by both: the writer chooses per conflict (<<UC-11>>).
+.. The latest version is missing or too large, or there are more than 50 conflicts: as in R0 (M-07).
 
-8b. An image cannot be stored (file name taken meanwhile, disk full, push refused):::
-. The backend commits nothing, neither the document nor any image (BR-42). The editor keeps the text and the images and shows the message of the cause (M-08 to M-11 as in R0, M-27 for a name taken meanwhile).
+8b. An image cannot be stored (file name taken meanwhile, folder not allowed, disk full, push refused):::
+. The backend commits nothing, neither the document nor any image (BR-42). The editor keeps the text and the images and shows the message of the cause (SUC-11: M-08 to M-11 as in R0, M-25, M-27, M-28, M-31).
 
 [[UC-07]]
 == UC-07: Write inside boxes
@@ -75,7 +75,7 @@ The writer repeats these steps in any order.
 . The editor leaves the document unchanged and shows M-05 (REQ-092).
 
 2e. The writer deletes all text in a box:::
-. The box keeps one empty paragraph, with the placeholder "Empty boxes are not saved." On save, the box is not written (BR-33).
+. The box keeps one empty paragraph, with the placeholder "Empty boxes are not saved." On save, the box is not written (BR-33). A box with a title or an ID shows the placeholder "Empty box" instead and is written without content, so title and ID stay.
 
 3a. The writer selected several neighbouring blocks:::
 . The editor puts all of them into the new box (REQ-094).
@@ -195,7 +195,7 @@ The writer repeats these steps in any order.
 
 === Extensions
 
-1a. The cell holds formatting or markup that the editor cannot edit yet:::
+1a. The cell holds formatting or markup that the editor cannot edit yet (a locked cell):::
 . The cell is locked: shown, kept as it is, and moved with its row and column; the other cells stay editable (BR-35).
 
 1b. The writer presses kbd:[Enter] in a cell:::
@@ -219,8 +219,8 @@ The writer repeats these steps in any order.
 3b. The writer chooses *Insert row above* or *Delete row* in the header row:::
 . The menu does not offer them; the header row stays the first row (REQ-100, D-R2-11).
 
-5a. The table has 64 columns or a cell would exceed 64 KiB:::
-. The menu offers no further column; the cell refuses more text with M-21 (REQ-083).
+5a. The table has reached 64 columns or 500 cells:::
+. The menu offers no further row or column; kbd:[Tab] in the last cell shows M-34 (REQ-100, BR-35).
 
 8a. The writer places the cursor in a paragraph and chooses *Insert* > *Table*:::
 . The editor inserts a table with three columns, a header row and two body rows after the paragraph and puts the cursor into its first cell (REQ-101, D-R2-3).
@@ -249,7 +249,7 @@ repeat
   switch (What does the writer do?)
   case (edit cell text)
     |Editor|
-    if (cell editable?) then (yes)
+    if (cell not locked?) then (yes)
       if (Enter?) then (yes)
         :Leave unchanged;
       else (no)
@@ -341,17 +341,23 @@ Success guarantees (postconditions)::
 1d. The image points to a web address:::
 . The editor shows a placeholder with the address; it does not load the picture (REQ-108). Description and title stay editable.
 
+1e. The backend refuses the picture (too large, content does not match its name):::
+. The editor shows the placeholder "Picture cannot be shown" (REQ-108).
+
 4a. The writer empties the description:::
 . The editor accepts it and shows hint M-26 ("Pictures without a description cannot be read by screen readers"), without blocking (REQ-104).
 
 6a. The writer picks an image of the project from the list:::
 . The editor inserts a block image that refers to it, written as the document's other image references are (REQ-105, VR-23). The use case continues at step 9.
 
-7a. The file is not PNG, JPEG, GIF, WebP or SVG, or its content does not match its type:::
+7a. The file is not PNG, JPEG, GIF, WebP or SVG, its content does not match its type, or it has more than 40 million pixels:::
 . The editor refuses it and shows M-25 (REQ-109). The document stays unchanged.
 
-7b. The file is larger than 10 MiB, or the new files of this save would exceed 20 MiB:::
-. The editor refuses it and shows M-25 with the limit (REQ-111).
+7f. The folder for new pictures is ignored by Git, lies behind a link, or Git would convert the file:::
+. The editor refuses the upload and shows M-31 (REQ-110, SUC-12).
+
+7b. The file is larger than 10 MiB, the new files of this save would exceed 20 MiB, or this would be the 21st new file:::
+. The editor refuses it and shows M-25 or M-32 (REQ-111).
 
 7c. A file with this name exists, or the writer already added one with this name:::
 . The editor gives the new file a free name by adding a number (`diagram-2.png`) and tells the writer in the dialog (REQ-110).
@@ -506,22 +512,22 @@ Preconditions:: The save answered `409` with `latest`; the merge found blocks th
 
 Minimal guarantees::
 * Nothing is saved until the writer has chosen for every block and saves (BR-41).
-* The writer's own text stays available: as a draft and through "Keep a copy of my text" (BR-10).
+* The writer's own text stays available through "Keep a copy of my text" until the writer confirms the choices (BR-10, BR-41); the dialog offers it, as M-07 does.
 
 Success guarantees (postconditions)::
 * The editor shows the merged document with the writer's choices as unsaved text and shows M-14 (REQ-118).
 
 === Main success scenario
 
-. The editor shows M-24 and, for each block both sides changed, the writer's version and the other version next to each other (REQ-117).
-. The writer chooses *Keep mine* or *Take theirs* for each block.
-. When every block has a choice, the writer confirms with *Use these versions*.
+. The editor shows M-24 and, for each conflict (blocks both sides changed, a whole box or a whole table), the writer's version and the other version next to each other (REQ-117).
+. The writer chooses *Keep mine* or *Take theirs* for each conflict.
+. When every conflict has a choice, the writer confirms with *Use these versions*.
 . The editor shows the merged document as unsaved text with M-14 (REQ-118).
 . The writer saves (UC-01 step 6).
 
 === Extensions
 
-1a. The two versions differ in more than 50 blocks, or a block was removed on one side and changed on the other in a way the side-by-side view cannot show:::
+1a. There are more than 50 conflicts, or the merge fails for another reason (too large, too different, shape):::
 . The editor continues as in R0 extension 8a (M-07) (REQ-119).
 
 1b. A block is a table, an image or a box:::
@@ -552,7 +558,7 @@ start
 if (merge result?) then (no overlap)
   :Show merged text, M-14;
   stop
-elseif () then (overlap, at most 50 blocks)
+elseif () then (overlap, at most 50 conflicts)
   :Show M-24 and both versions per block;
   repeat
     |Writer|

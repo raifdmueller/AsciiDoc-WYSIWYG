@@ -89,3 +89,15 @@ Feature: Edit code
       | with the attribute subs="attributes+"    |
       | with an include directive                |
       | larger than 64 KiB                       |
+
+  @REQ-115 @BR-40
+  Scenario: A literal block offers no language
+    Given the document "lit.adoc" contains:
+      """
+      ....
+      plain text
+      ....
+      """
+    When the writer opens "lit.adoc"
+    And the writer places the cursor in "plain text"
+    Then the code block's menu offers no language

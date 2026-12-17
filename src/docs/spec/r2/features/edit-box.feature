@@ -174,3 +174,56 @@ Feature: Write inside boxes
     When the writer opens "box.adoc"
     Then the heading "Inside" is read-only
     And the paragraph "Text." is editable
+
+  @BR-33 @REQ-094
+  Scenario: A box inserted around a box gets its own delimiter length
+    Given the document "nest.adoc" contains:
+      """
+      Intro.
+
+      ====
+      Inner.
+      ====
+      """
+    When the writer opens "nest.adoc"
+    And the writer selects from "Intro" to "Inner"
+    And the writer chooses "Insert" > "Example"
+    And the writer saves
+    Then the document is:
+      """
+      =====
+      Intro.
+
+      ====
+      Inner.
+      ====
+      =====
+      """
+    And Asciidoctor reads an example inside an example
+
+  @BR-33
+  Scenario: An emptied box with a title keeps title and fences
+    When the writer deletes all text in the "Warning" box
+    Then the box shows the placeholder "Empty box"
+    When the writer saves
+    Then the document contains:
+      """
+      [WARNING]
+      .Careful
+      ====
+      ====
+      """
+
+  @REQ-135 @BR-31
+  Scenario: Undo of an inserted box is one step
+    When the writer places the cursor in "Intro."
+    And the writer chooses "Insert" > "Tip"
+    And the writer presses Ctrl+Z
+    Then the document is unchanged
+
+  @REQ-090 @C-15
+  Scenario: An admonition paragraph shows as a box and its text is editable
+    When the writer places the cursor at the end of "Short note"
+    And the writer types " here"
+    And the writer saves
+    Then the document ends with "NOTE: Short note here."

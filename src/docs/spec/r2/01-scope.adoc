@@ -16,7 +16,7 @@ R2 takes the four largest groups that a writer edits as content.
 
 |Sidebars (`+****+`)
 |21.7 %
-|Text inside becomes editable (UC-07); see the note below the table
+|Text inside becomes editable (UC-07), but most of these lines lie in conditionals and stay read-only; see the note below the table
 
 |Tables
 |15.2 %
@@ -43,7 +43,7 @@ R2 takes the four largest groups that a writer edits as content.
 |Text inside becomes editable (UC-07)
 |===
 
-NOTE: Spike S-8 found that 438 of the 522 boxes in the corpus are the arc42 help sidebars, which sit inside `ifdef::arc42help[]`. A conditional stays read-only as a whole (C-01), so in R2 the editable boxes are mostly admonitions: 74 boxes in 48 documents, of which half become fully editable. Showing text inside conditionals needs its own spike (issue #62). Admonition paragraphs (`NOTE: text`, 130 in the corpus) are the largest single gain and come first.
+NOTE: Spike S-8 found that 438 of the 522 boxes in the corpus are sidebars, 433 of them the arc42 help texts, which sit inside `ifdef::arc42help[]`. A conditional stays read-only as a whole (C-01), so in R2 the editable boxes are mostly admonitions: 74 boxes in 48 documents, of which half become fully editable. Showing text inside conditionals needs its own spike (issue #62). Admonition paragraphs (`NOTE: text`, 130 in the corpus) are the largest single gain and come first.
 
 == In scope
 
@@ -118,7 +118,28 @@ NOTE: Spike S-8 found that 438 of the 522 boxes in the corpus are the arc42 help
 |Unchanged; the read-back check covers the new block kinds (BR-19 holds for them).
 
 |SUC-04 (save one document)
-|Extended by SUC-11: a save may carry new image files, and every save builds its commit off the working tree and adopts it after the push (ADR-012). *Restore* is no longer needed.
+|Extended by SUC-11: a save may carry new image files, needs `Content-Length`, and builds its commit off the working tree and adopts it after the push (ADR-012). *Restore* is no longer needed. A save whose push was accepted answers `200`, also if the working copy could not take it over at once (`adopted: false`).
+
+|BR-07 One save, one commit
+|Extended by BR-42: the commit contains the document and its new image files; the message stays `Update <path>`.
+
+|BR-08 All or nothing
+|Refined by BR-42: all or nothing holds until the remote accepted the push; afterwards the save counts as done, and a working copy that could not take it over catches up at the next fetch.
+
+|REQ-031, ARCH-12 (save queue)
+|Extended by REQ-128: saves reserve their declared body size against a shared budget before they are read.
+
+|BR-17 Fixed read-only blocks (fences)
+|Extended by BR-33: a block directly after an opening fence or before a closing fence has no blank line between it and the fence.
+
+|SUC-08 step 5, UC-01 extension 8a
+|Extended by SUC-08 in R2 and UC-11: blocks touched by both sides lead to a choice per conflict instead of M-07.
+
+|REQ-051 (places to type)
+|Narrowed by REQ-132: no place where Asciidoctor may still be inside a list (#60).
+
+|C-08, C-09 (paragraphs)
+|Narrowed by REQ-133: a paragraph starting with `> ` is read-only (#61).
 
 |REQ-040 (content security policy)
 |Extended by REQ-127: the editor page also allows images from `blob:` addresses.
@@ -184,7 +205,7 @@ Each decision below can be reversed; the requirement that carries it names it.
 |REQ-117
 
 |D-R2-6
-|Images that the writer added but has not saved stay in the browser draft with the text, up to the upload limit.
+|Images that the writer added but has not saved stay in the browser, in an IndexedDB file draft next to the text draft, up to the upload limit (ATAM review A-03).
 |REQ-112, BR-30
 
 |D-R2-7
@@ -196,7 +217,7 @@ Each decision below can be reversed; the requirement that carries it names it.
 |BR-32
 
 |D-R2-9
-|Pictures show also from image files that Git does not track yet; the picture list offers tracked files only.
+|Pictures show also from image files that Git does not track yet, unless Git ignores them; the picture list offers tracked files only.
 |SUC-10, REQ-105
 
 |D-R2-10
@@ -214,4 +235,16 @@ Each decision below can be reversed; the requirement that carries it names it.
 |D-R2-13
 |A table is one unit for merging in R2: if both sides changed the same table, the writer chooses (UC-11). Merging different rows of one table is a separate backlog item.
 |BR-41
+
+|D-R2-14
+|A table is editable up to 500 cells and 64 columns; larger tables stay read-only. The limit rises only when the CI benchmark of REQ-125 meets the latency targets for larger tables (ATAM review A-05).
+|BR-35, REQ-125
+
+|D-R2-15
+|SVG pictures stay vector pictures in `img` elements; the page's content security policy is the control against their scripts (T-020). Drawing SVG through a canvas, which would remove the risk at the cost of sharpness, is left for later (OWASP review S-01).
+|REQ-103, REQ-127
+
+|D-R2-16
+|The save request keeps `files` for new files only. Saving several existing documents in one commit (R4) will add a field; the revision format stays SHA-256 until then (ATAM review A-08).
+|SUC-11
 |===

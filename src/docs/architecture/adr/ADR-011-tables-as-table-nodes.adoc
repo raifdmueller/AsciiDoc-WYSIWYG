@@ -1,7 +1,7 @@
 = ADR-011: A table is one top-level table node; a lexer maps its cells to source spans
 
 [horizontal]
-Status:: Proposed (R2 specification, 2026-12-17)
+Status:: Proposed (R2 specification, 2026-12-17); amended after the R2 specification review (ATAM A-05, A-13, A-16, A-17)
 Date:: 2026-12-17
 Evidence:: Spike S-9; product owner decision OQ-R2-2 (cell text, rows and columns)
 Risks:: R-13 (edit model), R-28 (silent table rules)
@@ -43,8 +43,9 @@ A.
 
 * A *table lexer* in the editor domain ports Asciidoctor's PSV parser and records each cell's specifier, separator and content span. It agreed with Asciidoctor on every corpus table and on 3,000 random tables (S-9).
 * A table is editable if it is structure-simple (BR-35); a cell the inline reader refuses becomes a locked cell, held as one atom with its source.
-* The table node is a top-level block with a `blockId`, like a heading. Rows carry `rowId`, cells `colId`: ids are hints, anchors are the contract (ADR-007). At save, the table writer aligns final rows and columns with the source by these ids; matched ones are anchors, the rest become row and column inserts and deletes, and changed cells become cell edits (BR-36, BR-37).
-* prosemirror-tables 1.8.5 (MIT) supplies `tableEditing`, `CellSelection`, `fixTables` and the row and column commands. Merging and splitting cells and column resizing are switched off; a paste filter keeps cells plain (REQ-131).
+* The table node is a block with a `blockId` at the top level or inside a box, like a heading. Rows carry `rowId`, cells `colId`: ids are hints, anchors are the contract (ADR-007). At save, the table writer aligns final rows and columns with the source by these ids; matched ones are anchors, the rest become row and column inserts and deletes, and changed cells become cell edits (BR-36, BR-37).
+* prosemirror-tables 1.8.5 (MIT), pinned exactly, supplies `tableEditing`, `CellSelection`, `fixTables` and the row and column commands. One wrapper module is the only one that may import it (layer-boundary test). The table schema has no span attributes; merging and splitting cells and column resizing are switched off; a paste filter keeps cells plain (REQ-131). Tests cover pasting a cell range, pasting HTML with `colspan`, kbd:[Tab] in the last cell and undo of a column delete.
+* The editable size is bounded by measurement: 500 cells to start (D-R2-14). The transaction guard and the self-check work per row, not per table, and one incremental decoration plugin serves lists, boxes and tables, so a keystroke in a cell does not cost a pass over the whole table or document (REQ-125).
 * The ADR-007 guard lets edits inside an editable table through and still refuses adding, removing or reordering the table node by typing.
 * The merge (ADR-009) treats a table as one block in R2 (D-R2-13).
 
@@ -55,3 +56,4 @@ A.
 * Bad: a new runtime dependency (prosemirror-tables) whose features must be fenced off.
 * Bad: column changes touch every row; that is the smallest change AsciiDoc allows.
 * Bad: edits by two people in different rows of one table conflict until rows become merge units.
+* Bad: the lexer mirrors Asciidoctor.js 3.0.4; the 3,000-table comparison runs again for every new Asciidoctor release, and the weekly Ruby cross-check (R-02) includes tables.

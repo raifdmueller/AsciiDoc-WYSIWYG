@@ -80,6 +80,7 @@ Feature: Edit a table
   Scenario: A row in one-cell-per-line layout gets one line per cell
     Given the document "cells.adoc" contains:
       """
+      [cols="2"]
       |===
       |A
       |B
@@ -95,6 +96,7 @@ Feature: Edit a table
     And the writer saves
     Then the document is:
       """
+      [cols="2"]
       |===
       |A
       |B
@@ -139,12 +141,20 @@ Feature: Edit a table
       |===
       """
 
-  @REQ-100
-  Scenario: Deleting a row removes its line
+  @REQ-100 @BR-36
+  Scenario: Deleting the first body row keeps the implicit header
     When the writer places the cursor in "Apple"
     And the writer chooses "Table" > "Delete row"
     And the writer saves
-    Then the document contains no line "|Apple |1"
+    Then the document contains:
+      """
+      |===
+      |Item |Price
+
+      |Pear |2
+      |===
+      """
+    And Asciidoctor reads the table with the header row "Item", "Price" and 1 body row
 
   @REQ-100
   Scenario: The menu protects the last row and the header row
@@ -194,6 +204,8 @@ Feature: Edit a table
       | with a cell spanning two columns |
       | with a cell in AsciiDoc style    |
       | with a comment line              |
+      | with the footer option           |
+      | with 501 cells                   |
       | with rows of different lengths   |
 
   @BR-35 @C-12
@@ -209,12 +221,44 @@ Feature: Edit a table
     And the second cell is locked
 
   @BR-37
-  Scenario: A word that looks like a cell specifier keeps a space before the bar
-    When the writer places the cursor at the end of "Apple"
+  Scenario: A word that looks like a cell specifier gets a space before the bar
+    Given the document "t.adoc" contains:
+      """
+      |===
+      |Apple|1
+      |===
+      """
+    When the writer opens "t.adoc"
+    And the writer places the cursor at the end of "Apple"
     And the writer types " b"
     And the writer saves
     Then the document contains the line "|Apple b |1"
-    And Asciidoctor reads the cell "Apple b"
+    And Asciidoctor reads the cells "Apple b" and "1"
+
+  @BR-37
+  Scenario: A cell over several lines keeps its line breaks
+    Given the document "t.adoc" contains:
+      """
+      [cols="1"]
+      |===
+      |First line of text
+      second line of text
+      |===
+      """
+    When the writer opens "t.adoc"
+    And the writer places the cursor at the end of "second line"
+    And the writer types " here"
+    And the writer saves
+    Then the saved document differs from the loaded one only in the line "second line here of text"
+
+  @REQ-100 @BR-35
+  Scenario: A table at its limit does not grow
+    Given the document "big.adoc" contains a table of 10 columns and 50 rows
+    When the writer opens "big.adoc"
+    And the writer places the cursor in the last cell
+    And the writer presses Tab
+    Then the editor shows M-34
+    And the document is unchanged
 
   @REQ-131
   Scenario: Pasting into a cell never adds rows or cells

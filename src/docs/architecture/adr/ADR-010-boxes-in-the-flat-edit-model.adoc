@@ -1,7 +1,7 @@
 = ADR-010: Boxes stay flat: fences enclose their blocks
 
 [horizontal]
-Status:: Proposed (R2 specification, 2026-12-17)
+Status:: Proposed (R2 specification, 2026-12-17); amended after the R2 specification review (ATAM A-01, A-02, A-06)
 Date:: 2026-12-17
 Evidence:: Spike S-8; product owner decision OQ-R2-1 (text inside sidebars, examples and admonition blocks becomes editable)
 Risks:: R-13 (edit model), R-23 (screen readers)
@@ -49,6 +49,9 @@ B: boxes stay flat.
 * `ReadContext` gets the stack of open boxes; a self-check window may start or end inside a box, and C-10's list context looks across boxes.
 * The Editor View draws the frame with decorations by depth and groups the inner blocks with `role="group"` and `aria-owns`, as lists do (REQ-089, REQ-090).
 * Boxes nest at most two levels (D-R2-8).
+* A block's depth is derived from the fences before it, never stored. After every transaction an invariant check refuses a document whose fences do not pair up in order, nest deeper than two levels or differ in kind (REQ-135); a property test over random command sequences proves the check by mutation.
+* Each block kind (paragraph, heading, list item, fence, table, image, code) registers its reader class, region writer, self-check, schema node, guard rules and toolbar state in one block-kind registry; a new kind touches no line of the Session (QS-14, issue #49). The registry comes first in R2.
+* Rule for later structures: containers whose children are blocks stay flat with fences (boxes now; list items with attached blocks and include regions later); grids whose cells hold inline text are nested nodes (tables, ADR-011).
 
 == Consequences
 

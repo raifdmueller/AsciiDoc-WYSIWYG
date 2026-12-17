@@ -77,26 +77,18 @@ paths:
       summary: Serve one image file for display (SUC-10)
       parameters:
         - $ref: "#/components/parameters/ImagePath"
-        - name: If-None-Match
-          in: header
-          required: false
-          schema: { type: string }
       responses:
         "200":
           description: >
             The file's bytes, content type from its first bytes. Headers: X-Content-Type-Options nosniff,
-            Cross-Origin-Resource-Policy same-origin, Cache-Control "private, no-cache",
-            ETag (Git blob id); for SVG also Content-Security-Policy
-            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox".
-          headers:
-            ETag: { schema: { type: string } }
+            Cross-Origin-Resource-Policy same-origin, Cache-Control no-store; for SVG also
+            Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox".
           content:
             image/png: { schema: { type: string, format: binary } }
             image/jpeg: { schema: { type: string, format: binary } }
             image/gif: { schema: { type: string, format: binary } }
             image/webp: { schema: { type: string, format: binary } }
             image/svg+xml: { schema: { type: string, format: binary } }
-        "304": { description: Not modified. }
         "400": { $ref: "#/components/responses/InvalidPath" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -104,6 +96,11 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "415":
           description: The content does not match the extension (VR-19).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: BUSY, the queue of image requests is full.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -178,22 +175,22 @@ paths:
               schema: { $ref: "#/components/schemas/Conflict" }
         "413": { $ref: "#/components/responses/TooLarge" }
         "422":
-          description: INVALID_FILE. A new file's name or content is invalid, two names are equal, or its folder is ignored or outside the project (SUC-11).
+          description: INVALID_FILE, with reason name, content, duplicate, folder, ignored or attributes (SUC-11).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-        "415":
-          description: A new file's content does not match its extension (VR-19, SUC-11).
+        "411":
+          description: LENGTH_REQUIRED, the request has no Content-Length (SUC-11).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "500":
-          description: Unexpected failure; working copy restored.
+          description: Unexpected failure; working copy and branch unchanged.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
-          description: Remote refused the push; working copy restored.
+          description: Remote refused the push; working copy and branch unchanged.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -248,7 +245,7 @@ components:
       type: object
       required: [version, mode, project]
       properties:
-        version: { type: string, example: 0.2.0 }
+        version: { type: string, example: 0.3.0 }
         mode: { type: string, enum: [wiki] }
         project:
           type: object
@@ -277,13 +274,16 @@ components:
           type: array
           maxItems: 20
           description: >
-            New image files written in the same commit (SUC-11, BR-42). Each path must not exist,
-            and the document must refer to it. Decoded at most 10 MiB each, 20 MiB together.
+            New image files written in the same commit (SUC-11, BR-42). Each path passes VR-24 and must not
+            exist by the comparison key of VR-24. Decoded at most 10 MiB each, 20 MiB together.
           items: { $ref: "#/components/schemas/NewFile" }
     SaveResult:
       type: object
       required: [revision, unchanged]
       properties:
+        adopted:
+          type: boolean
+          description: False if the remote accepted the save but the working copy could not take it over at once (SUC-11).
         revision: { $ref: "#/components/schemas/Revision" }
         unchanged:
           type: boolean
@@ -315,7 +315,7 @@ components:
       required: [free]
       properties:
         free: { type: boolean }
-        reason: { type: string, enum: [taken, lfs, ignored, outside] }
+        reason: { type: string, enum: [taken, lfs, unavailable] }
     ImageList:
       type: object
       required: [images, truncated]
@@ -373,6 +373,7 @@ components:
             - LFS
             - INVALID_FILE
             - UNSUPPORTED_MEDIA_TYPE
+            - LENGTH_REQUIRED
             - REMOTE_REJECTED
             - REMOTE_UNREACHABLE
             - BUSY
@@ -382,7 +383,11 @@ components:
           description: Technical detail for logs. Never shown to the writer (BR-06).
         path:
           type: string
-          description: Only with NAME_TAKEN; the new file's path whose name exists.
+          description: Only with NAME_TAKEN and INVALID_FILE; the new file's path.
+        reason:
+          type: string
+          enum: [name, content, duplicate, folder, ignored, attributes]
+          description: Only with INVALID_FILE.
   responses:
     Unauthorized:
       description: Token missing or wrong.

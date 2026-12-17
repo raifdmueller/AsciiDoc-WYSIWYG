@@ -50,6 +50,30 @@ Feature: Choose between my version and theirs
     And the writer chooses "Use these versions"
     Then the editor shows "Alpha mine.", "Beta mine." and "Gamma dev."
 
+  @REQ-117 @BR-41
+  Scenario: The writer can keep a copy before choosing theirs
+    When the writer saves
+    And the writer chooses "Keep a copy of my text"
+    Then the editor offers the writer's version "Alpha mine." and "Beta mine." as a copy
+
+  @SUC-08 @BR-41
+  Scenario: A conflict inside a box covers the whole box
+    Given the document "box.adoc" contains:
+      """
+      ****
+      One.
+
+      Two.
+      ****
+      """
+    And the writer has opened "box.adoc"
+    And a developer changed "One." to "One dev." and pushed it
+    And the writer changed "Two." to "Two mine."
+    When the writer saves
+    Then the editor shows M-14
+    When the writer saves again after the developer changed "Two." to "Two dev."
+    Then the editor shows one conflict covering the whole box
+
   @REQ-119
   Scenario: Cancel returns to the conflict message
     When the writer saves
@@ -57,8 +81,10 @@ Feature: Choose between my version and theirs
     Then the editor shows M-07 with "Keep a copy of my text" and "Load the latest version"
 
   @REQ-119
-  Scenario: Too many overlapping blocks fall back to the conflict message
-    Given both sides changed 51 different paragraphs of a long document
+  Scenario: Too many conflicts fall back to the conflict message
+    Given a document of 101 paragraphs "P1." to "P101."
+    And a developer changed every odd paragraph "Pn." to "Pn dev." and pushed it
+    And the writer changed every odd paragraph "Pn." to "Pn mine."
     When the writer saves
     Then the editor shows M-07
 

@@ -5,7 +5,7 @@
 
 The Reader contract stays a domain model of plain data (ADR-008).
 No ProseMirror type crosses the Reader port.
-The document stays a flat sequence of blocks (ADR-007): a box is an opening fence, the blocks inside it, and a closing fence, all at the top level; every block knows its depth (ADR-010).
+The document stays a flat sequence of blocks (ADR-007): a box is an opening fence, the blocks inside it, and a closing fence, all at the top level. A block's depth is derived from the fences before it, never stored; opening and closing fences always pair up, nest at most two levels and have the same kind (REQ-135, ADR-010).
 EM-03 extends EM-02; unchanged classes are not repeated.
 
 [plantuml, em-03-entity-model, svg]
@@ -25,7 +25,7 @@ package "Editor domain" {
     kind : sidebar | example | note | tip | important | caution | warning
     delimiter : String
     metadata : String [*]
-    depth : 1..2
+    depth : 1..2 (derived)
   }
   class AdmonitionParagraph {
     kind : note | tip | important | caution | warning
@@ -127,15 +127,34 @@ state Choosing : text read-only,\nside-by-side view shown
 Merging --> Choosing : merge found 1 to 50 conflicts\n/ show M-24
 Choosing --> Dirty : writer confirms\n[resolved merge passes the self-check]\n/ show merged text and M-14,\nempty undo history,\nbase revision = latest.revision,\nstore draft
 Choosing --> Conflict : writer cancels,\nor the resolved merge fails\n/ show M-07
-Dirty --> Dirty : upload a file [checks pass]\n/ add pending file, store draft
-Saving --> Clean : 200\n/ forget pending files
+Dirty --> Dirty : upload a file [checks pass]\n/ add pending file, store text\nand file draft
+Saving --> Clean : 200\n/ mark sent files as stored
 Saving --> Dirty : 409 NAME_TAKEN\n/ rename the pending file\nand its reference, show M-27
 @enduml
 ----
 
 *Open*, *Save* and every editing command are disabled in Choosing.
 A table is one top-level node of the editor document with rows and cells; rows and cells carry the ids of the source rows and columns they came from, so the writer can tell kept, added and removed rows and columns apart (ADR-011).
-Pending files belong to the document; switching documents keeps them in the draft (REQ-112).
+Pending files belong to the open document: the editor keeps them until the document is closed, also after a save, and sends those that the document refers to and that are not stored yet (REQ-113). Switching documents keeps unsaved ones in the file draft (REQ-112).
+
+[[ports]]
+== Ports carry several files and pictures
+
+The browser ports are the seam for R6, where the editor talks to the Git host without the local backend (ADR-006). R2 extends them; every adapter passes the same contract tests (issue #17), and the DTOs get a contract test against the backend (issue #50).
+
+[cols="1,3"]
+|===
+|Port |R2 change
+
+|`DocumentStore`
+|`save(path, baseRevision, content, files)` with `files` as `{path, bytes}[]`; `listImages()`; `readImage(path)` returning bytes and content type; `checkNewFile(path)` returning `free` or a reason. The local backend adapter maps them to SUC-10 to SUC-12.
+
+|`DraftStore`
+|Unchanged for text (synchronous, `localStorage`).
+
+|`DraftFileStore` (new)
+|`put(project, path, files)`, `get(project, path)`, `delete(project, path)`, asynchronous, backed by IndexedDB, at most 20 MiB per document (REQ-112). R3 replaces both draft ports when drafts move into Git.
+|===
 
 [[validation-rules]]
 == Validation rules
@@ -146,11 +165,19 @@ Pending files belong to the document; switching documents keeps them in the draf
 
 |VR-17
 |Plus sign as text
-|A `+` is text if it is not part of `+++`, `++`, `pass:[+]` at a line end, `+{plus}+`, and no `+` within the same unit could pair with it to a constrained passthrough: the `+` does not follow the start, whitespace or punctuation with a non-space after it, or does not precede the end, whitespace or punctuation with a non-space before it, the same conditions VR-14 uses for constrained spans. Agreement with Asciidoctor.js on the corpus and on an adversarial set decides (#57).
+|A `+` is text unless it belongs to `+++`, `++`, `+{plus}+`, a hard line break (a space and `+` at a line end), or a constrained passthrough: two `+` in one unit, the first after the start, whitespace or punctuation and followed by a non-space, the second after a non-space and followed by the end, whitespace or punctuation, as VR-14 demands for constrained spans. Agreement with Asciidoctor.js on the corpus and on an adversarial set decides (#57).
 
 |VR-18
-|New file name
-|Derived from the picked file's name: Unicode NFC, letters folded to lower-case ASCII where possible, every run of other characters replaced by `-`, giving a stem that matches `[a-z0-9][a-z0-9._-]{0,94}`; an empty stem becomes `image`. The extension is the lower-case image extension of VR-19 (`.jpeg` kept). The name never starts with `.` or `-`, is not a Windows reserved name (`con`, `nul`, `aux`, `prn`, `com1` to `com9`, `lpt1` to `lpt9`), and is compared with existing names case-insensitively.
+|New file name (derivation)
+a|The editor derives a new file's name from the picked file's name:
+
+. Unicode NFKD; combining marks removed; `ß` becomes `ss`; letters in lower case.
+. Every run of characters other than `a-z`, `0-9`, `.`, `_` and `-` becomes `-`; leading and trailing `.`, `-` and `_` are removed.
+. The stem is cut to 80 characters, so that a number suffix (`-2` … `-999`) still fits; an empty stem becomes `image`.
+. If the part of the stem before its first `.` is a Windows device name (VR-24), the stem gets the prefix `image-`.
+. The extension is the lower-case image extension of VR-19 (`.jpeg` kept).
+
+Examples: `Screen Shot 1.PNG` → `screen-shot-1.png`; `Übersicht.jpg` → `ubersicht.jpg`; `Straße.png` → `strasse.png`; `.hidden.png` → `hidden.png`; `con.png` → `image-con.png`; `con.v2.png` → `image-con.v2.png`; `日本.png` → `image.png`. The result always passes VR-24.
 
 |VR-19
 |Image content
@@ -158,21 +185,39 @@ Pending files belong to the document; switching documents keeps them in the draf
 
 |VR-20
 |Table attributes
-|`cols` is understood if it is a positive integer up to 64, or a comma- or semicolon-separated list of up to 64 entries, each an optional multiplier `n*`, an optional alignment (`<`, `^`, `>`, with `.<`, `.^`, `.>`), an optional width (integer, percentage or `~`) and an optional style letter `d`, `s`, `e`, `m` or `h`; the style `a` or `l` makes the table read-only (BR-35). `options` (or `%` shorthands) may hold `header`, `noheader`, `footer`, `autowidth`; `footer` makes the last row a footer that stays editable as a row. `format`, `separator`, `rowcount` and attributes with a `{` make the table read-only.
+|`cols` is understood if it is a positive integer up to 64, or a comma- or semicolon-separated list of up to 64 entries, each an optional multiplier `n*`, an optional alignment (`<`, `^`, `>`, with `.<`, `.^`, `.>`), an optional width (integer, percentage or `~`) and an optional style letter `d`, `s`, `e`, `m` or `h`; the style `a` or `l` makes the table read-only (BR-35). `options` (or `%` shorthands) may hold `header`, `noheader` and `autowidth`; `footer` makes the table read-only (BR-35; the corpus has no footer table). `format`, `separator`, `rowcount` and attributes with a `{` make the table read-only.
 
 |VR-21
 |Image attribute list
-|The attribute list of `image:` and `image::` parses if it is empty or consists of positional values and `name=value` pairs separated by commas, values unquoted without `,`, `"`, `]`, or double-quoted with `\"` escapes, and contains no attribute reference. The first positional value is the description. A new description is written unquoted if it contains none of `,`, `"`, `]`, `=` and no leading or trailing space; otherwise double-quoted with `"` written as `\"`. The description contains no line break and none of the characters of VR-13's control set.
+|The attribute list of `image:` and `image::` parses if it is empty or consists of positional values and `name=value` pairs separated by commas, values unquoted without `,`, `"`, `]`, or double-quoted with `\"` escapes, and contains no attribute reference. The first positional value, or `alt=`, is the description. A new description is written unquoted if it contains none of `,`, `"`, `'`, `]`, `=` and no leading or trailing space; otherwise double-quoted with `"` written as `\"`. An empty description with other attributes is written as an empty first value (`image::logo.png[,200]`); Asciidoctor then uses the file name as alt text. The description contains no line break, no `{` or `}` and none of the control characters of VR-13; the dialog refuses them with M-33.
 
 |VR-23
 |Image location
-a|The editor finds the file of an image target, and the folder for a new image, by the first rule that applies:
+a|The editor finds the file of an image target by the first rule that applies:
 
-. A target that is a web address, a data URI or contains an attribute reference other than `{imagesdir}` has no file (REQ-108).
-. If the document's header sets `imagesdir` without an attribute reference, the target is resolved against it, relative to the document.
+. A target that is not a file reference (REQ-108) has no file.
+. If the document's header sets `imagesdir` to a relative path without an attribute reference, the target is resolved against it, relative to the document.
 . Otherwise the target is looked for in the document's folder and its `images` subfolder, then in each parent folder and its `images` subfolder up to the project root; the nearest existing file wins (spike S-10: 92 of 93 corpus references).
 
-The folder for a new image is the folder where the document's existing image files are found (the most frequent one); else where the images of documents in the same folder are found; else the nearest `images` folder towards the project root that holds tracked images; else `images` next to the document. The new target is written relative to the same base as the existing references (usually the bare file name), else relative to the document.
+The folder for a new image, and the form of its target, follow the first rule that applies:
+
+. The header sets `imagesdir` as above: the folder is that `imagesdir`; the target is the bare file name.
+. The document has image files found by rule 3: the folder is where most of them are; the target has the same form as those references, usually the bare file name.
+. Documents in the same folder have image files: the folder is where most of theirs are; the target as theirs.
+. The nearest `images` folder towards the project root that holds tracked images; else `images` next to the document. The target is relative to the folder that rule 3 would search, usually the bare file name.
+
+The editor checks that the new target, resolved by these rules, names the new file; otherwise it writes the path relative to the document.
+
+|VR-24
+|New file path (predicate)
+a|The backend accepts the path of a new file only if:
+
+* every folder segment either exists in the project (tracked) and passes VR-01, or matches `^[A-Za-z0-9][A-Za-z0-9._ -]*$`;
+* no segment ends with `.` or a space, and no segment contains `~` followed by a digit;
+* no segment's part before its first `.` is a Windows device name, compared case-insensitively: `con`, `prn`, `aux`, `nul`, `com0` to `com9`, `lpt0` to `lpt9`, `conin$`, `conout$`, `clock$`;
+* the file name matches `^[a-z0-9][a-z0-9._-]{0,94}\.(png|jpe?g|gif|webp|svg)$`.
+
+The *comparison key* of a path is, per segment, Unicode NFKC, then full case folding, then trailing dots and spaces removed. Two paths with the same key are the same file, as on Windows and macOS. A test table of at least 40 names runs on Linux, Windows and macOS.
 
 |VR-22
 |Code language
@@ -194,7 +239,7 @@ All texts comply with BR-06. All R0 and R1 messages stay.
 
 |M-24
 |You and someone else changed the same parts of this document. Please choose which version to keep for each part. +
-Actions: "Keep mine", "Take theirs", "Keep mine for all", "Take theirs for all", "Use these versions", "Cancel"
+Actions: "Keep mine", "Take theirs", "Keep mine for all", "Take theirs for all", "Keep a copy of my text", "Use these versions", "Cancel"
 |REQ-117
 
 |M-25
@@ -202,7 +247,7 @@ Actions: "Keep mine", "Take theirs", "Keep mine for all", "Take theirs for all",
 |REQ-109, REQ-111
 
 |M-26
-|Pictures without a description cannot be read by screen readers. Please describe what the picture shows.
+|Pictures without a description are read out by their file name. Please describe what the picture shows.
 |REQ-104 (hint, does not block)
 
 |M-27
@@ -216,6 +261,27 @@ Actions: "Keep mine", "Take theirs", "Keep mine for all", "Take theirs for all",
 |M-29
 |This web address contains a user name or password. Everyone who reads the document can see it.
 |Link dialog (REQ-124, hint)
+
+|M-31
+|A new picture cannot be stored in this folder of the project. Please ask your administrator. You can still use pictures that are already in the project.
+|`422 INVALID_FILE` with `folder`, `ignored` or `attributes`; new-file check `unavailable` (SUC-11, SUC-12)
+
+|M-32
+|You can add at most 20 new pictures before saving. Please save first.
+|REQ-111
+
+|M-33
+|A description cannot contain { or } or line breaks. Please use plain words.
+|Picture dialog (VR-21)
+
+|M-35
+|This box has a title or a link target that will be lost. Remove the box anyway? +
+Actions: "Remove box", "Cancel"
+|REQ-096
+
+|M-34
+|This table cannot grow any further in the editor. Please ask a developer to split it.
+|Table limit (REQ-100)
 
 |M-30
 |This photo contains the place where it was taken. Everyone who can read the documentation can see it. If that is not wanted, please remove the location from the photo and add it again.
@@ -240,7 +306,7 @@ The R1 keyboard map stays; R2 adds:
 |===
 
 .Fixed labels added in R2
-`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Header row`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`.
+`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Empty box`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Picture cannot be shown`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`.
 
 [[openapi]]
 == Interface contract: OpenAPI

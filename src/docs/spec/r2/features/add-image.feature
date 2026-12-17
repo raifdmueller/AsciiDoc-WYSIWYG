@@ -4,6 +4,8 @@ Feature: Add and describe images
   I want to see pictures and add new ones as in Word
   So that I can illustrate the documentation without touching files or Git
 
+  # "The writer uploads <file>" means: Insert > Picture > Upload from this computer, then pick <file>.
+
   Background:
     Given the backend runs in Wiki mode for a project
     And the project contains the image "docs/images/logo.png"
@@ -179,3 +181,67 @@ Feature: Add and describe images
     Then the editor shows M-09
     And the working copy contains no file "docs/images/new.png"
     And the working copy, its index and its branch are as before the save
+
+  @SUC-11 @BR-42
+  Scenario: A save whose working copy cannot take it over still counts as saved
+    Given the writer uploaded the PNG file "new.png"
+    And a local process creates an untracked file "docs/images/new.png" after the checks of the save
+    When the writer saves
+    Then the editor shows "Saved"
+    And the remote branch has the writer's commit with "docs/images/new.png"
+    And the untracked file "docs/images/new.png" is unchanged
+
+  @SUC-11 @BR-38 @T-024
+  Scenario: Git attributes that would change a picture refuse the upload
+    Given the project's ".gitattributes" contains "*.gif text eol=crlf"
+    When the writer uploads the GIF file "anim.gif"
+    Then the editor shows M-31
+
+  @VR-18 @VR-24
+  Scenario Outline: New file names are made safe
+    When the writer uploads the PNG file "<picked>"
+    Then the picture dialog names the file "<stored>"
+
+    Examples:
+      | picked             | stored              |
+      | Screen Shot 1.PNG  | screen-shot-1.png   |
+      | Übersicht.png      | ubersicht.png       |
+      | Straße.png         | strasse.png         |
+      | .hidden.png        | hidden.png          |
+      | con.png            | image-con.png       |
+      | 日本.png           | image.png           |
+
+  @VR-24 @T-025
+  Scenario Outline: The backend refuses unsafe new paths
+    When a client saves with a new file at "<path>"
+    Then the backend answers <status>
+
+    Examples:
+      | path                    | status |
+      | docs./a.png             | 422    |
+      | docs/con/a.png          | 422    |
+      | docs/IMAGES~1/a.png     | 422    |
+      | docs/images/a.png:x     | 400    |
+      | Docs/images/logo.png    | 409    |
+
+  @REQ-128 @T-026
+  Scenario: Saves without a declared length are refused
+    When a client sends a save with files without Content-Length
+    Then the backend answers 411
+
+  @REQ-103 @REQ-127 @T-020
+  Scenario: No request carries the token in its address
+    When the writer opens "docs/index.adoc"
+    Then no request of the editor has "token" in its address
+    And every picture's blob: address is revoked after the picture is shown
+
+  @REQ-109
+  Scenario: A picture with too many pixels is refused
+    When the writer uploads a PNG file that declares 10,000 by 5,000 pixels
+    Then the editor shows M-25
+
+  @SUC-12
+  Scenario: The upload asks the backend whether the name is free
+    Given an untracked file "docs/images/new.png" exists
+    When the writer uploads the PNG file "new.png"
+    Then the picture dialog names the file "new-2.png"
