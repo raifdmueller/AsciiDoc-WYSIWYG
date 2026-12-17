@@ -15,9 +15,9 @@ import {
   pastedLines,
   pasteText,
   pasteTooLarge,
-  selectionEditable,
   UNDO_DEPTH,
 } from "../src/editing.ts";
+import { selectionEditable } from "../src/editor-nodes.ts";
 import { schema, toProseMirror } from "../src/editor-view.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 import { para } from "./runs.ts";

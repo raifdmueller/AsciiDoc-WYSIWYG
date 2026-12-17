@@ -4,7 +4,8 @@
  */
 import type { Node as PMNode } from "prosemirror-model";
 import { type EditorState, TextSelection, type Transaction } from "prosemirror-state";
-import { isSectionHeading, selectionEditable } from "./editing.ts";
+import { isSectionHeading } from "./editing.ts";
+import { selectionEditable } from "./editor-nodes.ts";
 import { MAX_LEVEL } from "./model/headings.ts";
 
 /** "normal" or a heading level (1 is `==`). */

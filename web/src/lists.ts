@@ -13,7 +13,7 @@ import {
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
-import { changedSpan, isText, selectionEditable } from "./editing.ts";
+import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { ListKind } from "./model/document.ts";
 
 /** BR-25: lists have at most five levels. */

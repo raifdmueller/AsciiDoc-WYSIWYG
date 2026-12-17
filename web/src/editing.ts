@@ -26,6 +26,7 @@ import {
   listRules,
   outdentItem,
 } from "./lists.ts";
+import { changedSpan, isText, selectionEditable, type Span } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
@@ -102,8 +103,6 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
 const isParagraph = (node: PMNode | null | undefined) => node?.type.name === "paragraph";
 const isHeading = (node: PMNode | null | undefined) => node?.type.name === "heading";
 /** A block with text the writer edits: a paragraph, an editable heading or a list item. */
-export const isText = (node: PMNode | null | undefined) =>
-  node?.type.name === "paragraph" || node?.type.name === "heading" || node?.type.name === "item";
 
 /**
  * REQ-058: Bold, Italic or Monospace on the selection, only where the text is editable and not
@@ -149,21 +148,6 @@ function linkTextInput(onHint: HintSink): Plugin {
       },
     },
   });
-}
-
-/**
- * REQ-050: the selection is a place to type: a gap cursor, or text in paragraphs only, with no
- * other block between them.
- */
-export function selectionEditable(state: EditorState): boolean {
-  const sel = state.selection;
-  if (sel instanceof GapCursor) return true;
-  if (!(sel instanceof TextSelection)) return false;
-  if (!isText(sel.$from.parent) || !isText(sel.$to.parent)) return false;
-  for (let i = sel.$from.index(0); i <= sel.$to.index(0); i++) {
-    if (!isText(state.doc.child(i))) return false;
-  }
-  return true;
 }
 
 /**
@@ -213,30 +197,6 @@ export function transactionGuard(onHint: HintSink): Plugin {
       return false;
     },
   });
-}
-
-/**
- * The top-level blocks a transaction changed: `before` from `start` to `beforeEnd` became `after`
- * from `start` to `afterEnd`. Blocks outside are the same nodes (ProseMirror keeps them); a block
- * that only looks the same makes the span larger, never wrong. Keeps the checks per keystroke
- * local (REQ-082).
- */
-export interface Span {
-  start: number;
-  beforeEnd: number;
-  afterEnd: number;
-}
-
-export function changedSpan(before: PMNode, after: PMNode): Span {
-  const n = Math.min(before.childCount, after.childCount);
-  let start = 0;
-  while (start < n && before.child(start) === after.child(start)) start++;
-  let end = 0;
-  while (
-    end < n - start &&
-    before.child(before.childCount - 1 - end) === after.child(after.childCount - 1 - end)
-  ) end++;
-  return { start, beforeEnd: before.childCount - end, afterEnd: after.childCount - end };
 }
 
 /** BR-18, REQ-057: every heading with metadata is still a heading with text, at a level it may have. */

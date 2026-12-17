@@ -4,7 +4,8 @@
  */
 import type { Mark, Node as PMNode, ResolvedPos } from "prosemirror-model";
 import { type EditorState, TextSelection, type Transaction } from "prosemirror-state";
-import { isLinkMark, selectionEditable } from "./editing.ts";
+import { isLinkMark } from "./editing.ts";
+import { selectionEditable } from "./editor-nodes.ts";
 import { isPlainLinkText } from "./model/inline.ts";
 
 /** What the link dialog works on. */

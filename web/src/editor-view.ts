@@ -13,7 +13,8 @@
 import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { editingPlugins, isText } from "./editing.ts";
+import { editingPlugins } from "./editing.ts";
+import { isText } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
