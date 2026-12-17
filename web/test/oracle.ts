@@ -37,6 +37,7 @@ export function disagreements(source: string): Disagreement[] {
   result.push(...admonitionDisagreements(doc, blocks, rawLines, boxes));
   result.push(...boxDisagreements(doc, blocks));
   result.push(...codeDisagreements(doc, blocks, boxes));
+  result.push(...tableDisagreements(doc, blocks, boxes));
   for (const [id, b] of blocks.entries()) {
     if (b.kind !== "paragraph" || b.content === null) continue;
     const line = b.range.startLine + 1;
@@ -191,6 +192,66 @@ function codeDisagreements(doc: any, blocks: Block[], boxes: Fence[][]): Disagre
       fail(`language ${x.getAttribute("language")}`);
     } else if (JSON.stringify(x.lines) !== JSON.stringify(lines)) {
       fail(`lines differ: ${JSON.stringify(x.lines)}`);
+    }
+  }
+  return result;
+}
+
+/**
+ * C-12: every table the reader calls simple is an Asciidoctor table at that line, in the same
+ * boxes, with the same header, rows and cell texts, the same alignment and style per cell, and
+ * the same inline runs in every cell that is not locked.
+ */
+// deno-lint-ignore no-explicit-any
+function tableDisagreements(doc: any, blocks: Block[], boxes: Fence[][]): Disagreement[] {
+  // deno-lint-ignore no-explicit-any
+  const found = new Map<number, any>();
+  // deno-lint-ignore no-explicit-any
+  for (const t of doc.findBy({ context: "table" }) as any[]) found.set(t.getLineNumber(), t);
+  const result: Disagreement[] = [];
+  for (const [id, b] of blocks.entries()) {
+    if (b.kind !== "table") continue;
+    const line = b.delimiterLine + 1;
+    const fail = (why: string) => result.push({ line, text: b.delimiter, why });
+    const t = found.get(line);
+    const outside = t ? parentsDisagree(t, boxes[id]) : null;
+    if (!t) {
+      fail("no Asciidoctor table on this line");
+      continue;
+    }
+    if (outside !== null) {
+      fail(outside);
+      continue;
+    }
+    const rows = t.getRows();
+    const head = rows.getHead();
+    if ((head.length > 0) !== b.header) fail(`header ${head.length > 0}`);
+    // deno-lint-ignore no-explicit-any
+    const theirs = [...head, ...rows.getBody(), ...rows.getFoot()] as any[][];
+    if (theirs.length !== b.rows.length) {
+      fail(`${theirs.length} rows, not ${b.rows.length}`);
+      continue;
+    }
+    for (const [r, row] of b.rows.entries()) {
+      if (theirs[r].length !== row.length) fail(`row ${r + 1} has ${theirs[r].length} cells`);
+      for (const [c, cell] of row.entries()) {
+        const x = theirs[r][c];
+        if (x === undefined) continue;
+        const where = `row ${r + 1}, cell ${c + 1}`;
+        const style = typeof x.$style() === "string" ? x.$style() : null;
+        if (x.$source() !== cell.text) fail(`${where}: text ${JSON.stringify(x.$source())}`);
+        else if ((x.getColumnSpan() ?? 1) !== 1 || (x.getRowSpan() ?? 1) !== 1) {
+          fail(`${where}: span`);
+        } else if (x.getAttribute("halign") !== (cell.halign ?? "left")) {
+          fail(`${where}: halign ${x.getAttribute("halign")}`);
+        } else if (x.getAttribute("valign") !== (cell.valign ?? "top")) {
+          fail(`${where}: valign ${x.getAttribute("valign")}`);
+        } else if (style !== cell.style) fail(`${where}: style ${style}`);
+        else if (cell.content !== null) {
+          const why = runsDisagreement(cell.text.split("\n"), cell.content, () => x.getText());
+          if (why) fail(`${where}: ${why}`);
+        }
+      }
     }
   }
   return result;

@@ -17,6 +17,7 @@ import { decodeLine } from "./escapes.ts";
 import { readInline, runText } from "./inline.ts";
 import { P, setextLevel } from "./patterns.ts";
 import { SourceLines } from "./source-lines.ts";
+import { MAX_TABLE_BYTES, PSV_DELIMITER, readTableBody, tableMeta } from "./table-reader.ts";
 
 export const classifier: Reader = { read: classify, contextAt };
 
@@ -350,6 +351,7 @@ class Scan {
     const limit = this.limit;
     if ((j < limit || (this.region && limit === this.end)) && this.box(line, j)) return;
     if (j < limit && this.code(line, j)) return;
+    if (j < limit && this.table(line, j)) return;
     const end = j < this.limit ? j : this.lastNonBlank();
     if (line.startsWith("////")) this.pushHidden(this.i, end);
     else this.pushBlock("unsupported", this.i, end);
@@ -647,6 +649,34 @@ class Scan {
       literal,
       language: meta.language,
       text: close > this.i + 1 ? this.lines.text(this.i + 1, close - 1) : "",
+    });
+    this.i = close + 1;
+    this.inList = false;
+    return true;
+  }
+
+  /** C-12, BR-35: a simple table from the delimiter at the current line to line `close`. */
+  private table(delimiter: string, close: number): boolean {
+    if (!PSV_DELIMITER.test(delimiter)) return false;
+    const start = this.metaStart ?? this.i;
+    const meta = tableMeta(this.n.slice(start, this.i));
+    if (meta === null || !this.standsAlone(start) || this.holdsDirective(close)) return false;
+    const range = this.lines.range(start, close);
+    const source = this.lines.source.slice(range.start, range.end);
+    if (source.length > MAX_TABLE_BYTES || encoder.encode(source).length > MAX_TABLE_BYTES) {
+      return false;
+    }
+    const body = readTableBody(this.lines, this.i, close, meta);
+    if (body === null) return false;
+    this.blocks.push({
+      kind: "table",
+      range: this.lines.range(this.takeMeta(start), close),
+      delimiter,
+      delimiterLine: this.i,
+      title: meta.title,
+      cols: meta.cols,
+      header: body.header,
+      rows: body.rows,
     });
     this.i = close + 1;
     this.inList = false;

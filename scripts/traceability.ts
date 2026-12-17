@@ -88,7 +88,6 @@ const PENDING: Record<string, string> = {
   "edit-table.feature: The menu protects the last row and the header row": "#73",
   "edit-table.feature: Insert a new table": "#73",
   "edit-table.feature: Delete a table with its title": "#73",
-  "edit-table.feature: Tables outside the simple subset stay read-only": "#72",
   "edit-table.feature: A cell the editor cannot read is locked, its neighbours are not": "#72",
   "edit-table.feature: A word that looks like a cell specifier gets a space before the bar": "#72",
   "edit-table.feature: A cell over several lines keeps its line breaks": "#72",
@@ -104,7 +103,6 @@ const PENDING: Record<string, string> = {
   "fixes-r2.feature: A Markdown-style quote stays read-only": "#61",
   "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
     "#79",
-  "round-trip-r2.feature: The reader agrees with Asciidoctor on boxes and tables": "#72",
   "round-trip-r2.feature: Random table edits stay local and correct": "#73",
   "round-trip-r2.feature: Random description edits keep the other image attributes": "#76",
   "round-trip-r2.feature: Random command sequences keep the document readable": "#79",

@@ -40,6 +40,11 @@ export class SourceLines {
     return this.raw.slice(startLine, endLine + 1).map((l) => l.replace(/\r$/, "")).join("\n");
   }
 
+  /** The offset of line `i`'s first character in the raw source. */
+  lineStart(i: number): number {
+    return this.starts[i];
+  }
+
   range(startLine: number, endLine: number): SourceRange {
     const bomShift = startLine === 0 && this.source.startsWith("\ufeff") ? 1 : 0;
     const last = this.raw[endLine];

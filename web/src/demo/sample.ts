@@ -39,9 +39,9 @@ echo "Spaces  stay  as  typed."
 
 The editor shows blocks it cannot edit yet, and protects them:
 
-|===
-|Tables |follow in a later release
-|===
+____
+Quotes follow in a later release.
+____
 
 == Working with others
 

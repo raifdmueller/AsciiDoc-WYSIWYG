@@ -31,7 +31,7 @@ Deno.test("C-12: the lexer reads the tables of the edit-table feature as Asciido
       '[cols="2"]\n|===\n|A\n|B\n\n|1\n|2\n|===\n',
       "|===\n|Apple|1\n|===\n",
       '[cols="1"]\n|===\n|First line of text\nsecond line of text\n|===\n',
-      "|===\n|Plain |See <<intro,the ((intro))>>\n|===\n",
+      "|===\n|Plain |Build C++ code\n|===\n",
       "|===\n|Pear \\| ripe |2\n|===\n",
     ]
   ) assertEquals(agree(source), 1, source);

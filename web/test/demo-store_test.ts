@@ -62,7 +62,7 @@ Deno.test("#56, SUC-08: the Session merges a change of a colleague in the demo",
   assertEquals(merged.ok && merged.document.content.includes("First, edited."), false);
 });
 
-Deno.test("#56: in the sample project only the table is read-only", () => {
+Deno.test("#56: in the sample project only the quote is read-only", () => {
   const kinds = (text: string) => classify(text).map((b) => b.kind);
   const index = kinds(SAMPLE_PROJECT["index.adoc"]);
   assertEquals(index.filter((k) => k === "unsupported").length, 1);

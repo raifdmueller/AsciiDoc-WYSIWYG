@@ -100,7 +100,8 @@ Deno.test("SUC-05 C-03: delimited blocks, also unclosed, with fences and long ta
     "unsupported@3-7",
   ]);
   assertEquals(summary("```ruby\ncode\n```"), ["unsupported@1-3"]);
-  assertEquals(summary("|====\n|a |b\n\n|c |d\n|====\n"), ["unsupported@1-5"]);
+  // C-12: a simple table, also with a longer delimiter, is a table.
+  assertEquals(summary("|====\n|a |b\n\n|c |d\n|====\n"), ["table@1-5"]);
   assertEquals(summary(",===\na,b\n,==="), ["unsupported@1-3"]);
 });
 

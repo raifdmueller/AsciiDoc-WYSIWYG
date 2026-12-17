@@ -213,7 +213,7 @@ Feature: Edit a table
     Given the document "t.adoc" contains:
       """
       |===
-      |Plain |See <<intro,the ((intro))>>
+      |Plain |Build C++ code
       |===
       """
     When the writer opens "t.adoc"

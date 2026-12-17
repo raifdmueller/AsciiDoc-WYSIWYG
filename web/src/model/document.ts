@@ -1,5 +1,6 @@
 /** Document Model types (arc42 chapter 5, glossary). Pure data, no DOM. */
 import type { Inline, Run } from "./inline.ts";
+import type { CellStyle, HorizontalAlign, VerticalAlign } from "./table-lexer.ts";
 
 /** Lines are counted from 0 and inclusive; offsets index the raw source, end exclusive, without the final line terminator. */
 export interface SourceRange {
@@ -82,8 +83,39 @@ export type Block =
     language: string | null;
     text: string;
   }
+  /**
+   * C-12: a simple table (BR-35) with its metadata lines. `delimiterLine` is the line of its
+   * opening delimiter; `cols` the value of its `cols` attribute; `header` whether its first row is
+   * a header row, explicit or implicit; `rows` its cells, row by row, all of the same length.
+   * Delimiters and metadata are managed pieces (BR-31).
+   */
+  | {
+    kind: "table";
+    range: SourceRange;
+    delimiter: string;
+    delimiterLine: number;
+    title: string | null;
+    cols: string | null;
+    header: boolean;
+    rows: readonly (readonly TableCell[])[];
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
+
+/** C-12: a cell of a simple table. */
+export interface TableCell {
+  /** The source span of its text, without the whitespace around it (BR-36); empty for no text. */
+  readonly start: number;
+  readonly end: number;
+  /** The text as Asciidoctor reads it: `\|` is `|`, lines joined by LF. */
+  readonly text: string;
+  /** The text read by the inline reader; null for a locked cell (BR-35). */
+  readonly content: Inline | null;
+  /** The alignment and style of the cell or its column; null where none is given. */
+  readonly halign: HorizontalAlign | null;
+  readonly valign: VerticalAlign | null;
+  readonly style: CellStyle | null;
+}
 
 export type ListKind = "bulleted" | "numbered";
 
