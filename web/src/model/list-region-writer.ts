@@ -5,18 +5,23 @@ import { type Plan, SEPARATOR, type WriterBase } from "./writer-base.ts";
 import { keyOf } from "./sequence-kinds.ts";
 import type { Line } from "./written-lines.ts";
 
-/** A block of a list region, or an anchor next to it: its list kind if it is an item. */
+/**
+ * A block of a list region, or an anchor next to it: its list kind if it is an item, its side if
+ * it is a fence.
+ */
 interface Piece {
   list: ListKind | null;
   hint: number | null;
   lines: Line[];
+  fence?: "open" | "close";
 }
 
 /**
  * BR-25, REQ-064, REQ-066: a region with list items or separators, or one between touching blocks
  * of which one is an item. Each block is written on its own: a kept item or paragraph with the word
  * aligner, anything else canonically. Two items of one list stand apart by a blank line only if the
- * list is spaced; any other two blocks by one blank line, the region's own where it has one.
+ * list is spaced; any other two blocks by one blank line, the region's own where it has one. A new
+ * box's fences touch the blocks inside the box (BR-33).
  */
 export class ListRegionWriter {
   private readonly base: Line[];
@@ -54,6 +59,7 @@ export class ListRegionWriter {
       list: this.plan.items.get(id)?.list ?? null,
       hint: id,
       lines: [],
+      fence: this.plan.fences.get(id)?.side,
     });
     if (pieces.length === 0) {
       return atStart || atEnd ? [] : this.gap(anchor(this.before), anchor(this.after), last);
@@ -78,6 +84,12 @@ export class ListRegionWriter {
   private piece(it: RegionItem): Piece | null | undefined {
     if ("separator" in it) {
       return { list: null, hint: null, lines: [{ text: SEPARATOR, eol: this.eol }] };
+    }
+    // BR-33: a new box's fence; one of an emptied box is not written.
+    if ("fence" in it) {
+      if (this.plan.dropped.has(it)) return undefined;
+      const lines = this.w.fenceLines(null, it, this.plan.delimiters.get(it)!);
+      return { list: null, hint: null, lines, fence: it.side };
     }
     if (!hasUnits(it.runs)) return undefined;
     const hint = keyOf(it);
@@ -110,6 +122,8 @@ export class ListRegionWriter {
   }
 
   private gap(a: Piece, b: Piece, blanks: Line[]): Line[] {
+    // BR-33: no blank line after an opening fence or before a closing one.
+    if (a.fence === "open" || b.fence === "close") return [];
     if (a.list !== null && a.list === b.list) {
       // A list without a known spacing is compact, unless it joins two lists of the base: then the
       // blank line between them stays (REQ-066).

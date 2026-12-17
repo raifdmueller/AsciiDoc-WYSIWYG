@@ -47,12 +47,12 @@ function keyOf(item: SequenceItem): number | null {
 
 /** The item as a list item of `list` at `level`, keeping its key and, unless given, its runs. */
 function item(it: SequenceItem, list: ListKind, level: number, runs?: Run[]): SequenceItem {
-  assert(!("fixed" in it) && !("separator" in it));
+  assert("runs" in it);
   return { item: keyOf(it), list, level, runs: runs ?? it.runs };
 }
 
 function paragraph(it: SequenceItem): SequenceItem {
-  assert(!("fixed" in it) && !("separator" in it));
+  assert("runs" in it);
   return { paragraph: keyOf(it), runs: it.runs };
 }
 

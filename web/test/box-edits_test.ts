@@ -1,4 +1,4 @@
-// UC-07, C-11, BR-31, BR-33, ADR-010: the final sequence inside boxes. Fences are fixed anchors; a
+// UC-07, C-11, BR-31, BR-33, ADR-010: the final sequence inside boxes. Fences at their place are anchors; a
 // region inside a box treats its fences as the document's start and end. Every result passes the
 // self-check of SUC-07.
 import { assertEquals } from "@std/assert";
@@ -81,9 +81,9 @@ Deno.test("BR-33: the last block in a box removed leaves no blank line at the fe
   assertEquals(write(source, s), "****\nOne.\n****\n");
 });
 
-Deno.test("BR-31, BR-17: a fence is a fixed block", () => {
+Deno.test("BR-31, REQ-135: a sequence that keeps only one fence of a box is refused", () => {
   const s = base(DOC);
-  assertEquals(write(DOC, s.filter((it) => !("fixed" in it && it.fixed === 1))), null);
+  assertEquals(write(DOC, s.filter((it) => !("fence" in it && it.fence === 1))), null);
 });
 
 Deno.test("BR-19, REQ-063: a paragraph with hard line breaks becomes a list item with its lines", () => {

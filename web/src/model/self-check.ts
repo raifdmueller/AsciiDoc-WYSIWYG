@@ -3,7 +3,7 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, ListKind, Reader, RegionItem } from "./document.ts";
+import type { Block, FenceItem, ListKind, Reader, RegionItem } from "./document.ts";
 import { metadataLines } from "./headings.ts";
 import { type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
@@ -64,7 +64,8 @@ export function contextBounds(
 /**
  * REQ-082: the regions of `next` that differ from `previous`. A region is known by its two anchors;
  * it is unchanged if it holds the same paragraphs and headings with the same runs. A new pair of
- * anchors counts as changed, and so does the region before a heading anchor that changed.
+ * anchors counts as changed, and so does the region before a heading, item, admonition or fence
+ * anchor that changed.
  */
 export function changedRegions(previous: Plan, next: Plan): number[] {
   // Anchors rise, so the regions of both plans are ordered by their closing anchor: one pass finds
@@ -81,7 +82,12 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
       ? previous.regions[i]
       : undefined;
     const same = old !== undefined && old.length === items.length &&
-      old.every((o, j) => sameItem(o, items[j]));
+      old.every((o, j) =>
+        sameItem(o, items[j]) &&
+        ("fence" in o
+          ? previous.delimiters.get(o) === next.delimiters.get(items[j] as FenceItem)
+          : true)
+      );
     const heading = k < next.anchors.length ? next.headings.get(next.anchors[k]) : undefined;
     const was = heading === undefined ? undefined : previous.headings.get(next.anchors[k]);
     const anchor = next.anchors[k];
@@ -97,13 +103,25 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const had = previous.admonitions.get(anchor);
     const admonitionChanged = admonition !== undefined &&
       (had === undefined || had.runs !== admonition.runs || had.label !== admonition.label);
-    if (!same || headingChanged || itemChanged || admonitionChanged) changed.push(k);
+    // BR-34: a fence of the base that changed its kind or its delimiter.
+    const fence = next.fences.get(anchor);
+    const kept = previous.fences.get(anchor);
+    const fenceChanged = fence !== undefined &&
+      (kept === undefined || kept.box !== fence.box || kept.label !== fence.label ||
+        previous.delimiters.get(kept) !== next.delimiters.get(fence));
+    if (!same || headingChanged || itemChanged || admonitionChanged || fenceChanged) {
+      changed.push(k);
+    }
   });
   return changed;
 }
 
 function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in a) return "separator" in b;
+  if ("fence" in a || "fence" in b) {
+    return "fence" in a && "fence" in b && a.side === b.side && a.box === b.box &&
+      a.label === b.label;
+  }
   if ("separator" in b || a.runs !== b.runs) return false;
   if ("paragraph" in a) return "paragraph" in b && a.paragraph === b.paragraph;
   if ("heading" in a) return "heading" in b && a.heading === b.heading && a.level === b.level;
@@ -195,6 +213,12 @@ function expectedShapes(
           expected.push(SEPARATOR_SHAPE);
           continue;
         }
+        if ("fence" in item) {
+          if (!plan.dropped.has(item)) {
+            expected.push(`fence:${writer.fenceSource(null, item, plan.delimiters.get(item)!)}`);
+          }
+          continue;
+        }
         const units = toUnits(item.runs).map(unitKey);
         if (units.length === 0) continue;
         expected.push(
@@ -208,8 +232,14 @@ function expectedShapes(
         );
       }
     }
-    if (k < 0 || k >= plan.anchors.length || plan.dropped.has(plan.anchors[k])) continue;
+    if (k < 0 || k >= plan.anchors.length || writer.isDropped(plan, plan.anchors[k])) continue;
     const id = plan.anchors[k];
+    // BR-34: a fence as written, also after a kind change.
+    const fence = plan.fences.get(id);
+    if (fence !== undefined) {
+      expected.push(`fence:${writer.fenceSource(id, fence, plan.delimiters.get(fence)!)}`);
+      continue;
+    }
     const heading = plan.headings.get(id);
     const item = plan.items.get(id);
     const admonition = plan.admonitions.get(id);

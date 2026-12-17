@@ -2,7 +2,7 @@
 // with its neighbours; before a save it reads back the whole document.
 import { assert, assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
-import type { Block, ReadContext, Reader } from "../src/model/document.ts";
+import type { Block, FenceItem, ReadContext, Reader } from "../src/model/document.ts";
 import { type Run, toUnits } from "../src/model/inline.ts";
 import { changedRegions, readsBackWhole } from "../src/model/self-check.ts";
 import { hasUnits } from "../src/model/serializer.ts";
@@ -139,7 +139,9 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
     headings: new Map(),
     items: new Map(),
     admonitions: new Map(),
-    dropped: new Set<number>(),
+    fences: new Map(),
+    delimiters: new Map(),
+    dropped: new Set<FenceItem>(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -150,7 +152,9 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
       headings: new Map(),
       items: new Map(),
       admonitions: new Map(),
-      dropped: new Set<number>(),
+      fences: new Map(),
+      delimiters: new Map(),
+      dropped: new Set<FenceItem>(),
       markers: new Map(),
       keep: new Set<number>(),
     }),
@@ -163,7 +167,9 @@ Deno.test("REQ-082: a region that gains a paragraph counts as changed", () => {
       headings: new Map(),
       items: new Map(),
       admonitions: new Map(),
-      dropped: new Set<number>(),
+      fences: new Map(),
+      delimiters: new Map(),
+      dropped: new Set<FenceItem>(),
       markers: new Map(),
       keep: new Set<number>(),
     }),
@@ -207,7 +213,9 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     headings: new Map(),
     items: new Map(),
     admonitions: new Map(),
-    dropped: new Set<number>(),
+    fences: new Map(),
+    delimiters: new Map(),
+    dropped: new Set<FenceItem>(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -218,7 +226,9 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     headings: new Map(),
     items: new Map(),
     admonitions: new Map(),
-    dropped: new Set<number>(),
+    fences: new Map(),
+    delimiters: new Map(),
+    dropped: new Set<FenceItem>(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -230,7 +240,9 @@ Deno.test("REQ-082: regions are matched by both of their anchors", () => {
     headings: new Map(),
     items: new Map(),
     admonitions: new Map(),
-    dropped: new Set<number>(),
+    fences: new Map(),
+    delimiters: new Map(),
+    dropped: new Set<FenceItem>(),
     markers: new Map(),
     keep: new Set<number>(),
   };
@@ -251,7 +263,9 @@ Deno.test("REQ-082: a heading anchor that gains an anchor line counts as changed
     headings: new Map([[2, h]]),
     items: new Map(),
     admonitions: new Map(),
-    dropped: new Set<number>(),
+    fences: new Map(),
+    delimiters: new Map(),
+    dropped: new Set<FenceItem>(),
     markers: new Map(),
     keep: new Set(keep),
   });

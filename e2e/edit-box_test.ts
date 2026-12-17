@@ -181,8 +181,11 @@ e2eTest(
       );
       await save(page);
       assertEquals(saved(f).split("\n").includes("****"), false);
-      // The editor shows the saved document, without the box.
-      assertEquals(await page.locator(".fence").count(), 2);
+      // TD-08: the editor keeps the empty box; typed text saves it as a new box.
+      assertEquals(await page.locator(".fence").count(), 4);
+      await page.keyboard.type("Again.");
+      await save(page);
+      assert(saved(f).includes("\n****\nAgain.\n****\n"), saved(f));
     }),
 );
 

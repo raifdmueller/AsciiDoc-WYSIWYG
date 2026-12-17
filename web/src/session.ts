@@ -10,7 +10,7 @@ import { classifier } from "./model/classifier.ts";
 import { merge } from "./model/merge.ts";
 import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
-import { type Plan, SourceWriter } from "./model/serializer.ts";
+import { type Plan, SourceWriter, unwrittenFences } from "./model/serializer.ts";
 import { inBlockIds, keyOf, withParagraphRuns } from "./model/sequence-kinds.ts";
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
@@ -122,14 +122,16 @@ function isSequence(change: unknown): change is FinalSequence {
 
 /**
  * BR-28: after a save, the key of every written block names its block in the saved source. The
- * written blocks are the shown ones without the empty paragraphs, headings and items, in order
- * (SUC-07 checked this).
+ * written blocks are the shown ones without the empty paragraphs, headings and items and without
+ * the fences of boxes that were not written (`unwritten`, BR-33), in order (SUC-07 checked this).
+ * A fence without a block belongs to a new box from then on.
  */
-function savedOrigins(shown: FinalSequence): Map<number, number> {
+function savedOrigins(shown: FinalSequence, unwritten: ReadonlySet<number>): Map<number, number> {
   const origins = new Map<number, number>();
   let id = 0;
-  for (const item of shown) {
+  for (const [i, item] of shown.entries()) {
     if ("runs" in item && toUnits(item.runs).length === 0) continue;
+    if (unwritten.has(i)) continue;
     const key = keyOf(item);
     if (key !== null) origins.set(key, id);
     id++;
@@ -302,7 +304,8 @@ export class Session {
     }
     // REQ-016: the saved source becomes the loaded one, with its revision as the new base. BR-28:
     // the editor keeps its blocks and their keys.
-    this.current = this.document(doc.path, outcome.revision, sent, doc.shown);
+    const unwritten = unwrittenFences(doc.plan, doc.sequence);
+    this.current = this.document(doc.path, outcome.revision, sent, doc.shown, unwritten);
     this.drafts.delete(this.projectName, doc.path); // REQ-024
     const blocks = toViewBlocks(sent, this.current.blocks);
     return this.current.shown === doc.shown
@@ -450,6 +453,7 @@ export class Session {
     revision: string,
     source: string,
     shown?: FinalSequence,
+    unwritten: ReadonlySet<number> = new Set(),
   ): OpenDocument {
     const blocks = this.reader.read(source);
     const writer = new SourceWriter(source, blocks);
@@ -457,17 +461,13 @@ export class Session {
     let sequence: FinalSequence = writer.sequenceFor(new Map());
     let plan = writer.plan(sequence)!;
     if (shown !== undefined) {
-      const saved = savedOrigins(shown);
+      const saved = savedOrigins(shown, unwritten);
       const kept = writer.plan(inBlockIds(shown, saved));
       if (kept !== null) {
         origins = saved;
         sequence = inBlockIds(shown, saved);
         plan = kept;
-      } else {
-        // The shown blocks no longer name the saved ones, for example after a box that was not
-        // written (BR-33): the editor shows the saved blocks anew.
-        shown = undefined;
-      }
+      } else shown = undefined;
     }
     return {
       path,

@@ -10,6 +10,7 @@ import type {
   AdmonitionItem,
   AdmonitionLabel,
   Block,
+  FenceItem,
   FinalSequence,
   ListItem,
   OpenFence,
@@ -42,6 +43,7 @@ import {
   type WriterBase,
 } from "./writer-base.ts";
 import { keyOf } from "./sequence-kinds.ts";
+import { changedOpenFence, delimiterChar, freeDelimiter, newOpenFence } from "./fence-writer.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { needsLineGuard } from "./block-syntax.ts";
@@ -50,6 +52,8 @@ export type { HeadingItem, Plan } from "./writer-base.ts";
 export { hasUnits, sameUnits } from "./unit-writers.ts";
 
 const BOM = "\ufeff";
+/** D-R2-8: boxes nest at most two levels. */
+const MAX_BOX_DEPTH = 2;
 
 /**
  * BR-33 like BR-09: a box that is not written takes the blank line after it along; before a fence
@@ -69,6 +73,13 @@ export function writeBack(
   edits: ReadonlyMap<number, readonly Run[]>,
 ): string | null {
   return new SourceWriter(source, blocks).write(edits);
+}
+
+/** BR-33: the indices in `sequence` (the plan's) of the fences of boxes that are not written. */
+export function unwrittenFences(plan: Plan, sequence: FinalSequence): Set<number> {
+  return new Set(
+    sequence.flatMap((item, i) => "fence" in item && plan.dropped.has(item) ? [i] : []),
+  );
 }
 
 type ParagraphItem = Extract<SequenceItem, { paragraph: number | null }>;
@@ -99,6 +110,8 @@ export class SourceWriter implements WriterBase {
   private readonly lists = new Map<number, { first: string; spaced: boolean | null }>();
   /** BR-25: the list separator lines `//-` of the base. */
   private readonly separators = new Set<number>();
+  /** C-11: the other fence of each fence of the base. */
+  private readonly partner = new Map<number, number>();
 
   constructor(private readonly source: string, private readonly blocks: readonly Block[]) {
     this.bom = source.startsWith(BOM) ? BOM : "";
@@ -115,9 +128,23 @@ export class SourceWriter implements WriterBase {
     this.fixedCount =
       blocks.filter((_, id) =>
         !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) &&
-        !this.isAdmonition(id) && !this.isSeparator(id)
+        !this.isAdmonition(id) && !this.isSeparator(id) && !this.isFenceBlock(id)
       ).length;
+    this.pairFences();
     this.readLists();
+  }
+
+  /** C-11: the closing fence of every opening fence of the base, and back. */
+  private pairFences(): void {
+    const open: number[] = [];
+    this.blocks.forEach((b, id) => {
+      if (b.kind !== "fence") return;
+      if (b.side === "open") open.push(id);
+      else {
+        const start = open.pop()!;
+        this.partner.set(start, id).set(id, start);
+      }
+    });
   }
 
   /** BR-25, REQ-064: consecutive item blocks form one list (C-10). */
@@ -154,6 +181,7 @@ export class SourceWriter implements WriterBase {
         return { item: id, list: b.list, level: b.level, runs: b.content.runs };
       }
       if (b.kind === "admonition") return { admonition: id, label: b.label, runs: b.content.runs };
+      if (b.kind === "fence") return { fence: id, side: b.side, box: b.box, label: b.label };
       return { fixed: id };
     });
   }
@@ -193,13 +221,18 @@ export class SourceWriter implements WriterBase {
     nextFixed[sequence.length] = this.blocks.length;
     for (let i = sequence.length - 1; i >= 0; i--) {
       const item = sequence[i];
-      nextFixed[i] = "fixed" in item ? item.fixed : nextFixed[i + 1];
+      nextFixed[i] = "fixed" in item
+        ? item.fixed
+        : "fence" in item && item.fence !== null
+        ? item.fence
+        : nextFixed[i + 1];
     }
     const anchors: number[] = [];
     const regions: RegionItem[][] = [[]];
     const headings = new Map<number, HeadingItem>();
     const items = new Map<number, ListItem>();
     const admonitions = new Map<number, AdmonitionItem>();
+    const fences = new Map<number, FenceItem>();
     let last = -1;
     let fixed = 0;
     for (let i = 0; i < sequence.length; i++) {
@@ -209,12 +242,21 @@ export class SourceWriter implements WriterBase {
         id = item.fixed;
         if (
           this.isEditable(id) || this.isHeading(id) || this.isItem(id) ||
-          this.isAdmonition(id) || id <= last ||
+          this.isAdmonition(id) || this.isFenceBlock(id) || id <= last ||
           id >= this.blocks.length
         ) {
           return null;
         }
         if (!this.isSeparator(id)) fixed++;
+      } else if ("fence" in item) {
+        // BR-31: a fence of the base stays at its place; a new box's fences lie in a region.
+        if (item.fence === null) {
+          regions[regions.length - 1].push(item);
+          continue;
+        }
+        id = item.fence;
+        if (!this.isFence(id, item.side) || id <= last || id >= nextFixed[i + 1]) return null;
+        fences.set(id, item);
       } else if ("separator" in item) {
         regions[regions.length - 1].push(item);
         continue;
@@ -243,34 +285,108 @@ export class SourceWriter implements WriterBase {
       regions.push([]);
     }
     if (fixed !== this.fixedCount) return null;
+    // REQ-096: a box of the base is kept or removed as a whole.
+    for (const id of fences.keys()) if (!fences.has(this.partner.get(id)!)) return null;
+    const boxes = this.boxes(sequence);
+    if (boxes === null) return null;
     const keep = this.ids.check(sequence, headings);
     if (keep === null) return null;
     const markers = this.markers(sequence);
-    const dropped = this.droppedBoxes(anchors, regions);
-    return { anchors, regions, headings, items, admonitions, markers, keep, dropped };
+    const { delimiters, dropped } = boxes;
+    return {
+      anchors,
+      regions,
+      headings,
+      items,
+      admonitions,
+      fences,
+      markers,
+      keep,
+      delimiters,
+      dropped,
+    };
   }
 
   /**
-   * BR-33: the fences of the boxes that are not written: boxes that had blocks in the base, whose
-   * blocks are all empty in the editor or boxes not written themselves, and that have no block
-   * title and no ID. Fences are fixed blocks, so both fences of every box are anchors, in order.
+   * C-11, BR-33, REQ-135: the boxes of a sequence; null if their fences do not pair up in order,
+   * differ in kind or nest deeper than two levels. Each fence gets its delimiter: a kept box whose
+   * delimiter character stays keeps its delimiter; any other box gets the shortest one that no box
+   * around it and no kept box inside it uses, outer boxes first. `dropped`: the fences of the boxes
+   * that are not written (`emptied`).
    */
-  private droppedBoxes(anchors: readonly number[], regions: readonly RegionItem[][]): Set<number> {
-    const dropped = new Set<number>();
-    const open: number[] = [];
-    anchors.forEach((id, k) => {
-      if (this.isFence(id, "open")) open.push(k);
-      if (!this.isFence(id, "close")) return;
-      const a = open.pop()!;
-      const fence = this.blocks[anchors[a]] as OpenFence;
-      const empty = fence.title === null && fence.id === null && id > anchors[a] + 1 &&
-        anchors.slice(a + 1, k).every((inner) => dropped.has(inner)) &&
-        regions.slice(a + 1, k + 1).every((items) =>
-          items.every((it) => !("runs" in it) || !hasUnits(it.runs))
-        );
-      if (empty) dropped.add(anchors[a]).add(id);
-    });
-    return dropped;
+  private boxes(
+    sequence: FinalSequence,
+  ): { delimiters: Map<FenceItem, string>; dropped: Set<FenceItem> } | null {
+    interface Box {
+      open: FenceItem;
+      close: FenceItem | null;
+      parent: Box | null;
+      delimiter: string | null;
+      empty: boolean;
+    }
+    const all: Box[] = [];
+    const stack: Box[] = [];
+    const dropped = new Set<FenceItem>();
+    for (const item of sequence) {
+      if (!("fence" in item)) {
+        const content = "runs" in item ? hasUnits(item.runs) : "fixed" in item;
+        if (content) { for (const b of stack) b.empty = false; }
+        continue;
+      }
+      if (item.side === "open") {
+        const box: Box = {
+          open: item,
+          close: null,
+          parent: stack[stack.length - 1] ?? null,
+          delimiter: null,
+          empty: true,
+        };
+        if (stack.push(box) > MAX_BOX_DEPTH) return null;
+        all.push(box);
+        continue;
+      }
+      const box = stack.pop();
+      if (box === undefined || box.open.box !== item.box || box.open.label !== item.label) {
+        return null;
+      }
+      box.close = item;
+      if (this.emptied(box.open, box.empty)) dropped.add(box.open).add(item);
+      else if (box.parent !== null) box.parent.empty = false;
+    }
+    if (stack.length > 0) return null;
+    // A kept box keeps its delimiter while its character stays.
+    for (const box of all) {
+      const id = box.open.fence;
+      const b = id === null ? null : this.blocks[id] as OpenFence;
+      if (b !== null && b.delimiter[0] === delimiterChar(box.open.box)) box.delimiter = b.delimiter;
+    }
+    const delimiters = new Map<FenceItem, string>();
+    for (const box of all) {
+      if (box.delimiter === null) {
+        const char = delimiterChar(box.open.box);
+        const taken = new Set<string>();
+        for (let p = box.parent; p !== null; p = p.parent) taken.add(p.delimiter!);
+        for (const other of all) {
+          let p = other.parent;
+          while (p !== null && p !== box) p = p.parent;
+          if (p === box && other.delimiter !== null) taken.add(other.delimiter);
+        }
+        box.delimiter = freeDelimiter(char, taken);
+      }
+      delimiters.set(box.open, box.delimiter).set(box.close!, box.delimiter);
+    }
+    return { delimiters, dropped };
+  }
+
+  /**
+   * BR-33: a box whose blocks are all empty is not written, unless it has a block title or an ID,
+   * or it had no blocks in the base either.
+   */
+  private emptied(open: FenceItem, empty: boolean): boolean {
+    if (!empty) return false;
+    if (open.fence === null) return true;
+    const b = this.blocks[open.fence] as OpenFence;
+    return b.title === null && b.id === null && this.partner.get(open.fence)! > open.fence + 1;
   }
 
   /**
@@ -347,7 +463,7 @@ export class SourceWriter implements WriterBase {
           gap = null;
         }
       }
-      if (k < plan.anchors.length && plan.dropped.has(plan.anchors[k])) {
+      if (k < plan.anchors.length && this.isDropped(plan, plan.anchors[k])) {
         if (this.isFence(plan.anchors[k], "open") && !this.insideDropped(plan, k)) gap = out.length;
         continue;
       }
@@ -356,7 +472,10 @@ export class SourceWriter implements WriterBase {
         const heading = plan.headings.get(id);
         const item = plan.items.get(id);
         const admonition = plan.admonitions.get(id);
-        if (heading !== undefined || item !== undefined || admonition !== undefined) {
+        const fence = plan.fences.get(id);
+        if (fence !== undefined) {
+          push(this.fenceLines(id, fence, plan.delimiters.get(fence)!));
+        } else if (heading !== undefined || item !== undefined || admonition !== undefined) {
           const lines = heading !== undefined
             ? this.headingLines(id, heading, plan.keep.has(id))
             : item !== undefined
@@ -381,8 +500,37 @@ export class SourceWriter implements WriterBase {
   private insideDropped(plan: Plan, k: number): boolean {
     const before = k === 0 ? -1 : plan.anchors[k - 1];
     const after = k === plan.anchors.length ? -1 : plan.anchors[k];
-    return plan.dropped.has(before) && this.isFence(before, "open") ||
-      plan.dropped.has(after) && this.isFence(after, "close");
+    return this.isDropped(plan, before) && this.isFence(before, "open") ||
+      this.isDropped(plan, after) && this.isFence(after, "close");
+  }
+
+  /** BR-33: anchor `id` is a fence of a box that is not written. */
+  isDropped(plan: Plan, id: number): boolean {
+    const fence = plan.fences.get(id);
+    return fence !== undefined && plan.dropped.has(fence);
+  }
+
+  /**
+   * BR-33, BR-34: the lines of a fence as `item` with `delimiter`; a kept fence of the same kind and
+   * delimiter keeps its bytes. `id` null: a fence of a new box.
+   */
+  fenceLines(id: number | null, item: FenceItem, delimiter: string): Line[] {
+    if (id === null) {
+      return item.side === "open"
+        ? newOpenFence(item.box, item.label, delimiter, this.eol)
+        : [{ text: delimiter, eol: this.eol }];
+    }
+    const b = this.blocks[id] as OpenFence;
+    const lines = this.lines.slice(b.range.startLine, b.range.endLine + 1);
+    if (b.box === item.box && b.label === item.label && b.delimiter === delimiter) return lines;
+    if (item.side === "open") return changedOpenFence(lines, item.box, item.label, delimiter);
+    return [{ text: delimiter, eol: lines[lines.length - 1].eol }];
+  }
+
+  /** The source of a fence as written, as a reader's block range spans it (self-check). */
+  fenceSource(id: number | null, item: FenceItem, delimiter: string): string {
+    const text = join(this.fenceLines(id, item, delimiter));
+    return text.replace(/\r?\n$/, "");
   }
 
   /** The lines of region k, between anchor k - 1 and anchor k. */
@@ -405,8 +553,12 @@ export class SourceWriter implements WriterBase {
     const start = before === -1 || this.isFence(before, "open");
     const atEnd = after === this.blocks.length || this.isFence(after, "close");
     if (
-      old.some((id) => this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id)) ||
-      items.some((it) => "item" in it || "separator" in it || "admonition" in it) ||
+      old.some((id) =>
+        this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id) || this.isFenceBlock(id)
+      ) ||
+      items.some((it) =>
+        "item" in it || "separator" in it || "admonition" in it || "fence" in it
+      ) ||
       touching && (plan.items.has(before) || plan.items.has(after))
     ) {
       return new ListRegionWriter(this, plan, from, to, before, after, old, items, start, atEnd)
@@ -588,6 +740,11 @@ export class SourceWriter implements WriterBase {
   /** A list item of the base (C-10). */
   isItem(id: number): boolean {
     return this.blocks[id]?.kind === "item";
+  }
+
+  /** C-11: a fence of a box. */
+  isFenceBlock(id: number): boolean {
+    return this.blocks[id]?.kind === "fence";
   }
 
   /** C-11: an opening or closing fence of a box. */

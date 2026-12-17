@@ -331,6 +331,11 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
 export function editorSequence(doc: PMNode): SequenceItem[] {
   const items: SequenceItem[] = [];
   doc.forEach((node) => {
+    if (node.type.name === "fence") {
+      const { blockId, side, box, label } = node.attrs;
+      items.push({ fence: blockId, side, box, label });
+      return;
+    }
     if (!isText(node)) {
       // BR-25: a separator the editor added has no block in the base until it is saved.
       const added = node.attrs.separator === "added";

@@ -110,15 +110,19 @@ Deno.test("edit-box.feature: An emptied box is not saved", async () => {
   w.selectText("Side note.");
   w.press("Delete");
   assertEquals(placeholderAt(w.state.doc, 7), "Empty boxes are not saved.");
-  const saved = await w.save("redrawn");
+  const saved = await w.save();
   assertEquals(saved.split("\n").includes("****"), false);
   assertEquals(
     saved,
     "Intro.\n\n[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n" +
       "====\n\nNOTE: Short note.\n",
   );
-  // The editor shows the saved document: the box is gone.
-  assertEquals(w.blocks().includes("fence:open:Sidebar"), false);
+  // TD-08: the editor keeps the empty box and its undo history; typed text makes it a new box.
+  assertEquals(w.blocks().includes("fence:open:Sidebar"), true);
+  w.type("Again.");
+  assertEquals((await w.save()).includes("====\n\n****\nAgain.\n****\n\nNOTE:"), true);
+  w.undo();
+  assertEquals(w.session.isDirty, true);
 });
 
 Deno.test("edit-box.feature: An emptied box with a title keeps title and fences", async () => {

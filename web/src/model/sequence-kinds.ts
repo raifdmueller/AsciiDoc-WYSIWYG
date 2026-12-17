@@ -39,6 +39,16 @@ const KINDS: { [K in Kind]: SequenceKind<K> } = {
     key: (it) => it.admonition,
     rekey: (it, origin) => ({ admonition: origin(it.admonition), label: it.label, runs: it.runs }),
   },
+  // BR-33: a fence without a block id belongs to a new box.
+  fence: {
+    key: (it) => it.fence,
+    rekey: (it, origin) => ({
+      fence: origin(it.fence),
+      side: it.side,
+      box: it.box,
+      label: it.label,
+    }),
+  },
   // BR-25: a separator the editor added is a hidden block of the base once it is saved.
   separator: {
     key: (it) => it.separator,
@@ -49,7 +59,7 @@ const KINDS: { [K in Kind]: SequenceKind<K> } = {
   },
 };
 
-type Kind = "fixed" | "paragraph" | "heading" | "item" | "admonition" | "separator";
+type Kind = "fixed" | "paragraph" | "heading" | "item" | "admonition" | "fence" | "separator";
 
 /** The names of all sequence kinds. */
 export const SEQUENCE_KINDS = Object.keys(KINDS) as readonly Kind[];

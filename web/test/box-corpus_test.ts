@@ -3,10 +3,11 @@
 // no line outside its box, and Asciidoctor finds the boxes and blocks the reader finds.
 import { assert, assertEquals } from "@std/assert";
 import { classifier } from "../src/model/classifier.ts";
-import type { Block, SequenceItem } from "../src/model/document.ts";
+import type { SequenceItem } from "../src/model/document.ts";
 import { type Run, toUnits } from "../src/model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "../src/model/self-check.ts";
 import { SourceWriter } from "../src/model/serializer.ts";
+import { keyOf } from "../src/model/sequence-kinds.ts";
 import { corpusFiles, corpusRoots } from "./corpus.ts";
 import { disagreements } from "./oracle.ts";
 
@@ -22,19 +23,16 @@ function display(units: Run[][]): Run[] {
   return units.flatMap((u, i) => i === 0 ? u : [{ text: " ", marks: {} }, ...u]);
 }
 
-const isFence = (blocks: Block[], item: SequenceItem, side: "open" | "close") => {
-  if (!("fixed" in item)) return false;
-  const b = blocks[item.fixed];
-  return b.kind === "fence" && b.side === side;
-};
+const isFence = (item: SequenceItem, side: "open" | "close") =>
+  "fence" in item && item.side === side;
 
 /** The boxes of a sequence: indices of their fences, innermost boxes included. */
-function boxesOf(blocks: Block[], s: SequenceItem[]): [number, number][] {
+function boxesOf(s: SequenceItem[]): [number, number][] {
   const open: number[] = [];
   const found: [number, number][] = [];
   s.forEach((item, i) => {
-    if (isFence(blocks, item, "open")) open.push(i);
-    if (isFence(blocks, item, "close")) found.push([open.pop()!, i]);
+    if (isFence(item, "open")) open.push(i);
+    if (isFence(item, "close")) found.push([open.pop()!, i]);
   });
   return found;
 }
@@ -83,15 +81,11 @@ function edit(
       for (let i = open + 1; i < close; i++) {
         const it = s[i];
         if ("runs" in it) s[i] = { ...it, runs: [] } as SequenceItem;
-        else if (!isFence(blocks(s), it, "open") && !isFence(blocks(s), it, "close")) return null;
+        else if (!("fence" in it)) return null;
       }
       return s;
   }
 }
-
-// The blocks of the document being edited, for `edit`'s check of what lies inside a box.
-let current: Block[] = [];
-const blocks = (_s: SequenceItem[]) => current;
 
 /** Whether `after` keeps the base lines before line `from` and after line `to` unchanged. */
 function keepsOutside(before: string[], after: string[], from: number, to: number): boolean {
@@ -110,15 +104,14 @@ Deno.test("round-trip-r2.feature: Random edits inside boxes stay local and corre
   for await (const { name, source } of corpusFiles(roots)) {
     const read = classifier.read(source);
     if (!read.some((b) => b.kind === "fence") || disagreements(source).length > 0) continue;
-    current = read;
     const writer = new SourceWriter(source, read);
     const base = writer.sequenceFor(new Map());
     const basePlan = writer.plan(base)!;
     const lines = source.split("\n");
-    for (const [open, close] of boxesOf(read, base)) {
+    for (const [open, close] of boxesOf(base)) {
       counts.boxes++;
-      const openBlock = read[(base[open] as { fixed: number }).fixed];
-      const closeBlock = read[(base[close] as { fixed: number }).fixed];
+      const openBlock = read[keyOf(base[open])!];
+      const closeBlock = read[keyOf(base[close])!];
       KINDS.forEach((kind, k) => {
         const sequence = edit(base, open, close, kind);
         if (sequence === null) return;
