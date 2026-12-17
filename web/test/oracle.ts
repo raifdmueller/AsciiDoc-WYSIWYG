@@ -32,18 +32,20 @@ export function disagreements(source: string): Disagreement[] {
   const rawLines = source.replace(/^\ufeff/, "").split("\n").map((l) => l.replace(/\s+$/, ""));
   const result: Disagreement[] = [];
   const blocks = classify(source);
-  result.push(...itemDisagreements(doc, blocks, rawLines));
-  result.push(...admonitionDisagreements(doc, blocks, rawLines));
-  for (const b of blocks) {
+  const boxes = boxStacks(blocks);
+  result.push(...itemDisagreements(doc, blocks, rawLines, boxes));
+  result.push(...admonitionDisagreements(doc, blocks, rawLines, boxes));
+  result.push(...boxDisagreements(doc, blocks));
+  for (const [id, b] of blocks.entries()) {
     if (b.kind !== "paragraph" || b.content === null) continue;
     const line = b.range.startLine + 1;
     const lines = rawLines.slice(b.range.startLine, b.range.endLine + 1);
     const p = paragraphs.get(line);
     const fail = (why: string) => result.push({ line, text: b.text, why });
+    const outside = p ? parentsDisagree(p, boxes[id]) : null;
     if (!p) fail("no Asciidoctor paragraph on this line");
-    else if (!TOP_LEVEL.has(p.getParent().getContext())) {
-      fail(`inside ${p.getParent().getContext()}`);
-    } else if (
+    else if (outside !== null) fail(outside);
+    else if (
       JSON.stringify(p.lines.map((l: string) => l.replace(/\s+$/, ""))) !== JSON.stringify(lines)
     ) {
       fail(`lines differ: ${JSON.stringify(p.lines)}`);
@@ -59,8 +61,13 @@ export function disagreements(source: string): Disagreement[] {
  * C-15: every admonition paragraph the classifier calls editable is a top-level Asciidoctor
  * admonition of the same label whose lines are the text after the marker, with the same runs.
  */
-// deno-lint-ignore no-explicit-any
-function admonitionDisagreements(doc: any, blocks: Block[], rawLines: string[]): Disagreement[] {
+function admonitionDisagreements(
+  // deno-lint-ignore no-explicit-any
+  doc: any,
+  blocks: Block[],
+  rawLines: string[],
+  boxes: Fence[][],
+): Disagreement[] {
   // deno-lint-ignore no-explicit-any
   const admonitions = new Map<number, any>();
   // deno-lint-ignore no-explicit-any
@@ -68,17 +75,17 @@ function admonitionDisagreements(doc: any, blocks: Block[], rawLines: string[]):
     admonitions.set(a.getLineNumber(), a);
   }
   const result: Disagreement[] = [];
-  for (const b of blocks) {
+  for (const [id, b] of blocks.entries()) {
     if (b.kind !== "admonition") continue;
     const line = b.range.startLine + 1;
     const fail = (why: string) => result.push({ line, text: b.text, why });
     const a = admonitions.get(line);
     const lines = rawLines.slice(b.range.startLine, b.range.endLine + 1);
     lines[0] = lines[0].slice(b.marker.length);
+    const outside = a ? parentsDisagree(a, boxes[id]) : null;
     if (!a) fail("no Asciidoctor admonition on this line");
-    else if (!TOP_LEVEL.has(a.getParent().getContext())) {
-      fail(`inside ${a.getParent().getContext()}`);
-    } else if (a.getStyle() !== b.label) fail(`label ${a.getStyle()}`);
+    else if (outside !== null) fail(outside);
+    else if (a.getStyle() !== b.label) fail(`label ${a.getStyle()}`);
     else if (a.getContentModel() !== "simple") fail(`content model ${a.getContentModel()}`);
     else if (
       JSON.stringify(a.lines.map((l: string) => l.replace(/\s+$/, ""))) !== JSON.stringify(lines)
@@ -92,11 +99,74 @@ function admonitionDisagreements(doc: any, blocks: Block[], rawLines: string[]):
   return result;
 }
 
+type Fence = Extract<Block, { kind: "fence" }>;
+const BOX_CONTEXT = { sidebar: "sidebar", example: "example", admonition: "admonition" } as const;
+
+/** C-11: for every block, the opening fences of the boxes around it, outermost first. */
+function boxStacks(blocks: Block[]): Fence[][] {
+  const stack: Fence[] = [];
+  return blocks.map((b) => {
+    if (b.kind === "fence" && b.side === "close") stack.pop();
+    const here = [...stack];
+    if (b.kind === "fence" && b.side === "open") stack.push(b);
+    return here;
+  });
+}
+
+/**
+ * C-11: null if Asciidoctor puts `node` in the boxes of `stack`, innermost first, each of the
+ * fence's kind, label and delimiter line, and the outermost at the top level.
+ */
+// deno-lint-ignore no-explicit-any
+function parentsDisagree(node: any, stack: Fence[]): string | null {
+  let parent = node.getParent();
+  for (let k = stack.length - 1; k >= 0; k--) {
+    const f = stack[k];
+    const context = BOX_CONTEXT[f.box];
+    if (parent.getContext() !== context) return `inside ${parent.getContext()}, not ${context}`;
+    if (f.label !== null && parent.getStyle() !== f.label) return `box style ${parent.getStyle()}`;
+    if (parent.getLineNumber() !== f.range.endLine + 1) {
+      return `box at line ${parent.getLineNumber()}, not ${f.range.endLine + 1}`;
+    }
+    parent = parent.getParent();
+  }
+  return TOP_LEVEL.has(parent.getContext()) ? null : `inside ${parent.getContext()}`;
+}
+
+/** C-11: every box the reader splits is a compound box of that kind and title in Asciidoctor. */
+// deno-lint-ignore no-explicit-any
+function boxDisagreements(doc: any, blocks: Block[]): Disagreement[] {
+  // deno-lint-ignore no-explicit-any
+  const found = new Map<number, any>();
+  for (const context of Object.values(BOX_CONTEXT)) {
+    // deno-lint-ignore no-explicit-any
+    for (const x of doc.findBy({ context }) as any[]) found.set(x.getLineNumber(), x);
+  }
+  const result: Disagreement[] = [];
+  for (const b of blocks) {
+    if (b.kind !== "fence" || b.side !== "open") continue;
+    const line = b.range.endLine + 1;
+    const x = found.get(line);
+    const fail = (why: string) => result.push({ line, text: b.delimiter, why });
+    if (!x) fail("no Asciidoctor box on this line");
+    else if (x.getContext() !== BOX_CONTEXT[b.box]) fail(`box is ${x.getContext()}`);
+    else if (b.label !== null && x.getStyle() !== b.label) fail(`style ${x.getStyle()}`);
+    else if (x.hasTitle() !== (b.title !== null)) fail("title differs");
+    else if (x.getContentModel() !== "compound") fail(`content model ${x.getContentModel()}`);
+  }
+  return result;
+}
+
 type Item = Extract<Block, { kind: "item" }>;
 const LIST_KIND: Record<string, string> = { ulist: "bulleted", olist: "numbered" };
 
-// deno-lint-ignore no-explicit-any
-function itemDisagreements(doc: any, blocks: Block[], rawLines: string[]): Disagreement[] {
+function itemDisagreements(
+  // deno-lint-ignore no-explicit-any
+  doc: any,
+  blocks: Block[],
+  rawLines: string[],
+  boxes: Fence[][],
+): Disagreement[] {
   // deno-lint-ignore no-explicit-any
   const listItems = new Map<number, any>();
   // deno-lint-ignore no-explicit-any
@@ -105,7 +175,7 @@ function itemDisagreements(doc: any, blocks: Block[], rawLines: string[]): Disag
   }
   const ours = new Set(blocks.filter((b) => b.kind === "item").map((b) => b.range.startLine + 1));
   const result: Disagreement[] = [];
-  for (const b of blocks) {
+  for (const [id, b] of blocks.entries()) {
     if (b.kind !== "item") continue;
     const line = b.range.startLine + 1;
     const fail = (why: string) => result.push({ line, text: b.text, why });
@@ -114,14 +184,20 @@ function itemDisagreements(doc: any, blocks: Block[], rawLines: string[]): Disag
       fail("no Asciidoctor list item on this line");
       continue;
     }
-    const why = itemDisagreement(b, li, rawLines, ours);
+    const why = itemDisagreement(b, li, rawLines, ours, boxes[id]);
     if (why) fail(why);
   }
   return result;
 }
 
-// deno-lint-ignore no-explicit-any
-function itemDisagreement(b: Item, li: any, rawLines: string[], ours: Set<number>): string | null {
+function itemDisagreement(
+  b: Item,
+  // deno-lint-ignore no-explicit-any
+  li: any,
+  rawLines: string[],
+  ours: Set<number>,
+  boxes: Fence[],
+): string | null {
   // The lists around the item, innermost first; a nested list's parent is a list item.
   const lists = [];
   let parent = li.getParent();
@@ -131,7 +207,8 @@ function itemDisagreement(b: Item, li: any, rawLines: string[], ours: Set<number
     parent = up.getContext() === "list_item" ? up.getParent() : up;
   }
   if (lists.length === 0) return `in ${li.getParent().getContext()}`;
-  if (!TOP_LEVEL.has(parent.getContext())) return `list inside ${parent.getContext()}`;
+  const outside = parentsDisagree(lists.at(-1), boxes);
+  if (outside !== null) return `list ${outside}`;
   if (LIST_KIND[lists[0].getContext()] !== b.list) return `kind ${lists[0].getContext()}`;
   if (lists.length !== b.level) return `level ${lists.length}`;
   // deno-lint-ignore no-explicit-any

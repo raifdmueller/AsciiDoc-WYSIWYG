@@ -51,10 +51,28 @@ export type Block =
     content: Inline;
     text: string;
   }
+  /**
+   * C-11: the opening fence of a box (its metadata lines and delimiter) or its closing fence (the
+   * delimiter); a managed piece (BR-31). Both fences of a box carry the same kind, delimiter, label,
+   * title and depth (1 is a box at the top level, ADR-010).
+   */
+  | {
+    kind: "fence";
+    range: SourceRange;
+    side: "open" | "close";
+    box: BoxKind;
+    delimiter: string;
+    label: AdmonitionLabel | null;
+    title: string | null;
+    depth: number;
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 
 export type ListKind = "bulleted" | "numbered";
+
+/** C-11: the kinds of editable boxes. */
+export type BoxKind = "sidebar" | "example" | "admonition";
 
 /** C-15: the labels of admonition paragraphs, in the order the style menu offers them. */
 export const ADMONITION_LABELS = ["NOTE", "TIP", "IMPORTANT", "CAUTION", "WARNING"] as const;
@@ -69,7 +87,13 @@ export interface ReadContext {
   afterHeader: boolean;
   inPartIntro: boolean;
   inList: boolean;
+  /** C-11: the boxes open at the region's first block, outermost first, as their opening fences. */
+  boxes?: readonly OpenFence[];
+  /** C-11: the region's first line directly follows a block's line that is no comment. */
+  touching?: boolean;
 }
+
+export type OpenFence = Extract<Block, { kind: "fence" }>;
 
 /** Reader port (ARCH-02): turns source into blocks with source ranges. Implemented by the classifier and the inline reader (ADR-008). */
 export interface Reader {

@@ -22,6 +22,10 @@ function describe(b: Block): string {
       return `item:${b.list}${b.level}:${b.marker}:${b.text}`;
     case "admonition":
       return `admonition:${b.label}:${b.marker}:${b.text}`;
+    case "fence":
+      return `${b.side}-${b.box}${b.depth}${b.label ? ":" + b.label : ""}${
+        b.title !== null ? ":" + b.title : ""
+      }`;
     default:
       return b.kind;
   }
@@ -500,4 +504,79 @@ Deno.test("C-15, C-08: an admonition paragraph stays read-only where C-09 would 
   assertEquals(summary("NOTE: * text"), ["unsupported@1-1"]);
   assertEquals(summary("NOTE:"), ["text:NOTE:@1-1"]);
   assertEquals(summary("Note: lower case is text"), ["text:Note: lower case is text@1-1"]);
+});
+
+Deno.test("C-11: a box splits into fences and the blocks inside", () => {
+  assertEquals(summary("[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n===="), [
+    "open-admonition1:WARNING:Careful@1-3",
+    "text:Back up first.@4-4",
+    "item:bulleted1:* :one@6-6",
+    "item:bulleted1:* :two@7-7",
+    "close-admonition1:WARNING:Careful@8-8",
+  ]);
+  assertEquals(summary("****\nSide note.\n****\n\n[example]\n====\nX.\n===="), [
+    "open-sidebar1@1-1",
+    "text:Side note.@2-2",
+    "close-sidebar1@3-3",
+    "open-example1@5-6",
+    "text:X.@7-7",
+    "close-example1@8-8",
+  ]);
+  assertEquals(summary("[[id]]\n[.role]\n// c\n****\nA.\n****"), [
+    "open-sidebar1@1-4",
+    "text:A.@5-5",
+    "close-sidebar1@6-6",
+  ]);
+  // An empty box is two fences.
+  assertEquals(summary("====\n===="), ["open-example1@1-1", "close-example1@2-2"]);
+});
+
+Deno.test("C-11, D-R2-8: boxes nest two levels; a third level is read-only", () => {
+  assertEquals(summary("=====\n****\nDeep.\n****\n====="), [
+    "open-example1@1-1",
+    "open-sidebar2@2-2",
+    "text:Deep.@3-3",
+    "close-sidebar2@4-4",
+    "close-example1@5-5",
+  ]);
+  assertEquals(summary("=====\n*****\n====\nDeeper.\n====\n*****\n====="), [
+    "open-example1@1-1",
+    "open-sidebar2@2-2",
+    "unsupported@3-5",
+    "close-sidebar2@6-6",
+    "close-example1@7-7",
+  ]);
+});
+
+Deno.test("C-11, BR-32: a section title inside a box is read-only", () => {
+  assertEquals(summary("====\n== Not a section\n\nText.\n===="), [
+    "open-example1@1-1",
+    "unsupported@2-2",
+    "text:Text.@4-4",
+    "close-example1@5-5",
+  ]);
+});
+
+Deno.test("C-11: other boxes stay read-only as a whole", () => {
+  const whole = (source: string) =>
+    assertEquals(summary(source).map((s) => s.split("@")[0]), ["unsupported"]);
+  whole("[source]\n----\ncode\n----");
+  whole("____\nQuote.\n____");
+  whole("--\nOpen.\n--");
+  whole("[abstract]\n====\nX.\n====");
+  whole("[%collapsible]\n====\nX.\n====");
+  whole("[sidebar]\n====\nX.\n====");
+  whole("[NOTE]\n****\nX.\n****");
+  whole("====\nNot closed.");
+  whole("[NOTE,caption=Hint]\n====\nX.\n====");
+  // Attached to a list item with a continuation line: Asciidoctor puts it inside the item.
+  assertEquals(summary("* a\n+\n====\nX.\n====").map((s) => s.split("@")[0]), [
+    "unsupported",
+    "unsupported",
+  ]);
+  // A list's `+` with the box's style line, read with the list (asciidoctor/ms-word.adoc).
+  assertEquals(summary(". a\n+\n[NOTE]\n====\nX.\n====").map((s) => s.split("@")[0]), [
+    "unsupported",
+    "unsupported",
+  ]);
 });
