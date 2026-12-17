@@ -219,6 +219,21 @@ export const BAR = "\ue000";
  * escaped: in a cell, the table lexer has read its `\|` already, so a stand-in carries it through.
  */
 export function cellInline(text: string): Inline | null {
+  // REQ-125: the self-check reads the whole table again after every keystroke in a cell; the
+  // unchanged cells come from here. The result is a pure function of the text and never changed.
+  const known = cellInlines.get(text);
+  if (known !== undefined) return known;
+  if (cellInlines.size >= MAX_KNOWN_CELLS) cellInlines.clear();
+  const read = readCellInline(text);
+  cellInlines.set(text, read);
+  return read;
+}
+
+/** Enough for the cells of a few tables at their limit (BR-35). */
+const MAX_KNOWN_CELLS = 4 * MAX_TABLE_CELLS;
+const cellInlines = new Map<string, Inline | null>();
+
+function readCellInline(text: string): Inline | null {
   if (text.includes(BAR)) return null;
   const read = readInline(text.replaceAll("|", BAR).split("\n"));
   if (read === null || !text.includes("|")) return read;

@@ -13,8 +13,16 @@ import type { Line } from "./written-lines.ts";
 
 /** Whether `runs` hold a unit: `toUnits(runs).length > 0`, without building the units (REQ-082). */
 export function hasUnits(runs: readonly Run[]): boolean {
-  return runs.some((r) => "atom" in r || /\S/.test(r.text));
+  // REQ-125: every plan asks this of every block; the editor keeps the runs of unchanged blocks.
+  let known = unitsOf.get(runs);
+  if (known === undefined) {
+    known = runs.some((r) => "atom" in r || /\S/.test(r.text));
+    unitsOf.set(runs, known);
+  }
+  return known;
 }
+
+const unitsOf = new WeakMap<readonly Run[], boolean>();
 
 /** Same units, so the same source (whitespace between units is not content). */
 export function sameUnits(a: readonly Run[], b: readonly Run[]): boolean {

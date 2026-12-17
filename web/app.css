@@ -218,8 +218,16 @@ main {
 .editor .table-block {
   overflow-x: auto;
 }
+/*
+ * REQ-125: separate borders, as in Asciidoctor's stylesheet; collapsed borders make the browser
+ * repaint more of a large table after each keystroke. The table draws the top and left lines, each
+ * cell its right and bottom line.
+ */
 .editor .table-block table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid #d0d7de;
+  border-left: 1px solid #d0d7de;
   width: 100%;
 }
 .editor .table-block caption {
@@ -231,7 +239,8 @@ main {
 }
 .editor .table-block th,
 .editor .table-block td {
-  border: 1px solid #d0d7de;
+  border-right: 1px solid #d0d7de;
+  border-bottom: 1px solid #d0d7de;
   padding: 0.25rem 0.5rem;
   vertical-align: top;
   min-width: 2rem;
