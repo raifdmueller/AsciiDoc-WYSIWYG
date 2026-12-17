@@ -57,7 +57,7 @@ export class WorkingCopyFailure extends Error {
 }
 
 export interface SavingWorkingCopy extends WorkingCopy {
-  /** SPEC-21: untracked or changed documents block a save (BR-11). */
+  /** SPEC-21: untracked or changed documents block a save (BR-11); a missing one is untracked. */
   documentStatus(path: string): Promise<DocumentStatus>;
   hasUnsharedCommits(): Promise<boolean>;
   fetch(): Promise<FetchResult>;

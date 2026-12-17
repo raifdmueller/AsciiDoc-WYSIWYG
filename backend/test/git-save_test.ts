@@ -148,6 +148,19 @@ Deno.test("save-wiki-mode.feature: Remote changes to the same document stop the 
     assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
   }));
 
+Deno.test("auto-merge.feature: A deleted document cannot be merged (backend)", () =>
+  withSetup(async (s) => {
+    const dev = `${s.f.dir}/developer`;
+    s.f.git(s.f.dir, "clone", "--quiet", s.f.remote, dev);
+    s.f.git(dev, "rm", "--quiet", "guide.adoc");
+    s.f.git(dev, "commit", "--quiet", "-m", "developer deletes guide.adoc");
+    s.f.git(dev, "push", "--quiet");
+    const r = await s.service.save("guide.adoc", s.base, CHANGED);
+    // A conflict without a latest version: the editor shows M-07 (REQ-073), never an internal error.
+    assertEquals(r.ok ? "saved" : [r.error, r.latest], ["CHANGED_BY_OTHERS", undefined]);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), s.remoteHead());
+  }));
+
 Deno.test("save-wiki-mode.feature: Changes on disk stop the save (backend)", () =>
   withSetup(async (s) => {
     await Deno.writeTextFile(`${s.f.clone}/guide.adoc`, "Someone else.\n");

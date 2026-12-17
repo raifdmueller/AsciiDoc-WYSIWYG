@@ -93,7 +93,9 @@ export class GitWorkingCopy implements SavingWorkingCopy {
   }
 
   async documentStatus(path: string): Promise<DocumentStatus> {
-    const doc = await this.resolveOrFail(path);
+    // A document that is gone, for example deleted by a fast-forward, is not tracked any more.
+    const doc = await this.resolve(path);
+    if (doc === null) return "untracked";
     const tracked = await this.git.run(doc.root, [
       "ls-files",
       "--error-unmatch",
