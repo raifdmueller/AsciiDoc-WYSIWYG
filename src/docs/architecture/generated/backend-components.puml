@@ -19,7 +19,7 @@ Rel(editor_browser_editor, editor_local_backend_http_api, "lists, loads and save
 Rel(editor_local_backend_cli, editor_local_backend_http_api, "starts")
 Rel(editor_local_backend_cli, editor_local_backend_working_copy_adapter, "creates, checks project and git")
 Rel(editor_local_backend_http_api, editor_local_backend_document_service, "list, load, save (commands)")
-Rel(editor_local_backend_document_service, editor_local_backend_working_copy_adapter, "list, read, write, fetch, commit, push, restore")
+Rel(editor_local_backend_document_service, editor_local_backend_working_copy_adapter, "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)")
 Rel(editor_local_backend_working_copy_adapter, working_copy, "reads, writes, commits", "file system, git")
 Rel(editor_local_backend_working_copy_adapter, git_host, "fetches and pushes", "git over HTTPS/SSH")
 @enduml

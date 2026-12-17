@@ -15,7 +15,7 @@ Container_Boundary(editor_browser_editor, "Browser Editor") {
   Component(editor_browser_editor_merge, "Merge", "TypeScript", "Merges the writer's version with the latest version when both changed different blocks; reads the result again (SUC-08, BR-26, ADR-009)")
   Component(editor_browser_editor_section_ids, "Section IDs", "TypeScript", "Derives the ID Asciidoctor gives each heading and whether it is certain; decides which headings are editable and keeps a changed heading's ID with an anchor line (VR-16, BR-29)")
   Component(editor_browser_editor_self_check, "Self-Check", "TypeScript", "Reads the changed region back while typing and the whole document before a save; refuses an edit that would read differently (REQ-075, REQ-082)")
-  Component(editor_browser_editor_serializer, "Serializer", "TypeScript", "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms; keeps list markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)")
+  Component(editor_browser_editor_serializer, "Serializer", "TypeScript", "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms. Its region writer builds the final sequence and writes changed regions between anchors; its list region writer keeps the markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)")
   Component(editor_browser_editor_session, "Session", "TypeScript", "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port")
 }
 

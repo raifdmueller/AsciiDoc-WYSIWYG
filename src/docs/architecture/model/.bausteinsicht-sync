@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:1a3d4324b3bee55c6b10ca4bd3a20b2a0243cace4c4210744968623c448c5435",
-  "timestamp": "2026-12-17T10:24:19Z",
+  "checksum": "sha256:0f8aa1f7be409cae6afddc75210ae28a0bf0a9126ccbf978830a0789be5cef3e",
+  "timestamp": "2026-12-17T10:53:21Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:1c3915fde31cab6d6bdc3122e9b1a036a852ed97ac443b832e57ef2cfd61c4ff",
-  "drawio_hash": "sha256:854f91343eaa896c385acfa4d9b424d0f0a5b2ff2a4a2d087e0114b0b6478ae0",
+  "model_hash": "sha256:d62423cddaae5ccaaa294c41a2289384a378d1a814aa7b910dc82e2dcb941bb0",
+  "drawio_hash": "sha256:34af43b9321cb3fea9e65e37746fcce5d1982d8d2e91234b9014f0c52dfb67f5",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -82,7 +82,7 @@
     },
     "editor.browser-editor.serializer": {
       "title": "Serializer",
-      "description": "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms; keeps list markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)",
+      "description": "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms. Its region writer builds the final sequence and writes changed regions between anchors; its list region writer keeps the markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)",
       "technology": "TypeScript",
       "kind": "component"
     },
@@ -302,7 +302,7 @@
       "from": "editor.local-backend.document-service",
       "to": "editor.local-backend.working-copy-adapter",
       "index": 22,
-      "label": "list, read, write, fetch, commit, push, restore",
+      "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)",
       "kind": "uses"
     },
     {

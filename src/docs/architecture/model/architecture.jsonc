@@ -77,7 +77,7 @@
             },
             "serializer": {
               "kind": "component", "title": "Serializer", "technology": "TypeScript",
-              "description": "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms; keeps list markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)"
+              "description": "Writes edited paragraphs, headings and list items back into the source with minimal diffs and escape forms. Its region writer builds the final sequence and writes changed regions between anchors; its list region writer keeps the markers it can keep (BR-01 to BR-05, BR-25, ADR-003, ADR-007)"
             },
             "inline-reader": {
               "kind": "component", "title": "Inline Reader", "technology": "TypeScript",
@@ -176,7 +176,7 @@
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.working-copy-adapter", "label": "creates, checks project and git", "kind": "uses" },
     { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "list, load, save (commands)", "kind": "uses" },
     // One component touches the working copy: lifted arrows take the first label (Bausteinsicht #867).
-    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "list, read, write, fetch, commit, push, restore", "kind": "uses" },
+    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "working-copy", "label": "reads, writes, commits", "technology": "file system, git", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "git-host",     "label": "fetches and pushes",     "technology": "git over HTTPS/SSH", "kind": "uses" },
     { "from": "developer",  "to": "git-host", "label": "pushes changes, reviews commits", "kind": "uses" }
