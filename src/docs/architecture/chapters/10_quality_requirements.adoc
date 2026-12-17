@@ -210,7 +210,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Merge in the editor (SUC-08, ADR-009)
 |Save in Wiki mode
 |Editor shows the merged text with M-14; the writer saves it
-|Both changes present; 0 commits of merged text the writer has not seen; 0 merges that lose, duplicate or reorder a block in the corpus property test (BR-26). Merge success rate on corpus pairs reported by the merge story (_proposed_)
+|Both changes present; 0 commits of merged text the writer has not seen; 0 merges that lose, duplicate or reorder a block in the corpus property test (BR-26). 668 of 669 random corpus pairs merge; the other fails safely (#18)
 |QG-2
 
 |QS-19

@@ -113,7 +113,7 @@ This chapter describes the code as built (R0). The R1 specification adds the fol
 |`web/src/model/`
 
 |Merge
-|Merges the writer's version with the latest version block by block (ADR-009, SUC-08).
+|Merges the writer's version with the latest version block by block (ADR-009, SUC-08): Myers line differences, the touch rule of BR-26 and a post-check that reads the result again (`web/src/model/merge.ts`). The Session runs it on a conflict that carries `latest` (SM-02 Merging).
 |`web/src/model/`
 
 |Section IDs (built in #32)

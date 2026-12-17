@@ -41,7 +41,7 @@ The same terms appear in specification, code and tests.
 |The content and revision of the file that a conflict answer carries (`latest`, SUC-04 in R1).
 
 |Merge
-|Combining the writer's version and the latest version block by block; it succeeds only if no block was touched by both (SUC-08, BR-26).
+|Combining the writer's version and the latest version block by block; it succeeds only if the changes of the two sides stay apart (SUC-08, BR-26).
 
 |Origin id
 |The id of the block an editable block came from; a hint for the write-back, never needed for correctness (ADR-007).

@@ -58,7 +58,7 @@ The R0 rules BR-01 to BR-15 stay in force, with the changes listed in chapter 1.
 
 |[[BR-26]]BR-26
 |Merge by block
-|When a save finds that the document changed meanwhile, the editor merges only if no block of the loaded version was *touched* by both the writer and someone else, with different changes (SUC-08 defines touched: a change in the blank lines between two blocks or an insertion between them touches both). The merged document contains every change of both sides, in order, and each block reads as in the version that changed it. The writer sees the merged document and saves it; the editor never saves merged text on its own (decision of the product owner, 2026-12-16). Otherwise BR-10 applies.
+|When a save finds that the document changed meanwhile, the editor merges only if the writer and someone else changed different blocks of the loaded version, and neither side inserted, deleted, joined or split a block right next to a change of the other side; identical changes count once (SUC-08 defines this line by line). The merged document contains every change of both sides, in order, and each block reads as in the version that changed it. The writer sees the merged document and saves it; the editor never saves merged text on its own (decision of the product owner, 2026-12-16). Otherwise BR-10 applies.
 |auto-merge.feature
 
 |[[BR-27]]BR-27

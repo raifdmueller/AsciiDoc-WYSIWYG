@@ -97,7 +97,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The merge (SUC-08) has no spike evidence. A wrong merge could lose, duplicate or misplace a block, and ambiguous blank lines make line differences depend on the algorithm (R1 specification review A-04, F-08, S-05).
 |medium
 |high
-|The writer sees and saves every merged text (OQ-R1-2); Myers differences with a fixed tie rule; a post-check that compares the whole block sequence; a property test over corpus pairs is the first task of the merge story. Until it is green, the merge stays off and R0's conflict applies.
+|The writer sees and saves every merged text (OQ-R1-2); Myers differences with a fixed tie rule; a post-check that compares the whole block sequence. The property test over corpus pairs is green: 0 lost, duplicated or reordered blocks, 668 of 669 pairs merged (#18).
 
 |R-16
 |R1 adds write-back, self-check and alignment to every keystroke. On large documents the tab may become slow or freeze (A-06, F-21, S-06).
@@ -152,6 +152,12 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |medium
 |low
 |The editor shows M-19, and the document stays as it was. Inserting a `//-` comment before the new item would allow most of these edits; the editor does that today only between two editable lists of different kinds.
+
+|R-25
+|Merging a 2 MiB document takes about 3 s on a developer machine, almost all of it in four whole-document reads by the classifier. The text is read-only with "Saving…" meanwhile; a slow browser may appear frozen (#18).
+|low
+|medium
+|Large documents rarely meet a conflict with `latest`. Reusing held blocks, region reads or a Web Worker would shorten it (#39).
 |===
 
 == Technical debt
