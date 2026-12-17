@@ -414,3 +414,12 @@ main {
   color: #59636e;
   cursor: default;
 }
+
+/* REQ-089: the zero-size owner that shows a run of items to assistive technology as a list. */
+.editor .ProseMirror > .list-owner {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  content-visibility: visible;
+}

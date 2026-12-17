@@ -100,7 +100,7 @@ If Narrator keeps reading, press kbd:[Ctrl] to stop it.
 
 |B2
 |Move to the list items ("Bulleted lists keep…").
-|Each item is read with its text. Known gap (R-23): Narrator does not say "list" or "item 2 of 2". *Write down what it says.*
+|Narrator says "list" when it enters the list, and each item with its text, position and level, such as "2 of 2, level 1" (REQ-089). *Write down what it says.*
 |
 
 |B3

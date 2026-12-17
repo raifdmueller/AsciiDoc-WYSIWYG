@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { undoDepth } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
-import { listFixes } from "../src/lists.ts";
+import { listFixes, listStructure } from "../src/lists.ts";
 import { toolbarState } from "../src/toolbar.ts";
 import { openedInEditor } from "./editor-harness.ts";
 
@@ -236,4 +236,42 @@ Deno.test("BR-25: a separator the editor added goes when the list after it does"
   emptied.select(TextSelection.create(emptied.state.doc, emptied.pos("b"), emptied.pos("b", 1)));
   emptied.press("Backspace");
   assertEquals(await emptied.save(), "* a\n");
+});
+
+/** REQ-089: each run of items as [text, level, position, set size]. */
+function structure(w: Awaited<ReturnType<typeof opened>>) {
+  return listStructure(w.state.doc).map((run) =>
+    run.items.map((i) => [w.state.doc.nodeAt(i.pos)!.textContent, i.level, i.posinset, i.setsize])
+  );
+}
+
+Deno.test("edit-list.feature: Screen readers get the list, its length and each item's level", async () => {
+  const w = await opened();
+  assertEquals(structure(w), [[["first", 1, 1, 2], ["second", 1, 2, 2], ["nested", 2, 1, 1]]]);
+  w.at("second");
+  w.press("Tab");
+  assertEquals(structure(w), [[["first", 1, 1, 1], ["second", 2, 1, 1], ["nested", 3, 1, 1]]]);
+});
+
+Deno.test("REQ-089: every run of items is a list; a set is the items of one level under one parent", async () => {
+  const w = await opened(
+    "* a\n** a1\n** a2\n* b\n** b1\n*** b1x\n** b2\n* c\n\nText.\n\n. one\n. two\n",
+  );
+  assertEquals(structure(w), [
+    [
+      ["a", 1, 1, 3],
+      ["a1", 2, 1, 2],
+      ["a2", 2, 2, 2],
+      ["b", 1, 2, 3],
+      ["b1", 2, 1, 2],
+      ["b1x", 3, 1, 1],
+      ["b2", 2, 2, 2],
+      ["c", 1, 3, 3],
+    ],
+    [["one", 1, 1, 2], ["two", 1, 2, 2]],
+  ]);
+  assertEquals(listStructure(w.state.doc).map((r) => r.start), [
+    listStructure(w.state.doc)[0].items[0].pos,
+    listStructure(w.state.doc)[1].items[0].pos,
+  ]);
 });

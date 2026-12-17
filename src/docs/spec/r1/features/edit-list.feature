@@ -191,6 +191,18 @@ Feature: Edit a list
     And the writer presses Delete
     Then the editor shows one item "a More."
 
+  @REQ-089
+  Scenario: Screen readers get the list, its length and each item's level
+    Then assistive technology sees one list with three items
+    And "first" is item 1 of 2 at level 1
+    And "second" is item 2 of 2 at level 1
+    And "nested" is item 1 of 1 at level 2
+    When the writer places the cursor at the start of "second"
+    And the writer presses Tab
+    Then "first" is item 1 of 1 at level 1
+    And "second" is item 1 of 1 at level 2
+    And "nested" is item 1 of 1 at level 3
+
   @C-10
   Scenario Outline: Lists outside the simple subset stay read-only
     Given a document with the list "<list>"

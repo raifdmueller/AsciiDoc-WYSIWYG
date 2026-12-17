@@ -144,6 +144,10 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |REQ-067
 |When the writer presses kbd:[Backspace] at the start of a list item, the editor shall outdent a nested item by one level and turn an item at level 1 into a paragraph, with the rules of REQ-065 for nested items. kbd:[Delete] at the end of the last item joins the next paragraph into it (REQ-049).
 |UC-05 *a, *b
+
+|REQ-089
+|The editor shall expose each run of list items to assistive technology as a list (`role="list"`) and each item as a list item (`role="listitem"`) with its level, its position among the items of its level under the same parent, and the number of those items (`aria-level`, `aria-posinset`, `aria-setsize`). The document stays flat: the list owns its items through `aria-owns` (ADR-007). It shall update them after every edit.
+|UC-05; risk R-23; #40
 |===
 
 == Editor: opening documents

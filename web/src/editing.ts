@@ -24,6 +24,7 @@ import {
   indentItem,
   isSeparator,
   listRules,
+  listSemantics,
   outdentItem,
 } from "./lists.ts";
 import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
@@ -92,6 +93,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     gapRules(),
     uniqueKeys(opts.nextKey),
     listRules(),
+    listSemantics(),
     transactionGuard(opts.onHint),
     inputOutsideParagraphs(opts.onHint),
     linkTextInput(opts.onHint),

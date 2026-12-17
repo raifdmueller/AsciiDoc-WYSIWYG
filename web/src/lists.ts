@@ -13,6 +13,7 @@ import {
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
+import { Decoration, DecorationSet } from "prosemirror-view";
 import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { ListKind } from "./model/document.ts";
 
@@ -304,4 +305,95 @@ function separatorFixes(
   return separators
     .filter((i) => doc.child(i).attrs.separator === "added" || !sameBefore)
     .map((i) => ({ pos: pos[i], remove: doc.child(i).nodeSize }));
+}
+
+/** REQ-089: one item of a list as assistive technology sees it. */
+export interface ItemSemantics {
+  pos: number;
+  level: number;
+  /** Position among the items of its level under the same parent item, from 1. */
+  posinset: number;
+  setsize: number;
+}
+
+/** REQ-089: a run of consecutive items, which Asciidoctor reads as one list; `start` is its first item. */
+export interface ListRun {
+  start: number;
+  items: ItemSemantics[];
+}
+
+/**
+ * REQ-089: the lists of the document. Any block other than an item ends a list. A set is the items
+ * of one level between two items of a lower level.
+ */
+export function listStructure(doc: PMNode): ListRun[] {
+  const runs: ListRun[] = [];
+  let run: ListRun | null = null;
+  let open: ItemSemantics[][] = [];
+  doc.forEach((node, pos) => {
+    if (!isItem(node)) {
+      run = null;
+      return;
+    }
+    if (run === null) {
+      run = { start: pos, items: [] };
+      runs.push(run);
+      open = [];
+    }
+    const level: number = node.attrs.level;
+    open.length = Math.min(open.length, level + 1);
+    const set = open[level] ??= [];
+    const item = { pos, level, posinset: set.length + 1, setsize: 0 };
+    set.push(item);
+    for (const sibling of set) sibling.setsize = set.length;
+    run.items.push(item);
+  });
+  return runs;
+}
+
+/**
+ * REQ-089, R-23: shows the flat items to assistive technology as lists. A zero-size element with
+ * `role="list"` before each run owns its items through `aria-owns`; each item gets
+ * `role="listitem"`, its level, position and set size. The document stays flat (ADR-007).
+ */
+export function listSemantics(): Plugin<DecorationSet> {
+  return new Plugin<DecorationSet>({
+    state: {
+      init: (_, state) => listDecorations(state.doc),
+      apply: (tr, old) => tr.docChanged ? listDecorations(tr.doc) : old,
+    },
+    props: {
+      decorations(state) {
+        return this.getState(state);
+      },
+    },
+  });
+}
+
+function listDecorations(doc: PMNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  for (const run of listStructure(doc)) {
+    const ids = run.items.map((item) => {
+      const node = doc.nodeAt(item.pos)!;
+      const id = `aw-item-${node.attrs.blockId ?? `at-${item.pos}`}`;
+      decorations.push(Decoration.node(item.pos, item.pos + node.nodeSize, {
+        id,
+        role: "listitem",
+        "aria-level": String(item.level),
+        "aria-posinset": String(item.posinset),
+        "aria-setsize": String(item.setsize),
+      }));
+      return id;
+    });
+    const owns = ids.join(" ");
+    decorations.push(Decoration.widget(run.start, () => {
+      const owner = document.createElement("span");
+      owner.className = "list-owner";
+      owner.setAttribute("role", "list");
+      owner.setAttribute("aria-owns", owns);
+      owner.contentEditable = "false";
+      return owner;
+    }, { key: `list:${owns}`, side: -1, ignoreSelection: true }));
+  }
+  return DecorationSet.create(doc, decorations);
 }

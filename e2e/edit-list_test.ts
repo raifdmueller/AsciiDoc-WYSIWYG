@@ -107,3 +107,47 @@ e2eTest(
       );
     }),
 );
+
+/** REQ-089: each item as text, level, position and set size, as assistive technology gets them. */
+const semantics = (page: Page) =>
+  page.$$eval(".ProseMirror .item", (nodes) =>
+    nodes.map((n) =>
+      [
+        n.textContent,
+        n.getAttribute("role"),
+        n.getAttribute("aria-level"),
+        `${n.getAttribute("aria-posinset")}/${n.getAttribute("aria-setsize")}`,
+      ].join(" ")
+    ));
+
+e2eTest(
+  `edit-list.feature: Screen readers get the list, its length and each item's level (${BROWSER})`,
+  () =>
+    withDoc(DOC, async (page) => {
+      // The browser's accessibility tree: one list that owns the three items, in order. The
+      // markers the CSS draws are part of each item's text.
+      assertEquals(
+        await page.locator(".ProseMirror").ariaSnapshot(),
+        [
+          "- paragraph: Intro.",
+          "- list:",
+          "  - listitem [level=1]: • first",
+          "  - listitem [level=1]: • second",
+          "  - listitem [level=2]: ◦ nested",
+        ].join("\n"),
+      );
+      assertEquals(await semantics(page), [
+        "first listitem 1 1/2",
+        "second listitem 1 2/2",
+        "nested listitem 2 1/1",
+      ]);
+      await select(page, ["second", 0]);
+      await page.keyboard.press("Tab");
+      assertEquals(await semantics(page), [
+        "first listitem 1 1/1",
+        "second listitem 2 1/1",
+        "nested listitem 3 1/1",
+      ]);
+      assertEquals(await items(page), ["1•first", "2◦second", "3▪nested"]);
+    }),
+);

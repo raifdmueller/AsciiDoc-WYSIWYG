@@ -142,10 +142,10 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Decided 2026-12-17 (#38): every loaded heading keeps its ID; the editor writes the anchor line of BR-29 above a heading whose number would change, and refuses the edit where that cannot help (read-only heading, or an earlier heading would take the ID). The corpus simulation fails on any ID change. What remains: a writer who types a repeated title into a new heading before an existing one gets M-19 at the last letter.
 
 |R-23
-|List items are flat paragraphs with a kind and a level, not `ul`, `ol` and `li` elements (ADR-007, #33). Screen readers therefore do not announce a list, its length or an item's level; markers and indentation exist only in CSS.
-|high
+|List items are flat paragraphs with a kind and a level, not `ul`, `ol` and `li` elements (ADR-007, #33). Without help, screen readers would not announce a list, its length or an item's level; markers and indentation exist only in CSS.
+|low
 |medium
-|Before the R1 usability test (#40): give each item `role="listitem"` with `aria-level` and a `role="list"` owner per run of items, or render real list elements from the flat model. The writer and the edit model stay flat. Checked by hand in step 7 of the R1 test charter.
+|Mitigated in #40 (REQ-089): each item has `role="listitem"` with `aria-level`, `aria-posinset` and `aria-setsize`; a zero-size `role="list"` element owns each run through `aria-owns`. Chromium, Firefox and WebKit expose the list in their accessibility trees (end-to-end test). Whether NVDA, VoiceOver and Narrator honour `aria-owns` inside `contenteditable` is checked by hand in step 7 of the R1 test charter.
 
 |R-24
 |A list edit next to a read-only list is refused: a paragraph that becomes an item right after it, or a Delete that joins a heading into the last item before it, would continue that list (asciidoc-limits AL-10). The corpus simulation refuses 32 of 1,923 list edits for this reason. Writers may find the refusal arbitrary.
