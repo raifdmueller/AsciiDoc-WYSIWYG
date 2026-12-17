@@ -76,8 +76,12 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
   });
 }
 
-export function hasEditableParagraph(view: ViewBlock[]): boolean {
-  return view.some((b) => b.type === "paragraph");
+/**
+ * REQ-006 as R1 narrows it: every document body offers a place to type (REQ-051), so M-04 is
+ * left for documents that show nothing but their title.
+ */
+export function showsOnlyTitle(view: ViewBlock[]): boolean {
+  return shownBlocks(view).every((b) => b.type === "title");
 }
 
 /** What the writer sees: the blocks without the hidden ones. */

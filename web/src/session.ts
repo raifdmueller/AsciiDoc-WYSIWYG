@@ -11,7 +11,7 @@ import { merge } from "./model/merge.ts";
 import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
 import { type Plan, SourceWriter } from "./model/serializer.ts";
-import { hasEditableParagraph, toViewBlocks, type ViewBlock } from "./view-model.ts";
+import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 /** Actions the writer can take on a notice (UC-01 2e and 8a). */
 export type Action = "keep-copy" | "load-latest" | "restore" | "discard";
@@ -472,7 +472,7 @@ export class Session {
       path,
       blocks: view,
     };
-    if (!hasEditableParagraph(view)) state.hint = "M-04";
+    if (showsOnlyTitle(view)) state.hint = "M-04";
     const draft = this.drafts.load(this.projectName, path);
     if (draft !== null && draft.content === content) this.drafts.delete(this.projectName, path);
     else if (draft !== null) {

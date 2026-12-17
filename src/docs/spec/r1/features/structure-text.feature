@@ -105,6 +105,19 @@ Feature: Structure text with paragraphs and headings
       ----
       """
 
+  @REQ-006 @REQ-051
+  Scenario Outline: Only a document that shows nothing but its title shows the hint M-04
+    Given the document "index.adoc" contains <content>
+    When the writer opens "index.adoc"
+    Then the editor <hint>
+
+    Examples:
+      | content                | hint                    |
+      | only a header          | shows the hint M-04     |
+      | only a table           | shows no hint           |
+      | only a list            | shows no hint           |
+      | a header and a heading | shows no hint           |
+
   @REQ-052 @BR-20
   Scenario: Pasted lines become paragraphs and stay literal
     When the writer places the cursor at the end of "Second paragraph."

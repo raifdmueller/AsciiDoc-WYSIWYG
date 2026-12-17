@@ -72,7 +72,7 @@ The developer's promise stays: a save changes only what the writer touched.
 |Extended: headings, editable paragraphs with formatting and simple lists are shown as formatted text; read-only means "not editable in R1" (<<SUC-07>>).
 
 |REQ-006, M-04
-|Narrowed: M-04 shows only when the document has no editable block and no place where a paragraph can be typed (REQ-051). Every document body has at least one such place, so M-04 remains for documents that consist only of a header.
+|Narrowed: M-04 shows only when the document has no editable block and no place where a paragraph can be typed (REQ-051). Every document body has at least one such place, so M-04 remains for documents that show nothing but their title, such as a document that consists only of a header. Scenario: structure-text.feature, "Only a document that shows nothing but its title shows the hint M-04".
 
 |REQ-007
 |Replaced by BR-19 and REQ-075: every written block reads back as the editor shows it.

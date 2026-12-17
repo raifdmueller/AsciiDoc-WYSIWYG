@@ -10,7 +10,7 @@ plantuml::generated/sequence-start-and-open.puml[target=bs-start-and-open,format
 * Step 1 fails with exit code 2 if the directory is no Git working copy or `git` is missing (SUC-01, AD-02).
 * Step 3: the URL carries the access token in the fragment, so it never reaches a server log.
 * Step 5: a missing or wrong token yields `401`; the editor shows M-03 (REQ-032).
-* Step 8: the Document Model classifies blocks in the browser (SUC-05); without an editable paragraph the editor shows M-04.
+* Step 8: the Document Model classifies blocks in the browser (SUC-05); a document that shows nothing but its title gets the hint M-04 (narrowed in R1).
 
 == Save in Wiki mode
 

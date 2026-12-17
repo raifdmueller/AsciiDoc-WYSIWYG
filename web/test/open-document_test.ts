@@ -135,11 +135,18 @@ Deno.test("open-document.feature: Comments and attribute entries are hidden", as
   assertEquals(blocks(s), [para(2, "Visible text.")]);
 });
 
-Deno.test("open-document.feature: A document without plain paragraphs is read-only", async () => {
-  const s = await open("|===\n|a |b\n|===\n");
-  assertEquals(s.kind === "document" && s.hint, "M-04");
-  const ok = await open("Text.");
-  assertEquals(ok.kind === "document" && ok.hint, undefined);
+// R1 narrows REQ-006 (01-scope.adoc): every document body offers a place to type (REQ-051).
+Deno.test("structure-text.feature: Only a document that shows nothing but its title shows the hint M-04", async () => {
+  const hint = async (content: string) => {
+    const s = await open(content);
+    return s.kind === "document" ? s.hint : s.kind;
+  };
+  assertEquals(await hint("= Title\n"), "M-04");
+  assertEquals(await hint("= Title\n:toc:\n"), "M-04");
+  assertEquals(await hint("|===\n|a |b\n|===\n"), undefined);
+  assertEquals(await hint("* one\n* two\n"), undefined);
+  assertEquals(await hint("= Title\n\n== Part\n"), undefined);
+  assertEquals(await hint("Text."), undefined);
 });
 
 Deno.test("open-document.feature: The backend stops while the editor is open", async () => {

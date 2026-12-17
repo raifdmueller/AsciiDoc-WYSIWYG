@@ -3,6 +3,8 @@
  * A test covers a scenario when its name contains "<feature file>: <scenario name>",
  * optionally followed by a suffix in parentheses.
  * Scenarios that need a later story are listed in PENDING with that story's issue.
+ * Scenarios that a later release replaces are listed in REPLACED with the replacing scenario,
+ * which must be tested instead.
  */
 
 const SPEC = new URL("../src/docs/spec/", import.meta.url);
@@ -30,6 +32,13 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {};
 
+/** Scenarios that a later release replaces, with the scenario that replaces them. */
+const REPLACED: Record<string, string> = {
+  // R1 01-scope.adoc narrows REQ-006: every document body offers a place to type (REQ-051).
+  "open-document.feature: A document without plain paragraphs is read-only":
+    "structure-text.feature: Only a document that shows nothing but its title shows the hint M-04",
+};
+
 const scenarios: string[] = [];
 for (const [dir, features] of Object.entries(FEATURE_DIRS)) {
   for (const feature of features) {
@@ -53,7 +62,15 @@ const problems: string[] = [];
 for (const key of Object.keys(PENDING)) {
   if (!scenarios.includes(key)) problems.push(`pending entry names an unknown scenario: ${key}`);
 }
+for (const [old, replacement] of Object.entries(REPLACED)) {
+  if (!scenarios.includes(old)) problems.push(`replaced entry names an unknown scenario: ${old}`);
+  if (!scenarios.includes(replacement)) {
+    problems.push(`replacement names an unknown scenario: ${replacement}`);
+  }
+  if (cited.has(old)) problems.push(`replaced scenario still has a test: ${old}`);
+}
 for (const s of scenarios) {
+  if (s in REPLACED) continue;
   const covered = cited.has(s);
   if (!covered && !(s in PENDING)) problems.push(`no test: ${s}`);
   if (covered && s in PENDING) {
@@ -68,7 +85,8 @@ for (const c of cited) {
 
 const pending = scenarios.filter((s) => s in PENDING);
 console.log(
-  `${scenarios.length - pending.length} scenarios tested, ${pending.length} pending: ` +
+  `${scenarios.length - pending.length - Object.keys(REPLACED).length} scenarios tested, ` +
+    `${Object.keys(REPLACED).length} replaced, ${pending.length} pending: ` +
     pending.map((s) => `${s} (${PENDING[s]})`).join("; "),
 );
 if (problems.length > 0) {
