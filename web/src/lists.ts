@@ -370,6 +370,19 @@ export function listSemantics(): Plugin<DecorationSet> {
   });
 }
 
+/**
+ * REQ-089, REQ-090: the element id of the owner of the list that holds item `index` at `pos`, named
+ * after the list's first item, so that a box can own the list as a whole.
+ */
+export function listOwnerId(doc: PMNode, index: number, pos: number): string {
+  let first = index;
+  while (first > 0 && isItem(doc.child(first - 1))) {
+    first--;
+    pos -= doc.child(first).nodeSize;
+  }
+  return `aw-list-${doc.child(first).attrs.blockId ?? `at-${pos}`}`;
+}
+
 function listDecorations(doc: PMNode): DecorationSet {
   const decorations: Decoration[] = [];
   for (const run of listStructure(doc)) {
@@ -386,14 +399,17 @@ function listDecorations(doc: PMNode): DecorationSet {
       return id;
     });
     const owns = ids.join(" ");
+    const first = doc.nodeAt(run.start)!;
+    const ownerId = `aw-list-${first.attrs.blockId ?? `at-${run.start}`}`;
     decorations.push(Decoration.widget(run.start, () => {
       const owner = document.createElement("span");
       owner.className = "list-owner";
+      owner.id = ownerId;
       owner.setAttribute("role", "list");
       owner.setAttribute("aria-owns", owns);
       owner.contentEditable = "false";
       return owner;
-    }, { key: `list:${owns}`, side: -1, ignoreSelection: true }));
+    }, { key: `list:${ownerId}:${owns}`, side: -1, ignoreSelection: true }));
   }
   return DecorationSet.create(doc, decorations);
 }

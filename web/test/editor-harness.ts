@@ -1,6 +1,6 @@
 // Service-level harness (no DOM): a Session behind the editor's own ProseMirror state and plugins.
 // Keys, typing, paste and the gap cursor run as the browser would trigger them.
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { GapCursor } from "prosemirror-gapcursor";
 import { redo, undo } from "prosemirror-history";
 import { EditorState, type Selection, TextSelection, type Transaction } from "prosemirror-state";
@@ -12,6 +12,8 @@ import { applyStyle, type StyleChoice, styleMenu } from "../src/styles.ts";
 import { Session } from "../src/session.ts";
 import { type ControlId, runControl } from "../src/toolbar.ts";
 import { FakeStore } from "./fake-store.ts";
+import { boxName } from "../src/messages.ts";
+import type { ViewBlock } from "../src/view-model.ts";
 
 /** A writer at the editor: what the browser would do, through the editor's plugins. */
 export async function openedInEditor(source: string) {
@@ -23,17 +25,20 @@ export async function openedInEditor(source: string) {
   const hints: MessageId[] = [];
   /** The link dialog, while it is open (REQ-059). */
   let dialog: LinkContext | null = null;
-  let state = EditorState.create({
-    doc: toProseMirror(view.blocks),
-    plugins: editingPlugins({
-      onHint: (h) => hints.push(h),
-      nextKey: view.blocks.length,
-      // As main.ts: Ctrl+K and the Link control open the dialog.
-      onLink: () => {
-        dialog = startLink(state, dispatch);
-      },
-    }),
-  });
+  // As mountEditor: a new editor for these blocks.
+  const created = (blocks: ViewBlock[]) =>
+    EditorState.create({
+      doc: toProseMirror(blocks),
+      plugins: editingPlugins({
+        onHint: (h) => hints.push(h),
+        nextKey: blocks.length,
+        // As main.ts: Ctrl+K and the Link control open the dialog.
+        onLink: () => {
+          dialog = startLink(state, dispatch);
+        },
+      }),
+    });
+  let state = created(view.blocks);
   // As mountEditor: the Session takes the change over or refuses it (M-19).
   const dispatch = (tr: Transaction) => {
     const next = state.apply(tr);
@@ -81,10 +86,15 @@ export async function openedInEditor(source: string) {
       return state;
     },
     pos,
+    /** A transaction as the browser would dispatch it, through the guard and the Session. */
+    dispatch,
     select: (selection: Selection) => dispatch(state.tr.setSelection(selection)),
     at: (text: string, offset = 0) => w.select(TextSelection.create(state.doc, pos(text, offset))),
     between: (from: string, to: string) =>
       w.select(TextSelection.create(state.doc, pos(from), pos(to))),
+    /** Selects from the start of the text `from` to the end of the text `to`. */
+    selectText: (from: string, to = from) =>
+      w.select(TextSelection.create(state.doc, pos(from), pos(to, to.length))),
     /** A key: the editor's own handling, else what the browser does natively (one character). */
     /** A key such as "Enter" or "Ctrl+b". */
     press: (keys: string) => {
@@ -159,6 +169,13 @@ export async function openedInEditor(source: string) {
       const out: string[] = [];
       state.doc.forEach((n) => {
         if (n.type.name === "hidden") return;
+        if (n.type.name === "fence") {
+          const title = n.attrs.side === "open" && n.attrs.title !== null
+            ? `:${n.attrs.title}`
+            : "";
+          out.push(`fence:${n.attrs.side}:${boxName(n.attrs.box, n.attrs.label)}${title}`);
+          return;
+        }
         const level = n.attrs.level === undefined ? "" : n.attrs.level;
         out.push(
           `${n.type.name}${level}:${n.isAtom ? n.attrs.text ?? n.attrs.source : n.textContent}`,
@@ -173,13 +190,19 @@ export async function openedInEditor(source: string) {
       state.doc.forEach((n) => n.type.name === "paragraph" && t.push(n.textContent));
       return t;
     },
-    async save() {
+    /**
+     * Saves; BR-28: the editor keeps its blocks, unless `editor` is "redrawn": the saved blocks
+     * were read anew, as main.ts shows them in a new editor.
+     */
+    async save(editor: "kept" | "redrawn" = "kept") {
       const outcome = await session.save();
       assert(outcome?.ok === true, JSON.stringify(outcome));
-      assert(outcome.kept === true);
-      // As main.ts: the headings take the styles of the saved blocks.
-      const styles = headingStyles(state, outcome.blocks);
-      if (styles !== null) dispatch(styles);
+      assertEquals(outcome.kept === true, editor === "kept");
+      if (outcome.kept === true) {
+        // As main.ts: the headings take the styles of the saved blocks.
+        const styles = headingStyles(state, outcome.blocks);
+        if (styles !== null) dispatch(styles);
+      } else state = created(outcome.blocks);
       return store.saves[store.saves.length - 1].content;
     },
     /** Where the writer clicks between blocks `before` and `before + 1` (top-level indices). */

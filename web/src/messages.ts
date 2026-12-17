@@ -46,3 +46,11 @@ export const ADMONITION_NAMES = {
 
 export const admonitionName = (label: string): string =>
   ADMONITION_NAMES[label as keyof typeof ADMONITION_NAMES] ?? label;
+
+/** C-11, REQ-090: the name of a box kind as the writer sees it; an admonition box by its label. */
+export const boxName = (box: string, label: string | null): string =>
+  box === "admonition" && label !== null
+    ? admonitionName(label)
+    : box === "sidebar"
+    ? "Sidebar"
+    : "Example";

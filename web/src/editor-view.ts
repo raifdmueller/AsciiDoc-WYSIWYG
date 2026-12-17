@@ -10,7 +10,7 @@
  * across saves (BR-28); the Session maps keys to the blocks of the current base. A new paragraph
  * gets a fresh key (editing.ts).
  */
-import { type Mark, type Node as PMNode, Schema } from "prosemirror-model";
+import { type DOMOutputSpec, type Mark, type Node as PMNode, Schema } from "prosemirror-model";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
@@ -19,7 +19,7 @@ import type { MessageId } from "./messages.ts";
 import type { SequenceItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
 import type { ViewBlock } from "./view-model.ts";
-import { admonitionName } from "./messages.ts";
+import { admonitionName, boxName } from "./messages.ts";
 
 /** REQ-061: the tooltip of an inline atom. */
 export const ATOM_TOOLTIP = "This part cannot be edited yet.";
@@ -155,6 +155,38 @@ export const schema = new Schema({
         node.attrs.source,
       ],
     },
+    /**
+     * A fence of a box (C-11, REQ-090): a managed piece, never changed by typing (BR-31). The
+     * opening fence shows the kind and the title; app.css draws the frame from the decorations of
+     * boxes.ts. Assistive technology meets the box as a group instead (REQ-090).
+     */
+    fence: {
+      group: "block",
+      atom: true,
+      attrs: {
+        blockId: {},
+        side: {},
+        box: {},
+        label: { default: null },
+        title: { default: null },
+        named: { default: false },
+      },
+      toDOM: (node) => {
+        const { side, box, label, title } = node.attrs;
+        const attrs = {
+          class: `fence fence-${side}`,
+          "data-block": String(node.attrs.blockId),
+          contenteditable: "false",
+          "aria-hidden": "true",
+        };
+        if (side === "close") return ["div", attrs];
+        // REQ-090: sidebars show no label, only their title.
+        const parts: DOMOutputSpec[] = [];
+        if (box !== "sidebar") parts.push(["span", { class: "fence-label" }, boxName(box, label)]);
+        if (title !== null) parts.push(["span", { class: "fence-title" }, title]);
+        return ["div", attrs, ...parts];
+      },
+    },
     readonly: {
       group: "block",
       atom: true,
@@ -279,6 +311,15 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
           runsOfNode.set(node, b.runs);
           return node;
         }
+        case "fence":
+          return schema.node("fence", {
+            blockId: b.id,
+            side: b.side,
+            box: b.box,
+            label: b.label,
+            title: b.title,
+            named: b.named,
+          });
         case "hidden":
           return schema.node("hidden", { blockId: b.id, separator: b.separator ? "base" : null });
       }

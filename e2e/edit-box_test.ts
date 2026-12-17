@@ -1,5 +1,5 @@
-// UC-07, edit-box.feature (C-15, REQ-090, REQ-095): admonition paragraphs in a real browser with
-// real keys and a real Git remote.
+// UC-07, edit-box.feature (C-11, C-15, REQ-090 to REQ-095): boxes and admonition paragraphs in a real
+// browser with real keys and a real Git remote.
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
@@ -73,5 +73,127 @@ e2eTest(
       await page.selectOption(styleSelect, "normal");
       assertEquals(await page.locator("p.admonition").count(), 1);
       assert(await page.isDisabled("#save"));
+    }),
+);
+
+// C-11: sidebars, examples and admonition blocks (#69).
+const BOXES = "Intro.\n\n[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n====\n\n" +
+  "****\nSide note.\n****\n\nNOTE: Short note.\n";
+
+e2eTest(
+  `edit-box.feature: Boxes show their kind, title and content (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page) => {
+      const groups = await page.evaluate(() =>
+        [...document.querySelectorAll('[role="group"]')].map((g) => ({
+          name: g.getAttribute("aria-label"),
+          owned: g.getAttribute("aria-owns")!.split(" ").map((id) =>
+            document.getElementById(id)?.textContent ?? null
+          ),
+        }))
+      );
+      assertEquals(groups, [
+        { name: "Warning: Careful", owned: ["Back up first.", ""] },
+        { name: "Sidebar", owned: ["Side note."] },
+      ]);
+      // The list in the warning is owned as a list; its items by the list.
+      const list = page.locator('[role="group"][aria-label="Warning: Careful"]');
+      const listId = (await list.getAttribute("aria-owns"))!.split(" ")[1];
+      assertEquals(await page.getAttribute(`#${listId}`, "role"), "list");
+      // REQ-090: a sidebar shows no label.
+      assertEquals(await page.locator(".fence-open .fence-label").allTextContents(), ["Warning"]);
+      assertEquals(await page.locator(".fence-open").count(), 2);
+      assertEquals(await page.locator(".fence-open .fence-title").first().textContent(), "Careful");
+      assertEquals(await page.locator(".readonly").count(), 0);
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Editing a paragraph in a box changes only its line (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Back up first", 13]);
+      await page.keyboard.type(" today");
+      await save(page);
+      assertEquals(saved(f), BOXES.replace("Back up first.", "Back up first today."));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Lists inside a box behave as outside (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["two", 3]);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("three");
+      await save(page);
+      assert(saved(f).includes("* one\n* two\n* three\n====\n"), saved(f));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Backspace at the start of a box does not remove its border (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page) => {
+      await select(page, ["Back up first.", 0]);
+      await page.keyboard.press("Backspace");
+      await select(page, ["Side note.", 10]);
+      await page.keyboard.press("Delete");
+      assert(await page.isDisabled("#save"));
+      assertEquals(await page.locator(".fence").count(), 4);
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: An edit across a box's border is refused (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page) => {
+      await select(page, ["Intro", 0], ["Back up", 7]);
+      await page.keyboard.type("x");
+      assertEquals(await page.textContent("#hint"), "This part cannot be edited yet.");
+      assert(await page.isDisabled("#save"));
+      assertEquals(await page.locator(".fence").count(), 4);
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Enter in an empty last paragraph leaves the box (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Side note.", 10]);
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("After the box.");
+      await save(page);
+      assert(saved(f).includes("****\nSide note.\n****\n\nAfter the box.\n"), saved(f));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: An emptied box is not saved (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Side note.", 0], ["Side note.", 10]);
+      await page.keyboard.press("Delete");
+      assertEquals(
+        await page.getAttribute("p.empty", "data-placeholder"),
+        "Empty boxes are not saved.",
+      );
+      await save(page);
+      assertEquals(saved(f).split("\n").includes("****"), false);
+      // The editor shows the saved document, without the box.
+      assertEquals(await page.locator(".fence").count(), 2);
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: An emptied box with a title keeps title and fences (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Back up first.", 0], ["two", 3]);
+      await page.keyboard.press("Delete");
+      assertEquals(await page.getAttribute("p.empty", "data-placeholder"), "Empty box");
+      await save(page);
+      assert(saved(f).includes("[WARNING]\n.Careful\n====\n====\n"), saved(f));
     }),
 );

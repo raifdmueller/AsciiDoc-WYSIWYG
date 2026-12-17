@@ -3,13 +3,14 @@
  * Every block has a place, hidden ones too, so that the editor document is the final sequence
  * (ADR-007). `id` is the block's id in the document that was read.
  */
-import type { AdmonitionLabel, Block, ListKind } from "./model/document.ts";
+import type { AdmonitionLabel, Block, BoxKind, ListKind } from "./model/document.ts";
 import { editableHeadings, type HeadingStyle } from "./model/headings.ts";
 import type { Run } from "./model/inline.ts";
 
 /**
  * `attached`: a new paragraph cannot go directly before this block, because it starts right after
- * the block before it, without a blank line, or because it is the document header (REQ-051).
+ * the block before it, without a blank line, or because it is the document header (REQ-051). A
+ * fence and the first block in a box are never attached: a block may touch a fence (BR-33).
  */
 export type ViewBlock =
   | { type: "title"; id: number; text: string; attached?: boolean }
@@ -41,6 +42,19 @@ export type ViewBlock =
     runs: readonly Run[];
     attached?: boolean;
   }
+  /**
+   * A fence of a box (C-11, REQ-090): the opening one shows the kind and the title; `named`: the box
+   * has a title or an ID (BR-33).
+   */
+  | {
+    type: "fence";
+    id: number;
+    side: "open" | "close";
+    box: BoxKind;
+    label: AdmonitionLabel | null;
+    title: string | null;
+    named: boolean;
+  }
   | { type: "readonly"; id: number; source: string; attached?: boolean }
   /** `separator`: the list separator line `//-` (BR-25). */
   | { type: "hidden"; id: number; separator?: boolean };
@@ -48,10 +62,10 @@ export type ViewBlock =
 export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
   const headings = editableHeadings(source, blocks);
   return blocks.map((b, id): ViewBlock => {
-    const attached = b.kind === "header" ||
-        (id > 0 && b.range.startLine === blocks[id - 1].range.endLine + 1)
-      ? { attached: true }
-      : {};
+    const before = id > 0 ? blocks[id - 1] : undefined;
+    const touching = before !== undefined && b.range.startLine === before.range.endLine + 1;
+    const opens = before?.kind === "fence" && before.side === "open";
+    const attached = b.kind === "header" || (touching && !opens) ? { attached: true } : {};
     switch (b.kind) {
       case "hidden":
         return source.slice(b.range.start, b.range.end).trimEnd() === "//-"
@@ -79,6 +93,16 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
       }
       case "admonition":
         return { type: "admonition", id, label: b.label, runs: b.content.runs, ...attached };
+      case "fence":
+        return {
+          type: "fence",
+          id,
+          side: b.side,
+          box: b.box,
+          label: b.label,
+          title: b.title,
+          named: b.title !== null || b.id !== null,
+        };
       case "paragraph":
         if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }

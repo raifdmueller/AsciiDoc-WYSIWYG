@@ -448,6 +448,157 @@ main {
   cursor: default;
 }
 
+/*
+ * C-11, REQ-090: a box is drawn on flat blocks. The opening fence is the top of the frame with the
+ * kind and the title, the blocks inside are its sides, the closing fence its bottom. boxes.ts sets
+ * `data-kind` (the innermost box's kind), `data-box-depth` and, inside a box in a box,
+ * `data-outer-kind`: there the outer box keeps its sides and the inner box draws a line inside.
+ */
+.editor [data-kind="sidebar"] {
+  --kind: #59636e;
+}
+.editor [data-kind="example"] {
+  --kind: #6e7781;
+}
+.editor [data-kind="note"] {
+  --kind: #0969da;
+}
+.editor [data-kind="tip"] {
+  --kind: #1a7f37;
+}
+.editor [data-kind="important"] {
+  --kind: #8250df;
+}
+.editor [data-kind="caution"] {
+  --kind: #9a6700;
+}
+.editor [data-kind="warning"] {
+  --kind: #cf222e;
+}
+.editor [data-outer-kind="sidebar"] {
+  --outer: #59636e;
+}
+.editor [data-outer-kind="example"] {
+  --outer: #6e7781;
+}
+.editor [data-outer-kind="note"] {
+  --outer: #0969da;
+}
+.editor [data-outer-kind="tip"] {
+  --outer: #1a7f37;
+}
+.editor [data-outer-kind="important"] {
+  --outer: #8250df;
+}
+.editor [data-outer-kind="caution"] {
+  --outer: #9a6700;
+}
+.editor [data-outer-kind="warning"] {
+  --outer: #cf222e;
+}
+.editor .boxed {
+  --line: color-mix(in srgb, var(--kind) 45%, white);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--kind) 5%, white);
+}
+.editor .boxed[data-box="admonition"] {
+  border-left: 4px solid var(--kind);
+}
+.editor .in-box {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+.editor .fence {
+  min-height: 0.5rem;
+  user-select: none;
+}
+.editor .fence-open {
+  margin-top: 0.75rem;
+  padding: 0.35rem 0.75rem 0;
+  border-top: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+}
+.editor .fence-close {
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+}
+/* A box in a box: the outer box's sides go on, the inner box is a line inside them. */
+.editor .boxed[data-box-depth="2"] {
+  border-left: 1px solid color-mix(in srgb, var(--outer) 45%, white);
+  border-right: 1px solid color-mix(in srgb, var(--outer) 45%, white);
+  border-top: 0;
+  border-bottom: 0;
+  border-radius: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  box-shadow:
+    inset 0.75rem 0 0 color-mix(in srgb, var(--outer) 5%, white),
+    inset calc(0.75rem + 3px) 0 0 var(--line),
+    inset -0.75rem 0 0 color-mix(in srgb, var(--outer) 5%, white),
+    inset calc(-0.75rem - 1px) 0 0 var(--line);
+  padding-left: calc(1.5rem + 3px);
+  padding-right: calc(1.5rem + 1px);
+}
+.editor .boxed[data-box-depth="2"]:is([data-outer-kind="note"], [data-outer-kind="tip"], [data-outer-kind="important"], [data-outer-kind="caution"], [data-outer-kind="warning"]) {
+  border-left: 4px solid var(--outer);
+}
+.editor .item.boxed[data-box-depth="2"] {
+  padding-left: calc(3.25rem + 3px);
+}
+.editor .item.boxed[data-box-depth="2"]::before {
+  left: calc(1.25rem + 3px);
+}
+.editor .boxed[data-box-depth="2"].fence-open {
+  padding-top: 0.75rem;
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--outer) 5%, white) 0.4rem,
+    var(--line) 0.4rem,
+    var(--line) calc(0.4rem + 1px),
+    transparent calc(0.4rem + 1px)
+  );
+  background-size: calc(100% - 1.5rem) 100%;
+  background-position: 0.75rem 0;
+  background-repeat: no-repeat;
+}
+.editor .boxed[data-box-depth="2"].fence-close {
+  min-height: 0.8rem;
+  background-image: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--outer) 5%, white) 0.4rem,
+    var(--line) 0.4rem,
+    var(--line) calc(0.4rem + 1px),
+    transparent calc(0.4rem + 1px)
+  );
+  background-size: calc(100% - 1.5rem) 100%;
+  background-position: 0.75rem 0;
+  background-repeat: no-repeat;
+}
+.editor .fence-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--kind);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 0.5rem;
+}
+.editor .fence-title {
+  font-weight: 600;
+}
+
+/* REQ-090: the zero-size owner that shows a box to assistive technology as a group. */
+.editor .ProseMirror > .box-owner {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  content-visibility: visible;
+}
+
 /* REQ-089: the zero-size owner that shows a run of items to assistive technology as a list. */
 .editor .ProseMirror > .list-owner {
   position: absolute;

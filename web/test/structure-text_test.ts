@@ -10,6 +10,7 @@ import {
   EMPTY_PLACEHOLDER,
   headingsWithMetadataKept,
 } from "../src/editing.ts";
+import { headingInBox } from "../src/boxes.ts";
 import { applyStyle } from "../src/styles.ts";
 import { toolbarState } from "../src/toolbar.ts";
 import { REDRAWN } from "../src/editor-view.ts";
@@ -510,7 +511,7 @@ Deno.test("BR-29: after a save with an empty paragraph, the heading after it get
   assertEquals(offered(w), []);
 });
 
-Deno.test("BR-18, BR-24: the style menu offers exactly what the transaction guard lets through", async () => {
+Deno.test("BR-18, BR-24, BR-32: the style menu offers exactly what the transaction guard lets through", async () => {
   const { roots } = await corpusRoots();
   let checked = 0;
   const differ: string[] = [];
@@ -527,7 +528,8 @@ Deno.test("BR-18, BR-24: the style menu offers exactly what the transaction guar
           ? w.state.tr.setNodeMarkup(pos, nodes.paragraph, { blockId: node.attrs.blockId })
           : w.state.tr.setNodeMarkup(pos, nodes.heading, { ...node.attrs, level: choice });
         const guard = headingsWithMetadataKept(w.state.doc, tr.doc) &&
-          !breaksSectionSequence(w.state.doc, tr.doc);
+          !breaksSectionSequence(w.state.doc, tr.doc) &&
+          !headingInBox(tr.doc, 0, tr.doc.childCount);
         checked++;
         if ((applyStyle(w.state, choice) !== null) !== guard) {
           differ.push(`${name} ${node.textContent.slice(0, 30)} -> ${choice}: guard ${guard}`);

@@ -463,7 +463,11 @@ export class Session {
         origins = saved;
         sequence = inBlockIds(shown, saved);
         plan = kept;
-      } else shown = undefined;
+      } else {
+        // The shown blocks no longer name the saved ones, for example after a box that was not
+        // written (BR-33): the editor shows the saved blocks anew.
+        shown = undefined;
+      }
     }
     return {
       path,

@@ -6,6 +6,7 @@
  */
 import type { Node as PMNode } from "prosemirror-model";
 import { type EditorState, TextSelection, type Transaction } from "prosemirror-state";
+import { boxAround } from "./boxes.ts";
 import { isSectionHeading } from "./editing.ts";
 import { selectionEditable } from "./editor-nodes.ts";
 import { MAX_LEVEL } from "./model/headings.ts";
@@ -115,6 +116,8 @@ function allowed(doc: PMNode, block: Block, choice: StyleChoice): boolean {
   const { node, index } = block;
   // BR-34: a paragraph or an admonition paragraph gains, changes or loses its label.
   if (isKind(choice)) return node.type.name === "paragraph" || node.type.name === "admonition";
+  // REQ-091, BR-32: Asciidoctor reads no section inside a box.
+  if (choice !== "normal" && boxAround(doc, index) !== null) return false;
   const level = node.type.name === "heading" ? node.attrs.level as number : null;
   // BR-18: a heading with metadata stays a heading (the guard keeps its text from emptying).
   if (level !== null && node.attrs.style !== "all" && choice === "normal") return false;

@@ -27,6 +27,7 @@ import {
   listSemantics,
   outdentItem,
 } from "./lists.ts";
+import { boxRules, boxSemantics, emptyBoxPlaceholder, headingInBox, leaveBox } from "./boxes.ts";
 import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
@@ -50,7 +51,12 @@ export interface EditingOptions {
 }
 
 export function editingPlugins(opts: EditingOptions): Plugin[] {
-  const enter = chainCommands(refuseOutside(opts.onHint), enterInEmptyItem, splitParagraph);
+  const enter = chainCommands(
+    refuseOutside(opts.onHint),
+    enterInEmptyItem,
+    leaveBox,
+    splitParagraph,
+  );
   const backward = chainCommands(
     deleteAtom("backward"),
     backspaceAtItemStart,
@@ -94,6 +100,8 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     uniqueKeys(opts.nextKey),
     listRules(),
     listSemantics(),
+    boxRules(),
+    boxSemantics(),
     transactionGuard(opts.onHint),
     inputOutsideParagraphs(opts.onHint),
     linkTextInput(opts.onHint),
@@ -180,7 +188,7 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
 /**
  * BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block;
  * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
- * skip a level where none did.
+ * skip a level where none did; BR-32: that puts a heading into a box.
  */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
@@ -191,7 +199,8 @@ export function transactionGuard(onHint: HintSink): Plugin {
       const span = changedSpan(before, after);
       if (
         fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after, span) &&
-        !breaksSectionSequence(before, after, span)
+        !breaksSectionSequence(before, after, span) &&
+        !headingInBox(after, span.start, span.afterEnd)
       ) {
         return true;
       }
@@ -475,6 +484,16 @@ export function uniqueKeys(firstFree: number): Plugin {
   });
 }
 
+/**
+ * REQ-053: the placeholder of top-level block `index` if it is an empty paragraph; in an empty box,
+ * the box's placeholder (UC-07 2a, BR-33).
+ */
+export function placeholderAt(doc: PMNode, index: number): string | null {
+  const node = doc.child(index);
+  if (!isParagraph(node) || node.content.size > 0) return null;
+  return emptyBoxPlaceholder(doc, index) ?? EMPTY_PLACEHOLDER;
+}
+
 /** REQ-053: an empty paragraph shows the placeholder. */
 function placeholder(): Plugin {
   return new Plugin({
@@ -482,12 +501,15 @@ function placeholder(): Plugin {
       decorations(state) {
         const marks: Decoration[] = [];
         let pos = 0;
-        state.doc.forEach((node) => {
-          if (isParagraph(node) && node.content.size === 0) {
+        state.doc.forEach((node, _pos, index) => {
+          const text = isParagraph(node) && node.content.size === 0
+            ? placeholderAt(state.doc, index)
+            : null;
+          if (text !== null) {
             marks.push(
               Decoration.node(pos, pos + node.nodeSize, {
                 class: "empty",
-                "data-placeholder": EMPTY_PLACEHOLDER,
+                "data-placeholder": text,
               }),
             );
           }
