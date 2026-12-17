@@ -1,0 +1,69 @@
+// #56: the in-browser DocumentStore of the demo behaves like the backend for the Session.
+import { assertEquals } from "@std/assert";
+import { DemoStore } from "../src/demo/demo-store.ts";
+import { SAMPLE_PROJECT } from "../src/demo/sample.ts";
+import { classify } from "../src/model/classifier.ts";
+import { sha256Revision } from "../src/model/merge.ts";
+import { Session } from "../src/session.ts";
+import { MemoryDrafts } from "./memory-drafts.ts";
+import { textEdits } from "./runs.ts";
+
+const files = { "index.adoc": "= Demo\n\nFirst.\n\nLast.\n", "guides/tips.adoc": "Tips.\n" };
+
+Deno.test("#56: the demo store lists, loads and saves its sample project", async () => {
+  const store = new DemoStore(files);
+  assertEquals(await store.connect(), { ok: true, projectName: "demo", mode: "wiki" });
+  assertEquals(await store.list(), {
+    ok: true,
+    paths: ["guides/tips.adoc", "index.adoc"],
+    truncated: false,
+  });
+  const loaded = await store.load("index.adoc");
+  assertEquals(loaded.ok && loaded.document.revision, await sha256Revision(files["index.adoc"]));
+  assertEquals((await store.load("missing.adoc")).ok, false);
+  const base = loaded.ok ? loaded.document.revision : "";
+  const saved = await store.save("index.adoc", base, "= Demo\n\nChanged.\n\nLast.\n");
+  assertEquals(saved, {
+    ok: true,
+    revision: await sha256Revision("= Demo\n\nChanged.\n\nLast.\n"),
+  });
+  assertEquals(await store.save("missing.adoc", base, "x"), { ok: false, reason: "not-found" });
+});
+
+Deno.test("#56: a save against an older revision is a conflict that carries the latest version", async () => {
+  const store = new DemoStore(files);
+  const base = await sha256Revision(files["index.adoc"]);
+  const latest = await store.changeAsColleague("index.adoc");
+  assertEquals(latest, true);
+  const loaded = await store.load("index.adoc");
+  const content = loaded.ok ? loaded.document.content : "";
+  assertEquals(content.startsWith(files["index.adoc"]), true);
+  assertEquals(await store.save("index.adoc", base, "= Demo\n\nMine.\n\nLast.\n"), {
+    ok: false,
+    reason: "conflict",
+    latest: { content, revision: await sha256Revision(content) },
+  });
+  assertEquals(await store.changeAsColleague("missing.adoc"), false);
+});
+
+Deno.test("#56, SUC-08: the Session merges a change of a colleague in the demo", async () => {
+  const store = new DemoStore(files);
+  const session = new Session(store, undefined, new MemoryDrafts(), () => {});
+  await session.start("demo", "index.adoc");
+  session.edit(textEdits([[1, "First, edited."]]));
+  await store.changeAsColleague("index.adoc");
+  const outcome = await session.save();
+  assertEquals(outcome?.ok && outcome.notice?.message, "M-14");
+  const merged = await store.load("index.adoc");
+  // The merged text is shown; the writer saves it (OQ-R1-2).
+  assertEquals(session.isDirty, true);
+  assertEquals(merged.ok && merged.document.content.includes("First, edited."), false);
+});
+
+Deno.test("#56: in the sample project only the code block and the table are read-only", () => {
+  const kinds = (text: string) => classify(text).map((b) => b.kind);
+  const index = kinds(SAMPLE_PROJECT["index.adoc"]);
+  assertEquals(index.filter((k) => k === "unsupported").length, 2);
+  assertEquals(index.filter((k) => k === "item").length, 4);
+  assertEquals(kinds(SAMPLE_PROJECT["guides/writing-tips.adoc"]).includes("unsupported"), false);
+});
