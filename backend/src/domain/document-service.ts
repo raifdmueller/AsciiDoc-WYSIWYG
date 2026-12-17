@@ -21,6 +21,7 @@ export type LoadResult =
 export type SaveError =
   | "INVALID_PATH"
   | "INVALID_REQUEST"
+  | "LENGTH_REQUIRED"
   | "NOT_FOUND"
   | "TOO_LARGE"
   | "CHANGED_ON_DISK"

@@ -36,6 +36,7 @@ export type ErrorCode =
   | "INVALID_REQUEST"
   | "NOT_FOUND"
   | "TOO_LARGE"
+  | "LENGTH_REQUIRED"
   | "UNSUPPORTED_ENCODING"
   | "CHANGED_ON_DISK"
   | "CHANGED_BY_OTHERS"

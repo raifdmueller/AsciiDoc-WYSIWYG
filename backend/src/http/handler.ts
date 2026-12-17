@@ -50,6 +50,27 @@ export interface Documents {
 /** SEC-11: JSON escaping can make the body up to six times the content (`\u0000`). */
 export const MAX_BODY_BYTES = 6 * MAX_DOCUMENT_BYTES + 64 * 1024;
 
+/** REQ-128: the declared lengths of all saves being read or waiting together. */
+export const BODY_BUDGET_BYTES = 64 * 1024 * 1024;
+/** REQ-128: a body that sends no byte for this long, or takes longer in total, is aborted. */
+export const BODY_IDLE_MS = 30_000;
+export const BODY_TOTAL_MS = 120_000;
+
+/** REQ-128: reserves declared body lengths against one budget, atomically (one event loop). */
+export class BodyBudget {
+  private used = 0;
+  constructor(private readonly limit = BODY_BUDGET_BYTES) {}
+  /** True and reserved if `bytes` fit; false and nothing reserved otherwise. */
+  reserve(bytes: number): boolean {
+    if (this.used + bytes > this.limit) return false;
+    this.used += bytes;
+    return true;
+  }
+  release(bytes: number): void {
+    this.used -= bytes;
+  }
+}
+
 export interface HandlerConfig {
   port: number;
   token: string;
@@ -57,6 +78,8 @@ export interface HandlerConfig {
   assets: AssetSource;
   documents: Documents;
   log: (line: string) => void;
+  /** REQ-128; defaults to a budget of BODY_BUDGET_BYTES and the timeouts above. */
+  body?: { budget?: BodyBudget; idleMs?: number; totalMs?: number };
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -117,6 +140,7 @@ const LOAD_STATUS: Record<LoadError, number> = {
 const SAVE_STATUS: Record<SaveError, number> = {
   INVALID_PATH: 400,
   INVALID_REQUEST: 400,
+  LENGTH_REQUIRED: 411,
   NOT_FOUND: 404,
   TOO_LARGE: 413,
   CHANGED_ON_DISK: 409,
@@ -155,22 +179,45 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   return json(200, dto);
 }
 
+/**
+ * REQ-128, SUC-11 step "Reserve": the declared length decides before a byte is read; the
+ * reservation holds until the save ends.
+ */
 async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Promise<SaveResult> {
-  const declared = Number(req.headers.get("content-length") ?? "0");
+  const header = req.headers.get("content-length");
+  if (header === null) return { ok: false, error: "LENGTH_REQUIRED" };
+  if (!/^\d{1,15}$/.test(header)) return { ok: false, error: "INVALID_REQUEST" };
+  const declared = Number(header);
   if (declared > MAX_BODY_BYTES) return { ok: false, error: "TOO_LARGE" };
   // OWASP review F-5: a full queue refuses before the body is read.
   if (cfg.documents.isBusy) return { ok: false, error: "BUSY" };
-  const text = await readLimited(req, MAX_BODY_BYTES);
-  if (text === null) return { ok: false, error: "TOO_LARGE" };
-  let body: unknown;
+  const budget = cfg.body?.budget ?? defaultBudget;
+  if (!budget.reserve(declared)) return { ok: false, error: "BUSY" };
   try {
-    body = JSON.parse(text);
-  } catch {
-    return { ok: false, error: "INVALID_REQUEST" };
+    const read = await readDeclared(
+      req,
+      declared,
+      cfg.body?.idleMs ?? BODY_IDLE_MS,
+      cfg.body?.totalMs ?? BODY_TOTAL_MS,
+    );
+    if (read.kind === "too-large") return { ok: false, error: "TOO_LARGE" };
+    if (read.kind === "timed-out") {
+      return { ok: false, error: "INVALID_REQUEST", detail: `body ${read.reason}` };
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(read.text);
+    } catch {
+      return { ok: false, error: "INVALID_REQUEST" };
+    }
+    if (!isSaveRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
+    return await cfg.documents.save(path, body.baseRevision, body.content);
+  } finally {
+    budget.release(declared);
   }
-  if (!isSaveRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
-  return await cfg.documents.save(path, body.baseRevision, body.content);
 }
+
+const defaultBudget = new BodyBudget();
 
 function isSaveRequest(body: unknown): body is { baseRevision: string; content: string } {
   if (typeof body !== "object" || body === null) return false;
@@ -178,15 +225,44 @@ function isSaveRequest(body: unknown): body is { baseRevision: string; content: 
   return typeof b.baseRevision === "string" && typeof b.content === "string";
 }
 
-/** Reads the body as UTF-8 text, or null if it exceeds `limit` bytes. */
-async function readLimited(req: Request, limit: number): Promise<string | null> {
-  if (req.body === null) return "";
+type BodyRead =
+  | { kind: "read"; text: string }
+  | { kind: "too-large" }
+  | { kind: "timed-out"; reason: "stalled" | "too slow" };
+
+/**
+ * REQ-128: reads the body as UTF-8 text, never more than `declared` bytes; gives up when no byte
+ * arrives for `idleMs` or the whole body takes longer than `totalMs`.
+ */
+async function readDeclared(
+  req: Request,
+  declared: number,
+  idleMs: number,
+  totalMs: number,
+): Promise<BodyRead> {
+  if (req.body === null) return { kind: "read", text: "" };
+  const reader = req.body.getReader();
+  const deadline = Date.now() + totalMs;
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of req.body) {
-    size += chunk.length;
-    if (size > limit) return null;
-    chunks.push(chunk);
+  try {
+    for (;;) {
+      const wait = Math.min(idleMs, deadline - Date.now());
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((
+        resolve,
+      ) => (timer = setTimeout(() => resolve("late"), wait)));
+      const next = await Promise.race([reader.read(), late]).finally(() => clearTimeout(timer));
+      if (next === "late") {
+        return { kind: "timed-out", reason: Date.now() >= deadline ? "too slow" : "stalled" };
+      }
+      if (next.done) break;
+      size += next.value.length;
+      if (size > declared) return { kind: "too-large" };
+      chunks.push(next.value);
+    }
+  } finally {
+    reader.cancel().catch(() => {});
   }
   const all = new Uint8Array(size);
   let offset = 0;
@@ -194,7 +270,7 @@ async function readLimited(req: Request, limit: number): Promise<string | null> 
     all.set(c, offset);
     offset += c.length;
   }
-  return new TextDecoder().decode(all);
+  return { kind: "read", text: new TextDecoder().decode(all) };
 }
 
 async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
