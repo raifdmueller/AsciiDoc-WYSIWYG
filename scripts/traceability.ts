@@ -27,29 +27,8 @@ const FEATURE_DIRS: Record<string, string[]> = {
 const FEATURES = Object.values(FEATURE_DIRS).flat();
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
-/** R1 scenarios wait for the stories of epic #26. */
-const PENDING: Record<string, string> = Object.fromEntries([
-  ...waitFor("#18", "auto-merge.feature", [
-    "Changes in different blocks are merged and shown before saving",
-    "The text is read-only while the editor merges",
-    "A merge starts an empty undo history",
-    "Changes to the same block are a conflict",
-    "Identical changes are taken once",
-    "An insertion next to a changed block is a conflict",
-    "Deleting a block next to a changed block is a conflict",
-    "Deleting a block away from the other change is merged",
-    "A deleted document cannot be merged",
-    "Large documents are not merged",
-    "A latest version whose revision does not match is not merged",
-    "Identical paragraphs are merged into the right place",
-    "A merge that would lose or duplicate a block fails",
-    "Merge invariant on the corpus",
-  ]),
-]);
-
-function waitFor(issue: string, feature: string, names: string[]): [string, string][] {
-  return names.map((name) => [`${feature}: ${name}`, issue]);
-}
+/** Scenarios that wait for a later story, with that story's issue. */
+const PENDING: Record<string, string> = {};
 
 const scenarios: string[] = [];
 for (const [dir, features] of Object.entries(FEATURE_DIRS)) {

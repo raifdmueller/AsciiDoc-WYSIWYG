@@ -276,7 +276,10 @@ function notify(notice: Notice | undefined) {
   el.actions.hidden = el.actions.childElementCount === 0;
 }
 
-/** SM-01 Saving: read-only text and "Saving…" (REQ-015); then "Saved" or a message (REQ-016, REQ-017). */
+/**
+ * SM-01 Saving: read-only text and "Saving…" (REQ-015); then "Saved" or a message (REQ-016,
+ * REQ-017), or the merged text (SM-02 Merging, REQ-072).
+ */
 async function saveNow() {
   if (!session.isDirty || session.isReadOnly) return;
   notify(undefined);
@@ -299,8 +302,14 @@ async function saveNow() {
       mountBlocks(view.blocks);
       scrollTo(0, scroll);
     }
-    showDirty(false);
-    el.status.textContent = "Saved";
+    if (view.notice !== undefined) {
+      // SM-02 Merging -> Dirty (or Clean): the merged text with M-14 (REQ-072).
+      notify(view.notice);
+      showDirty(session.isDirty);
+    } else {
+      showDirty(false);
+      el.status.textContent = "Saved";
+    }
     if (focused) editor?.focus();
     return;
   }

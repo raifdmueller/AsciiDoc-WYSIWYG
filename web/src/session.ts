@@ -2,11 +2,12 @@
  * Session: the browser's application core (arc42 chapter 5, ARCH-10).
  * Owns the editor states of SM-01 and decides which message and actions the writer sees.
  */
-import type { DocumentStore, LoadOutcome, SaveOutcome } from "./document-store.ts";
+import type { DocumentStore, LoadOutcome, SaveOutcome, StoredVersion } from "./document-store.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
+import { merge } from "./model/merge.ts";
 import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
 import { type Plan, SourceWriter } from "./model/serializer.ts";
@@ -34,10 +35,11 @@ export type ViewState =
 
 /**
  * The editor shows new blocks, or a notice and keeps the text. After a save, `kept`: the editor
- * keeps its blocks and its undo history, because its keys still name the blocks (BR-28).
+ * keeps its blocks and its undo history, because its keys still name the blocks (BR-28). After a
+ * merge, `notice` is M-14 (REQ-072).
  */
 export type Outcome =
-  | { ok: true; blocks: ViewBlock[]; kept?: true }
+  | { ok: true; blocks: ViewBlock[]; kept?: true; notice?: Notice }
   | { ok: false; notice: Notice };
 
 type SaveFailure = Extract<SaveOutcome, { ok: false }>["reason"];
@@ -316,17 +318,22 @@ export class Session {
     }
     this.saving = true;
     const sent = doc.written;
-    let outcome: SaveOutcome;
-    const running = this.store.save(doc.path, doc.revision, sent);
     // A switch waits for the save; it resumes only after this method has taken the outcome over.
     let settled = () => {};
     this.running = new Promise<void>((resolve) => settled = resolve);
+    let outcome: SaveOutcome;
+    let merged: Outcome | null = null;
     try {
-      outcome = await running;
+      outcome = await this.store.save(doc.path, doc.revision, sent);
+      // SM-02 Merging: still read-only and "Saving…" (REQ-074).
+      if (!outcome.ok && outcome.reason === "conflict" && outcome.latest !== undefined) {
+        merged = await this.mergeWith(doc, sent, outcome.latest);
+      }
     } finally {
       this.saving = false;
       settled();
     }
+    if (merged !== null) return merged;
     if (!outcome.ok) {
       const failure = SAVE_FAILURE[outcome.reason];
       this.phase = failure.phase;
@@ -340,6 +347,39 @@ export class Session {
     return this.current.shown === doc.shown
       ? { ok: true, blocks, kept: true }
       : { ok: true, blocks };
+  }
+
+  /**
+   * SUC-08, REQ-072: merges the sent text with the latest version, from the loaded or last saved
+   * source (a restored draft does not change the base). On success the latest version is the new
+   * base and the merged text is unsaved, with a draft and a new editor (empty undo history, BR-28).
+   * Null when the merge fails; the save then ends as a conflict (REQ-073).
+   */
+  private async mergeWith(
+    doc: OpenDocument,
+    sent: string,
+    latest: StoredVersion,
+  ): Promise<Outcome | null> {
+    const input = {
+      base: doc.source,
+      ours: sent,
+      theirs: latest.content,
+      revision: latest.revision,
+    };
+    const outcome = await merge(input, this.reader);
+    if (!outcome.ok) return null;
+    this.current = {
+      ...this.document(doc.path, latest.revision, outcome.merged),
+      source: latest.content,
+    };
+    if (this.isDirty) {
+      this.drafts.save(this.projectName, doc.path, {
+        baseRevision: latest.revision,
+        content: outcome.merged,
+      });
+    } else this.drafts.delete(this.projectName, doc.path);
+    const blocks = toViewBlocks(outcome.merged, this.current.blocks);
+    return { ok: true, blocks, notice: { message: "M-14", actions: [] } };
   }
 
   /** REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft offered. */

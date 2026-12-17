@@ -25,7 +25,7 @@ export interface StoredVersion {
 
 export type SaveOutcome =
   | { ok: true; revision: string }
-  /** `latest` only when the editor may merge (REQ-078); the Session ignores it until #18. */
+  /** `latest` only when the editor may merge (REQ-078, SUC-08). */
   | { ok: false; reason: "conflict"; latest?: StoredVersion }
   | {
     ok: false;
