@@ -101,3 +101,34 @@ Deno.test("SUC-04 in R1: a latest version that is not UTF-8 is left out", async 
   assertEquals(r.ok ? "saved" : r.error, "CHANGED_ON_DISK");
   assertEquals(latest(r), undefined);
 });
+
+Deno.test("SUC-04 in R1, Fagan C-07: a conflict stays a conflict when reading the latest version fails", async (t) => {
+  await t.step("the status check after a fast-forward throws", async () => {
+    const { wc, base, service } = await setup();
+    wc.incomingCommits = 1;
+    wc.incomingTouches = true;
+    wc.incomingFiles.set("guide.adoc", enc(THEIRS));
+    const status = wc.documentStatus.bind(wc);
+    let calls = 0;
+    wc.documentStatus = (path: string) => {
+      if (++calls > 1) return Promise.reject(new Error("index.lock"));
+      return status(path);
+    };
+    const r = await service.save("guide.adoc", base, MINE);
+    assertEquals(r.ok ? "saved" : r.error, "CHANGED_BY_OTHERS");
+    assertEquals(latest(r), undefined);
+  });
+  await t.step("reading the latest version throws", async () => {
+    const { wc, base, service } = await setup(THEIRS);
+    wc.history[0].files.set("guide.adoc", enc(THEIRS));
+    const read = wc.readDocument.bind(wc);
+    let calls = 0;
+    wc.readDocument = (path: string, max: number) => {
+      if (++calls > 1) return Promise.reject(new Error("EIO"));
+      return read(path, max);
+    };
+    const r = await service.save("guide.adoc", base, MINE);
+    assertEquals(r.ok ? "saved" : r.error, "CHANGED_ON_DISK");
+    assertEquals(latest(r), undefined);
+  });
+});

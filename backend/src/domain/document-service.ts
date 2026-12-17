@@ -137,7 +137,7 @@ export class DocumentService {
         return { ok: true, revision: await revisionOf(disk.bytes), unchanged: true };
       }
       if (await revisionOf(disk.bytes) !== base) {
-        return await this.conflict(path, "CHANGED_ON_DISK", status === "clean" && !unshared);
+        return await this.conflict(path, "CHANGED_ON_DISK", () => status === "clean" && !unshared);
       }
       if (status !== "clean" || unshared) return { ok: false, error: "WORKING_COPY_NOT_READY" };
       return await this.publish(wc, path, base, bytes);
@@ -162,7 +162,7 @@ export class DocumentService {
         return await this.conflict(
           path,
           "CHANGED_BY_OTHERS",
-          forwarded && await this.isClean(path),
+          async () => forwarded && await this.isClean(path),
         );
       }
       if (incoming.commits > 0 && !(await wc.fastForward())) {
@@ -176,7 +176,7 @@ export class DocumentService {
       }
       // Fagan F-02: fetch and fast-forward took time; check disk and branch again right before writing.
       if (await revisionOf(current.bytes) !== base) {
-        return await this.conflict(path, "CHANGED_ON_DISK", await this.isClean(path));
+        return await this.conflict(path, "CHANGED_ON_DISK", () => this.isClean(path));
       }
       if (await wc.documentStatus(path) !== "clean" || await wc.hasUnsharedCommits()) {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
@@ -191,19 +191,24 @@ export class DocumentService {
   /**
    * SUC-04 in R1, REQ-078: a conflict carries the latest version, read by `load` (BR-15, VR-01 to
    * VR-05), only if a save of a merged version could pass the working copy rules (A-09) and the
-   * editor would merge it (REQ-086).
+   * editor would merge it (REQ-086). A failure while checking or reading leaves latest out: the
+   * answer stays a conflict (Fagan C-07).
    */
   private async conflict(
     path: string,
     error: "CHANGED_ON_DISK" | "CHANGED_BY_OTHERS",
-    mergeable: boolean,
+    mergeable: () => boolean | Promise<boolean>,
   ): Promise<SaveResult> {
-    if (!mergeable) return { ok: false, error };
-    const loaded = await this.load(path);
-    if (!loaded.ok || new TextEncoder().encode(loaded.content).length > MAX_MERGE_BYTES) {
+    try {
+      if (!(await mergeable())) return { ok: false, error };
+      const loaded = await this.load(path);
+      if (!loaded.ok || new TextEncoder().encode(loaded.content).length > MAX_MERGE_BYTES) {
+        return { ok: false, error };
+      }
+      return { ok: false, error, latest: { content: loaded.content, revision: loaded.revision } };
+    } catch {
       return { ok: false, error };
     }
-    return { ok: false, error, latest: { content: loaded.content, revision: loaded.revision } };
   }
 
   private async isClean(path: string): Promise<boolean> {
