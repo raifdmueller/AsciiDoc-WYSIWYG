@@ -364,6 +364,15 @@ Deno.test("structure-text.feature: An emptied heading is not saved", async () =>
   assert(!(await w.save()).includes("== "));
 });
 
+Deno.test("BR-24, Fagan C-02: emptying a heading that a deeper heading follows is refused", async () => {
+  const w = await opened("= T\n\n== Head\n\n=== Sub\n\ntext\n");
+  const from = w.pos("Head");
+  w.select(TextSelection.create(w.state.doc, from, from + "Head".length));
+  w.press("Delete");
+  assertEquals(w.hints, ["M-05"]);
+  assertEquals(w.blocks().slice(1, 3), ["heading1:Head", "heading2:Sub"]);
+});
+
 Deno.test("structure-text.feature: A heading with closing markers stays read-only", async () => {
   const w = await opened("= Title\n\n== Closed ==\n");
   assertEquals(w.blocks(), ["title:Title", "fixedHeading1:Closed =="]);

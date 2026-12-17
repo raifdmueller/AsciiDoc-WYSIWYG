@@ -222,8 +222,9 @@ export function headingsWithMetadataKept(
   return true;
 }
 
+/** A heading Asciidoctor will see: an emptied heading is not written (BR-16), so it does not count. */
 export const isSectionHeading = (node: PMNode) =>
-  node.type.name === "heading" || node.type.name === "fixedHeading";
+  (node.type.name === "heading" && node.content.size > 0) || node.type.name === "fixedHeading";
 
 /**
  * BR-24: the headings from block `from` to `to`, and the first heading after `to`, whose level is
