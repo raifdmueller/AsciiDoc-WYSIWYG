@@ -133,7 +133,7 @@ function parentsDisagree(node: any, stack: Fence[]): string | null {
   return TOP_LEVEL.has(parent.getContext()) ? null : `inside ${parent.getContext()}`;
 }
 
-/** C-11: every box the reader splits is a compound box of that kind and title in Asciidoctor. */
+/** C-11: every box the reader splits is a compound box of that kind, title and ID in Asciidoctor. */
 // deno-lint-ignore no-explicit-any
 function boxDisagreements(doc: any, blocks: Block[]): Disagreement[] {
   // deno-lint-ignore no-explicit-any
@@ -152,6 +152,7 @@ function boxDisagreements(doc: any, blocks: Block[]): Disagreement[] {
     else if (x.getContext() !== BOX_CONTEXT[b.box]) fail(`box is ${x.getContext()}`);
     else if (b.label !== null && x.getStyle() !== b.label) fail(`style ${x.getStyle()}`);
     else if (x.hasTitle() !== (b.title !== null)) fail("title differs");
+    else if ((x.getId() ?? null) !== b.id) fail(`id ${x.getId()}`);
     else if (x.getContentModel() !== "compound") fail(`content model ${x.getContentModel()}`);
   }
   return result;

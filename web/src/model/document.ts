@@ -54,7 +54,7 @@ export type Block =
   /**
    * C-11: the opening fence of a box (its metadata lines and delimiter) or its closing fence (the
    * delimiter); a managed piece (BR-31). Both fences of a box carry the same kind, delimiter, label,
-   * title and depth (1 is a box at the top level, ADR-010).
+   * title, ID and depth (1 is a box at the top level, ADR-010).
    */
   | {
     kind: "fence";
@@ -64,6 +64,7 @@ export type Block =
     delimiter: string;
     label: AdmonitionLabel | null;
     title: string | null;
+    id: string | null;
     depth: number;
   }
   | { kind: "unsupported"; range: SourceRange }

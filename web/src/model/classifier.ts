@@ -113,9 +113,12 @@ type Item = Extract<Block, { kind: "item" }>;
  * C-11: the metadata lines above a box, if they hold only comments, a block title, an anchor and
  * one attribute line in shorthand form (style, `#id`, `.role`); null for anything else.
  */
-function boxMeta(lines: readonly string[]): { style: string | null; title: string | null } | null {
+function boxMeta(
+  lines: readonly string[],
+): { style: string | null; title: string | null; id: string | null } | null {
   let style: string | null = null;
   let title: string | null = null;
+  let id: string | null = null;
   let attributes = false;
   for (const line of lines) {
     if (P.COMMENT.test(line)) continue;
@@ -123,13 +126,18 @@ function boxMeta(lines: readonly string[]): { style: string | null; title: strin
       title = line.slice(1);
       continue;
     }
-    if (/^\[\[[A-Za-z_][\w:.-]*\]\]$/.test(line)) continue;
+    const anchor = line.match(/^\[\[([A-Za-z_][\w:.-]*)\]\]$/);
+    if (anchor !== null) {
+      id = anchor[1];
+      continue;
+    }
     const m = line.match(/^\[([A-Za-z]+)?((?:[#.][A-Za-z_][\w-]*)*)\]$/);
     if (m === null || attributes) return null;
     attributes = true;
     style = m[1] ?? null;
+    id = m[2].match(/#([A-Za-z_][\w-]*)/)?.[1] ?? id;
   }
-  return { style, title };
+  return { style, title, id };
 }
 
 /** C-11: the kind of a box with this delimiter and style, or null if it stays read-only. */
@@ -550,6 +558,7 @@ class Scan {
       delimiter,
       label,
       title: meta.title,
+      id: meta.id,
       depth,
     });
     this.blocks.push(fence("open", this.takeMeta(start), this.i));

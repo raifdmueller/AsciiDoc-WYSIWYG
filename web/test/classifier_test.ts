@@ -25,7 +25,7 @@ function describe(b: Block): string {
     case "fence":
       return `${b.side}-${b.box}${b.depth}${b.label ? ":" + b.label : ""}${
         b.title !== null ? ":" + b.title : ""
-      }`;
+      }${b.id !== null ? "#" + b.id : ""}`;
     default:
       return b.kind;
   }
@@ -523,12 +523,22 @@ Deno.test("C-11: a box splits into fences and the blocks inside", () => {
     "close-example1@8-8",
   ]);
   assertEquals(summary("[[id]]\n[.role]\n// c\n****\nA.\n****"), [
-    "open-sidebar1@1-4",
+    "open-sidebar1#id@1-4",
     "text:A.@5-5",
-    "close-sidebar1@6-6",
+    "close-sidebar1#id@6-6",
   ]);
   // An empty box is two fences.
   assertEquals(summary("====\n===="), ["open-example1@1-1", "close-example1@2-2"]);
+});
+
+Deno.test("C-11, BR-33: a box knows its ID from an anchor line or its attribute line", () => {
+  assertEquals(
+    summary("[[warn]]\n[WARNING]\n====\nX.\n====")[0],
+    "open-admonition1:WARNING#warn@1-3",
+  );
+  assertEquals(summary("[sidebar#side.role]\n****\nX.\n****")[0], "open-sidebar1#side@1-2");
+  assertEquals(summary("A.\n\n[#ex]\n====\nX.\n====")[3], "close-example1#ex@6-6");
+  assertEquals(summary("[.role]\n====\nX.\n====")[0], "open-example1@1-2");
 });
 
 Deno.test("C-11, D-R2-8: boxes nest two levels; a third level is read-only", () => {
