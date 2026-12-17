@@ -108,9 +108,13 @@ The sections above describe the blocks R0 built; R1 extends them. The R1 specifi
 |While typing, reads back the changed regions between their unchanged neighbours, before them also over hidden blocks, and compares block shapes and unit keys with the edited model; a mismatch refuses the edit (REQ-075, REQ-082). Before a save it reads back the whole document. Built in #28, made region-local in #20, written as one region per structural edit in #29.
 |`web/src/model/self-check.ts`
 
-|Region Writer (built in #29, extended in #32 and #33)
-|Builds the final sequence and writes back changed regions between anchors (ADR-007, SUC-07).
-|`web/src/model/serializer.ts` (`RegionWriter`, `ListRegionWriter`)
+|Region Writer (built in #29, extended in #32 and #33, split in #49)
+|Builds the final sequence and writes back changed regions between anchors (ADR-007, SUC-07). The `SourceWriter` plans anchors and regions; `RegionWriter` (BR-16) and `ListRegionWriter` (BR-25) write a region and see the `SourceWriter` only through the `WriterBase` interface; `unit-writers.ts` writes single blocks.
+|`web/src/model/serializer.ts`, `region-writer.ts`, `list-region-writer.ts`, `unit-writers.ts`, `writer-base.ts`, `written-lines.ts`
+
+|Block-kind registry (built in #49)
+|One entry per block kind (ADR-010, QS-14). In the model, `sequence-kinds.ts` says for each sequence kind which field holds its key and what it becomes when keys turn into block ids (BR-25: a saved separator becomes a hidden block); the Session and the writers use it and name no kind, which a test checks. In the Editor View, `editor-nodes.ts` lists the text nodes and the sequence item each becomes. R2 kinds register their reader class, writer, self-check rule, schema node and toolbar state when their story brings them (#68 to #77).
+|`web/src/model/sequence-kinds.ts`, `web/src/editor-nodes.ts`
 
 |Merge (built in #18)
 |Merges the writer's version with the latest version block by block (ADR-009, SUC-08): Myers line differences, the touch rule of BR-26 and a post-check that reads the result again (`web/src/model/merge.ts`). The Session runs it on a conflict that carries `latest` (SM-02 Merging).
@@ -122,7 +126,7 @@ The sections above describe the blocks R0 built; R1 extends them. The R1 specifi
 
 |Lists (built in #33)
 |The classifier reads a simple list as one item block per item and every other list as one read-only block (C-10). The list region writer keeps the marker of an item whose kind, level and symbol stay, writes `*` or `.` repeated per level otherwise, and keeps the list's spacing (BR-25). The editor side is `lists.ts` in the Editor View.
-|`web/src/model/classifier.ts`, `web/src/model/serializer.ts`, `web/src/lists.ts`
+|`web/src/model/classifier.ts`, `web/src/model/list-region-writer.ts`, `web/src/lists.ts`
 
 |Toolbar, Commands, Folder Tree
 |Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06). The tree (built in #34) is a model without the DOM (`doc-tree.ts`: folders first, filter, draft marks, the WAI-ARIA tree keys, names as `Map` keys) and a dialog that draws it with text nodes only (`tree-dialog.ts`, REQ-068, REQ-087). The Session switches documents by SM-02 (`switchTo`): it waits for a running save, stores the draft at once or stays with M-20 (BR-30), and replaces the document only once the chosen one has loaded.

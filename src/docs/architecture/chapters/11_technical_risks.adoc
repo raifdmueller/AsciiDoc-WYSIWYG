@@ -264,5 +264,5 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-07
 |Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
-|Split the region writers into modules and give block kinds a registry before R2 (#49).
+|Repaid in #49: the region writers have their own modules; a block-kind registry in the model and in the Editor View; a test keeps the Session free of kind names.
 |===
