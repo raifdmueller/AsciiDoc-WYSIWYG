@@ -1,7 +1,7 @@
 // UC-07 steps 3 to 5, edit-box.feature (#70): Insert, the box menu and Remove box behind the
 // Session, with the editor's own ProseMirror state and plugins (service level, no DOM).
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import { toolbarState } from "../src/toolbar.ts";
+import { insertOffers, toolbarState } from "../src/toolbar.ts";
 import { openedInEditor } from "./editor-harness.ts";
 
 const DOC = "Intro.\n\n[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n====\n\n" +
@@ -184,8 +184,9 @@ Deno.test("BR-28: every new fence gets a key of its own", async () => {
 Deno.test("REQ-094 to REQ-096: Insert and the box menu are enabled where they apply", async () => {
   const w = await openedInEditor(DOC);
   const enabled = () => {
+    // REQ-115: Insert may offer code where it offers no box.
     const t = toolbarState(w.state, false);
-    return [t.insert.enabled, t.box.enabled];
+    return [insertOffers(w.state).includes("box"), t.box.enabled];
   };
   w.at("Intro.");
   assertEquals(enabled(), [true, false]);
