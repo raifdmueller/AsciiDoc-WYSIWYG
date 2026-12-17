@@ -64,6 +64,10 @@ const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
   "too-large": { notice: { message: "M-12", actions: [] }, phase: "editing" },
   rejected: { notice: { message: "M-03", actions: ["keep-copy"] }, phase: "blocked" },
   "not-found": { notice: { message: "M-02", actions: ["keep-copy"] }, phase: "blocked" },
+  // The Session sends no new files before #77, which shows M-27, M-28, M-25 and M-31 for these.
+  "name-taken": { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  "invalid-file": { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  lfs: { notice: { message: "M-09", actions: [] }, phase: "editing" },
 };
 
 /** SM-01 states beyond Clean and Dirty; all but "editing" keep the text read-only. */

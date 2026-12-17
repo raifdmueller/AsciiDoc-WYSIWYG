@@ -92,3 +92,28 @@ Deno.test("demo: the feature tour shows every kind of block, and Asciidoctor agr
   asciidoctor.convert(tour, { safe: "safe" });
   assertEquals(logger.getMessages().map((m) => m.getText()), []);
 });
+
+Deno.test("SUC-11: the demo store refuses duplicate and non-image new files", async () => {
+  const store = new DemoStore({ "a.adoc": "A.\n" });
+  const base = await sha256Revision("A.\n");
+  const png = new Uint8Array([1]);
+  assertEquals(
+    await store.save("a.adoc", base, "B.\n", [
+      { path: "img/x.png", bytes: png },
+      { path: "img/X.png", bytes: png },
+    ]),
+    { ok: false, reason: "invalid-file", file: "duplicate" },
+  );
+  assertEquals(await store.save("a.adoc", base, "B.\n", [{ path: "img/x.exe", bytes: png }]), {
+    ok: false,
+    reason: "invalid-file",
+    path: "img/x.exe",
+    file: "name",
+  });
+  assertEquals(await store.checkNewFile("img/x.exe"), "invalid");
+  assertEquals((await store.load("a.adoc")).ok && (await store.listImages()), {
+    ok: true,
+    paths: [],
+    truncated: false,
+  });
+});

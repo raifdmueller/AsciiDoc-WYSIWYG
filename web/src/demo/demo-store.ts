@@ -6,8 +6,13 @@
 import type {
   Connection,
   DocumentStore,
+  ImageListOutcome,
+  ImageOutcome,
+  ImageType,
   ListOutcome,
   LoadOutcome,
+  NewFile,
+  NewFileCheck,
   SaveOutcome,
 } from "../document-store.ts";
 import { sha256Revision } from "../model/merge.ts";
@@ -15,11 +20,27 @@ import { sha256Revision } from "../model/merge.ts";
 /** A paragraph a colleague appends, to show the merge on save (SUC-08). */
 export const COLLEAGUE_PARAGRAPH = "A colleague added this paragraph while you were editing.";
 
+/** The demo's own pictures get their type from the extension; the backend reads the bytes (VR-19). */
+const TYPES: Readonly<Record<string, ImageType>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+};
+
 export class DemoStore implements DocumentStore {
   private readonly files: Map<string, string>;
+  private readonly images = new Map<string, Uint8Array>();
 
-  constructor(files: Readonly<Record<string, string>>, private readonly projectName = "demo") {
+  constructor(
+    files: Readonly<Record<string, string>>,
+    private readonly projectName = "demo",
+    images: Readonly<Record<string, Uint8Array>> = {},
+  ) {
     this.files = new Map(Object.entries(files));
+    for (const [path, bytes] of Object.entries(images)) this.images.set(path, bytes.slice());
   }
 
   connect(): Promise<Connection> {
@@ -32,19 +53,61 @@ export class DemoStore implements DocumentStore {
     return { ok: true, document: { path, content, revision: await sha256Revision(content) } };
   }
 
-  async save(path: string, baseRevision: string, content: string): Promise<SaveOutcome> {
+  async save(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files: readonly NewFile[] = [],
+  ): Promise<SaveOutcome> {
     const current = this.files.get(path);
     if (current === undefined) return { ok: false, reason: "not-found" };
     const revision = await sha256Revision(current);
     if (revision !== baseRevision) {
       return { ok: false, reason: "conflict", latest: { content: current, revision } };
     }
+    // SUC-11: all or nothing; a taken name refuses the whole save (BR-38).
+    for (const file of files) {
+      if (this.taken(file.path)) return { ok: false, reason: "name-taken", path: file.path };
+      if (typeOf(file.path) === null) {
+        return { ok: false, reason: "invalid-file", path: file.path, file: "name" };
+      }
+    }
+    if (new Set(files.map((f) => key(f.path))).size < files.length) {
+      return { ok: false, reason: "invalid-file", file: "duplicate" };
+    }
+    for (const file of files) this.images.set(file.path, file.bytes.slice());
     this.files.set(path, content);
     return { ok: true, revision: await sha256Revision(content) };
   }
 
   list(): Promise<ListOutcome> {
     return Promise.resolve({ ok: true, paths: [...this.files.keys()].sort(), truncated: false });
+  }
+
+  listImages(): Promise<ImageListOutcome> {
+    return Promise.resolve({ ok: true, paths: [...this.images.keys()].sort(), truncated: false });
+  }
+
+  readImage(path: string): Promise<ImageOutcome> {
+    const bytes = this.images.get(path);
+    const type = typeOf(path);
+    if (bytes === undefined) return Promise.resolve({ ok: false, reason: "not-found" });
+    if (type === null) return Promise.resolve({ ok: false, reason: "unsupported" });
+    return Promise.resolve({ ok: true, bytes: bytes.slice(), type });
+  }
+
+  checkNewFile(path: string): Promise<NewFileCheck> {
+    if (typeOf(path) === null) return Promise.resolve("invalid");
+    return Promise.resolve(this.taken(path) ? "taken" : "free");
+  }
+
+  /** A file or folder with the same comparison key exists (VR-24, simplified for the demo). */
+  private taken(path: string): boolean {
+    const wanted = key(path);
+    for (const existing of [...this.files.keys(), ...this.images.keys()]) {
+      if (key(existing) === wanted || key(existing).startsWith(`${wanted}/`)) return true;
+    }
+    return false;
   }
 
   /** Appends a paragraph as someone else would; false if the document does not exist. */
@@ -55,4 +118,13 @@ export class DemoStore implements DocumentStore {
     this.files.set(path, `${current}${end}\n${COLLEAGUE_PARAGRAPH}\n`);
     return Promise.resolve(true);
   }
+}
+
+function typeOf(path: string): ImageType | null {
+  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return Object.hasOwn(TYPES, extension) ? TYPES[extension] : null;
+}
+
+function key(path: string): string {
+  return path.normalize("NFC").toLowerCase();
 }

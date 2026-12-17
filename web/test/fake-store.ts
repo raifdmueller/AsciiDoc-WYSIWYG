@@ -2,8 +2,12 @@
 import type {
   Connection,
   DocumentStore,
+  ImageListOutcome,
+  ImageOutcome,
   ListOutcome,
   LoadOutcome,
+  NewFile,
+  NewFileCheck,
   SaveOutcome,
 } from "../src/document-store.ts";
 
@@ -12,7 +16,9 @@ export class FakeStore implements DocumentStore {
   files = new Map<string, string>();
   failures = new Map<string, Extract<LoadOutcome, { ok: false }>["reason"]>();
   loads: string[] = [];
-  saves: { path: string; baseRevision: string; content: string }[] = [];
+  /** Each save; `files` only when it carried new files. */
+  saves: { path: string; baseRevision: string; content: string; files?: readonly NewFile[] }[] = [];
+  images = new Map<string, Uint8Array>();
   saveOutcome: SaveOutcome = { ok: true, revision: "sha256:" + "1".repeat(64) };
   /** Resolves when the test lets the running save finish. */
   saveGate: Promise<void> = Promise.resolve();
@@ -37,10 +43,37 @@ export class FakeStore implements DocumentStore {
     return Promise.resolve({ ok: true, paths: [...this.files.keys()].sort(), truncated: false });
   }
 
-  async save(path: string, baseRevision: string, content: string): Promise<SaveOutcome> {
-    this.saves.push({ path, baseRevision, content });
+  async save(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files: readonly NewFile[] = [],
+  ): Promise<SaveOutcome> {
+    this.saves.push(
+      files.length > 0 ? { path, baseRevision, content, files } : { path, baseRevision, content },
+    );
     await this.saveGate;
-    if (this.saveOutcome.ok) this.files.set(path, content);
+    if (this.saveOutcome.ok) {
+      this.files.set(path, content);
+      for (const file of files) this.images.set(file.path, file.bytes);
+    }
     return this.saveOutcome;
+  }
+
+  listImages(): Promise<ImageListOutcome> {
+    return Promise.resolve({ ok: true, paths: [...this.images.keys()].sort(), truncated: false });
+  }
+
+  readImage(path: string): Promise<ImageOutcome> {
+    const bytes = this.images.get(path);
+    return Promise.resolve(
+      bytes === undefined
+        ? { ok: false, reason: "not-found" }
+        : { ok: true, bytes, type: "image/png" },
+    );
+  }
+
+  checkNewFile(path: string): Promise<NewFileCheck> {
+    return Promise.resolve(this.images.has(path) || this.files.has(path) ? "taken" : "free");
   }
 }
