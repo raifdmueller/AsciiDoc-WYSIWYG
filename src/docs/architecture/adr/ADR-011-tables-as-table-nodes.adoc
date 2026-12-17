@@ -57,3 +57,9 @@ A.
 * Bad: column changes touch every row; that is the smallest change AsciiDoc allows.
 * Bad: edits by two people in different rows of one table conflict until rows become merge units.
 * Bad: the lexer mirrors Asciidoctor.js 3.0.4; the 3,000-table comparison runs again for every new Asciidoctor release, and the weekly Ruby cross-check (R-02) includes tables.
+
+== Implementation notes (#72)
+
+* The schema keeps `colspan`, `rowspan` and `colwidth`, because prosemirror-tables needs them. They stay 1 and null: the reader refuses spans, and the editor never sets them.
+* A cell holds inline content, not paragraphs. prosemirror-tables starts a cell selection with Shift+arrow only from a paragraph in a cell, so `tables.ts` takes that first step itself (REQ-131).
+* The guard and the self-check work per table, not per row. The guard compares rows and cells by their attributes, which costs no text; the self-check reads the changed table whole and takes the inline reading of unchanged cells from a cache. The REQ-125 benchmark measures the result. One incremental decoration plugin is not built; R-34 and R-38 track the cost.

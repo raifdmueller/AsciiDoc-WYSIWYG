@@ -211,13 +211,13 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Table size against keystroke latency: every cell keystroke checks and decorates the whole table (R2 review A-05).
 |medium
 |medium
-|Editable tables limited to 500 cells (D-R2-14); per-row guard and self-check; one incremental decoration plugin; a CI benchmark (REQ-125).
+|Editable tables limited to 500 cells (D-R2-14); a CI benchmark (REQ-125). Built in #72: the guard compares the table cell by cell without reading text; the self-check reads the changed table whole, but takes the inline reading of unchanged cells from a cache; separate borders keep the browser's repaint small. Measured in #72 on a slow machine: a cell keystroke cost about 6 ms more than a paragraph keystroke in the same page. Per-row checks and one incremental decoration plugin are not built (ADR-011, implementation notes).
 
 |R-35
 |prosemirror-tables bypasses the transaction guard or creates merged cells on paste (R2 review A-13).
 |medium
 |medium
-|One wrapper module, exact pin, schema without span attributes, paste filter (REQ-131), tests for paste and undo (ADR-011).
+|One wrapper module (`tables.ts`, a test checks it), exact pin, span attributes fixed at 1 and refused by the reader, merging, splitting and resizing off, paste as plain text only (REQ-131), and a guard that refuses any change of a table's rows, cells or locked cells. Tests paste HTML with `colspan`, paste over selected cells and undo (ADR-011, #72).
 
 |R-36
 |The browser ports and the save request freeze too early for R3, R4 and R6 (R2 review A-04, A-07, A-08).
@@ -230,6 +230,12 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |medium
 |high
 |Pictures stored without filters after an attribute check; a comparison key per segment; exclusive creation on adopt; a test table of at least 40 names on Linux, Windows and macOS (VR-24).
+
+|R-38
+|The QS-16 benchmarks sit close to their 50 ms median limit in Chromium and Firefox on CI runners: one commit measured 33 and 49 ms in Chromium and 43 and 51 ms in Firefox in two runs (#72). Every keystroke still walks the whole document several times (editor sequence, box and list structure, plan, written source). A slower runner fails CI without a change in the code, and each new construct adds cost.
+|high
+|medium
+|A failing benchmark is rerun once before it counts; a profile per construct finds the cost (done for tables in #72). The Web Worker spike (#53) and incremental structure checks are the fix; until then a new construct must not make the paragraph benchmark slower.
 |===
 
 == Technical debt
