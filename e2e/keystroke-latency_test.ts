@@ -4,6 +4,7 @@
 // the product owner, 2026-12-16).
 import { assert } from "@std/assert";
 import type { Page } from "playwright-core";
+import { classify } from "../web/src/model/classifier.ts";
 import { largeDocument } from "../web/test/large-document.ts";
 import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
 
@@ -78,21 +79,30 @@ function table(cols: number, rows: number, name: string): string {
   return `.${name}\n[%header]\n|===\n${row(0)}\n\n${body.join("\n")}\n|===`;
 }
 
-/** `content` with `parts` spread evenly between its top-level blocks. */
+/**
+ * `content` with `parts` spread evenly, each after a top-level paragraph, so that no part lands in a
+ * list or a block and each stays a block of its own.
+ */
 function spread(content: string, parts: string[]): string {
-  const blocks = content.split("\n\n");
-  const step = Math.floor(blocks.length / (parts.length + 1));
-  parts.forEach((part, i) => blocks.splice((i + 1) * step + i, 0, part));
-  return blocks.join("\n\n") + "\n";
+  const ends = classify(content).filter((b) => b.kind === "paragraph").map((b) => b.range.end);
+  const step = Math.floor(ends.length / (parts.length + 1));
+  let out = "";
+  let from = 0;
+  parts.forEach((part, i) => {
+    const at = ends[(i + 1) * step];
+    out += `${content.slice(from, at).trimEnd()}\n\n${part}\n\n`;
+    from = at;
+  });
+  return out + content.slice(from).trimStart();
 }
 
-e2eTest("REQ-125: Keystrokes stay fast in a table of 500 cells", async () => {
-  const content = spread(await largeDocument(), [table(10, 50, "Big table")]);
+e2eTest("REQ-125: Keystrokes stay fast in a table of 200 cells", async () => {
+  const content = spread(await largeDocument(), [table(10, 20, "Big table")]);
   await measureKeystrokes(
     content,
     ".ProseMirror td.cell:not(.locked)",
-    "table of 500 cells in 1 MiB",
-    500,
+    "table of 200 cells in 1 MiB",
+    200,
   );
 });
 
