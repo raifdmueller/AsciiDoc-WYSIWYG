@@ -6,34 +6,44 @@
  * BR-19); any other region is aligned as one token stream with break tokens (BR-16). Empty
  * paragraphs are not written (BR-09, BR-18); line endings, BOM and final newline follow BR-13.
  */
-import { needsLineGuard } from "./block-syntax.ts";
-import { writeUnit } from "./canonical-writer.ts";
 import type {
   Block,
   FinalSequence,
   ListItem,
-  ListKind,
   RegionItem,
   SequenceItem,
   TextItem,
 } from "./document.ts";
-import { guardLine, withoutGuard } from "./escapes.ts";
-import { type Inline, type Run, toUnits, type Unit, unitKey } from "./inline.ts";
+import { type Run } from "./inline.ts";
 import { editableHeadings, type HeadingInfo, marker } from "./headings.ts";
 import { KeptIds } from "./kept-ids.ts";
-import { type LinePlan, mapWords } from "./line-mapping.ts";
-import { setextLevel } from "./patterns.ts";
+import { ListRegionWriter } from "./list-region-writer.ts";
+import { RegionWriter } from "./region-writer.ts";
+import {
+  hasUnits,
+  removeParagraph,
+  rewriteParagraph,
+  sameUnits,
+  writeTitle,
+} from "./unit-writers.ts";
+import {
+  type EditableHeading,
+  type EditableItem,
+  type EditableParagraph,
+  type HeadingItem,
+  hintOf,
+  type Plan,
+  SEPARATOR,
+  type TextBlock,
+  type WriterBase,
+} from "./writer-base.ts";
+import { join, type Line, toLines } from "./written-lines.ts";
+import { withoutGuard } from "./escapes.ts";
 
-interface Line {
-  text: string;
-  eol: string;
-}
+export type { HeadingItem, Plan } from "./writer-base.ts";
+export { hasUnits, sameUnits } from "./unit-writers.ts";
 
 const BOM = "\ufeff";
-/** A run of blank lines between blocks; unit keys never start with U+0001. */
-const BREAK = "\u0001";
-/** Review F-21: larger regions are rewritten block by block instead of aligned as a whole. */
-const MAX_REGION_WORDS = 20_000;
 
 /** The edited source, or null if an edited unit cannot be written so that it reads back (REQ-075). */
 export function writeBack(
@@ -45,37 +55,12 @@ export function writeBack(
 }
 
 type ParagraphItem = Extract<SequenceItem, { paragraph: number | null }>;
-export type HeadingItem = Extract<SequenceItem, { heading: number | null }>;
-type EditableParagraph = Extract<Block, { kind: "paragraph" }> & { content: Inline };
-type EditableHeading = Extract<Block, { kind: "heading" }> & { content: Inline };
-type EditableItem = Extract<Block, { kind: "item" }>;
-/** A paragraph, a heading or a list item of the base that the writer may rewrite. */
-type TextBlock = EditableParagraph | EditableHeading | EditableItem;
-/** BR-25: the list separator line. */
-const SEPARATOR = "//-";
-
-/**
- * SUC-07: the anchors of a final sequence (base block ids, in source order) and the items of the
- * regions between them: region k lies before anchor k; the last region follows the last anchor. An
- * editable heading or list item that stays at its place is an anchor even if the writer changed it;
- * `headings` and `items` hold what the editor shows for each such anchor, `keep` the heading anchors
- * that get an anchor line because their ID would change otherwise (BR-29). `markers` holds the
- * marker every list item of the sequence is written with (BR-25).
- */
-export interface Plan {
-  anchors: number[];
-  regions: RegionItem[][];
-  headings: Map<number, HeadingItem>;
-  items: Map<number, ListItem>;
-  markers: Map<ListItem, string>;
-  keep: ReadonlySet<number>;
-}
 
 /**
  * Writes final sequences into one base source (REQ-082): the base is split into lines once, and
  * each paragraph's rewrite is kept until its runs change.
  */
-export class SourceWriter {
+export class SourceWriter implements WriterBase {
   private readonly bom: string;
   private readonly lines: readonly Line[];
   private readonly finalNewline: boolean;
@@ -521,458 +506,4 @@ export class SourceWriter {
     this.unchanged.set(id, { runs, same });
     return same;
   }
-}
-
-function hintOf(item: TextItem): number | null {
-  return "paragraph" in item ? item.paragraph : "heading" in item ? item.heading : item.item;
-}
-
-/** Whether `runs` hold a unit: `toUnits(runs).length > 0`, without building the units (REQ-082). */
-export function hasUnits(runs: readonly Run[]): boolean {
-  return runs.some((r) => "atom" in r || /\S/.test(r.text));
-}
-
-/** Same units, so the same source (whitespace between units is not content). */
-export function sameUnits(a: readonly Run[], b: readonly Run[]): boolean {
-  const x = toUnits(a).map(unitKey);
-  const y = toUnits(b).map(unitKey);
-  return x.length === y.length && x.every((k, i) => k === y[i]);
-}
-
-/** A base line of a region, with the blank lines before it folded in as a break token. */
-interface TokenLine {
-  blanks: Line[];
-  line: Line | null;
-  units: Unit[];
-  tokens: string[];
-}
-
-/**
- * BR-16: one region with structural changes. Old and new paragraphs become one token stream: units,
- * and a break token for each run of blank lines, attached to the line after it (a run before the
- * next anchor sits on an end line of its own). R0's aligner maps the streams; lines are cut at
- * break tokens.
- */
-class RegionWriter {
-  private readonly rebuilt = new Set<number>();
-  private readonly out: Line[] = [];
-
-  constructor(
-    private readonly w: SourceWriter,
-    private readonly from: number,
-    private readonly to: number,
-    private readonly old: number[],
-    private readonly items: TextItem[],
-    private readonly blockBefore: boolean,
-    private readonly blockAfter: boolean,
-    /** Headings come or go: each block is written on its own, without the aligner. */
-    private readonly blockwise = false,
-  ) {}
-
-  write(): Line[] | null {
-    const tokenLines = this.tokenLines();
-    const hasText = tokenLines.some((t) => t.line !== null);
-    const lead = hasText ? tokenLines[0].blanks.length > 0 : this.blockBefore;
-    const end = hasText ? tokenLines[tokenLines.length - 1].line === null : this.blockAfter;
-    const paragraphs = this.items.map((it) => toUnits(it.runs)).filter((u) => u.length > 0);
-    if (paragraphs.length === 0) return this.separator(tokenLines);
-    // BR-17: blocks that touch may be one structure for Asciidoctor (a list item with an attached
-    // block); a paragraph between them could change both, so it is refused.
-    if (tokenLines.length === 0 && this.blockBefore && this.blockAfter) return null;
-    const words = paragraphs.reduce((n, p) => n + p.length, 0) +
-      tokenLines.reduce((n, t) => n + t.tokens.length, 0);
-    if (this.blockwise || !hasText && tokenLines.length === 0 || words > MAX_REGION_WORDS) {
-      return this.fresh(tokenLines, lead, end);
-    }
-    const stream: string[] = lead ? [BREAK] : [];
-    const typed = new Map<string, Run[]>();
-    paragraphs.forEach((units, i) => {
-      if (i > 0) stream.push(BREAK);
-      for (const u of units) {
-        const key = unitKey(u);
-        typed.set(key, u);
-        stream.push(key);
-      }
-    });
-    if (end) stream.push(BREAK);
-    const plans = mapWords(tokenLines.map((t) => t.tokens), stream);
-    for (let i = 0; i < tokenLines.length; i++) {
-      if (!this.renderLine(tokenLines[i], plans[i], typed)) return null;
-    }
-    this.guardTitles();
-    return this.out;
-  }
-
-  private tokenLines(): TokenLine[] {
-    const unitsByLine = new Map<number, Unit[]>();
-    for (const id of this.old) {
-      const block = this.w.baseBlock(id);
-      for (const u of block.content.units) {
-        const l = block.range.startLine + u.line;
-        if (!unitsByLine.has(l)) unitsByLine.set(l, []);
-        unitsByLine.get(l)!.push(u);
-      }
-    }
-    const result: TokenLine[] = [];
-    let blanks: Line[] = [];
-    for (let l = this.from; l <= this.to; l++) {
-      const line = this.w.baseLine(l)!;
-      if (line.text.trim() === "") {
-        blanks.push(line);
-        continue;
-      }
-      const units = unitsByLine.get(l) ?? [];
-      const tokens = [...(blanks.length > 0 ? [BREAK] : []), ...units.map((u) => unitKey(u.runs))];
-      result.push({ blanks, line, units, tokens });
-      blanks = [];
-    }
-    if (blanks.length > 0) result.push({ blanks, line: null, units: [], tokens: [BREAK] });
-    return result;
-  }
-
-  private renderLine(t: TokenLine, plan: LinePlan, typed: Map<string, Run[]>): boolean {
-    if (plan === "unchanged") {
-      this.out.push(...t.blanks);
-      if (t.line !== null) this.out.push(t.line);
-      return true;
-    }
-    const eol = t.line?.eol ?? t.blanks[0]?.eol ?? this.w.lineEnd;
-    const offset = t.tokens[0] === BREAK ? 1 : 0;
-    let words: string[] = [];
-    const flush = () => {
-      if (words.length === 0) return;
-      const text = words.join(" ");
-      this.rebuilt.add(this.out.length);
-      this.out.push({ text: needsLineGuard(text) ? guardLine(text) : text, eol });
-      words = [];
-    };
-    for (const piece of plan) {
-      if ("kept" in piece) {
-        if (t.tokens[piece.kept] === BREAK) {
-          flush();
-          this.out.push(...t.blanks);
-        } else words.push(keptSource(t.units[piece.kept - offset]));
-      } else if (piece.typed === BREAK) {
-        flush();
-        this.out.push({ text: "", eol });
-      } else {
-        const written = writeUnit(typed.get(piece.typed)!);
-        if (written === null) return false;
-        words.push(written);
-      }
-    }
-    flush();
-    return true;
-  }
-
-  /**
-   * BR-16: a region without paragraphs. Between two blocks one run of blank lines stays, the one
-   * after the last deleted block; at the start or the end of the document nothing stays.
-   */
-  private separator(tokenLines: TokenLine[]): Line[] {
-    if (!this.blockBefore || !this.blockAfter) return [];
-    const last = tokenLines[tokenLines.length - 1];
-    if (last?.line === null) return last.blanks;
-    return tokenLines.find((t) => t.blanks.length > 0)?.blanks ??
-      [{ text: "", eol: this.w.lineEnd }];
-  }
-
-  /** No old lines to align with, or too many words: each paragraph is written on its own. */
-  private fresh(tokenLines: TokenLine[], lead: boolean, end: boolean): Line[] | null {
-    const blankRun = (t: TokenLine | undefined) =>
-      t !== undefined && t.blanks.length > 0 ? t.blanks : [{ text: "", eol: this.w.lineEnd }];
-    const paragraphs: Line[][] = [];
-    for (const item of this.items) {
-      if (toUnits(item.runs).length === 0) continue;
-      const kept = "paragraph" in item && item.paragraph !== null &&
-        this.old.includes(item.paragraph) && this.w.isEditable(item.paragraph);
-      const lines = "heading" in item
-        ? writeHeading(item.level, item.runs, this.w.lineEnd)
-        : kept
-        ? this.w.rewrite(item.paragraph!, item.runs)
-        : writeFresh(item.runs, this.w.lineEnd);
-      if (lines === null) return null;
-      if (lines.length > 0) paragraphs.push(lines);
-    }
-    if (lead) this.out.push(...blankRun(tokenLines[0]));
-    paragraphs.forEach((lines, i) => {
-      if (i > 0) this.out.push({ text: "", eol: this.w.lineEnd });
-      for (const l of lines) {
-        this.rebuilt.add(this.out.length);
-        this.out.push(l);
-      }
-    });
-    if (end) this.out.push(...blankRun(tokenLines[tokenLines.length - 1]));
-    this.guardTitles();
-    return this.out;
-  }
-
-  /** C-07b: a rebuilt first line of a paragraph must not become a two-line title (SPEC-12). */
-  private guardTitles(): void {
-    const out = this.out;
-    for (let i = 0; i < out.length; i++) {
-      if (out[i].text.trim() === "" || (i > 0 && out[i - 1].text.trim() !== "")) continue;
-      if (!this.rebuilt.has(i) && !this.rebuilt.has(i + 1)) continue;
-      const below = i + 1 < out.length ? out[i + 1].text : this.w.baseLine(this.to + 1)?.text;
-      const first = out[i].text.trimEnd();
-      if (setextLevel(first, below?.trimEnd()) !== null) {
-        out[i] = { text: guardLine(first), eol: out[i].eol };
-      }
-    }
-  }
-}
-
-/** A block of a list region, or an anchor next to it: its list kind if it is an item. */
-interface Piece {
-  list: ListKind | null;
-  hint: number | null;
-  lines: Line[];
-}
-
-/**
- * BR-25, REQ-064, REQ-066: a region with list items or separators, or one between touching blocks
- * of which one is an item. Each block is written on its own: a kept item or paragraph with the word
- * aligner, anything else canonically. Two items of one list stand apart by a blank line only if the
- * list is spaced; any other two blocks by one blank line, the region's own where it has one.
- */
-class ListRegionWriter {
-  private readonly base: Line[];
-  private readonly eol: string;
-
-  constructor(
-    private readonly w: SourceWriter,
-    private readonly plan: Plan,
-    from: number,
-    to: number,
-    private readonly before: number,
-    private readonly after: number,
-    private readonly old: number[],
-    private readonly items: RegionItem[],
-  ) {
-    this.base = w.baseLines(from, to);
-    this.eol = w.lineEnd;
-  }
-
-  write(): Line[] | null {
-    const pieces: Piece[] = [];
-    for (const it of this.items) {
-      const piece = this.piece(it);
-      if (piece === null) return null;
-      if (piece !== undefined) pieces.push(piece);
-    }
-    const atStart = this.before === -1;
-    const atEnd = this.after === this.w.blockCount;
-    const first = this.leadingBlanks();
-    const last = this.trailingBlanks();
-    const anchor = (id: number): Piece => ({
-      list: this.plan.items.get(id)?.list ?? null,
-      hint: id,
-      lines: [],
-    });
-    if (pieces.length === 0) {
-      return atStart || atEnd ? [] : this.gap(anchor(this.before), anchor(this.after), last);
-    }
-    // BR-17: two blocks that touch may be one structure for Asciidoctor, unless one is an item.
-    if (this.base.length === 0 && !atStart && !atEnd) {
-      if (!this.plan.items.has(this.before) && !this.plan.items.has(this.after)) return null;
-    }
-    const out: Line[] = [];
-    if (atStart) out.push(...first);
-    else out.push(...this.gap(anchor(this.before), pieces[0], first));
-    pieces.forEach((p, i) => {
-      if (i > 0) out.push(...this.gap(pieces[i - 1], p, []));
-      out.push(...p.lines);
-    });
-    if (atEnd) out.push(...(this.base.length > first.length ? last : []));
-    else out.push(...this.gap(pieces[pieces.length - 1], anchor(this.after), last));
-    return out;
-  }
-
-  /** The written block of an item; undefined for an empty one (BR-18), null if it cannot be written. */
-  private piece(it: RegionItem): Piece | null | undefined {
-    if ("separator" in it) {
-      return { list: null, hint: null, lines: [{ text: SEPARATOR, eol: this.eol }] };
-    }
-    if (!hasUnits(it.runs)) return undefined;
-    const hint = hintOf(it);
-    const kept = hint !== null && this.old.includes(hint);
-    let lines: Line[] | null;
-    if ("item" in it) {
-      const marker = this.plan.markers.get(it)!;
-      lines = kept && this.w.isItem(hint)
-        ? this.w.itemLines(hint, it.runs, marker)
-        : writeItem(marker, it.runs, this.eol);
-      return lines === null ? null : { list: it.list, hint, lines };
-    }
-    lines = "heading" in it
-      ? writeHeading(it.level, it.runs, this.eol)
-      : kept && this.w.isEditable(hint)
-      ? this.w.rewrite(hint, it.runs)
-      : writeFresh(it.runs, this.eol);
-    return lines === null ? null : { list: null, hint, lines };
-  }
-
-  private gap(a: Piece, b: Piece, blanks: Line[]): Line[] {
-    if (a.list !== null && a.list === b.list) {
-      // A list without a known spacing is compact, unless it joins two lists of the base: then the
-      // blank line between them stays (REQ-066).
-      const joined = a.hint !== null && b.hint !== null && this.w.isItem(a.hint) &&
-        this.w.isItem(b.hint) && this.base.some((l) => l.text.trim() === "");
-      const spaced = this.w.spacing(a.hint) ?? this.w.spacing(b.hint) ?? joined;
-      return spaced ? [{ text: "", eol: this.eol }] : [];
-    }
-    return blanks.length > 0 ? blanks : [{ text: "", eol: this.eol }];
-  }
-
-  private leadingBlanks(): Line[] {
-    let n = 0;
-    while (n < this.base.length && this.base[n].text.trim() === "") n++;
-    return this.base.slice(0, n);
-  }
-
-  private trailingBlanks(): Line[] {
-    let n = this.base.length;
-    while (n > 0 && this.base[n - 1].text.trim() === "") n--;
-    return this.base.slice(n);
-  }
-}
-
-/** A new list item (BR-25): its marker and its units, written canonically, on one line. */
-function writeItem(marker: string, runs: readonly Run[], eol: string): Line[] | null {
-  const parts: string[] = [];
-  for (const unit of toUnits(runs)) {
-    const written = writeUnit(unit);
-    if (written === null) return null;
-    parts.push(written);
-  }
-  return [{ text: marker + parts.join(" "), eol }];
-}
-
-/** A new paragraph: all its units written canonically on one line. */
-function writeFresh(runs: readonly Run[], eol: string): Line[] | null {
-  const parts: string[] = [];
-  for (const unit of toUnits(runs)) {
-    const written = writeUnit(unit);
-    if (written === null) return null;
-    parts.push(written);
-  }
-  const text = parts.join(" ");
-  return [{ text: needsLineGuard(text) ? guardLine(text) : text, eol }];
-}
-
-/** A new heading (REQ-055): its marker and its units, written canonically, on one line. */
-function writeHeading(level: number, runs: readonly Run[], eol: string): Line[] | null {
-  const parts: string[] = [];
-  for (const unit of toUnits(runs)) {
-    const written = writeUnit(unit);
-    if (written === null) return null;
-    parts.push(written);
-  }
-  const own = marker(level);
-  const text = parts.join(" ");
-  return text.endsWith(" " + own) ? null : [{ text: `${own} ${text}`, eol }];
-}
-
-/**
- * The changed text of a heading: unchanged units keep their bytes (BR-19), new ones are written
- * canonically; null if a unit cannot be written.
- */
-function writeTitle(content: Inline, text: string, runs: readonly Run[]): string | null {
-  const newUnits = toUnits(runs);
-  const typed = new Map(newUnits.map((u) => [unitKey(u), u]));
-  const [plan] = mapWords([content.units.map((u) => unitKey(u.runs))], newUnits.map(unitKey));
-  if (plan === "unchanged") return text;
-  const parts: string[] = [];
-  for (const p of plan) {
-    const part = "kept" in p ? content.units[p.kept].raw : writeUnit(typed.get(p.typed)!);
-    if (part === null) return null;
-    parts.push(part);
-  }
-  return parts.join(" ");
-}
-
-function join(lines: readonly Line[]): string {
-  return lines.map((l) => l.text + l.eol).join("");
-}
-
-function toLines(body: string): Line[] {
-  const parts = body.split("\n");
-  const lines = parts.map((part, i) => {
-    if (i === parts.length - 1) return { text: part, eol: "" };
-    return part.endsWith("\r")
-      ? { text: part.slice(0, -1), eol: "\r\n" }
-      : { text: part, eol: "\n" };
-  });
-  if (lines.length > 0 && lines[lines.length - 1].text === "") lines.pop();
-  return lines;
-}
-
-/** BR-05, BR-19 and VR-11 for one paragraph; an empty result means every unit was deleted. */
-function rewriteParagraph(
-  old: readonly Line[],
-  content: Inline,
-  runs: readonly Run[],
-  after: string | undefined,
-): Line[] | null {
-  const oldUnits: Unit[][] = old.map(() => []);
-  for (const u of content.units) oldUnits[u.line].push(u);
-  const newUnits = toUnits(runs);
-  const typed = new Map(newUnits.map((u) => [unitKey(u), u]));
-  const plans = mapWords(
-    oldUnits.map((line) => line.map((u) => unitKey(u.runs))),
-    newUnits.map(unitKey),
-  );
-  const result: Line[] = [];
-  for (let i = 0; i < plans.length; i++) {
-    const line = rebuild(old[i], oldUnits[i], plans[i], typed);
-    if (line === undefined) return null;
-    if (line !== null) result.push(line);
-  }
-  if (result.length > 0) guardTitleLine(result, after);
-  return result;
-}
-
-/** The rebuilt line; null if it is removed; undefined if a unit cannot be written. */
-function rebuild(
-  old: Line,
-  units: Unit[],
-  plan: LinePlan,
-  typed: Map<string, Run[]>,
-): Line | null | undefined {
-  if (plan === "unchanged") return old;
-  if (plan.length === 0) return null;
-  const parts: string[] = [];
-  for (const p of plan) {
-    const part = "kept" in p ? keptSource(units[p.kept]) : writeUnit(typed.get(p.typed)!);
-    if (part === null) return undefined;
-    parts.push(part);
-  }
-  const text = parts.join(" ");
-  return { text: needsLineGuard(text) ? guardLine(text) : text, eol: old.eol };
-}
-
-/** A kept unit keeps its bytes; the line guard of VR-11 rule 3 goes, as it may move. */
-function keptSource(unit: Unit): string {
-  return unit.start === 0 ? withoutGuard(unit.raw) : unit.raw;
-}
-
-/** C-07b: the first line must not become a two-line title with the line below it (SPEC-12). */
-function guardTitleLine(lines: Line[], after: string | undefined): void {
-  const below = lines.length > 1 ? lines[1].text : after;
-  const first = lines[0].text.trimEnd();
-  if (setextLevel(first, below?.trimEnd()) !== null) {
-    lines[0] = { text: guardLine(first), eol: lines[0].eol };
-  }
-}
-
-/**
- * BR-09 (SPEC-11): the blank line after; for the last block of the document the blank line
- * before; else none. `lines` is one region; `atEnd` says that no block follows it.
- */
-function removeParagraph(lines: Line[], start: number, end: number, atEnd: boolean): void {
-  const isBlank = (i: number) => i >= 0 && i < lines.length && lines[i].text.trim() === "";
-  if (isBlank(end + 1)) lines.splice(start, end - start + 2);
-  else if (atEnd && end + 1 >= lines.length && isBlank(start - 1)) {
-    lines.splice(start - 1, end - start + 2);
-  } else lines.splice(start, end - start + 1);
 }
