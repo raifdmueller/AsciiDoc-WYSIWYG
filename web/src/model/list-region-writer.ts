@@ -31,6 +31,10 @@ export class ListRegionWriter {
     private readonly after: number,
     private readonly old: number[],
     private readonly items: RegionItem[],
+    /** BR-33: the region starts at the document's start or a box's opening fence. */
+    private readonly atStart: boolean,
+    /** BR-33: the region ends at the document's end or a box's closing fence. */
+    private readonly atEnd: boolean,
   ) {
     this.base = w.baseLines(from, to);
     this.eol = w.lineEnd;
@@ -43,8 +47,7 @@ export class ListRegionWriter {
       if (piece === null) return null;
       if (piece !== undefined) pieces.push(piece);
     }
-    const atStart = this.before === -1;
-    const atEnd = this.after === this.w.blockCount;
+    const { atStart, atEnd } = this;
     const first = this.leadingBlanks();
     const last = this.trailingBlanks();
     const anchor = (id: number): Piece => ({
@@ -80,12 +83,14 @@ export class ListRegionWriter {
     const hint = keyOf(it);
     const kept = hint !== null && this.old.includes(hint);
     let lines: Line[] | null;
-    // BR-34: a kept block keeps its text bytes, also when it gains or loses a label.
-    const text = kept && (this.w.isEditable(hint) || this.w.isAdmonition(hint));
+    // BR-19, BR-34: a kept text block keeps its text bytes and its lines, also when it gains or
+    // loses a marker or a label.
+    const text = kept &&
+      (this.w.isEditable(hint) || this.w.isAdmonition(hint) || this.w.isItem(hint));
     if ("item" in it) {
       const marker = this.plan.markers.get(it)!;
-      lines = kept && this.w.isItem(hint)
-        ? this.w.markedLines(hint, it.runs, marker)
+      lines = text
+        ? this.w.markedLines(hint!, it.runs, marker)
         : writeItem(marker, it.runs, this.eol);
       return lines === null ? null : { list: it.list, hint, lines };
     }

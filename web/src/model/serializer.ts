@@ -344,14 +344,18 @@ export class SourceWriter implements WriterBase {
     // BR-18: a heading with metadata keeps its place; its metadata would lose its block.
     if (old.some((id) => (this.headings.get(id)?.metadata.length ?? 0) > 0)) return null;
     const touching = from > to;
+    // BR-33: inside a box, its fences stand where the document starts and ends: no blank line
+    // next to a fence, and the first and last block may touch it.
+    const start = before === -1 || this.isFence(before, "open");
+    const atEnd = after === this.blocks.length || this.isFence(after, "close");
     if (
       old.some((id) => this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id)) ||
       items.some((it) => "item" in it || "separator" in it || "admonition" in it) ||
       touching && (plan.items.has(before) || plan.items.has(after))
     ) {
-      return new ListRegionWriter(this, plan, from, to, before, after, old, items).write();
+      return new ListRegionWriter(this, plan, from, to, before, after, old, items, start, atEnd)
+        .write();
     }
-    const atEnd = after === this.blocks.length;
     const paragraphs = items.every((it, i) =>
       "paragraph" in it && it.paragraph === old[i] && this.isEditable(old[i])
     );
@@ -360,7 +364,7 @@ export class SourceWriter implements WriterBase {
     }
     const texts = items as TextItem[];
     const blockwise = texts.some((it) => "heading" in it) || old.some((id) => this.isHeading(id));
-    return new RegionWriter(this, from, to, old, texts, before !== -1, !atEnd, blockwise).write();
+    return new RegionWriter(this, from, to, old, texts, !start, !atEnd, blockwise).write();
   }
 
   /**
@@ -528,6 +532,12 @@ export class SourceWriter implements WriterBase {
   /** A list item of the base (C-10). */
   isItem(id: number): boolean {
     return this.blocks[id]?.kind === "item";
+  }
+
+  /** C-11: an opening or closing fence of a box. */
+  isFence(id: number, side: "open" | "close"): boolean {
+    const b = this.blocks[id];
+    return b?.kind === "fence" && b.side === side;
   }
 
   /** An admonition paragraph of the base (C-15). */
