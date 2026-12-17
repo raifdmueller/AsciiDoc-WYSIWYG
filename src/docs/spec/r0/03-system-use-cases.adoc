@@ -419,7 +419,7 @@ P-SETEXT         ^(={2,}|-{2,}|~{2,}|\^{2,}|\+{2,})$
 P-LIST           ^\s*(\*+|-|\.+|\d+\.|[a-zA-Z]\.|[IVXivx]+\))\s
 P-DLIST          (::|:::|::::|;;)(\s|$)
 P-ADMONITION     ^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s
-P-MACRO          ^[a-z][a-z0-9_-]*::\S*\[.*\]$
+P-MACRO          ^[a-z][a-z0-9_-]*::[^\s[]*\[.*\]$
 P-BREAK          ^('{3,}|<{3,}|-{3}|\*{3})$
 P-CONT           ^\+$
 P-HARDBREAK      \s\+$
@@ -427,6 +427,7 @@ P-INLINE         [*_`#^~+{}\[\]<>\\&@|]|\$\$|\(\(|\)\)|\b(https?|ftp|irc|mailto|
 ----
 
 `\p{L}`, `\p{N}` and `\p{M}` are the Unicode classes letter, number and mark. `P-ATTR` and `P-META` follow Asciidoctor's own rules for attribute entries and block titles, so a name such as `:foo bar:` or a title such as `..x` is recognised too (Fagan review F-03, 2026-12-16).
+`P-MACRO` stops its target at the first `[`; it matches the same lines as `::\S*\[` but in linear time (R1 epic review S-01, 2026-12-17).
 
 === Processing: display text of a paragraph
 

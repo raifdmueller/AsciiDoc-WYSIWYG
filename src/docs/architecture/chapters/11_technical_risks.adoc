@@ -158,6 +158,18 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |medium
 |Large documents rarely meet a conflict with `latest`. Reusing held blocks, region reads or a Web Worker would shorten it (#39).
+
+|R-26
+|A hostile document stalls the tab. *Materialised* in the R1 epic review: two regular expressions took quadratic time on long lines (`P.MACRO`, the explicit-ID scan), and a merge of about 125,000 lines overflowed the stack.
+|medium
+|medium
+|Both regular expressions bounded, the merge copies in loops; `hostile-text_test.ts` opens hostile documents within a time budget, `merge_test.ts` merges 70,000 paragraphs. New patterns get a case there. A Web Worker would keep the tab responsive (#53).
+
+|R-27
+|The deny-list of unsafe Git settings misses a key that runs a program. *Materialised* in the R1 epic review: `gpg.ssh.defaultKeyCommand` and `trailer.*.command` passed the check.
+|medium
+|high
+|Both keys added with tests (REQ-047). Before R3 adds Git commands, Git runs with an allow-list of configuration (#44).
 |===
 
 == Technical debt
@@ -185,4 +197,12 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |TD-05
 |The self-check (REQ-075) re-read the whole document on every edit, not only the changed region (REQ-082). The corpus suggested about 55 ms per 1 MiB on top of each keystroke (R-16).
 |Repaid in #20: region read-back while typing, whole document before a save; QS-16 measured in CI.
+
+|TD-06
+|`shared/api.ts` is written by hand after the OpenAPI contract; nothing detects drift (ATAM A-08).
+|A contract test compares the DTOs with the YAML (#50).
+
+|TD-07
+|Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
+|Split the region writers into modules and give block kinds a registry before R2 (#49).
 |===
