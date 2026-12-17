@@ -237,7 +237,7 @@ Each decision below can be reversed; the requirement that carries it names it.
 |BR-41
 
 |D-R2-14
-|A table is editable up to 500 cells and 64 columns; larger tables stay read-only. The limit rises only when the CI benchmark of REQ-125 meets the latency targets for larger tables (ATAM review A-05).
+|A table is editable up to 200 cells and 64 columns; larger tables stay read-only. The limit rises only when the CI benchmark of REQ-125 meets the latency targets for larger tables (ATAM review A-05). It started at 500; in #72 a cell keystroke in a 500-cell table missed QS-16 on a CI runner (54 ms median) and cost 9 ms more than a paragraph keystroke, in a 200-cell table 7 ms, in a 24-cell table nothing. All 125 simple corpus tables stay within 200 cells.
 |BR-35, REQ-125
 
 |D-R2-15

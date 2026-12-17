@@ -211,7 +211,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Table size against keystroke latency: every cell keystroke checks and decorates the whole table (R2 review A-05).
 |medium
 |medium
-|Editable tables limited to 500 cells (D-R2-14); a CI benchmark (REQ-125). Built in #72: the guard compares the table cell by cell without reading text; the self-check reads the changed table whole, but takes the inline reading of unchanged cells from a cache; separate borders keep the browser's repaint small. Measured in #72 on a slow machine: a cell keystroke cost about 6 ms more than a paragraph keystroke in the same page. Per-row checks and one incremental decoration plugin are not built (ADR-011, implementation notes).
+|Editable tables limited to 200 cells (D-R2-14, lowered from 500 in #72 by measurement); a CI benchmark (REQ-125). Built in #72: the guard compares the table cell by cell without reading text; the self-check reads the changed table whole, but takes the inline reading of unchanged cells from a cache; separate borders keep the browser's repaint small. Measured in #72 in the same page: a cell keystroke cost 9 ms more than a paragraph keystroke in a 500-cell table, 7 ms in a 200-cell table and nothing in a 24-cell table; most of it is the browser's layout, layering and paint of the table, not script. Separate borders and no scroll container around the table reduce it. Per-row checks and one incremental decoration plugin are not built (ADR-011, implementation notes).
 
 |R-35
 |prosemirror-tables bypasses the transaction guard or creates merged cells on paste (R2 review A-13).

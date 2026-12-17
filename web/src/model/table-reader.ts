@@ -8,9 +8,9 @@ import { P } from "./patterns.ts";
 import type { SourceLines } from "./source-lines.ts";
 import { type CellSpec, lexTable, parseColspecs, rstrip, type TableLine } from "./table-lexer.ts";
 
-/** BR-35, D-R2-14: the largest simple table. */
+/** BR-35, D-R2-14: the largest simple table; REQ-125 measured it in #72. */
 export const MAX_TABLE_BYTES = 1024 * 1024;
-export const MAX_TABLE_CELLS = 500;
+export const MAX_TABLE_CELLS = 200;
 export const MAX_TABLE_COLUMNS = 64;
 /** BR-35: the longest cell text, in UTF-8 bytes. */
 export const MAX_CELL_BYTES = 64 * 1024;

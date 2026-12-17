@@ -205,7 +205,7 @@ Feature: Edit a table
       | with a cell in AsciiDoc style    |
       | with a comment line              |
       | with the footer option           |
-      | with 501 cells                   |
+      | with 201 cells                   |
       | with rows of different lengths   |
 
   @BR-35 @C-12
@@ -253,7 +253,7 @@ Feature: Edit a table
 
   @REQ-100 @BR-35
   Scenario: A table at its limit does not grow
-    Given the document "big.adoc" contains a table of 10 columns and 50 rows
+    Given the document "big.adoc" contains a table of 10 columns and 20 rows
     When the writer opens "big.adoc"
     And the writer places the cursor in the last cell
     And the writer presses Tab

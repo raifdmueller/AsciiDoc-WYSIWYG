@@ -208,7 +208,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-125
-|The editor shall meet REQ-082 also while the cursor is in a cell of a table of 500 cells, in a box nested two levels deep, and in a code block of 1,000 lines, each inside a 1 MiB document, and in a 1 MiB document with 50 tables. A benchmark in CI asserts it in Chromium and Firefox and reports WebKit (R-21). The table limit of BR-35 rises only with a measured result.
+|The editor shall meet REQ-082 also while the cursor is in a cell of a table of 200 cells (BR-35), in a box nested two levels deep, and in a code block of 1,000 lines, each inside a 1 MiB document, and in a 1 MiB document with 50 tables. A benchmark in CI asserts it in Chromium and Firefox and reports WebKit (R-21). The table limit of BR-35 rises only with a measured result.
 |QS-16; BR-35
 
 |REQ-126

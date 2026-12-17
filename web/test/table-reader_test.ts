@@ -124,7 +124,7 @@ Deno.test("edit-table.feature: Tables outside the simple subset stay read-only",
     "with an attribute reference": '[cols="{n}"]\n|===\n|a |b\n|===\n',
     "with a cols entry VR-20 refuses": '[cols="1,x"]\n|===\n|a |b\n|===\n',
     "with no columns": '[cols="0"]\n|===\n|a |b\n|===\n',
-    "with 501 cells": grid(1, 501),
+    "with 201 cells": grid(1, 201),
     "with 65 columns": grid(65, 1),
     "with rows of different lengths": "|===\n|a |b\n|c\n|===\n",
     "with a row that starts inside a line": '[cols="2"]\n|===\n|a |b |c\n|d\n|===\n',
@@ -147,8 +147,9 @@ Deno.test("edit-table.feature: Tables outside the simple subset stay read-only",
 
 Deno.test("BR-35: a table at the limits is still simple; a 1 MiB source is not", () => {
   assertEquals(tables(grid(64, 1)).length, 1);
-  assertEquals(tables(grid(1, 500)).length, 1);
-  assertEquals(tables(grid(10, 50)).length, 1);
+  assertEquals(tables(grid(1, 200)).length, 1);
+  assertEquals(tables(grid(10, 20)).length, 1);
+  assertEquals(tables(grid(10, 21)).length, 0);
   const big = "y".repeat(40 * 1024);
   const huge = `[cols="1"]\n|===\n${
     Array.from({ length: 26 }, () => `|${big}`).join("\n")
