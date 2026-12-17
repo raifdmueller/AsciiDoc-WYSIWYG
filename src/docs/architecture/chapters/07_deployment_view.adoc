@@ -61,4 +61,11 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 * Runtime prerequisite: `git` on the path (checked at start, exit code 2). The backend resolves it to an absolute path once and never searches the project directory.
 * CI builds every binary from `deno.lock` and publishes SHA-256 checksums (T-014). Code signing for macOS and Windows is open (chapter 11, R-09).
 
+== A demo runs in the browser alone
+
+The workflow `.github/workflows/demo.yml` publishes a static build of the editor on GitHub Pages after every push to `main` (#56).
+The demo has no backend: `web/src/demo/main.ts` starts the same editor page with a DocumentStore that keeps a sample project in the browser tab (DocumentStore port, chapter 5).
+A save changes only that copy; a reload starts from the sample again. Drafts use local storage of the Pages origin.
+The demo therefore shows editing, saving, drafts and the merge on save, but never Git.
+
 The deployment diagram is hand-written: the Bausteinsicht model has no deployment view yet.
