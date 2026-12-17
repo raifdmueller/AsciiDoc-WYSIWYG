@@ -78,3 +78,19 @@ export async function select(page: Page, from: [string, number], to?: [string, n
   }, [from, to] as const);
   await page.waitForTimeout(50);
 }
+
+/** Real clipboard: copy plain text from a scratch text area, paste into the selection. */
+export async function paste(page: Page, text: string, at: [string, number], to?: [string, number]) {
+  await page.evaluate((text) => {
+    const source = document.createElement("textarea");
+    source.id = "clipboard-source";
+    source.value = text;
+    document.body.append(source);
+    source.select();
+  }, text);
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.evaluate(() => document.getElementById("clipboard-source")!.remove());
+  await select(page, at, to);
+  await page.keyboard.press("ControlOrMeta+v");
+  await page.waitForTimeout(100);
+}

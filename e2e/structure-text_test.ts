@@ -4,7 +4,7 @@ import Asciidoctor from "@asciidoctor/core";
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, paste, select, withEditorPage } from "./editor-page.ts";
 
 const INDEX =
   "= Title\n\nFirst paragraph\ngoes on here.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
@@ -38,22 +38,6 @@ const saved = (f: Fixture) => f.git(f.remote, "show", "main:index.adoc") + "\n";
 async function save(page: Page) {
   await page.keyboard.press("ControlOrMeta+s");
   await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
-}
-
-/** Real clipboard: copy plain text from a scratch text area, paste into the selection. */
-async function paste(page: Page, text: string, at: [string, number], to?: [string, number]) {
-  await page.evaluate((text) => {
-    const source = document.createElement("textarea");
-    source.id = "clipboard-source";
-    source.value = text;
-    document.body.append(source);
-    source.select();
-  }, text);
-  await page.keyboard.press("ControlOrMeta+c");
-  await page.evaluate(() => document.getElementById("clipboard-source")!.remove());
-  await select(page, at, to);
-  await page.keyboard.press("ControlOrMeta+v");
-  await page.waitForTimeout(100);
 }
 
 e2eTest(
