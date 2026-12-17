@@ -64,3 +64,9 @@ A.
 * A cell holds inline content, not paragraphs. prosemirror-tables starts a cell selection with Shift+arrow only from a paragraph in a cell, so `tables.ts` takes that first step itself (REQ-131).
 * The guard and the self-check work per table, not per row. The guard compares rows and cells by their attributes, which costs no text; the self-check reads the changed table whole and takes the inline reading of unchanged cells from a cache. The REQ-125 benchmark measures the result. One incremental decoration plugin is not built; R-34 and R-38 track the cost.
 * The limit of 500 cells missed REQ-125 on a CI runner (54 ms median). A cell keystroke cost 9 ms more than a paragraph keystroke at 500 cells, 7 ms at 200 and nothing at 24, mostly in the browser's layout, layering and paint of the table. The limit is 200 cells now (D-R2-14); all 125 simple corpus tables stay within it.
+
+== Implementation notes (#73)
+
+* `rowId` and `colId` are editor keys, like block keys (ADR-007). A row or column of the base starts with its index as key; a new one gets a fresh key above every index (BR-35), from a plugin that runs after each table command. The Session keeps, per table, the base row and column of each key and maps them with the block keys. After a save, the rows and columns of each table are the saved ones in their order. So a saved new row is a kept row at the next save, and a column that undo restores after the save is a new column (BR-28).
+* The table commands (`table-commands.ts`) work on the editor's table nodes only; they need no prosemirror-tables command. The guard lets a table change its shape only with `STRUCTURE_COMMAND` or by undo and redo, as it does for fences and code blocks.
+* A new column copies its left neighbour's alignment and style, and so does its `cols` entry (D-R2-12). A new or deleted cell goes on its neighbour's line, unless that neighbour stands alone on its lines; so a long first cell on its own line keeps its shape.
