@@ -541,6 +541,18 @@ Deno.test("C-11, BR-33: a box knows its ID from an anchor line or its attribute 
   assertEquals(summary("[.role]\n====\nX.\n====")[0], "open-example1@1-2");
 });
 
+Deno.test("C-11: a role or an ID may also stand as a named attribute", () => {
+  assertEquals(summary('[role="arc42help"]\n****\nHelp.\n****')[0], "open-sidebar1@1-2");
+  assertEquals(summary("[NOTE,role=hint]\n====\nX.\n====")[0], "open-admonition1:NOTE@1-2");
+  assertEquals(summary("[sidebar,id=s, role='a b']\n****\nX.\n****")[0], "open-sidebar1#s@1-2");
+  // Any other named attribute, or a positional one after the style, keeps the box read-only.
+  for (const meta of ['[NOTE,caption="Hint"]', "[role=x,NOTE]", "[example,foo]", '[role="a,b"]']) {
+    assertEquals(summary(`${meta}\n====\nX.\n====`).map((s) => s.split("@")[0]), [
+      "unsupported",
+    ]);
+  }
+});
+
 Deno.test("C-11, D-R2-8: boxes nest two levels; a third level is read-only", () => {
   assertEquals(summary("=====\n****\nDeep.\n****\n====="), [
     "open-example1@1-1",

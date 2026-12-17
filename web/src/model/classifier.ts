@@ -131,13 +131,37 @@ function boxMeta(
       id = anchor[1];
       continue;
     }
-    const m = line.match(/^\[([A-Za-z]+)?((?:[#.][A-Za-z_][\w-]*)*)\]$/);
-    if (m === null || attributes) return null;
+    const list = attributeList(line);
+    if (list === null || attributes) return null;
     attributes = true;
-    style = m[1] ?? null;
-    id = m[2].match(/#([A-Za-z_][\w-]*)/)?.[1] ?? id;
+    style = list.style;
+    id = list.id ?? id;
   }
   return { style, title, id };
+}
+
+/**
+ * C-11: an attribute line that holds only a style with ID and role shorthands, then `role` and `id`
+ * as named attributes; null for anything else, which Asciidoctor may read in other ways.
+ */
+function attributeList(line: string): { style: string | null; id: string | null } | null {
+  const m = line.match(/^\[(.*)\]$/);
+  if (m === null) return null;
+  let style: string | null = null;
+  let id: string | null = null;
+  const entries = m[1] === "" ? [] : m[1].split(",").map((e) => e.trim());
+  for (const [i, entry] of entries.entries()) {
+    const named = entry.match(/^(role|id)=(?:"([\w -]*)"|'([\w -]*)'|([\w-]+))$/);
+    if (named !== null) {
+      if (named[1] === "id") id = named[2] ?? named[3] ?? named[4];
+      continue;
+    }
+    const shorthand = entry.match(/^([A-Za-z]+)?((?:[#.][A-Za-z_][\w-]*)*)$/);
+    if (shorthand === null || i > 0) return null;
+    style = shorthand[1] ?? null;
+    id = shorthand[2].match(/#([A-Za-z_][\w-]*)/)?.[1] ?? null;
+  }
+  return { style, id };
 }
 
 /** C-11: the kind of a box with this delimiter and style, or null if it stays read-only. */
