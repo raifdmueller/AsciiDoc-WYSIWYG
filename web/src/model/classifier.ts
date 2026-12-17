@@ -562,14 +562,7 @@ class Scan {
     const meta = boxMeta(this.n.slice(start, this.i));
     const box = meta === null ? null : boxKind(delimiter, meta.style);
     if (meta === null || box === null || this.boxDepth + 1 > MAX_BOX_DEPTH) return false;
-    // Touching the block before (a list item's `+` and its metadata), after an empty term, or in a
-    // part intro: Asciidoctor may nest it in that block.
-    const before = start > this.start ? this.n[start - 1] : this.touching ? "touching" : "";
-    if ((before !== "" && !P.COMMENT.test(before)) || this.followsEmptyTerm(start)) return false;
-    if (this.inPartIntro) return false;
-    // Directives work on lines, across the box's border.
-    const inner = this.n.slice(this.i + 1, close);
-    if (inner.some((l) => P.PREPROC.test(l) || P.ENDIF.test(l) || P.INCLUDE.test(l))) return false;
+    if (!this.standsAlone(start) || this.holdsDirective(close)) return false;
     const range = this.lines.range(start, Math.min(close, this.limit - 1));
     if (utf8Length(this.lines.source.slice(range.start, range.end)) > MAX_BOX_BYTES) return false;
     const depth = this.boxDepth + 1;
@@ -595,6 +588,24 @@ class Scan {
     this.i = close + 1;
     this.inList = false;
     return true;
+  }
+
+  /**
+   * A delimited block whose metadata start at line `start` stands on its own. Touching the block
+   * before (a list item's `+` and its metadata), after an empty term, or in a part intro,
+   * Asciidoctor may nest it in that block.
+   */
+  private standsAlone(start: number): boolean {
+    const before = start > this.start ? this.n[start - 1] : this.touching ? "touching" : "";
+    if ((before !== "" && !P.COMMENT.test(before)) || this.followsEmptyTerm(start)) return false;
+    return !this.inPartIntro;
+  }
+
+  /** Directives work on lines, across a delimited block's border: one between the delimiters. */
+  private holdsDirective(close: number): boolean {
+    return this.n.slice(this.i + 1, close).some((l) =>
+      P.PREPROC.test(l) || P.ENDIF.test(l) || P.INCLUDE.test(l)
+    );
   }
 
   private takeMeta(start: number): number {
