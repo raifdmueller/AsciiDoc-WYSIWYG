@@ -9,6 +9,7 @@ import { applyLink, removeLink, startLink } from "./link.ts";
 import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
+import { type BoxChoice, boxMenu, changeBoxKind, insertBox, removeBox } from "./box-commands.ts";
 import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
@@ -88,6 +89,49 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     if (tr !== null) editor.dispatch(tr);
     else drawToolbar(editor.state);
     editor.focus();
+  });
+
+  /** REQ-094: Insert puts the blocks at the cursor into a new box; the menu then shows "Insert". */
+  const insertSelect = controls.get("insert") as HTMLSelectElement;
+  insertSelect.addEventListener("change", () => {
+    const choice = insertSelect.value as BoxChoice;
+    insertSelect.value = "";
+    if (editor === null) return;
+    insertBox(choice)(editor.state, editor.dispatch);
+    editor.focus();
+  });
+
+  /**
+   * REQ-095, REQ-096: the box menu changes the kind of the box at the cursor or removes it; a box
+   * with a title or an ID asks first (M-35).
+   */
+  const boxSelect = controls.get("box") as HTMLSelectElement;
+  const confirmBox = {
+    dialog: document.getElementById("confirm-dialog") as HTMLDialogElement,
+    text: document.getElementById("confirm-text")!,
+  };
+  boxSelect.addEventListener("change", () => {
+    if (editor === null) return;
+    const view = editor;
+    const value = boxSelect.value;
+    drawBoxMenu(view.state);
+    if (value !== "remove") {
+      changeBoxKind(value as BoxChoice)(view.state, view.dispatch);
+      return view.focus();
+    }
+    if (boxMenu(view.state)?.named !== true) {
+      removeBox(view.state, view.dispatch);
+      return view.focus();
+    }
+    confirmBox.text.textContent = MESSAGES["M-35"];
+    confirmBox.dialog.returnValue = "";
+    confirmBox.dialog.addEventListener("close", () => {
+      if (confirmBox.dialog.returnValue === "ok" && editor === view) {
+        removeBox(view.state, view.dispatch);
+      }
+      view.focus();
+    }, { once: true });
+    confirmBox.dialog.showModal();
   });
 
   /** Fixed labels of the notice actions (BR-06). */
@@ -361,6 +405,13 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       }
     }
     drawStyleMenu(state);
+    drawBoxMenu(state);
+  }
+
+  /** REQ-095: the box menu shows the kind of the box at the cursor. */
+  function drawBoxMenu(state: EditorState) {
+    const value = boxMenu(state)?.current ?? "";
+    if (boxSelect.value !== value) boxSelect.value = value;
   }
 
   /** REQ-055, REQ-056: the current style, and which styles are shown and enabled. */

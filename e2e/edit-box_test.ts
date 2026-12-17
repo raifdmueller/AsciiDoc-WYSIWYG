@@ -200,3 +200,116 @@ e2eTest(
       assert(saved(f).includes("[WARNING]\n.Careful\n====\n====\n"), saved(f));
     }),
 );
+
+// UC-07 steps 3 to 5: Insert, the box menu and Remove box (#70).
+const insertSelect = '[data-control="insert"]';
+const boxSelect = '[data-control="box"]';
+
+e2eTest(
+  `edit-box.feature: Insert a note around a paragraph (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Intro.", 2]);
+      await page.selectOption(insertSelect, "TIP");
+      assertEquals(await page.inputValue(insertSelect), "");
+      assertEquals(await page.locator(".fence-open .fence-label").first().textContent(), "Tip");
+      // The caret stays in the paragraph, now inside the box.
+      await page.keyboard.type("!");
+      await save(page);
+      assert(saved(f).startsWith("[TIP]\n====\nIn!tro.\n====\n\n[WARNING]\n"), saved(f));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: The insert menu offers no box for a selection that reaches into a box (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page) => {
+      await select(page, ["Intro", 0], ["Back up first", 13]);
+      assert(await page.isDisabled(insertSelect));
+      await select(page, ["Intro.", 2]);
+      assert(!(await page.isDisabled(insertSelect)));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: The insert menu offers no third box level (${BROWSER})`,
+  () =>
+    withDoc("====\n****\nDeep.\n****\n====\n", async (page) => {
+      await select(page, ["Deep.", 2]);
+      assert(await page.isDisabled(insertSelect));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Changing a box's kind rewrites only its style line (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Back up first.", 3]);
+      assertEquals(await page.inputValue(boxSelect), "WARNING");
+      await page.selectOption(boxSelect, "CAUTION");
+      assertEquals(await page.inputValue(boxSelect), "CAUTION");
+      await save(page);
+      assertEquals(saved(f), BOXES.replace("[WARNING]", "[CAUTION]"));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Removing a box keeps its content (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page, f) => {
+      await select(page, ["Side note.", 3]);
+      await page.selectOption(boxSelect, "remove");
+      assert(await page.isDisabled(boxSelect));
+      await save(page);
+      assertEquals(saved(f), BOXES.replace("****\nSide note.\n****", "Side note."));
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Removing a box with a title asks first (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page) => {
+      await select(page, ["Back up first.", 3]);
+      await page.selectOption(boxSelect, "remove");
+      const dialog = page.locator("#confirm-dialog");
+      await dialog.waitFor({ state: "visible" });
+      assertEquals(
+        await page.textContent("#confirm-text"),
+        "This box has a title or a link target that will be lost. Remove the box anyway?",
+      );
+      await page.click("#confirm-dialog >> text=Cancel");
+      await dialog.waitFor({ state: "hidden" });
+      await page.waitForTimeout(50);
+      assertEquals(await page.locator(".fence").count(), 4);
+      assertEquals(await page.inputValue(boxSelect), "WARNING");
+      await page.selectOption(boxSelect, "remove");
+      await page.click("#confirm-ok");
+      // The dialog's close event arrives after the click.
+      await page.waitForFunction(() => document.querySelectorAll(".fence").length === 2);
+      assertEquals(await page.locator(".fence-title").count(), 0);
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: A box inserted around a box gets its own delimiter length (${BROWSER})`,
+  () =>
+    withDoc("Intro.\n\n====\nInner.\n====\n", async (page, f) => {
+      await select(page, ["Intro", 0], ["Inner", 5]);
+      await page.selectOption(insertSelect, "example");
+      await save(page);
+      assertEquals(saved(f), "=====\nIntro.\n\n====\nInner.\n====\n=====\n");
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Undo of an inserted box is one step (${BROWSER})`,
+  () =>
+    withDoc(BOXES, async (page) => {
+      await select(page, ["Intro.", 2]);
+      await page.selectOption(insertSelect, "TIP");
+      assertEquals(await page.locator(".fence").count(), 6);
+      await page.keyboard.press("ControlOrMeta+z");
+      assertEquals(await page.locator(".fence").count(), 4);
+      assert(await page.isDisabled("#save"));
+    }),
+);

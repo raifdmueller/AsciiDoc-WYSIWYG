@@ -56,6 +56,8 @@ Deno.test("format-text.feature: The toolbar names every control with its shortcu
     "Link",
     "Bulleted list",
     "Numbered list",
+    "Insert",
+    "Box",
   ]);
   const bold = CONTROLS.find((c) => c.id === "bold")!;
   assertEquals(tooltip(bold, false), "Bold (Ctrl+B)");

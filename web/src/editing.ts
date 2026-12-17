@@ -5,7 +5,7 @@
  */
 import { baseKeymap, chainCommands, toggleMark } from "prosemirror-commands";
 import { GapCursor, gapCursor } from "prosemirror-gapcursor";
-import { history, redo, undo } from "prosemirror-history";
+import { history, isHistoryTransaction, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { Fragment, type Mark, type Node as PMNode, Slice } from "prosemirror-model";
 import {
@@ -33,8 +33,10 @@ import {
   emptyBoxPlaceholder,
   fencesPair,
   headingInBox,
+  isFence,
   leaveBox,
 } from "./boxes.ts";
+import { BOX_COMMAND } from "./box-commands.ts";
 import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
@@ -196,7 +198,8 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
  * BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block;
  * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
  * skip a level where none did; BR-32: that puts a heading into a box; REQ-135: after which the
- * fences of the boxes do not pair up.
+ * fences of the boxes do not pair up. BR-31: fences change only by a box command, or by undo and
+ * redo, which return to a document the editor had.
  */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
@@ -205,8 +208,10 @@ export function transactionGuard(onHint: HintSink): Plugin {
       const before = state.doc;
       const after = tr.doc;
       const span = changedSpan(before, after);
+      const fencesFree = tr.getMeta(BOX_COMMAND) === true || isHistoryTransaction(tr);
       if (
-        fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after, span) &&
+        fixedBlocksKept(before, after, fencesFree) &&
+        headingsWithMetadataKept(before, after, span) &&
         !breaksSectionSequence(before, after, span) &&
         !headingInBox(after, span.start, span.afterEnd) && fencesPair(after)
       ) {
@@ -282,10 +287,11 @@ export function breaksSectionSequence(
 
 /**
  * The blocks other than paragraphs, editable headings, list items and list separators are the same,
- * in the same order. Separators come and go with the lists around them (BR-25).
+ * in the same order. Separators come and go with the lists around them (BR-25); with `fencesFree`,
+ * fences too (BR-31).
  */
-export function fixedBlocksKept(before: PMNode, after: PMNode): boolean {
-  const free = (node: PMNode) => isText(node) || isSeparator(node);
+export function fixedBlocksKept(before: PMNode, after: PMNode, fencesFree = false): boolean {
+  const free = (node: PMNode) => isText(node) || isSeparator(node) || (fencesFree && isFence(node));
   let j = 0;
   const nextFixed = () => {
     while (j < after.childCount && free(after.child(j))) j++;
@@ -467,7 +473,10 @@ export function paragraphAtGap(state: EditorState) {
   return tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView();
 }
 
-/** BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one. */
+/**
+ * BR-28: every paragraph has a key of its own; a new or split-off paragraph gets a fresh one, and
+ * so does a new fence, as part of its box command (BR-31).
+ */
 export function uniqueKeys(firstFree: number): Plugin {
   const key = new PluginKey<number>("uniqueKeys");
   return new Plugin({
@@ -479,14 +488,17 @@ export function uniqueKeys(firstFree: number): Plugin {
       let next = key.getState(state)!;
       const tr = state.tr;
       let pos = 0;
+      let fences = false;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        const own = isText(node) || node.attrs.separator === "added";
+        const own = isText(node) || node.attrs.separator === "added" || isFence(node);
         if (own && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);
+          fences ||= isFence(node);
         } else if (id !== null) seen.add(id);
         pos += node.nodeSize;
       });
+      if (fences) tr.setMeta(BOX_COMMAND, true);
       return tr.docChanged ? tr.setMeta(key, next) : null;
     },
   });

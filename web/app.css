@@ -366,6 +366,16 @@ main {
   padding: 0.35rem 0.5rem;
   font: inherit;
 }
+/* REQ-096, M-35: the question before a named box is removed */
+.confirm-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(28rem, 90vw);
+}
+.confirm-dialog p {
+  margin: 0 0 1rem;
+}
 /* UC-06, REQ-068: the folder tree */
 .tree-dialog {
   border: 1px solid #c8c8c8;

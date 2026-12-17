@@ -13,6 +13,14 @@ import { Session } from "../src/session.ts";
 import { type ControlId, runControl } from "../src/toolbar.ts";
 import { FakeStore } from "./fake-store.ts";
 import { boxName } from "../src/messages.ts";
+import {
+  type BoxChoice,
+  boxMenu,
+  changeBoxKind,
+  insertBox,
+  insertRange,
+  removeBox,
+} from "../src/box-commands.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 
 /** A writer at the editor: what the browser would do, through the editor's plugins. */
@@ -164,6 +172,15 @@ export async function openedInEditor(source: string) {
       assert(tr !== null, `style ${choice} is not offered`);
       dispatch(tr);
     },
+    /** REQ-094: whether the Insert menu offers box kinds here. */
+    insertOffered: () => insertRange(state) !== null,
+    /** REQ-094: Insert > a box kind. */
+    insertBox: (choice: BoxChoice) => assert(insertBox(choice)(state, dispatch), "not offered"),
+    /** REQ-095, REQ-096: the box menu of the box at the cursor. */
+    boxMenu: () => boxMenu(state),
+    chooseBox: (choice: BoxChoice) => assert(changeBoxKind(choice)(state, dispatch), "not offered"),
+    /** REQ-096: Remove box, after the confirmation main.ts asks for (M-35). */
+    removeBox: () => assert(removeBox(state, dispatch), "no box here"),
     /** The top-level blocks as kind and text, hidden ones left out. */
     blocks: () => {
       const out: string[] = [];

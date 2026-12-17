@@ -47,6 +47,28 @@
         disabled>Bulleted list</button>
       <button type="button" data-control="numbered" aria-pressed="false"
         disabled>Numbered list</button>
+      <span class="toolbar-gap"></span>
+      <select data-control="insert" aria-label="Insert" disabled>
+        <option value="" selected>Insert</option>
+        <option value="sidebar">Sidebar</option>
+        <option value="example">Example</option>
+        <option value="NOTE">Note</option>
+        <option value="TIP">Tip</option>
+        <option value="IMPORTANT">Important</option>
+        <option value="CAUTION">Caution</option>
+        <option value="WARNING">Warning</option>
+      </select>
+      <select data-control="box" aria-label="Box" disabled>
+        <option value="" selected>Box</option>
+        <option value="sidebar">Sidebar</option>
+        <option value="example">Example</option>
+        <option value="NOTE">Note</option>
+        <option value="TIP">Tip</option>
+        <option value="IMPORTANT">Important</option>
+        <option value="CAUTION">Caution</option>
+        <option value="WARNING">Warning</option>
+        <option value="remove">Remove box</option>
+      </select>
     </div>
     <main>
       <p id="message" class="message" role="alert" hidden></p>
@@ -77,6 +99,15 @@
           <button type="submit">Apply</button>
           <button id="link-remove" type="button" hidden>Remove link</button>
           <button id="link-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog" class="confirm-dialog" aria-describedby="confirm-text">
+      <form method="dialog">
+        <p id="confirm-text"></p>
+        <div class="dialog-buttons">
+          <button id="confirm-ok" type="submit" value="ok">Remove box</button>
+          <button type="submit" value="cancel">Cancel</button>
         </div>
       </form>
     </dialog>

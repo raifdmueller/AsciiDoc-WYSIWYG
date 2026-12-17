@@ -99,7 +99,7 @@ Feature: Write inside boxes
 
   @REQ-094 @BR-32
   Scenario: The insert menu offers no box for a selection that reaches into a box
-    When the writer selects from "Intro" to "Side note"
+    When the writer selects from "Intro" to "Back up first"
     Then the "Insert" menu offers no box kinds
 
   @REQ-094 @BR-32
