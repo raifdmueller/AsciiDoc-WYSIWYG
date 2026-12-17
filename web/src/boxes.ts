@@ -46,6 +46,30 @@ export function boxes(doc: PMNode): Box[] {
   return found;
 }
 
+/** D-R2-8: boxes nest at most two levels. */
+export const MAX_BOX_DEPTH = 2;
+
+/**
+ * REQ-135: the fences pair up in order, every closing fence closes a box of its own kind and label,
+ * and boxes nest at most two levels.
+ */
+export function fencesPair(doc: PMNode): boolean {
+  const open: PMNode[] = [];
+  let paired = true;
+  doc.forEach((node) => {
+    if (!paired || !isFence(node)) return;
+    if (node.attrs.side === "open") {
+      open.push(node);
+      paired = open.length <= MAX_BOX_DEPTH;
+      return;
+    }
+    const top = open.pop();
+    paired = top !== undefined && top.attrs.box === node.attrs.box &&
+      top.attrs.label === node.attrs.label;
+  });
+  return paired && open.length === 0;
+}
+
 /** The innermost box around top-level block `index`, or null at the top level. */
 export function boxAround(doc: PMNode, index: number): Box | null {
   let around: Box | null = null;

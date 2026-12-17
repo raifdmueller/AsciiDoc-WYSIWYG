@@ -27,7 +27,14 @@ import {
   listSemantics,
   outdentItem,
 } from "./lists.ts";
-import { boxRules, boxSemantics, emptyBoxPlaceholder, headingInBox, leaveBox } from "./boxes.ts";
+import {
+  boxRules,
+  boxSemantics,
+  emptyBoxPlaceholder,
+  fencesPair,
+  headingInBox,
+  leaveBox,
+} from "./boxes.ts";
 import { changedSpan, isText, selectionEditable } from "./editor-nodes.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
@@ -188,7 +195,8 @@ export function inputOutsideParagraphs(onHint: HintSink): Plugin {
 /**
  * BR-17, REQ-050: rejects every transaction that changes, removes, adds or moves a fixed block;
  * BR-18: that removes, empties or makes text of a heading with metadata; BR-24: that makes a heading
- * skip a level where none did; BR-32: that puts a heading into a box.
+ * skip a level where none did; BR-32: that puts a heading into a box; REQ-135: after which the
+ * fences of the boxes do not pair up.
  */
 export function transactionGuard(onHint: HintSink): Plugin {
   return new Plugin({
@@ -200,7 +208,7 @@ export function transactionGuard(onHint: HintSink): Plugin {
       if (
         fixedBlocksKept(before, after) && headingsWithMetadataKept(before, after, span) &&
         !breaksSectionSequence(before, after, span) &&
-        !headingInBox(after, span.start, span.afterEnd)
+        !headingInBox(after, span.start, span.afterEnd) && fencesPair(after)
       ) {
         return true;
       }
