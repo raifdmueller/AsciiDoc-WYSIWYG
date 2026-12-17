@@ -139,9 +139,8 @@ export class DocTree {
         return to(rows.length - 1);
       case "ArrowRight":
         if (row.kind !== "folder") return null;
-        return row.open ? (rows[index + 1]?.depth > row.depth ? to(index + 1) : null) : {
-          expand: row.path,
-        };
+        // An open folder always shows at least one row inside it.
+        return row.open ? to(index + 1) : { expand: row.path };
       case "ArrowLeft": {
         if (row.kind === "folder" && row.open) return { collapse: row.path };
         for (let i = index - 1; i >= 0; i--) if (rows[i].depth < row.depth) return to(i);

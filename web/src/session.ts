@@ -244,13 +244,14 @@ export class Session {
    * shown and read-only, and replaces it only once it has loaded.
    */
   async switchTo(path: string): Promise<SwitchOutcome> {
-    if (this.current === null || this.switching) return { kind: "stayed" };
+    if (this.current === null) return { kind: "stayed" };
     if (this.saving) {
       this.choice = path;
       await this.running;
       if (this.choice !== path || this.saving || this.switching) return { kind: "stayed" };
       this.choice = null;
-      if (this.isDirty || this.phase !== "editing") return { kind: "stayed" };
+      // A failed save leaves the text unsaved; a conflict also disables Open (canOpen).
+      if (this.isDirty) return { kind: "stayed" };
     }
     if (!this.canOpen) return { kind: "stayed" };
     const doc = this.current;
@@ -317,14 +318,14 @@ export class Session {
     const sent = doc.written;
     let outcome: SaveOutcome;
     const running = this.store.save(doc.path, doc.revision, sent);
-    // A switch waits for the save and for its outcome to be taken over (SM-02).
+    // A switch waits for the save; it resumes only after this method has taken the outcome over.
     let settled = () => {};
     this.running = new Promise<void>((resolve) => settled = resolve);
     try {
       outcome = await running;
     } finally {
       this.saving = false;
-      queueMicrotask(settled);
+      settled();
     }
     if (!outcome.ok) {
       const failure = SAVE_FAILURE[outcome.reason];
