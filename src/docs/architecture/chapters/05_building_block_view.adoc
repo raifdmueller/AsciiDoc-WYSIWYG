@@ -128,6 +128,10 @@ The sections above describe the blocks R0 built; R1 extends them. The R1 specifi
 |The classifier reads a simple list as one item block per item and every other list as one read-only block (C-10). The list region writer keeps the marker of an item whose kind, level and symbol stay, writes `*` or `.` repeated per level otherwise, and keeps the list's spacing (BR-25). The editor side is `lists.ts` in the Editor View.
 |`web/src/model/classifier.ts`, `web/src/model/list-region-writer.ts`, `web/src/lists.ts`
 
+|Admonition paragraphs (built in #68)
+|The classifier reads a paragraph that starts with `NOTE:`, `TIP:`, `IMPORTANT:`, `CAUTION:` or `WARNING:` as an `admonition` block with label and marker (C-15); the oracle compares it with Asciidoctor's admonition. The sequence kind `admonition` is registered in `sequence-kinds.ts`, the node in `editor-nodes.ts`. At its place it is an anchor written by `markedLines`, which also writes list items: the marker is a managed piece, a kind change rewrites only the label, and a paragraph gains or loses the label with its text bytes kept (BR-31, BR-34). The style menu offers the five kinds (REQ-095). The Session did not change (QS-14).
+|`web/src/model/classifier.ts`, `web/src/model/serializer.ts`, `web/src/model/list-region-writer.ts`, `web/src/model/self-check.ts`, `web/src/styles.ts`
+
 |Toolbar, Commands, Folder Tree
 |Style menu (`styles.ts`, built in #32: which levels BR-24 allows, the change as one transaction), formatting, link dialog, list commands, keyboard map; the document tree (UC-03 to UC-06). The tree (built in #34) is a model without the DOM (`doc-tree.ts`: folders first, filter, draft marks, the WAI-ARIA tree keys, names as `Map` keys) and a dialog that draws it with text nodes only (`tree-dialog.ts`, REQ-068, REQ-087). The Session switches documents by SM-02 (`switchTo`): it waits for a running save, stores the draft at once or stays with M-20 (BR-30), and replaces the document only once the chosen one has loaded.
 |`web/src/`
