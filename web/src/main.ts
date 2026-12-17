@@ -211,7 +211,10 @@ async function act(action: Action) {
         notify(undefined);
         mountBlocks(outcome.blocks);
         showDirty(session.isDirty);
-      } else notify(outcome.notice);
+      } else {
+        notify(outcome.notice);
+        refreshEditable(); // UC-06 5e: Open stays disabled while the draft is outdated.
+      }
       return;
     }
     case "discard":
