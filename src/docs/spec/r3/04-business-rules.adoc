@@ -491,4 +491,9 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 |Push exactly the commit
 |The backend shall run every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`.
 |T-033; #44; from BR-83
+
+|[[BR-132]]BR-132
+|Only known settings
+|If the working copy's own Git configuration (scopes local and worktree) holds a key that VR-28 does not allow, then the backend shall refuse to start, or refuse the save, and name the key.
+|T-013, T-033; replaces the deny-list of REQ-047; #44
 |===

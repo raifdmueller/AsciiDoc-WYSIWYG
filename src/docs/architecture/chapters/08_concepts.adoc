@@ -261,7 +261,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-013
 |REQ-041
 
-|Refuse to start if the working copy's own configuration sets anything that runs a program (filters, diff and merge drivers, SSH and proxy commands, credential helpers, signing programs, remote commands), redirects a remote or includes further files. The machine's system and global configuration stay trusted: they belong to the person who starts the editor. Repositories that rely on a local filter, such as Git LFS installed with `--local`, must move that setting to the global configuration (decision 2026-12-16).
+|Refuse to start, and refuse a save, if the working copy's own configuration holds a key that is not on the allow-list of VR-28 (R3, BR-132, #44). Up to R2 a deny-list named the keys that run a program (filters, diff and merge drivers, SSH and proxy commands, credential helpers, signing programs, remote commands), redirect a remote or include further files; the R1 review found two keys it missed (R-27). The allow-list passes whole sections without such keys and single keys of mixed sections; a test compares it with VR-28. The machine's system and global configuration stay trusted: they belong to the person who starts the editor. Repositories that rely on a local filter, such as Git LFS installed with `--local`, must move that setting to the global configuration (decision 2026-12-16).
 |T-013
 |REQ-047
 

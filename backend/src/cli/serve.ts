@@ -27,7 +27,7 @@ const NOT_READY: Record<NotReadyReason, string> = {
   "unshared-commits":
     "has commits that are not on the remote branch yet; push or remove them first",
   "unsafe-configuration":
-    "has its own Git configuration that runs programs; remove the setting or start the editor on a trusted copy:",
+    "has its own Git configuration with a setting the editor does not allow, because it may run programs; remove the setting, move it to your global configuration, or start the editor on a trusted copy:",
 };
 
 export async function serve(argv: string[], console: Console): Promise<number> {
