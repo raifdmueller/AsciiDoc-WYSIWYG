@@ -4,6 +4,8 @@ import { assert, assertEquals } from "@std/assert";
 import Asciidoctor from "@asciidoctor/core";
 import {
   descriptionProblem,
+  inlineImage,
+  inlineImageWith,
   parseImageAttributes,
   withDescription,
 } from "../src/model/image-macro.ts";
@@ -180,4 +182,21 @@ Deno.test("VR-21, BR-39: random descriptions round-trip through Asciidoctor", ()
     }
   }
   assert(written > 1000, `${written}`);
+});
+
+Deno.test("BR-39, REQ-104: an inline image atom gets a new description, its target kept", () => {
+  const at = inlineImage("image:logo.png[small logo,20]")!;
+  assertEquals(at.target, "logo.png");
+  assertEquals(at.attributes.description, "small logo");
+  assertEquals(inlineImageWith(at, "a, b"), 'image:logo.png["a, b",20]');
+  assertEquals(inlineAlt(inlineImageWith(at, "a, b").slice("image:logo.png[".length, -1)), "a, b");
+  const spaced = inlineImage("image:my logo.png[]")!;
+  assertEquals(spaced.target, "my logo.png");
+  assertEquals(spaced.attributes.description, null);
+  assertEquals(inlineImageWith(spaced, "Logo"), "image:my logo.png[Logo]");
+  for (
+    const source of ["image:a.png[x]y]", "image::a.png[]", "image:[x]", "kbd:[x]", "image: a.png[]"]
+  ) {
+    assertEquals(inlineImage(source), null, source);
+  }
 });

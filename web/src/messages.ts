@@ -32,6 +32,9 @@ export const MESSAGES = {
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
   "M-23": "This line would end the code box. Please change it, for example by adding a space.",
+  "M-26":
+    "Pictures without a description are read out by their file name. Please describe what the picture shows.",
+  "M-33": "A description cannot contain { or } or line breaks. Please use plain words.",
   "M-34": "This table cannot grow any further in the editor. Please ask a developer to split it.",
   "M-35": "This box has a title or a link target that will be lost. Remove the box anyway?",
 } as const;

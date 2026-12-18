@@ -740,3 +740,54 @@ main {
   overflow: hidden;
   content-visibility: visible;
 }
+
+/*
+ * C-13, REQ-103: a block image is the picture, at most as wide as the text column, with its title
+ * below it; an inline image is a picture at the height of the line. A picture that cannot be shown
+ * is a placeholder with the reason and the target (REQ-108).
+ */
+.editor .picture {
+  margin: 0.75rem 0;
+  padding: 0.25rem 0.5rem;
+  cursor: default;
+}
+.editor .picture-frame img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.editor .picture figcaption {
+  margin-top: 0.25rem;
+  font-style: italic;
+  color: #59636e;
+}
+.editor .picture-placeholder {
+  display: inline-block;
+  padding: 0.5rem 0.75rem;
+  background: #f6f8fa;
+  border: 1px dashed #afb8c1;
+  border-radius: 6px;
+  color: #59636e;
+}
+.editor .picture-reason:empty {
+  display: none;
+}
+.editor .picture-target {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+}
+.ProseMirror .atom.inline-picture {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.ProseMirror .inline-picture img {
+  height: 1.2em;
+  width: auto;
+  vertical-align: text-bottom;
+}
+.ProseMirror .inline-picture .picture-placeholder {
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 0.9em;
+}

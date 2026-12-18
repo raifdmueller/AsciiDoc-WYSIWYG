@@ -141,3 +141,25 @@ export function withDescription(attributes: ImageAttributes, description: string
     ? `${formatDescription(description)},${source}`
     : formatDescription(description);
 }
+
+/** BR-23, BR-39: an inline image atom `image:target[list]`: its target and its attribute list. */
+export interface InlineImage {
+  readonly target: string;
+  readonly attributes: ImageAttributes;
+}
+
+/** Asciidoctor's inline image macro, as one whole atom source. */
+const INLINE_IMAGE = /^image:([^:\s[](?:[^\n[]*[^\s[])?)\[(.*)\]$/;
+
+/** The inline image an atom source is, or null for any other atom or an unreadable list (VR-21). */
+export function inlineImage(source: string): InlineImage | null {
+  const m = INLINE_IMAGE.exec(source);
+  if (m === null) return null;
+  const attributes = parseImageAttributes(m[2], true);
+  return attributes === null ? null : { target: m[1], attributes };
+}
+
+/** BR-39: the atom source with `description`; the caller checks `descriptionProblem` first. */
+export function inlineImageWith(image: InlineImage, description: string): string {
+  return `image:${image.target}[${withDescription(image.attributes, description)}]`;
+}

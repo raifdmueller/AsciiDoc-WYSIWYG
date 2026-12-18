@@ -43,6 +43,8 @@ import {
   changedSpan,
   inCode,
   isCode,
+  isImage,
+  isPicture,
   isText,
   selectionEditable,
   type Span,
@@ -68,21 +70,25 @@ export interface EditingOptions {
   nextKey: number;
   /** Ctrl+K: the link dialog opens (REQ-059); main.ts shows it. */
   onLink?: () => void;
+  /** Enter on a selected picture: the picture dialog opens (REQ-104); editor-app.ts shows it. */
+  onPicture?: () => void;
 }
 
 export function editingPlugins(opts: EditingOptions): Plugin[] {
   const enter = chainCommands(
+    openPicture(opts.onPicture),
     refuseOutside(opts.onHint),
     enterInEmptyItem,
     leaveBox,
     splitParagraph,
   );
   const backward = chainCommands(
+    deletePicture,
     deleteAtom("backward"),
     backspaceAtItemStart,
     joinParagraphs("backward"),
   );
-  const forward = chainCommands(deleteAtom("forward"), joinParagraphs("forward"));
+  const forward = chainCommands(deletePicture, deleteAtom("forward"), joinParagraphs("forward"));
   const nothing: Command = () => true;
   return [
     history({ depth: UNDO_DEPTH }),
@@ -354,7 +360,7 @@ export function breaksSectionSequence(
  * blocks too (BR-31, BR-40).
  */
 export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = false): boolean {
-  const managed = (node: PMNode) => isFence(node) || isCode(node) || isTable(node);
+  const managed = (node: PMNode) => isFence(node) || isCode(node) || isTable(node) || isImage(node);
   const free = (node: PMNode) =>
     isText(node) || isSeparator(node) || (structureFree && managed(node));
   let j = 0;
@@ -367,7 +373,7 @@ export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = f
     if (free(a)) continue;
     const b = nextFixed();
     if (b === null) return false;
-    const kept = isCode(a)
+    const kept = isCode(a) || isImage(a)
       ? a.hasMarkup(b.type, b.attrs)
       : isTable(a)
       ? a === b || sameTableShape(a, b)
@@ -422,6 +428,24 @@ export const splitParagraph: Command = (state, dispatch) => {
     heading ? [{ type: state.schema.nodes.paragraph }] : undefined,
   );
   dispatch(tr.setSelection(TextSelection.create(tr.doc, start + from + 2)).scrollIntoView());
+  return true;
+};
+
+/** REQ-104: Enter on a selected picture, block or inline, opens the picture dialog. */
+export function openPicture(onPicture: (() => void) | undefined): Command {
+  return (state) => {
+    const sel = state.selection;
+    if (!(sel instanceof NodeSelection) || !isPicture(sel.node)) return false;
+    onPicture?.();
+    return true;
+  };
+}
+
+/** REQ-107: Backspace or Delete on a selected block image removes it as a whole. */
+export const deletePicture: Command = (state, dispatch) => {
+  const sel = state.selection;
+  if (!(sel instanceof NodeSelection) || !isImage(sel.node)) return false;
+  dispatch?.(state.tr.deleteSelection().setMeta(STRUCTURE_COMMAND, true).scrollIntoView());
   return true;
 };
 
@@ -571,7 +595,7 @@ export function uniqueKeys(firstFree: number): Plugin {
       let managed = false;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        const piece = isFence(node) || isCode(node) || isTable(node);
+        const piece = isFence(node) || isCode(node) || isTable(node) || isImage(node);
         const own = isText(node) || node.attrs.separator === "added" || piece;
         if (own && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);

@@ -7,6 +7,8 @@ import type { DocumentStore } from "./document-store.ts";
 import { mountEditor, syncHeadingStyles } from "./editor-view.ts";
 import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
+import { applyPicture, pictureFields } from "./picture-dialog.ts";
+import { DocumentPictures } from "./picture-loader.ts";
 import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
@@ -350,6 +352,53 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     if (editor !== null) editor.dispatch(removeLink(editor.state));
   });
   link.cancel.addEventListener("click", () => link.dialog.close());
+
+  /** The picture dialog (REQ-104). */
+  const picture = {
+    dialog: document.getElementById("picture-dialog") as HTMLDialogElement,
+    form: document.getElementById("picture-form") as HTMLFormElement,
+    description: document.getElementById("picture-description") as HTMLInputElement,
+    titleRow: document.getElementById("picture-title-row")!,
+    title: document.getElementById("picture-title") as HTMLInputElement,
+    error: document.getElementById("picture-error")!,
+    cancel: document.getElementById("picture-cancel") as HTMLButtonElement,
+  };
+
+  /** UC-09 2 to 4: description and, for a block image, title of the selected picture. */
+  function openPictureDialog() {
+    if (editor === null || session.isReadOnly) return;
+    const fields = pictureFields(editor.state);
+    if (fields === null) return;
+    picture.description.value = fields.description;
+    picture.titleRow.hidden = fields.kind === "inline";
+    picture.title.value = fields.title ?? "";
+    show(picture.error, undefined);
+    picture.dialog.showModal();
+    picture.description.focus();
+  }
+
+  picture.form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (editor === null) return;
+    const title = picture.titleRow.hidden ? null : picture.title.value;
+    const outcome = applyPicture(editor.state, picture.description.value, title);
+    if ("error" in outcome) return show(picture.error, outcome.error);
+    picture.dialog.close();
+    editor.dispatch(outcome.tr);
+    // M-26 does not block: the change is made, the hint stays.
+    if (outcome.hint !== undefined) show(el.hint, outcome.hint);
+  });
+  picture.cancel.addEventListener("click", () => picture.dialog.close());
+  picture.dialog.addEventListener("close", () => editor?.focus());
+
+  /** REQ-103: the pictures of the opened document, fetched once while it is open. */
+  let pictures: DocumentPictures | null = null;
+  function documentPictures(): DocumentPictures | undefined {
+    const doc = session.openDocument;
+    if (doc === null) return undefined;
+    if (pictures?.path !== doc.path) pictures = new DocumentPictures(store, doc.path, doc.base);
+    return pictures;
+  }
   link.dialog.addEventListener("close", () => editor?.focus());
 
   // REQ-018: the writer keeps the written-back source as a file.
@@ -495,6 +544,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       onHint: (hint) => show(el.hint, hint),
       onState: drawToolbar,
       onLink: openLinkDialog,
+      onPicture: openPictureDialog,
+      pictures: documentPictures(),
       onContentChange: (sequence) => {
         const result = session.edit(sequence);
         if (result.accepted) show(el.hint, undefined);

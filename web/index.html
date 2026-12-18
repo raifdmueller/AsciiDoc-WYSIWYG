@@ -119,6 +119,22 @@
         </div>
       </form>
     </dialog>
+    <dialog id="picture-dialog" class="link-dialog" aria-labelledby="picture-heading">
+      <form id="picture-form">
+        <h2 id="picture-heading">Picture</h2>
+        <label>Description
+          <input id="picture-description" type="text" autocomplete="off">
+        </label>
+        <label id="picture-title-row">Title
+          <input id="picture-title" type="text" autocomplete="off">
+        </label>
+        <p id="picture-error" class="message" role="alert" hidden></p>
+        <div class="dialog-buttons">
+          <button type="submit">OK</button>
+          <button id="picture-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
     <div id="table-menu" class="context-menu" role="menu" aria-label="Table" hidden></div>
     <dialog id="confirm-dialog" class="confirm-dialog" aria-describedby="confirm-text">
       <form method="dialog">

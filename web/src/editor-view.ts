@@ -11,10 +11,11 @@
  * gets a fresh key (editing.ts).
  */
 import { type DOMOutputSpec, type Mark, type Node as PMNode, Schema } from "prosemirror-model";
-import { EditorState, type Transaction } from "prosemirror-state";
+import { EditorState, NodeSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { editingPlugins } from "./editing.ts";
-import { isCode, isText, textItem } from "./editor-nodes.ts";
+import { isCode, isImage, isPicture, isText, textItem } from "./editor-nodes.ts";
+import { type PictureSource, pictureViews } from "./pictures.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem, TableCellItem, TableRowItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
@@ -296,6 +297,34 @@ export const schema = new Schema({
         return ["div", attrs, ...parts];
       },
     },
+    /**
+     * A block image (C-13, REQ-103, REQ-107): one block the writer selects and deletes as a whole.
+     * Its target is never changed; description and title change only by the picture dialog
+     * (BR-39). The picture itself is drawn by the node view of pictures.ts; this is its form
+     * without one, the target as text.
+     */
+    image: {
+      group: "block",
+      atom: true,
+      selectable: true,
+      draggable: false,
+      attrs: {
+        blockId: { default: null },
+        target: {},
+        description: { default: null },
+        title: { default: null },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        "figure",
+        {
+          class: "picture",
+          "data-block": String(node.attrs.blockId),
+          contenteditable: "false",
+        },
+        ["span", { class: "picture-placeholder" }, node.attrs.target],
+      ],
+    },
     readonly: {
       group: "block",
       atom: true,
@@ -410,6 +439,10 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
           const { language, literal, delimiter } = b;
           const attrs = { blockId: b.id, language, literal, delimiter, attached };
           return schema.node("code", attrs, b.text === "" ? [] : [schema.text(b.text)]);
+        }
+        case "image": {
+          const { target, description, title } = b;
+          return schema.node("image", { blockId: b.id, target, description, title, attached });
         }
         case "readonly":
           return schema.node("readonly", { blockId: b.id, source: b.source, attached });
@@ -526,6 +559,11 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
       items.push(tableItem(node));
       return;
     }
+    if (isImage(node)) {
+      const { blockId, target, description, title } = node.attrs;
+      items.push({ image: blockId, target, description, title });
+      return;
+    }
     if (node.type.name === "fence") {
       const { blockId, side, box, label } = node.attrs;
       items.push({ fence: blockId, side, box, label });
@@ -558,6 +596,10 @@ export interface EditorCallbacks {
   onState?(state: EditorState): void;
   /** Ctrl+K: the link dialog opens (REQ-059). */
   onLink?(): void;
+  /** Enter or a double-click on a picture: the picture dialog opens (REQ-104). */
+  onPicture?(): void;
+  /** The pictures of the opened document (REQ-103); without it, pictures show their target. */
+  pictures?: PictureSource;
 }
 
 export function mountEditor(
@@ -569,8 +611,21 @@ export function mountEditor(
   const view: EditorView = new EditorView(place, {
     state: EditorState.create({
       doc: toProseMirror(blocks),
-      plugins: editingPlugins({ onHint: cb.onHint, nextKey: blocks.length, onLink: cb.onLink }),
+      plugins: editingPlugins({
+        onHint: cb.onHint,
+        nextKey: blocks.length,
+        onLink: cb.onLink,
+        onPicture: cb.onPicture,
+      }),
     }),
+    nodeViews: cb.pictures === undefined ? {} : pictureViews(cb.pictures),
+    // REQ-104: a double-click on a picture selects it and opens the picture dialog.
+    handleDoubleClickOn(view, _pos, node, nodePos) {
+      if (!isPicture(node) || !view.editable) return false;
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)));
+      cb.onPicture?.();
+      return true;
+    },
     dispatchTransaction(tr) {
       const previous = view.state;
       const next = previous.apply(tr);

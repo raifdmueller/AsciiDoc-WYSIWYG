@@ -7,6 +7,7 @@ import { EditorState, type Selection, TextSelection, type Transaction } from "pr
 import { editingPlugins, gapAllowed } from "../src/editing.ts";
 import { editorSequence, headingStyles, toProseMirror } from "../src/editor-view.ts";
 import { applyLink, type LinkContext, removeLink, startLink } from "../src/link.ts";
+import { applyPicture, type PictureFields, pictureFields } from "../src/picture-dialog.ts";
 import type { MessageId } from "../src/messages.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "../src/styles.ts";
 import { Session } from "../src/session.ts";
@@ -35,6 +36,8 @@ export async function openedInEditor(source: string) {
   const hints: MessageId[] = [];
   /** The link dialog, while it is open (REQ-059). */
   let dialog: LinkContext | null = null;
+  /** The picture dialog, while it is open (REQ-104). */
+  let picture: PictureFields | null = null;
   // As mountEditor: a new editor for these blocks.
   const created = (blocks: ViewBlock[]) =>
     EditorState.create({
@@ -45,6 +48,10 @@ export async function openedInEditor(source: string) {
         // As main.ts: Ctrl+K and the Link control open the dialog.
         onLink: () => {
           dialog = startLink(state, dispatch);
+        },
+        // As editor-app.ts: Enter or a double-click on a picture opens the picture dialog.
+        onPicture: () => {
+          picture = pictureFields(state);
         },
       }),
     });
@@ -171,6 +178,23 @@ export async function openedInEditor(source: string) {
       dialog = null;
       return null;
     },
+    get picture() {
+      return picture;
+    },
+    /** A double-click on the selected picture (REQ-104). */
+    openPicture: () => {
+      picture = pictureFields(state);
+    },
+    /** The writer confirms the picture dialog: the message that keeps it open, or null. */
+    confirmPicture: (description: string, title: string | null) => {
+      assert(picture !== null, "the picture dialog is not open");
+      const outcome = applyPicture(state, description, title);
+      if ("error" in outcome) return outcome.error;
+      dispatch(outcome.tr);
+      if (outcome.hint !== undefined) hints.push(outcome.hint);
+      picture = null;
+      return null;
+    },
     removeLink: () => {
       assert(dialog?.kind === "edit", "no link to remove");
       dispatch(removeLink(state));
@@ -221,7 +245,9 @@ export async function openedInEditor(source: string) {
         }
         const level = n.attrs.level === undefined ? "" : n.attrs.level;
         out.push(
-          `${n.type.name}${level}:${n.isAtom ? n.attrs.text ?? n.attrs.source : n.textContent}`,
+          `${n.type.name}${level}:${
+            n.isAtom ? n.attrs.text ?? n.attrs.source ?? n.attrs.target : n.textContent
+          }`,
         );
       });
       return out;

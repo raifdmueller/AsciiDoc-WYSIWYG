@@ -40,10 +40,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
-  "add-image.feature: Images show as pictures": "#76",
-  "add-image.feature: Changing the description keeps the other attributes": "#76",
-  "add-image.feature: Changing the title rewrites only the title line": "#76",
-  "add-image.feature: An empty description gives a hint but is accepted": "#76",
   "add-image.feature: Insert an image of the project": "#77",
   "add-image.feature: Upload a new image and save it with the document in one commit": "#77",
   "add-image.feature: An existing name gets a number, nothing is overwritten": "#77",
@@ -52,8 +48,6 @@ const PENDING: Record<string, string> = {
   "add-image.feature: A photo with a location gives a hint": "#77",
   "add-image.feature: Files that are not pictures are refused": "#77",
   "add-image.feature: Files over the limit are refused": "#77",
-  "add-image.feature: Scripts in an SVG file never run": "#76",
-  "add-image.feature: Images that cannot be shown get a placeholder": "#76",
   "add-image.feature: Projects with Git LFS refuse uploads": "#77",
   "add-image.feature: An uploaded image survives a closed tab": "#77",
   "add-image.feature: An image added and removed again is not saved": "#77",
@@ -62,7 +56,6 @@ const PENDING: Record<string, string> = {
   "add-image.feature: Git attributes that would change a picture refuse the upload": "#77",
   "add-image.feature: New file names are made safe": "#77",
   "add-image.feature: The backend refuses unsafe new paths": "#77",
-  "add-image.feature: No request carries the token in its address": "#76",
   "add-image.feature: A picture with too many pixels is refused": "#77",
   "add-image.feature: The upload asks the backend whether the name is free": "#77",
   "choose-version.feature: Both versions of an overlapping block show side by side": "#78",
