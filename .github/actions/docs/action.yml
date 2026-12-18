@@ -21,8 +21,24 @@ runs:
       with:
         path: ~/.doctoolchain/docToolchain-4.0.0
         key: doctoolchain-v4-${{ steps.dtc.outputs.sha }}
+    # The Gradle dependencies outlive a commit of main-4.x: a rebuild after a new commit fetches
+    # only what changed. Maven Central answers bursts with 429 Too Many Requests.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper/dists
+        key: doctoolchain-v4-gradle-${{ steps.dtc.outputs.sha }}
+        restore-keys: doctoolchain-v4-gradle-
+    # A failed build leaves the clone; the next attempt updates it and builds again.
     - shell: bash
-      run: ./dtcw4 local install doctoolchain
+      run: |
+        for wait in 60 180 0; do
+          ./dtcw4 local install doctoolchain && exit 0
+          [ "$wait" -gt 0 ] || exit 1
+          echo "docToolchain build failed; trying again in $wait seconds."
+          sleep "$wait"
+        done
     - shell: bash
       run: ./dtcw4 local generateHTML
     - shell: bash

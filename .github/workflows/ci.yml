@@ -67,8 +67,10 @@ jobs:
           BROWSER: ${{ matrix.browser }}
         run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts e2e/keep-copy_test.ts e2e/save_test.ts e2e/drafts_test.ts e2e/format-text_test.ts e2e/structure-text_test.ts e2e/toolbar_test.ts e2e/keyboard-shortcuts_test.ts e2e/context-menu_test.ts e2e/edit-list_test.ts e2e/edit-box_test.ts e2e/edit-code_test.ts e2e/edit-table_test.ts e2e/add-image_test.ts e2e/upload-image_test.ts e2e/open-from-tree_test.ts e2e/auto-merge_test.ts e2e/choose-version_test.ts e2e/fixes-r2_test.ts e2e/demo_test.ts e2e/keystroke-latency_test.ts
 
-  # #111: the documentation builds and every link leads somewhere.
+  # #111: the documentation builds and every link leads somewhere. On main the Pages workflow
+  # builds it anyway; a second build at the same time only doubles the downloads.
   docs:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
