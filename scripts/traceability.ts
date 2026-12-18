@@ -32,6 +32,7 @@ const FEATURE_DIRS: Record<string, string[]> = {
     "edit-code.feature",
     "choose-version.feature",
     "keyboard-shortcuts.feature",
+    "toolbar-r2.feature",
     "fixes-r2.feature",
     "round-trip-r2.feature",
   ],

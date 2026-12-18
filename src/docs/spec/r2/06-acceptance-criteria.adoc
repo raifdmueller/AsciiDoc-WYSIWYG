@@ -46,6 +46,13 @@ include::features/choose-version.feature[]
 include::features/keyboard-shortcuts.feature[]
 ----
 
+== A compact toolbar
+
+[source,gherkin]
+----
+include::features/toolbar-r2.feature[]
+----
+
 == Fixes from the R1 backlog
 
 [source,gherkin]

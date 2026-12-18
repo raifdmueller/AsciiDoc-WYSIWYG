@@ -249,3 +249,14 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |When the writer presses kbd:[Ctrl+/] (kbd:[Cmd+/] on macOS) or chooses *Keyboard shortcuts* in the toolbar, the editor shall show a dialog that lists every shortcut of the keyboard map, grouped as *Text*, *Structure* and *Document*, with kbd:[Cmd] instead of kbd:[Ctrl] on macOS; also while the text is read-only. kbd:[Esc] and *Close* shall close it and give the focus back where it was. The dialog and the toolbar tooltips shall take the shortcuts from one list, and a test shall compare that list with the keyboard map.
 |REQ-076, REQ-088; issue #94
 |===
+
+== Editor: toolbar
+
+[cols="1,6,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-137
+|Every toolbar button shall show an icon instead of its text. Its fixed label (chapter 7) shall stay its accessible name and the start of its tooltip (REQ-076). The icons shall be part of the editor page: no icon font and no other host (REQ-040). The menus *Style*, *Insert*, *Box*, *Code* and *Table* keep their text.
+|REQ-076; issue #96
+|===

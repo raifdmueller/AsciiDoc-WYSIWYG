@@ -1,7 +1,7 @@
 // REQ-076, REQ-077, REQ-088, REQ-062: the toolbar and the keyboard map in a real browser.
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 
 const INDEX = "Some *bold* words, see <<intro>> and\nhttps://example.com[the site].\n";
 
@@ -10,7 +10,7 @@ function withDoc(content: string, fn: (page: Page) => Promise<void>) {
     { "index.adoc": content },
     ["--doc", "index.adoc"],
     async ({ b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page);
       assertEquals(problems, []);
@@ -28,10 +28,12 @@ e2eTest(
     withDoc(INDEX, async (page) => {
       const labels = await page.$$eval(
         "#toolbar [data-control]",
-        // The style menu shows its current style.
+        // The style menu shows its current style; a button is named by its label (REQ-137).
         (els) =>
           els.map((e) =>
-            e instanceof HTMLSelectElement ? e.selectedOptions[0].text : e.textContent!.trim()
+            e instanceof HTMLSelectElement
+              ? e.selectedOptions[0].text
+              : e.getAttribute("aria-label")
           ),
       );
       assertEquals(labels, [
@@ -58,6 +60,40 @@ e2eTest(
       );
       await select(page, ["words", 2]);
       assertEquals(await control(page, "bold").getAttribute("aria-pressed"), "false");
+    }),
+);
+
+e2eTest(
+  `toolbar-r2.feature: Toolbar buttons show icons with names (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page) => {
+      const buttons = await page.$$eval("#toolbar button", (els) =>
+        els.map((e) => ({
+          name: e.getAttribute("aria-label")!,
+          text: e.textContent!.trim(),
+          title: e.getAttribute("title")!,
+          icon: e.querySelector("svg.icon")?.getBoundingClientRect().width ?? 0,
+        })));
+      assertEquals(buttons.map((b) => b.name), [
+        "Open",
+        "Save",
+        "Undo",
+        "Redo",
+        "Bold",
+        "Italic",
+        "Monospace",
+        "Link",
+        "Bulleted list",
+        "Numbered list",
+        "Keyboard shortcuts",
+      ]);
+      for (const b of buttons) {
+        assertEquals(b.text, "", b.name);
+        assert(b.icon >= 16, `${b.name}: icon ${b.icon}`);
+        assert(b.title.startsWith(b.name), `${b.name}: ${b.title}`);
+      }
+      assertEquals(await control(page, "bold").getAttribute("title"), "Bold (Ctrl+B)");
+      assertEquals(await page.getByRole("button", { name: "Bold", exact: true }).count(), 1);
     }),
 );
 

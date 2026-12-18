@@ -430,6 +430,18 @@ main {
 .toolbar :disabled {
   color: #8c959f;
 }
+/* REQ-137: toolbar icons, drawn with the button's text colour. */
+.toolbar .icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .toolbar-gap {
   width: 0.75rem;
 }
