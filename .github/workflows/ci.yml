@@ -58,7 +58,7 @@ jobs:
       - name: Browser tests in ${{ matrix.browser }}
         env:
           BROWSER: ${{ matrix.browser }}
-        run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts e2e/keep-copy_test.ts e2e/save_test.ts e2e/drafts_test.ts e2e/format-text_test.ts e2e/structure-text_test.ts e2e/toolbar_test.ts e2e/edit-list_test.ts e2e/edit-box_test.ts e2e/edit-code_test.ts e2e/edit-table_test.ts e2e/add-image_test.ts e2e/upload-image_test.ts e2e/open-from-tree_test.ts e2e/auto-merge_test.ts e2e/demo_test.ts e2e/keystroke-latency_test.ts
+        run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts e2e/keep-copy_test.ts e2e/save_test.ts e2e/drafts_test.ts e2e/format-text_test.ts e2e/structure-text_test.ts e2e/toolbar_test.ts e2e/edit-list_test.ts e2e/edit-box_test.ts e2e/edit-code_test.ts e2e/edit-table_test.ts e2e/add-image_test.ts e2e/upload-image_test.ts e2e/open-from-tree_test.ts e2e/auto-merge_test.ts e2e/choose-version_test.ts e2e/demo_test.ts e2e/keystroke-latency_test.ts
 
   build:
     needs: test

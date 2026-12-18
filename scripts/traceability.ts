@@ -40,14 +40,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
-  "choose-version.feature: Both versions of an overlapping block show side by side": "#78",
-  "choose-version.feature: The chosen versions are merged and shown before saving": "#78",
-  "choose-version.feature: Keep mine for all": "#78",
-  "choose-version.feature: The writer can keep a copy before choosing theirs": "#78",
-  "choose-version.feature: A conflict inside a box covers the whole box": "#78",
-  "choose-version.feature: Cancel returns to the conflict message": "#78",
-  "choose-version.feature: Too many conflicts fall back to the conflict message": "#78",
-  "choose-version.feature: An overlapping table shows as a table on both sides": "#78",
   "fixes-r2.feature: A plus sign between words keeps a list editable": "#57",
   "fixes-r2.feature: Input while saving does not reach the screen": "#41",
   "fixes-r2.feature: A refused Back keeps the browser history": "#42",
