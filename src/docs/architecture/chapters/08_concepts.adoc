@@ -193,7 +193,7 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |Browser Editor (from R3)
 |===
 
-Repudiation (R): a publish carries the identity of the clone's Git configuration, as every save since R0 does; the editor adds no identity of its own. The log of REQ-167 records which paths and branch each publish and hand-over touched.
+Repudiation (R): a publish carries the identity of the clone's Git configuration, as every save since R0 does; the editor adds no identity of its own. The log of BR-82 records which paths and branch each publish and hand-over touched.
 
 T-015 and T-016 do not apply to R0 and R1. They are listed so that R2 and R6 start from a known threat.
 R1 adds two data paths, the document list and the `latest` version in a conflict answer. Both pass the same three access checks and path rules as every other request.
@@ -299,11 +299,11 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 
 |Keep draft records only under the Git directory, never through a link; validate every entry (VR-27) and act on a file only while its bytes equal its entry; restore through a temporary file and a rename after a second check, never touching the index; remove only untracked pictures with recorded bytes.
 |T-028
-|REQ-147, BR-46, SUC-15, VR-27
+|BR-63, BR-46, SUC-15, VR-27
 
 |Read the remote's address raw from `git config` (never `git remote get-url`, which expands `insteadOf` rules), and show it by an allow-list: host and path only, "a local folder" for a path; never log commit messages, content or credentials.
 |T-029
-|SUC-17, REQ-167
+|SUC-17, BR-82
 
 |Pass commit messages on standard input; check branch names by VR-26 and `check-ref-format --branch` and push them only as `<commit>:refs/heads/<name>`; push new branches with `--force-with-lease=refs/heads/<name>:`, whose trailing colon makes it a lease on absence; never force.
 |T-030
@@ -319,7 +319,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 
 |Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings.
 |T-033
-|REQ-168, #44
+|BR-83, #44
 
 |Every branch the editor creates starts with `asciidoc-editor/`; teams can exclude the prefix from their pipelines.
 |T-034
@@ -327,11 +327,11 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 
 |A lock file under the Git directory lets one backend serve a clone.
 |T-035
-|REQ-169
+|BR-84
 
 |Take the reason only from the push's own ref line, cut it to 500 characters, remove characters of the categories Cc, Cf, Zl and Zp; the editor shows it as text, never as markup.
 |T-036
-|SUC-16, REQ-170
+|SUC-16, BR-85
 
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014
@@ -428,7 +428,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |The save workflow records the branch head and the file before writing. Every failure after writing restores both, then reports the error (BR-08, REQ-035).
 
 |Retry
-|Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034; from R3 also for a publish, REQ-153). A taken new branch name is tried with the next number, at most three times (SUC-16, SUC-17). A push whose answer does not arrive in time is followed by one fetch that checks whether the remote holds the commit (SUC-16). No other automatic retries: a second rejection or a network error goes back to the writer.
+|Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034; from R3 also for a publish, BR-69). A taken new branch name is tried with the next number, at most three times (SUC-16, SUC-17). A push whose answer does not arrive in time is followed by one fetch that checks whether the remote holds the commit (SUC-16). No other automatic retries: a second rejection or a network error goes back to the writer.
 
 |Merge (R1)
 |On a conflict with `latest`, the editor merges block by block (SUC-08). A successful merge is shown to the writer, who saves it; it is not an automatic retry. A failed merge falls back to the R0 conflict (M-07, REQ-073).

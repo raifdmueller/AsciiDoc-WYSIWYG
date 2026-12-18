@@ -4,26 +4,26 @@ Feature: Unsaved changes of an older version and a clone behind the remote
   I want unsaved changes from an earlier visit to be merged, not refused
   So that a change of others meanwhile does not cost me my work
 
-  @BR-53 @REQ-163 @REQ-164 @UC-01
+  @BR-53 @BR-79 @UC-01-R3-1b
   Scenario: Unsaved changes of an older version are merged
     Given the writer changed "Beta." to "Beta mine." in "index.adoc" and closed the browser without saving
     And a developer changed "Alpha." to "Alpha dev." and pushed it
     When the writer opens "index.adoc" and restores the unsaved changes
     Then the editor shows "Alpha dev." and "Beta mine." and M-14
 
-  @BR-53 @REQ-163
+  @BR-79 @UC-13-6b
   Scenario: Unsaved changes keep their new pictures
     Given the writer inserted a new picture into "index.adoc" and closed the browser without saving
     When the writer opens "index.adoc" and restores the unsaved changes
     Then the editor shows the new picture
 
-  @BR-53 @REQ-164
+  @BR-53
   Scenario: Unsaved changes kept before R3 are refused as before
     Given the browser keeps unsaved changes of another version without a base text
     When the writer opens the document and restores them
     Then the editor shows M-07
 
-  @REQ-165 @SM-05
+  @BR-80 @SM-05
   Scenario: Git mode shows when the clone is behind
     Given the backend runs in Git mode
     And the clone's branch is behind its upstream after a refused adoption

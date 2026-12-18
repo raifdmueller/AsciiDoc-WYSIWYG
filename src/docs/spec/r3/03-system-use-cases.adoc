@@ -5,7 +5,7 @@ All other system use cases stay as in R0 to R2; in Wiki mode they behave exactly
 Every request keeps the access checks of R0 (token, `Host`, `Origin`), the save queue of ARCH-12 and the body budget of REQ-128.
 The OpenAPI contract of R2 grows by these requests; the story that adds a request adds it to the contract (ADR-014).
 
-Every Git call of R3 goes through the Git adapter of R0 with hooks switched off (`-c core.hooksPath=/dev/null`) and without a terminal prompt, as REQ-168 says.
+Every Git call of R3 goes through the Git adapter of R0 with hooks switched off (`-c core.hooksPath=/dev/null`) and without a terminal prompt, as BR-83 says.
 
 [[SUC-01-R3]]
 == SUC-01 in R3: start checks per mode
@@ -14,7 +14,7 @@ Every Git call of R3 goes through the Git adapter of R0 with hooks switched off 
 |===
 |Check |Wiki mode |Git mode
 
-|Another backend serves this clone (REQ-169)
+|Another backend serves this clone (BR-84)
 |Stop, exit code 2
 |Stop, exit code 2
 
@@ -35,7 +35,7 @@ Every Git call of R3 goes through the Git adapter of R0 with hooks switched off 
 |Start; the draft records decide which changes are drafts (BR-45)
 |===
 
-The lock of REQ-169 is a file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, created with exclusive creation and holding the process ID; a lock whose process no longer runs is taken over. At start in either mode the backend logs how many draft entries it found (D-R3-12).
+The lock of BR-84 is a file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, created with exclusive creation and holding the process ID; a lock whose process no longer runs is taken over. At start in either mode the backend logs how many draft entries it found (D-R3-12).
 
 [[SUC-02-R3]]
 == SUC-02 in R3: GET /api/v1/status
@@ -103,6 +103,7 @@ As SUC-11, except `REMOTE_*`, which cannot occur. `NAME_TAKEN` compares with the
 |Status |Code |When |Editor
 
 |409 |`DOCUMENT_NOT_CLEAN` |First draft of a file that is untracked or differs from `HEAD` in the working tree or the index |M-47, text kept
+|409 |`WORKING_COPY_NOT_READY` |The draft record is a symbolic link (BR-63) |M-10, text kept
 |===
 
 [[SUC-14]]
@@ -169,9 +170,9 @@ Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
 . *Fetch* the upstream branch (`503 REMOTE_UNREACHABLE` if it fails); like `git fetch`, this moves the remote-tracking branch of the clone. The remote must not be `.` (the clone itself); else `409 NO_BRANCH`.
 . *Remote change check:* each chosen entry's base commit must be an ancestor of the fetched tip (`merge-base --is-ancestor`); then compare the document's blob in the base commit with its blob at the tip, each found as an exact `ls-tree` entry of mode `100644` or `100755`. If any differ or the base is no ancestor, answer `409 CHANGED_BY_OTHERS` with `documents: [ { "path", "base": { "content", "revision" }, "latest": { "content", "revision", "commit" } } ]` for at most 10 documents and `more: true` if there are more; `latest` is omitted for a document that is no longer there or is too large (the editor then shows M-07 for it).
 . *Check new paths* as SUC-11 against the fetched tip (a picture added by someone else meanwhile answers `409 NAME_TAKEN`).
-. *Prepare* as SUC-11: a temporary index read from the fetched tip, each chosen document stored with the attributes of its path and read back (#87), each picture without filters, one commit with the writer's message and the parent tip, signed as REQ-130 says (REQ-152). Templates and hooks are skipped, as in R2.
-. *Push* the commit by its ID with `--porcelain --no-follow-tags --no-recurse-submodules --no-signed --no-verify` and `-c push.pushOption=`, so that no setting widens the push (REQ-168):
-.. to the upstream branch; on `[rejected]` (the branch moved) repeat once from step 4, then answer `409 CHANGED_BY_OTHERS` if step 5 finds changes, else `503 BUSY` (REQ-153);
+. *Prepare* as SUC-11: a temporary index read from the fetched tip, each chosen document stored with the attributes of its path and read back (#87), each picture without filters, one commit with the writer's message and the parent tip, signed as REQ-130 says (BR-68). Templates and hooks are skipped, as in R2.
+. *Push* the commit by its ID with `--porcelain --no-follow-tags --no-recurse-submodules --no-signed --no-verify` and `-c push.pushOption=`, so that no setting widens the push (BR-83):
+.. to the upstream branch; on `[rejected]` (the branch moved) repeat once from step 4, then answer `409 CHANGED_BY_OTHERS` if step 5 finds changes, else `503 BUSY` (BR-69);
 .. with `branch`: to `refs/heads/<branch>` with `--force-with-lease=refs/heads/<branch>:` (the lease on its absence; the trailing colon is required). `[rejected] (stale info)` or `[remote rejected] (failed to update ref)` answer `409 BRANCH_TAKEN`;
 .. `[remote rejected]` otherwise: `502 REMOTE_REJECTED` with `reason`: the text in parentheses of the push's own ref line, at most 500 characters, with characters of the Unicode categories Cc, Cf, Zl and Zp removed;
 .. no answer within the push timeout: fetch once; if the fetched tip contains the commit, continue as accepted; else `503 REMOTE_UNREACHABLE`.
@@ -201,7 +202,7 @@ A failure before the remote accepted leaves working tree, index, branch, entries
 |409 |`CHANGED_BY_OTHERS` |The remote changed chosen documents; body `documents`, `more` |Merge each (UC-14 3b), M-24 for conflicts
 |409 |`NAME_TAKEN` |A new picture's name was taken meanwhile |M-27 (renames as in R2, then saves the draft)
 |409 |`BRANCH_TAKEN` |The new branch exists |Next free name, M-41 again
-|409 |`WORKING_COPY_NOT_READY` |As in R0, when attributes would change a document's bytes (#87), or signing fails (REQ-152) |M-10
+|409 |`WORKING_COPY_NOT_READY` |As in R0, when attributes would change a document's bytes (#87), or signing fails (BR-68) |M-10
 |413 |`TOO_LARGE` |More than 100 paths or 64 MiB in the change set |M-09
 |422 |`NOT_A_DRAFT` |A path without a document entry |M-09, draft list reloaded
 |502 |`REMOTE_REJECTED` |The remote refused the push; body `reason` (code as in R0) |M-41 with the reason and *Publish to a new branch*

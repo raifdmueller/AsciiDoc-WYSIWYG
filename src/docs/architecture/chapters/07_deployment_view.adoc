@@ -41,7 +41,7 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 |Node |Notes
 
 |Writer's computer
-|One backend process per project directory. Several processes can run side by side on different ports. From R3 a lock file under the Git directory keeps a second backend off the same clone (REQ-169); Git mode keeps its drafts in the clone's working tree and their record under the Git directory (VR-27). The browser's unsaved changes move from local storage to IndexedDB with REQ-163 (#83); this view changes with that story.
+|One backend process per project directory. Several processes can run side by side on different ports. From R3 a lock file under the Git directory keeps a second backend off the same clone (BR-84); Git mode keeps its drafts in the clone's working tree and their record under the Git directory (VR-27). The browser's unsaved changes move from local storage to IndexedDB with BR-79 (#83); this view changes with that story.
 
 |Web browser
 |Local storage belongs to the origin `http://127.0.0.1:<port>`. A new port is a new origin, so drafts are only found again when the backend runs on the same port. Without `--port`, the backend therefore uses a stable port per project (REQ-042, R-12).

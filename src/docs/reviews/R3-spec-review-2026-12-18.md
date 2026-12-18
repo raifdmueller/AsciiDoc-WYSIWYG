@@ -2,6 +2,8 @@
 
 Object: the draft R3 specification (`src/docs/spec/r3/`), spike S-11, ADR-014 and the arc42 and PRD changes for R3, as committed in `5a81433`.
 
+After the review, the specification merged its requirements into the rule list (chapter 4). The REQ numbers below are those of the reviewed draft: REQ-140 to REQ-163 are now BR-56 to BR-79, REQ-164 is part of BR-53, and REQ-165 to REQ-172 are BR-80 to BR-87.
+
 Three independent reviewers worked in parallel, each with a fresh context, a different model than the author, read-only, with the code and the documents but without the author's assessment:
 
 | Review | Method | Findings |

@@ -29,21 +29,21 @@ Success guarantees (postconditions):: The backend serves the project in the chos
 . The integrator starts the backend with `serve --project <folder> --mode git` (or `--mode wiki`, the default).
 . The backend checks the working copy as in R0 and, in Git mode, the current branch and its upstream (SUC-02-R3).
 . The backend prints the editor link (R0).
-. The writer opens the link; the editor shows the mode's buttons: *Save* in Wiki mode, *Save* and *Publish* in Git mode (REQ-140).
+. The writer opens the link; the editor shows the mode's buttons: *Save* in Wiki mode, *Save* and *Publish* in Git mode (BR-56).
 
 === Extensions
 
 1a. The mode is neither `wiki` nor `git`:::
-. The backend stops with a message that names the allowed values (REQ-141).
+. The backend stops with a message that names the allowed values (BR-57).
 
 2a. In Git mode, the clone has no current branch (detached HEAD) or the branch has no upstream:::
-. The backend starts. The editor saves drafts, but *Publish* is unavailable and says why (M-44, REQ-158).
+. The backend starts. The editor saves drafts, but *Publish* is unavailable and says why (M-44, BR-74).
 
 2b. In Git mode, the branch has commits that are not on the remote:::
 . The backend starts; the status reports `diverged` (SM-05) and the editor shows M-43. Publishes build on the remote branch, so the developer's local commits never go out with them.
 
 2c. Another backend already serves this clone:::
-. The backend stops with a message naming the other backend's process (REQ-169).
+. The backend stops with a message naming the other backend's process (BR-84).
 
 === Activity
 
@@ -106,18 +106,18 @@ Success guarantees (postconditions)::
 
 === Main success scenario
 
-. The writer opens a document (UC-01 steps 1 to 3). If it has a draft, the editor shows the draft and the label *Draft* (REQ-142).
+. The writer opens a document (UC-01 steps 1 to 3). If it has a draft, the editor shows the draft and the label *Draft* (BR-58).
 . The writer edits it (UC-01 step 4, UC-03 to UC-11).
 . The writer chooses *Save*.
 . The backend writes the document and its new pictures into the project folder and records them as draft entries (SUC-13).
-. The editor shows *Draft saved* (M-36) and lists the document under *Drafts* (REQ-143).
+. The editor shows *Draft saved* (M-36) and lists the document under *Drafts* (BR-59).
 . The writer repeats steps 1 to 5 for other documents.
 . The writer publishes the drafts (<<UC-14>>).
 
 === Extensions
 
 1a. The document has a draft, and someone changed its file in the project folder after the editor wrote it:::
-. The editor shows the file as it is now and marks the draft *Changed outside the editor* (M-37, REQ-144). It never writes over that file; the writer edits the changed file or discards the draft record (BR-46).
+. The editor shows the file as it is now and marks the draft *Changed outside the editor* (M-37, BR-60). It never writes over that file; the writer edits the changed file or discards the draft record (BR-46).
 
 3a. Someone changed the file in the project folder since the editor loaded it (another program, the developer):::
 . The backend answers with the file as it is now (SUC-13, `409 CHANGED_ON_DISK`).
@@ -136,11 +136,11 @@ Success guarantees (postconditions)::
 . The editor asks for confirmation (M-39).
 . The backend restores the file of the current branch if it still has the bytes the editor wrote (SUC-15). The document leaves the draft list. Pictures stay; those that no draft refers to any more appear under *Unused pictures* (D-R3-14).
 
+6b. The writer closes the browser with unsaved changes:::
+. As in R0: the browser keeps them; with R3 the browser draft carries its base text, so it can be merged later (BR-79, BR-53).
+
 6c. The writer discards an unused picture:::
 . The backend removes the file if it is still untracked and has the bytes the editor wrote (SUC-15).
-
-6b. The writer closes the browser with unsaved changes:::
-. As in R0: the browser keeps them; with R3 the browser draft carries its base text, so it can be merged later (REQ-163, REQ-164).
 
 === Activity
 
@@ -232,7 +232,7 @@ Success guarantees (postconditions)::
 
 === Main success scenario
 
-. The editor shows the publish dialog: the target branch, the drafts, all chosen, the new pictures the chosen documents refer to, and a message prefilled as D-R3-3 says (REQ-150, REQ-151).
+. The editor shows the publish dialog: the target branch, the drafts, all chosen, the new pictures the chosen documents refer to, and a message prefilled as D-R3-3 says (BR-66, BR-67).
 . The writer leaves some drafts out, if they like, edits the message and confirms.
 . The backend reads each chosen file once and checks it against its draft entry, checks the message (SUC-16, VR-25), fetches the branch, and finds that the remote changed none of the chosen documents since their drafts were saved.
 . The backend builds one commit on the fetched tip with the chosen drafts and pushes it to the branch (BR-47).
@@ -245,7 +245,7 @@ Success guarantees (postconditions)::
 . *Publish* stays disabled; the dialog shows what is wrong (VR-25).
 
 2b. The drafts were saved while another branch was checked out:::
-. The dialog names both branches and offers no *Publish*; the writer switches back or discards the drafts (M-48, `409 TARGET_CHANGED`).
+. The dialog names both branches and offers no *Publish*; the writer switches back or discards the drafts (M-48, `409 TARGET_CHANGED`, BR-89).
 
 3a. A chosen draft's file changed in the project folder after the editor wrote it:::
 . The backend refuses the publish and names the file (`409 DRAFT_CHANGED`); nothing is committed. The editor marks the draft (M-37).
@@ -259,17 +259,17 @@ Success guarantees (postconditions)::
 . Nothing changes; the editor shows M-08 and keeps every draft.
 
 4a. Someone pushed to the branch between the fetch and the push (`[rejected]`):::
-. The backend fetches again and repeats steps 3 and 4 once; then it answers `409 CHANGED_BY_OTHERS` as in 3b if the documents changed, else `503 BUSY` (REQ-153).
+. The backend fetches again and repeats steps 3 and 4 once; then it answers `409 CHANGED_BY_OTHERS` as in 3b if the documents changed, else `503 BUSY` (BR-69).
 
 5a. The remote refuses the push, for example because the branch is protected (`[remote rejected]`):::
 . The backend answers `502 REMOTE_REJECTED` with the remote's reason; nothing changes locally.
-. The editor shows M-41 with the reason and offers *Publish to a new branch*, with a name as D-R3-4 says (REQ-155).
+. The editor shows M-41 with the reason and offers *Publish to a new branch*, with a name as D-R3-4 says (BR-71).
 . The writer confirms or changes the name (VR-26).
 . The backend pushes the same change set as a commit to the new branch, never over an existing one (BR-50).
 . The editor shows the note for a developer in its variant for a refused push (D-R3-13) with the new branch; the published drafts leave the working tree (D-R3-5).
 
 5b. The push succeeded but the clone could not take the commit over (the developer changed a file that the commit also changes):::
-. The publish counts as done (BR-48). The published files return to the version of `HEAD` (D-R3-11); the developer's changes stay. The editor shows M-42; the clone is *behind* (SM-05) until the developer pulls (REQ-157).
+. The publish counts as done (BR-48). The published files return to the version of `HEAD` (D-R3-11); the developer's changes stay. The editor shows M-42; the clone is *behind* (SM-05) until the developer pulls (BR-73).
 
 5c. The answer to the push does not arrive in time:::
 . The backend fetches once more. If the remote holds the commit, the publish counts as done as in step 5; otherwise as extension 3c. Drafts whose bytes already sit on the branch are treated as published wherever they are found later (BR-55).
@@ -380,11 +380,11 @@ Success guarantees (postconditions)::
 
 === Main success scenario
 
-. The writer chooses *Hand over to a developer* (REQ-160).
+. The writer chooses *Hand over to a developer* (BR-76).
 . The backend builds a commit with the writer's version on the commit the writer started from (D-R3-7) and pushes it to a new branch (SUC-17).
-. The editor shows M-45 and the note for a developer (REQ-161).
+. The editor shows M-45 and the note for a developer (BR-77).
 . The writer copies the note and sends it by mail or chat.
-. The editor shows the latest version of the document: in Wiki mode as after a save conflict, in Git mode the file of the clone after the draft was discarded; the writer's version is on the branch now (REQ-162).
+. The editor shows the latest version of the document: in Wiki mode as after a save conflict, in Git mode the file of the clone after the draft was discarded; the writer's version is on the branch now (BR-78).
 
 === Extensions
 
@@ -439,7 +439,7 @@ Only the extension below changes; all other steps and extensions stay as in R2.
 
 1b. (changed) The browser holds unsaved changes from an earlier visit, made on another version of the document:::
 . The editor offers to restore them (M-13).
-. The writer restores; the editor merges the stored text with the loaded version, using the base text stored with it (REQ-164, SUC-08 in R2).
+. The writer restores; the editor merges the stored text with the loaded version, using the base text stored with it (BR-53, SUC-08 in R2).
 .. No block was touched by both: the editor shows the merged text and M-14.
 .. Some blocks were touched by both: the writer chooses per conflict (UC-11), or hands the version over (UC-15).
 .. The base text is missing (a draft from before R3): as in R0 (M-07).

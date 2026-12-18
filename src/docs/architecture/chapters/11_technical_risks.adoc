@@ -259,7 +259,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Pictures travel as base64 inside one JSON body; the body budget (64 MiB) and the draft limit (20 MiB) sit in different modules. A document with more than 20 MiB of new pictures cannot be drafted, and R3 drafts on a branch need another transport for large media (ATAM A-06 of the R2 part-2 review).
 |medium
 |medium
-|#107: one table of size limits, defined once in `shared/`. R3 keeps drafts in the working tree (ADR-014), so a draft travels once in a save body and a publish reads files from disk within its own budget of 100 paths and 64 MiB (SUC-16); the browser's unsaved changes move to IndexedDB with their pictures (REQ-163, #83, 25 MiB).
+|#107: one table of size limits, defined once in `shared/`. R3 keeps drafts in the working tree (ADR-014), so a draft travels once in a save body and a publish reads files from disk within its own budget of 100 paths and 64 MiB (SUC-16); the browser's unsaved changes move to IndexedDB with their pictures (BR-79, #83, 25 MiB).
 
 |R-43
 |The merge runs in the browser, turn by turn, on the latest version of at most 2 MiB. It does not carry real-time collaboration or a Git-mode rebase over several commits, and each new block kind must define how its conflict grows (ATAM A-08, A-09 of the R2 part-2 review).
@@ -277,7 +277,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Git-mode drafts are files in a clone that a developer also uses. A developer who edits, stages or checks out a drafted file can collide with the editor's draft; the editor learns of it only at the next open, save, discard or publish (spike S-11, ADR-014).
 |medium
 |medium
-|BR-46: the draft record's hash decides whether a file is still the editor's; a changed file is never overwritten, restored or published (M-37). BR-54: a document becomes a draft only from a clean, tracked file, so a developer's uncommitted change never enters a draft. A publish commits only chosen drafts on the fetched tip (BR-47), so the developer's staged and unstaged changes never enter it. Entries remember their branch (`TARGET_CHANGED`), and one backend serves a clone (REQ-169). A developer who commits or stashes a drafted file still consumes the draft; the editor then reports it as changed outside or published (BR-55).
+|BR-46: the draft record's hash decides whether a file is still the editor's; a changed file is never overwritten, restored or published (M-37). BR-54: a document becomes a draft only from a clean, tracked file, so a developer's uncommitted change never enters a draft. A publish commits only chosen drafts on the fetched tip (BR-47), so the developer's staged and unstaged changes never enter it. Entries remember their branch (`TARGET_CHANGED`), and one backend serves a clone (BR-84). A developer who commits or stashes a drafted file still consumes the draft; the editor then reports it as changed outside or published (BR-55).
 
 |R-46
 |Discard and save check a file's bytes and then rename over it. Another program that writes the file between the check and the rename loses its change (SUC-13, SUC-15; Fagan review of the R3 specification).

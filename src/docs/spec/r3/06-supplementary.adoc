@@ -4,7 +4,7 @@
 == Entity model: a draft is a file the editor wrote, plus its record
 
 EM-04 extends EM-03; unchanged classes are not repeated.
-The draft record lives under the Git directory, never in the working tree (REQ-147); the browser never sees it, only the draft list (SUC-14).
+The draft record lives under the Git directory, never in the working tree (BR-63); the browser never sees it, only the draft list (SUC-14).
 A document entry and a picture entry are independent: a document refers to pictures through its text, and a picture is published with every chosen document that refers to it (D-R3-14).
 
 [plantuml, em-04-entity-model, svg]
@@ -182,22 +182,22 @@ All Wiki-mode texts comply with BR-06 (BR-44). Messages marked *Git* appear only
 
 |M-36
 |*Git:* Draft saved. Publish when you are ready.
-|REQ-145
+|BR-61
 
 |M-37
 |*Git:* This file changed outside the editor after you saved your draft. You see the file as it is now; it will not be published. Save to make it your draft again, or discard the draft. +
 Actions: "Discard draft"
-|REQ-144, `409 DRAFT_CHANGED`
+|BR-60, `409 DRAFT_CHANGED`
 
 |M-38
 |*Git:* You have unsaved changes. Save them as a draft before publishing? +
 Actions: "Save and continue", "Cancel"
-|REQ-150
+|BR-66
 
 |M-39
 |*Git:* Discard your draft of {path}? The file returns to the version on {branch}. This cannot be undone. +
 Actions: "Discard draft", "Cancel"
-|REQ-149
+|BR-65
 
 |M-40
 |*Git:* Published to {branch} as {short commit}.
@@ -206,24 +206,24 @@ Actions: "Discard draft", "Cancel"
 |M-41
 |*Git:* The remote refused the push to {branch}: "{reason}". You can publish to a new branch instead and ask a developer to merge it. +
 Actions: "Publish to a new branch", "Cancel"
-|REQ-155
+|BR-71
 
 |M-42
 |*Git:* Published to {branch} as {short commit}. Your local clone could not be updated because it has changes of its own in the same files; run `git pull` when convenient.
-|REQ-157
+|BR-73
 
 |M-43
 |*Git:* Behind: "Your clone is behind {upstream}. The editor publishes on the latest version anyway; run `git pull` to update your files." Diverged: "Your branch has commits that are not on {upstream}. The editor publishes on {upstream}; integrate your commits with `git pull --rebase`."
-|REQ-165
+|BR-80
 
 |M-44
 |*Git:* Publishing needs a branch that tracks a remote branch. Check one out, for example with `git switch main`, then reload this page.
-|REQ-158
+|BR-74
 
 |M-45
 |Wiki: Your version is stored safely for a developer. Please send them the note below. +
 *Git:* Your version is on branch {branch}. Please send the note below to a developer.
-|REQ-161
+|BR-77
 
 |M-46
 |Inside the note: The branch starts from the latest version, so it shows the whole document as changed.
@@ -232,14 +232,14 @@ Actions: "Publish to a new branch", "Cancel"
 |M-47
 |*Git:* {path} has changes that are not committed yet, so the editor cannot save your draft over them. Ask the developer to commit or discard them; your text stays here. +
 Wiki (with R3 drafts after a restart, D-R3-12): M-10 as in R0.
-|REQ-171, `409 DOCUMENT_NOT_CLEAN`
+|BR-86, `409 DOCUMENT_NOT_CLEAN`
 
 |M-48
 |*Git:* These drafts were saved on {saved branch}, but {branch} is checked out now: {paths}. Switch back to {saved branch} to publish them, or discard them.
-|REQ-150, `409 TARGET_CHANGED`
+|BR-89, `409 TARGET_CHANGED`
 
 |M-24, M-07 (changed)
-|Actions as in R2, plus "Hand over to a developer" (REQ-160).
+|Actions as in R2, plus "Hand over to a developer" (BR-76).
 |UC-15
 
 |===

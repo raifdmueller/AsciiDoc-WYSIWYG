@@ -113,6 +113,12 @@ const PENDING: Record<string, string> = {
   "fixes-r3.feature: Unsaved changes keep their new pictures": "#83",
   "fixes-r3.feature: Unsaved changes kept before R3 are refused as before": "#83",
   "fixes-r3.feature: Git mode shows when the clone is behind": "#132",
+  "git-mode-drafts.feature: A picture that cannot be stored writes nothing": "#130",
+  "git-mode-drafts.feature: A full disk writes nothing": "#130",
+  "git-mode-drafts.feature: A draft record behind a link is never followed": "#130",
+  "publish.feature: Save, Publish and Discard wait while a publish runs": "#132",
+  "publish.feature: One publish takes at most 100 drafts": "#132",
+  "publish.feature: A publish is logged without message, content or credentials": "#132",
 };
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */
@@ -128,6 +134,47 @@ const REPLACED: Record<string, string> = {
   "open-document.feature: A document without plain paragraphs is read-only":
     "structure-text.feature: Only a document that shows nothing but its title shows the hint M-04",
 };
+
+/**
+ * Releases whose specification keeps rules and requirements in one EARS list (from R3 on): every
+ * scenario cites a rule in its own tags, every rule has a scenario, and every use-case extension
+ * has a scenario tagged `@UC-<n>-<extension>`.
+ */
+const RULE_CITING = ["r3/"];
+
+/** Problems of one release's citations. */
+function citationProblems(
+  rules: string,
+  useCases: string,
+  features: { name: string; text: string }[],
+): string[] {
+  const problems: string[] = [];
+  const tags = new Set<string>();
+  for (const { name, text } of features) {
+    const lines = text.split("\n");
+    lines.forEach((line, i) => {
+      const m = line.match(/^\s*Scenario(?: Outline)?:\s*(.+?)\s*$/);
+      if (m === null) return;
+      const own = (lines[i - 1] ?? "").trim().split(/\s+/).filter((t) => t.startsWith("@"));
+      own.forEach((t) => tags.add(t));
+      if (!own.some((t) => /^@BR-\d+$/.test(t))) {
+        problems.push(`scenario cites no rule: ${name}: ${m[1]}`);
+      }
+    });
+  }
+  for (const [, id] of rules.matchAll(/\[\[(BR-\d+)\]\]/g)) {
+    if (!tags.has(`@${id}`)) problems.push(`rule has no scenario: ${id}`);
+  }
+  const parts = useCases.split(/\n\[\[(UC-[0-9A-Z-]+)\]\]\n/);
+  for (let k = 1; k < parts.length; k += 2) {
+    for (const [, ext] of parts[k + 1].matchAll(/^(\d+[a-z]\d?)\. .*:::$/gm)) {
+      if (!tags.has(`@${parts[k]}-${ext}`)) {
+        problems.push(`extension has no scenario: ${parts[k]} ${ext}`);
+      }
+    }
+  }
+  return problems;
+}
 
 const scenarios: string[] = [];
 for (const [dir, features] of Object.entries(FEATURE_DIRS)) {
@@ -149,6 +196,22 @@ const cited = new Set(
   ),
 );
 const problems: string[] = [];
+for (const dir of RULE_CITING) {
+  const read = (file: string) => Deno.readTextFile(new URL(dir + file, SPEC));
+  const features = await Promise.all(
+    FEATURE_DIRS[dir + "features/"].map(async (name) => ({
+      name,
+      text: await read("features/" + name),
+    })),
+  );
+  problems.push(
+    ...citationProblems(
+      await read("04-business-rules.adoc"),
+      await read("02-persona-use-cases.adoc"),
+      features,
+    ),
+  );
+}
 for (const key of Object.keys(PENDING)) {
   if (!scenarios.includes(key)) problems.push(`pending entry names an unknown scenario: ${key}`);
 }

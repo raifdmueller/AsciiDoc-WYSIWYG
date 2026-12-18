@@ -137,7 +137,7 @@ The same terms appear in specification, code and tests.
 |The source between two whitespace characters outside formatted spans, with its runs; a unit without changed runs keeps its bytes (ADR-008).
 
 |Unsaved changes
-|Text the editor keeps in the browser until a save succeeds, with its base revision and, from R3, its base text and new pictures in IndexedDB (REQ-021 to REQ-024, REQ-163). Called *draft* up to R2.
+|Text the editor keeps in the browser until a save succeeds, with its base revision and, from R3, its base text and new pictures in IndexedDB (REQ-021 to REQ-024, BR-79). Called *draft* up to R2.
 
 |Walking skeleton
 |The first release: a thin slice through all layers that does almost nothing else (R0).

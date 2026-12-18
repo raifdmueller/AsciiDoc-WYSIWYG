@@ -44,7 +44,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 * Browser drafts of an older revision are merged instead of refused (UC-01-R3; replaces the R1 limit OQ-R1-3), and keep their pictures (#83).
 * A working copy that stays behind the remote after a save or publish is an explicit state (#110).
 * The storage port knows modes, change sets of several files, drafts, publish and branches (ADR-014, #16).
-* One backend per clone (#19): a second backend on the same clone refuses to start (REQ-169).
+* One backend per clone (#19): a second backend on the same clone refuses to start (BR-84).
 
 == R3 depends on these backlog items
 
@@ -61,8 +61,8 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |before the publish story
 
 |#108 pending files out of the Session
-|REQ-163 moves unsaved changes and their pictures to IndexedDB; the Session must not grow further (TD-09).
-|before REQ-163
+|BR-79 moves unsaved changes and their pictures to IndexedDB; the Session must not grow further (TD-09).
+|before BR-79
 
 |#107 one table of size limits
 |Publish and its conflict answer get budgets of their own (SUC-16).
@@ -73,11 +73,11 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |with the first Git-mode story
 
 |#110 working copy behind the branch
-|Made explicit by SM-05 and REQ-165.
+|Made explicit by SM-05 and BR-80.
 |in R3
 
 |#83 unsaved changes in IndexedDB
-|Carried by REQ-163.
+|Carried by BR-79.
 |in R3
 |===
 
@@ -103,7 +103,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |later
 
 |Drafts of several writers in the same project folder at the same time
-|later; one backend serves one writer (R-01), enforced by a lock (REQ-169)
+|later; one backend serves one writer (R-01), enforced by a lock (BR-84)
 
 |Choosing which pictures to publish by hand
 |later; the editor publishes the new pictures that the chosen documents refer to (D-R3-14)
@@ -128,13 +128,13 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |Unchanged in Wiki mode. In Git mode BR-11 holds for the first save of a document only (D-R3-10); afterwards the draft is the file's uncommitted change. BR-10 holds at publish through BR-49; BR-12 holds for a draft save (`unchanged`) and through the reconciliation of BR-55.
 
 |REQ-047 refuse unsafe settings at start
-|Extended by REQ-168: push settings that widen a push are neutralised on every push.
+|Extended by BR-83: push settings that widen a push are neutralised on every push.
 
 |QS-08 no Git words, quality goal QG-3
 |Narrowed by BR-44: the note for a developer is the one exception in Wiki mode.
 
 |Chapter 8 error handling: no automatic retry except the one of SUC-04
-|Extended: a publish repeats once when the branch moved (REQ-153); a new branch name is tried with the next number at most three times (SUC-16, SUC-17).
+|Extended: a publish repeats once when the branch moved (BR-69); a new branch name is tried with the next number at most three times (SUC-16, SUC-17).
 
 |SUC-02 (`mode` is `wiki`)
 |Extended by SUC-02-R3: `mode` is `wiki` or `git`; in Git mode the status names the branch and whether a publish is possible.
@@ -146,16 +146,19 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |Narrowed by BR-44: it holds in Wiki mode, except inside the note for a developer (UC-15).
 
 |REQ-023, M-07 for restored unsaved changes of another revision; OQ-R1-3; the R2 fallback for more than 50 conflicts that cites REQ-023
-|Replaced by REQ-164: the editor merges the draft with the loaded version (SUC-08 in R2) and offers the choice of UC-11 for conflicts.
+|Replaced by BR-53: the editor merges the draft with the loaded version (SUC-08 in R2) and offers the choice of UC-11 for conflicts.
 
 |UC-11 extension "Keep a copy of my text" as the only way out; the actions of M-24 and M-07
-|Extended by UC-15: *Hand over to a developer* joins the actions of M-24 and M-07 (REQ-160).
+|Extended by UC-15: *Hand over to a developer* joins the actions of M-24 and M-07 (BR-76).
 
 |REQ-112 (new pictures in an IndexedDB file draft)
-|Extended by REQ-163: the text draft moves next to it, and both carry the base text (#83).
+|Extended by BR-79: the text draft moves next to it, and both carry the base text (#83).
 
 |BR-42 (after an accepted push the save counts as done)
 |Unchanged; a working copy that could not take the commit over is in the state *behind* (SM-05).
+
+|Separate lists of business rules and requirements (R0 to R2)
+|From R3 on, rules and requirements are one numbered list of EARS statements with their sources (chapter 4); every rule has a scenario, and every use-case extension has one (chapter 5). R0 to R2 keep their lists.
 
 |R-10 (`/api/v2` for R3)
 |Closed by ADR-014: R3 adds requests to `/api/v1` and keeps every Wiki-mode request and answer; `REMOTE_REJECTED` keeps its code in both modes.
@@ -199,11 +202,11 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 
 |D-R3-2
 |The publish dialog lists all drafts, all chosen; the writer may leave some out. Developers expect to pick files; writers can just confirm.
-|UC-14, REQ-150
+|UC-14, BR-66
 
 |D-R3-3
 |The message is prefilled with `Update <path>` for one document and `Update <n> documents` for more; the writer may change it. It must not be empty (VR-25).
-|REQ-151, VR-25
+|BR-67, VR-25
 
 |D-R3-4
 |A new branch is named `asciidoc-editor/<yyyy-mm-dd>-<slug>`, a hand-over branch `asciidoc-editor/handover/<yyyy-mm-dd>-<slug>`. The slug is made from the file name of the alphabetically first chosen document (VR-26). The prefix is fixed, so a writer cannot start a branch that triggers a release or deployment (T-034), and it is unlikely to clash with an existing branch (`docs` would block every `docs/…`, OWASP S-02); the writer may change the part after it. A taken name gets `-2`, `-3`; after three taken names the editor asks for another name.
@@ -211,7 +214,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 
 |D-R3-5
 |After a publish to a new branch, the published drafts leave the working tree (their files return to the version of the current branch), because the new branch holds them now. A file that changed since the publish stays as it is.
-|BR-50, REQ-156
+|BR-50, BR-72
 
 |D-R3-10
 |A document becomes a draft only if it is tracked and its file and index entry are unchanged against `HEAD` at its first save. A developer's uncommitted edit is never taken into a draft, published under the writer's message or destroyed by a discard (Fagan F-03). The editor shows M-47 instead. Product-owner question 1 of the specification review, decided by the author.
@@ -247,5 +250,5 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 
 |D-R3-9
 |Without a current branch or upstream (detached HEAD, new local branch) drafts still save; *Publish* is unavailable and says why (M-44).
-|REQ-158, SUC-02-R3
+|BR-74, SUC-02-R3
 |===
