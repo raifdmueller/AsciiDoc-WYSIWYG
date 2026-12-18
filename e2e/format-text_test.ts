@@ -62,13 +62,16 @@ e2eTest(
     withDoc(
       "See link:javascript:alert(1)[this] and https://example.com[that].\n",
       async (page) => {
-        // The page's own stylesheet and script are the only elements with such attributes.
+        // The page's own stylesheet, script and icon are the only elements with such attributes.
         const navigable = await page.$$eval(
           "[href], [src], [action], [formaction]",
           (els) => els.map((e) => e.outerHTML.slice(0, 80)),
         );
-        assertEquals(navigable.length, 2, navigable.join("\n"));
-        assert(navigable.every((e) => /\/app\.(css|js)"/.test(e)), navigable.join("\n"));
+        assertEquals(navigable.length, 3, navigable.join("\n"));
+        assert(
+          navigable.every((e) => /\/(app\.(css|js)|favicon\.svg)"/.test(e)),
+          navigable.join("\n"),
+        );
         assertEquals(await page.$$eval(".ProseMirror a", (els) => els.length), 0);
         const link = await page.$('.link:has-text("this")');
         assertEquals(await link!.getAttribute("title"), "javascript:alert(1)");
