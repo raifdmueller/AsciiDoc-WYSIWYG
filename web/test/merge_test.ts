@@ -250,7 +250,10 @@ Deno.test("BR-26: changing a block's lines next to a change of the neighbour is 
     });
   });
   await t.step("a split", () => {
-    assertEquals(merged(base, "A1\n\nA2\n\nB.\n\nC.\n", theirs), { ok: false, reason: "conflicts" });
+    assertEquals(merged(base, "A1\n\nA2\n\nB.\n\nC.\n", theirs), {
+      ok: false,
+      reason: "conflicts",
+    });
   });
   await t.step("a split by replacing a line", () => {
     // Nothing follows the last line, so the difference is one replacement with a blank line in it.
