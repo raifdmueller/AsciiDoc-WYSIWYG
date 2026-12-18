@@ -2,7 +2,7 @@
 // Reads: web/index.html, web/src/**
 import { EMPTY_PLACEHOLDER } from "../src/editing.ts";
 import { ATOM_TOOLTIP } from "../src/editor-view.ts";
-import { CONTROLS, tooltip } from "../src/toolbar.ts";
+import { CONTROLS, shortcutsTooltip, tooltip } from "../src/toolbar.ts";
 import { demoPage } from "../../scripts/build-demo.ts";
 
 // Inflected forms count too: "committed", "pushed", "merged".
@@ -26,6 +26,8 @@ export async function fixedLabels(): Promise<string[]> {
   // Labels and tooltips set from code: toolbar, placeholder, atom tooltip.
   const set = [
     ...CONTROLS.flatMap((c) => [tooltip(c, false), tooltip(c, true)]),
+    shortcutsTooltip(false),
+    shortcutsTooltip(true),
     EMPTY_PLACEHOLDER,
     ATOM_TOOLTIP,
   ];

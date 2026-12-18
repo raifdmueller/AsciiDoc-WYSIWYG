@@ -16,6 +16,25 @@ Deno.test("SUC-02: 200 maps the status DTO", async () => {
   assertEquals(await client.connect(), { ok: true, projectName: "my-docs", mode: "wiki" });
 });
 
+Deno.test("SUC-02-R3: a Git-mode status maps the Git state, and only its known fields", async () => {
+  const git = {
+    branch: "main",
+    upstream: "origin/main",
+    publish: "possible",
+    workingCopy: "behind",
+  } as const;
+  const client = new ApiClient(
+    "tok",
+    respond(200, { mode: "git", project: { name: "d" }, git: { ...git, extra: "dropped" } }),
+  );
+  assertEquals(await client.connect(), { ok: true, projectName: "d", mode: "git", git });
+});
+
+Deno.test("SUC-02-R3: a Git-mode status without the Git state counts as unreachable", async () => {
+  const client = new ApiClient("tok", respond(200, { mode: "git", project: { name: "d" } }));
+  assertEquals(await client.connect(), { ok: false, reason: "unreachable" });
+});
+
 Deno.test("SUC-02: 401 and 403 mean the link was rejected", async () => {
   for (const status of [401, 403]) {
     assertEquals(await new ApiClient("tok", respond(status)).connect(), {

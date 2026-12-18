@@ -52,12 +52,7 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "git-mode.feature: Git mode shows Save and Publish": "#129",
-  "git-mode.feature: Wiki mode stays as it was": "#129",
-  "git-mode.feature: Without a branch to publish to, drafts save but Publish explains why": "#129",
-  "git-mode.feature: Local commits do not stop Git mode": "#129",
   "git-mode.feature: Drafts of a Git-mode run are uncommitted changes in Wiki mode": "#130",
-  "git-mode.feature: Wiki-mode texts contain no Git words": "#129",
   "git-mode-drafts.feature: Save writes a draft and commits nothing": "#130",
   "git-mode-drafts.feature: The developer's own changes stay untouched": "#130",
   "git-mode-drafts.feature: A file with the developer's uncommitted change cannot become a draft":

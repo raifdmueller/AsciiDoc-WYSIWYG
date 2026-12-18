@@ -10,6 +10,23 @@ Deno.test("SUC-02: a reachable backend without a document asks for a path", asyn
   });
 });
 
+Deno.test("SUC-02-R3: the Session keeps the Git state of a Git-mode backend, none in Wiki mode", async () => {
+  const wiki = new Session(new FakeStore());
+  await wiki.start("tok", null);
+  assertEquals(wiki.git, null);
+  const store = new FakeStore();
+  const git = {
+    branch: null,
+    upstream: null,
+    publish: "no-branch",
+    workingCopy: "ready",
+  } as const;
+  store.connection = { ok: true, projectName: "docs", mode: "git", git };
+  const session = new Session(store);
+  assertEquals(await session.start("tok", null), { kind: "ask-path", projectName: "docs" });
+  assertEquals(session.git, git);
+});
+
 Deno.test("M-01: a backend that is unreachable at start shows M-01", async () => {
   const store = new FakeStore();
   store.connection = { ok: false, reason: "unreachable" };

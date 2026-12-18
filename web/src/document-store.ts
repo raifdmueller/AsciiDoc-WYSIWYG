@@ -5,8 +5,17 @@
 import type { ImageType } from "../../shared/image-type.ts";
 import type { Mode } from "../../shared/mode.ts";
 
+/** SUC-02-R3, SM-05: where a Git-mode publish would go and how the clone stands. */
+export interface GitConnection {
+  branch: string | null;
+  upstream: string | null;
+  publish: "possible" | "no-branch" | "no-upstream";
+  workingCopy: "ready" | "behind" | "diverged" | "not-ready";
+}
+
 export type Connection =
-  | { ok: true; projectName: string; mode: Mode }
+  | { ok: true; projectName: string; mode: Exclude<Mode, "git"> }
+  | { ok: true; projectName: string; mode: "git"; git: GitConnection }
   | { ok: false; reason: "unreachable" | "rejected" };
 
 export interface StoredDocument {
