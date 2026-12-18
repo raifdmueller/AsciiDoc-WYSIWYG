@@ -20,9 +20,9 @@ B. Build the commit off the working tree in a temporary index, push it by id, an
 
 Candidates for the upload transport:
 
-C. One JSON request with base64 files (baseline).
-D. Multipart form data.
-E. Upload to a staging area first, then save by reference.
+* *C.* One JSON request with base64 files (baseline).
+* *D.* Multipart form data.
+* *E.* Upload to a staging area first, then save by reference.
 
 == Pugh matrices
 

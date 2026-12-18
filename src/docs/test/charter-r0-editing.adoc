@@ -9,6 +9,7 @@ Mitigates:: Risk R-01 (arc42 chapter 11): IME composition and screen readers are
 Covers:: UC-01 step 4, extensions 4b, 4d and 4g; REQ-004, REQ-005, REQ-008, REQ-010, REQ-044.
 Automated already:: IME composition in Chromium via the Chrome DevTools Protocol (`e2e/edit-paragraph_test.ts`). Real input methods and assistive technology need a person.
 Due:: Before R0 ends (ADR-004).
+Before:: Work through the tutorial "Getting started" in the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/#doc=getting-started.adoc[demo] once. Step 1 below is tutorial step 1; this charter adds the input method, read-only blocks and the screen reader.
 ====
 
 == Mission: find out whether real input methods and screen readers can edit a paragraph

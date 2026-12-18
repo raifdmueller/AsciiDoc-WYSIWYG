@@ -1,0 +1,29 @@
+name: Documentation
+description: >-
+  #111: builds src/docs with docToolchain v4 and writes the pages with working links to the given
+  folder. Fails on a link that leads nowhere.
+inputs:
+  out:
+    description: Folder for the published pages
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    # docToolchain v4 is built once from its branch main-4.x; the build is kept per commit of it.
+    - id: dtc
+      shell: bash
+      run: echo "sha=$(git ls-remote https://github.com/docToolchain/docToolchain refs/heads/main-4.x | cut -f1)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.doctoolchain/docToolchain-4.0.0
+        key: doctoolchain-v4-${{ steps.dtc.outputs.sha }}
+    - shell: bash
+      run: ./dtcw4 local install doctoolchain
+    - shell: bash
+      run: ./dtcw4 local generateHTML
+    - shell: bash
+      run: deno run --allow-read --allow-write scripts/publish-docs.ts build/html5 "${{ inputs.out }}"

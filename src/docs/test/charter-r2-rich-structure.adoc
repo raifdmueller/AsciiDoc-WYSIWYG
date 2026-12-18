@@ -19,7 +19,10 @@ A session fails when the writer loses text, the document changes in a read-only 
 
 == Setup takes two minutes
 
-Open the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages], choose *Open* and open `features.adoc`.
+. Open the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages] and choose *Getting started* in the yellow bar.
+Work through the tutorial once without an input method or screen reader; it shows what each step looks like when it works.
+. Reload the page, choose *Open* and open `features.adoc`. Steps 6 and 9 go back to the tutorial.
+
 Nothing is installed and nothing leaves the browser tab; a reload starts again.
 
 == Each session checks the same twelve things
@@ -49,7 +52,7 @@ Nothing is installed and nothing leaves the browser tab; a reload starts again.
 |The committed text appears once; kbd:[Tab] inserts four spaces, kbd:[Enter] a line break inside the code (REQ-114).
 
 |6
-|In a table cell, compose and commit a word with the IME. Press kbd:[Tab] until the last cell, then once more.
+|Tutorial step 6, with the IME: compose and commit the words in the cells. Then press kbd:[Tab] until the last cell, and once more.
 |The word appears once in the cell. kbd:[Tab] moves cell by cell; in the last cell it adds a row (REQ-097).
 
 |7
@@ -61,7 +64,7 @@ Nothing is installed and nothing leaves the browser tab; a reload starts again.
 |The menu opens with the focus on its first item and the reader names it; the new column appears (REQ-100, REQ-139). kbd:[Esc] in the menu returns to the cell.
 
 |9
-|Double-click the picture. Change the description with the IME and confirm.
+|Tutorial step 7, with the IME and the screen reader running.
 |The picture dialog opens with the focus in *Description*; the reader announces the dialog. The new description is the picture's text alternative (REQ-104).
 
 |10

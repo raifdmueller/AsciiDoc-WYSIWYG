@@ -293,8 +293,8 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Model it once Bausteinsicht supports deployment views.
 
 |TD-04
-|Links between documents break in the HTML build, because docToolchain v4 puts all output files into one directory (docToolchain#1757).
-|Fixed upstream; no change needed here.
+|Links between documents break in the HTML build, because docToolchain v4 puts all output files into one directory (docToolchain#1757). The earlier entry "fixed upstream" was wrong: in #111, 48 of 125 links led nowhere.
+|Repaid in #111: `scripts/publish-docs.ts` points each link to the built page or to the file on GitHub and fails on a link that leads nowhere; CI runs it for every pull request.
 
 |TD-05
 |The self-check (REQ-075) re-read the whole document on every edit, not only the changed region (REQ-082). The corpus suggested about 55 ms per 1 MiB on top of each keystroke (R-16).

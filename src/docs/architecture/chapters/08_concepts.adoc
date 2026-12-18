@@ -94,7 +94,7 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 
 |T-017
 |T, E
-|A collaborator commits a link target such as `link:javascript:…[x]` or a data URL; the editor renders it as a clickable link, or link text hides its real target (R1).
+|A collaborator commits a link target such as `+link:javascript:…[x]+` or a data URL; the editor renders it as a clickable link, or link text hides its real target (R1).
 |Browser Editor (from R1)
 
 |T-018

@@ -1,6 +1,7 @@
 name: Demo
 
-# #56: publishes the editor with an in-browser sample project on GitHub Pages.
+# #56: publishes the editor with an in-browser sample project on GitHub Pages;
+# #111: and the documentation under docs/.
 # Needs Settings > Pages > Source: GitHub Actions.
 on:
   push:
@@ -26,6 +27,10 @@ jobs:
         with:
           deno-version: ${{ env.DENO_VERSION }}
       - run: deno task build:demo
+      # #111: the documentation lies next to the demo, under docs/.
+      - uses: ./.github/actions/docs
+        with:
+          out: build/demo/docs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/demo

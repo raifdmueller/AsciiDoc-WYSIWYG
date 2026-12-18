@@ -4,9 +4,9 @@
  */
 import { startEditor } from "../editor-app.ts";
 import { DemoStore } from "./demo-store.ts";
-import { SAMPLE_PROJECT } from "./sample.ts";
+import { SAMPLE_PICTURES, SAMPLE_PROJECT } from "./sample.ts";
 
-const store = new DemoStore(SAMPLE_PROJECT);
+const store = new DemoStore(SAMPLE_PROJECT, "demo", SAMPLE_PICTURES);
 const currentPath = () => new URLSearchParams(location.hash.slice(1)).get("doc") ?? "index.adoc";
 
 const colleague = document.getElementById("demo-colleague") as HTMLButtonElement;

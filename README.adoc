@@ -2,13 +2,15 @@
 
 An HTML-based WYSIWYG editor for AsciiDoc.
 
-Status: R1 core writing is built: paragraphs, headings, bold, italic, monospace, links, simple lists, a folder tree, and a merge of other people's changes on save.
+Status: R2 rich structure is built: on top of R1 (paragraphs, headings, formatting, links, lists, folder tree, merge on save) come boxes and admonitions, tables, code blocks, pictures with upload, and a choice per conflict when two people changed the same part.
 
-*Try it without installing anything:* https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages]. The demo keeps a sample project in your browser tab; it does not commit or push.
+*Try it without installing anything:* https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages]. The demo keeps a sample project in your browser tab; it does not commit or push. Its tutorial, *Getting started*, teaches the editor in ten short steps.
+The https://raifdmueller.github.io/AsciiDoc-WYSIWYG/docs/[documentation] is published next to it.
 
 * link:src/docs/prd.adoc[Product Requirements Document]
-* link:src/docs/spec/r0/index.adoc[Specification R0: Walking Skeleton]
+* link:src/docs/spec/r0/specification-r0.adoc[Specification R0: Walking Skeleton]
 * link:src/docs/spec/r1/specification-r1.adoc[Specification R1: Core Writing]
+* link:src/docs/spec/r2/specification-r2.adoc[Specification R2: Rich Structure]
 * link:src/docs/architecture/architecture.adoc[Architecture (arc42)]: C4 views from one Bausteinsicht model, ADRs, spike reports
 
 == Run and test the editor
@@ -39,4 +41,13 @@ Without `--port`, the backend uses a stable port per project, so unsaved drafts 
 ----
 
 The HTML ends up in `build/html5/`.
-docToolchain v4 writes all documents into this one directory, so entry documents need unique file names.
+docToolchain v4 writes all documents into this one directory, so entry documents need unique file names, and `src/docs/index.adoc` is the start page.
+The sources link to each other by their paths in the repository, so that they also read on GitHub.
+To publish, `scripts/publish-docs.ts` copies the pages and points each link to the built page or to the file on GitHub; a link that leads nowhere fails it:
+
+[source,shell]
+----
+deno run --allow-read --allow-write scripts/publish-docs.ts build/html5 build/demo/docs
+----
+
+CI builds the documentation for every pull request; GitHub Pages publishes it with the demo from `main`.

@@ -1,0 +1,54 @@
+= AsciiDoc WYSIWYG Editor: documentation
+:toc!:
+
+The editor lets writers change AsciiDoc documents as they see them, while developers keep clean diffs in Git.
+These pages are built from `src/docs` with docToolchain v4 on every change of `main`.
+The link:../[demo] runs the editor in the browser with a sample project. New writers start with its tutorial, link:../#doc=getting-started.adoc[Getting started]: ten short steps from typing to saving.
+
+== Product
+
+* link:prd.html[Product requirements (PRD)]: problem, goals, personas, releases
+
+== Specifications
+
+* link:specification-r0.html[R0: Walking Skeleton]
+* link:specification-r1.html[R1: Core Writing]
+* link:specification-r2.html[R2: Rich Structure]
+
+== Architecture
+
+* link:architecture.html[Architecture (arc42)]: context, building blocks, runtime, decisions, quality, risks
+* Decisions:
+link:ADR-001-c4-model-with-bausteinsicht.html[ADR-001],
+link:ADR-002-line-based-classifier.html[ADR-002],
+link:ADR-003-escape-forms.html[ADR-003],
+link:ADR-004-editor-engine.html[ADR-004],
+link:ADR-005-backend-single-binary.html[ADR-005],
+link:ADR-006-git-access-via-cli.html[ADR-006],
+link:ADR-007-edit-model.html[ADR-007],
+link:ADR-008-inline-model-and-reader-contract.html[ADR-008],
+link:ADR-009-merge-in-the-editor.html[ADR-009],
+link:ADR-010-boxes-in-the-flat-edit-model.html[ADR-010],
+link:ADR-011-tables-as-table-nodes.html[ADR-011],
+link:ADR-012-images-and-saves-off-the-working-tree.html[ADR-012]
+* Spikes:
+link:S-1-source-preserving-asciidoc.html[S-1],
+link:S-2-editor-engine.html[S-2],
+link:S-4-backend-single-binary.html[S-4],
+link:S-5-tiptap-asciidoc.html[S-5],
+link:S-6-edit-model.html[S-6],
+link:S-7-inline-formatting.html[S-7],
+link:S-8-container-blocks.html[S-8],
+link:S-9-tables.html[S-9],
+link:S-10-images-and-saves-with-files.html[S-10]
+* link:asciidoc-limits.html[Report: goals that AsciiDoc puts out of reach]
+
+== Testing
+
+* link:windows-guide.html[Trying the editor on Windows]
+* Test charters:
+link:charter-r0-editing.html[R0],
+link:charter-r1-structure.html[R1],
+link:charter-r2-rich-structure.html[R2]
+* link:usability-r1.html[Usability test R1]
+* Review reports: https://github.com/raifdmueller/AsciiDoc-WYSIWYG/tree/main/src/docs/reviews[on GitHub]

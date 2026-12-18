@@ -5,6 +5,7 @@ import { ATOM_TOOLTIP } from "../src/editor-view.ts";
 import { MESSAGES } from "../src/messages.ts";
 import { CONTROLS, tooltip } from "../src/toolbar.ts";
 import { demoPage } from "../../scripts/build-demo.ts";
+import { SAMPLE_PROJECT } from "../src/demo/sample.ts";
 
 // Inflected forms count too: "committed", "pushed", "merged".
 const GIT_WORDS =
@@ -56,4 +57,11 @@ Deno.test("save-wiki-mode.feature: No Git words in Wiki mode", async () => {
   }
   const texts = [...Object.values(MESSAGES), ...labels];
   assertEquals(texts.filter((t) => GIT_WORDS.test(t)), []);
+});
+
+Deno.test("#112: the tutorial and the start page of the demo use no Git words", () => {
+  for (const path of ["getting-started.adoc", "index.adoc"]) {
+    const words = SAMPLE_PROJECT[path].split("\n").filter((line) => GIT_WORDS.test(line));
+    assertEquals(words, [], path);
+  }
 });

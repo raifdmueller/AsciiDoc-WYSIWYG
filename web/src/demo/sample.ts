@@ -5,6 +5,8 @@ export const SAMPLE_PROJECT: Readonly<Record<string, string>> = {
 This is a demo. You edit a real AsciiDoc file, and nothing leaves this browser tab.
 A reload starts again from the original text.
 
+New here? Choose "Getting started" in the yellow bar at the top: ten short steps teach you the editor.
+
 To see every AsciiDoc feature and what the editor does with it, choose Open in the toolbar and
 open "features.adoc".
 
@@ -47,7 +49,7 @@ ____
 
 Insert in the toolbar adds a note, a sidebar, code, a table or a picture.
 A right click on any block, or Shift+F10, shows the commands for that block.
-Ctrl+/ lists every keyboard shortcut.
+"Keyboard shortcuts" at the end of the toolbar lists every shortcut.
 
 == Working with others
 
@@ -55,6 +57,102 @@ Press "Simulate a colleague" at the top, change this paragraph, then save.
 The editor combines both changes and shows the result before you save it.
 
 Press "Show the AsciiDoc file" to see what a save wrote: only the lines you changed differ.
+`,
+  "getting-started.adoc": `= Getting started
+
+This tutorial takes ten minutes.
+Each step asks you to change this document and tells you what you see when it worked.
+On macOS, press Cmd where a step says Ctrl.
+Nothing leaves this browser tab, and a reload starts again.
+
+== Step 1: Type a word
+
+Click at the end of the next sentence and type your name.
+
+My name is
+
+"Unsaved changes" appears at the top of the page, next to the name of the document.
+
+== Step 2: Split a paragraph and join it again
+
+Click right before "Second" in the next paragraph and press Enter.
+
+First half of the paragraph. Second half of the paragraph.
+
+The paragraph splits into two.
+Press Backspace, and the two halves join again.
+
+== Step 3: Make a word bold
+
+Select the word "important" in this sentence and press Ctrl+B, or choose Bold in the toolbar.
+
+The word turns bold.
+While the cursor is in it, the Bold button looks pressed.
+
+== Step 4: Add an item to a list
+
+Click at the end of the last item, press Enter and type "Milk".
+
+* Apples
+* Bread
+
+"Milk" appears as a third item with its own bullet.
+
+== Step 5: Turn a sentence into a note
+
+Click into the next sentence and choose Note in the Style list of the toolbar.
+
+Remember to save before you close the tab.
+
+The sentence moves into a coloured box labelled "Note".
+
+== Step 6: Insert a table
+
+Click into the next sentence and choose Table in the Insert list of the toolbar.
+
+My week at a glance.
+
+A table with three columns appears below the sentence, and the cursor is in its first cell.
+Type "Day", press Tab and type "Task".
+Tab moves to the next cell.
+
+== Step 7: Describe a picture
+
+Double-click the picture, or click it and press Enter.
+Under Description, write what the picture shows, such as "A yellow flower".
+Under Title, write "My first picture" and choose OK.
+
+image::images/flower.svg[]
+
+The title appears below the picture.
+People who cannot see the picture hear the description instead.
+
+== Step 8: Undo and redo
+
+Press Ctrl+Z, or choose Undo in the toolbar.
+
+The title below the picture disappears again.
+Press Ctrl+Y, or choose Redo, and it comes back.
+
+== Step 9: Save
+
+Choose Save in the toolbar, or press Ctrl+S.
+
+"Saving…" appears at the top, then "Saved".
+
+== Step 10: See what changed in the file
+
+Choose "Show the AsciiDoc file" in the yellow bar at the top.
+
+The file contains your name, the bold word, the new item, the note, the table and the picture title.
+Every line you did not touch stays exactly as it was.
+
+== What to try next
+
+* A right click on any block, or Shift+F10, shows the commands for that block.
+* "Keyboard shortcuts" at the end of the toolbar lists every shortcut.
+* "Simulate a colleague" in the yellow bar shows what happens when someone else changes the same document.
+* Open in the toolbar lists the other documents, such as "features.adoc" with every AsciiDoc feature.
 `,
   "features.adoc": `= AsciiDoc feature tour
 :product: AsciiDoc editor
@@ -262,4 +360,25 @@ Unsaved text is kept as a draft in your browser.
 
 One thought per paragraph makes a document easy to read and easy to review.
 `,
+};
+
+/** #112: the picture of the tutorial, step 7. A plain drawing, so the demo needs no binary file. */
+const FLOWER =
+  `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#e8f4ff"/>
+  <rect x="96" y="100" width="8" height="90" fill="#3a8a3a"/>
+  <g fill="#f5c400">
+    <circle cx="100" cy="60" r="24"/>
+    <circle cx="140" cy="80" r="24"/>
+    <circle cx="125" cy="122" r="24"/>
+    <circle cx="75" cy="122" r="24"/>
+    <circle cx="60" cy="80" r="24"/>
+  </g>
+  <circle cx="100" cy="92" r="20" fill="#8a5a00"/>
+</svg>
+`;
+
+/** #112: the pictures of the sample project, by path. */
+export const SAMPLE_PICTURES: Readonly<Record<string, Uint8Array>> = {
+  "images/flower.svg": new TextEncoder().encode(FLOWER),
 };
