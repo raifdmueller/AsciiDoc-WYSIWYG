@@ -30,7 +30,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-07 3, 3a, 3b, 4a; BR-32, BR-33
 
 |REQ-095
-|When the writer chooses a kind in a box's menu, the editor shall change the box's kind (BR-34). When the cursor is in a paragraph outside a list and the writer chooses an admonition kind in the style menu, the editor shall turn the paragraph into an admonition paragraph of that kind; *Normal text* turns it back.
+|When the writer chooses a kind in a box's menu, the editor shall change the box's kind (BR-34). When the cursor is in a paragraph outside a list and the writer chooses an admonition kind in the style menu, the editor shall turn the paragraph into an admonition paragraph of that kind; *Normal text* turns it back. When the writer presses kbd:[Enter] in an admonition paragraph, the part after the cursor shall become a normal paragraph; in an empty admonition paragraph, kbd:[Enter] shall turn it into a normal paragraph.
 |UC-07 5, 3c, 5a; BR-34
 
 |REQ-096
@@ -112,7 +112,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-09 7a; BR-38; D-R2-2
 
 |REQ-110
-|The editor shall name an uploaded file by VR-18 from its original name, in the folder VR-23 chooses, show that folder in the picture dialog, and ask the backend whether the path is free (SUC-12). If the name is taken, in the project or among the save's new files, it shall add `-2`, `-3` … and ask again. If Git LFS handles the path, then the editor shall refuse the upload with M-28; if the path is ignored or lies outside the project, with M-25.
+|The editor shall name an uploaded file by VR-18 from its original name, in the folder VR-23 chooses, show that folder in the picture dialog, and ask the backend whether the path is free (SUC-12). If the name is taken, in the project or among the save's new files, it shall add `-2`, `-3` … and ask again. If Git LFS handles the path, then the editor shall refuse the upload with M-28; if the path is ignored, lies outside the project or behind a link, or Git attributes would change the file, with M-31 (SUC-12 `unavailable`). After ten taken names it refuses the upload with M-31.
 |UC-09 7c, 7d; BR-38; D-R2-1; SUC-12
 
 |REQ-111
@@ -173,7 +173,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-120
-|The inline reader shall accept a `+` that can neither open nor close a passthrough (VR-17) as plain text, in paragraphs and list items alike.
+|The inline reader shall accept a `+` between two word characters, which can neither open nor close a passthrough (VR-17), as plain text, in paragraphs and list items alike.
 |#57; VR-17
 
 |REQ-121
@@ -185,7 +185,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |#42; REQ-070
 
 |REQ-123
-|If storing a draft fails after typing or after a merge, then the editor shall show M-20 with "Keep a copy of my text".
+|If storing a draft fails after typing, after a merge or after a picture was renamed on save (M-27), then the editor shall show M-20 with "Keep a copy of my text"; M-20 takes the place of M-14 or M-27.
 |#43; BR-30
 
 |REQ-132
@@ -193,7 +193,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |#60
 
 |REQ-133
-|The Reader shall classify a paragraph whose first line starts with `> ` as read-only (C-08), because Asciidoctor reads it as a quote.
+|The Reader shall classify a paragraph with a line that starts with `> ` and more text as read-only (C-08), because Asciidoctor reads it as a quote when it is the first line; any line counts, so that a join cannot make such a line the first. The writer shall guard a written line that starts so (VR-11 rule 3).
 |#61
 
 |REQ-124
@@ -227,7 +227,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-127
-|The backend shall serve the editor page with `Content-Security-Policy: default-src 'self'; script-src 'self'; img-src 'self' blob:; object-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'` and `Cross-Origin-Opener-Policy: same-origin`, and the image request for SVG files with the policy of SUC-10. All other responses keep REQ-040. A test shall check the headers of the page, a PNG, an SVG, an error and a static file. A browser test shall load an SVG with a script and an `onload` handler, also with the SVG's own policy removed, and assert that the picture shows and that no script runs, also when its `blob:` address is navigated to, framed or opened in a window. A source check shall refuse code that sets `href`, `src` of `iframe`, `object`, `embed` or `a`, `location`, `window.open` or a form action to a `blob:` address.
+|The backend shall serve the editor page with `Content-Security-Policy: default-src 'self'; script-src 'self'; img-src 'self' blob:; object-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'` and `Cross-Origin-Opener-Policy: same-origin`, and the image request for SVG files with the policy of SUC-10. All other responses keep REQ-040. A test shall check the headers of the page, a PNG, an SVG, an error and a static file. A browser test shall load an SVG with a script and an `onload` handler, also with the SVG's own policy removed, and assert that the picture shows and that no script runs, also when its `blob:` address is navigated to, framed or opened in a window. A source check shall refuse code that sets `href`, `src` of `iframe`, `object`, `embed` or `a`, `location`, `window.open` or a form action to a `blob:` address. The one exception is the download link of *Keep a copy* (REQ-018): its blob is `text/plain` and the link has a `download` attribute, so nothing is shown or run.
 |SUC-10; T-020; replaces REQ-040 for the editor page
 
 |REQ-129
@@ -237,4 +237,34 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |REQ-130
 |The backend shall build a save's commit with the commit identity, the message encoding and the signing settings that `git commit` would use in the working copy (`commit.gpgSign`, `user.signingKey`, `i18n.commitEncoding`). Signing runs without a terminal; a signing failure or timeout answers `409 WORKING_COPY_NOT_READY`. The backend logs the JSON-escaped path, the size and the blob id of each new file after validation, never its content.
 |SUC-11; T-008; ADR-012
+|===
+
+== Editor: keyboard shortcuts
+
+[cols="1,6,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-136
+|When the writer presses kbd:[Ctrl+/] (kbd:[Cmd+/] on macOS) or chooses *Keyboard shortcuts* in the toolbar, the editor shall show a dialog that lists every shortcut of the keyboard map, grouped as *Text*, *Structure* and *Document*, with kbd:[Cmd] instead of kbd:[Ctrl] on macOS; also while the text is read-only. kbd:[Esc] and *Close* shall close it and give the focus back where it was. The dialog and the toolbar tooltips shall take the shortcuts from one list, and a test shall compare that list with the keyboard map.
+|REQ-076, REQ-088; issue #94
+|===
+
+== Editor: toolbar
+
+[cols="1,6,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-137
+|Every toolbar button shall show an icon instead of its text. Its fixed label (chapter 7) shall stay its accessible name and the start of its tooltip (REQ-076). The icons shall be part of the editor page: no icon font and no other host (REQ-040). The menus *Style*, *Insert*, *Box*, *Code* and *Table* keep their text.
+|REQ-076; issue #96
+
+|REQ-138
+|The toolbar shall stay one row at every window width from 360 to 1280 pixels. When its groups do not fit, the editor shall move them, last group first, into the menu of a *More* button at the end of the row; when they fit again, they shall move back. A moved control shall keep its state, its tooltip and its action. The menus *Insert*, *Box*, *Code* and *Table* shall have a fixed width, so that their longest choice does not widen the row. Escape, a click outside and a used control shall close the *More* menu.
+|REQ-076, REQ-137; issue #97
+
+|REQ-139
+|When the writer right-clicks an editable block, or presses kbd:[Shift+F10] or kbd:[Menu] in one, the editor shall open a menu at that place with the commands for the block at the cursor, innermost block first, one headed group per block: *Table* for a cell (as REQ-100), *Code* for a code block (as REQ-115), *Picture* for a selected picture (*Edit picture…*, *Remove picture*), *List* for an item (*Bulleted list*, *Numbered list*, *Indent*, *Outdent*), *Style* for a paragraph or heading (as REQ-055) and *Box* for the box around it (as REQ-095, REQ-096). The current kind, style or language shall show as checked; choices that do not apply at the cursor shall be left out. A right click shall first move the cursor to the place clicked, or select the picture clicked, unless the place lies in the selection. Opened from the keyboard, the focus shall be on the first item; kbd:[Up], kbd:[Down], kbd:[Home] and kbd:[End] shall move it, kbd:[Enter] shall run the item, kbd:[Esc] shall close the menu and give the focus back to the text. A read-only block and a read-only document shall keep the browser's own menu.
+|UC-07, UC-08, UC-09, UC-10; REQ-100; issue #98
 |===

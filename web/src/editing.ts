@@ -43,12 +43,15 @@ import {
   changedSpan,
   inCode,
   isCode,
+  isImage,
+  isPicture,
   isText,
   selectionEditable,
   type Span,
   STRUCTURE_COMMAND,
 } from "./editor-nodes.ts";
 import { closesCode } from "./model/code-writer.ts";
+import { P } from "./model/patterns.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
@@ -68,21 +71,26 @@ export interface EditingOptions {
   nextKey: number;
   /** Ctrl+K: the link dialog opens (REQ-059); main.ts shows it. */
   onLink?: () => void;
+  /** Enter on a selected picture: the picture dialog opens (REQ-104); editor-app.ts shows it. */
+  onPicture?: () => void;
 }
 
 export function editingPlugins(opts: EditingOptions): Plugin[] {
   const enter = chainCommands(
+    openPicture(opts.onPicture),
     refuseOutside(opts.onHint),
     enterInEmptyItem,
     leaveBox,
+    leaveAdmonition,
     splitParagraph,
   );
   const backward = chainCommands(
+    deletePicture,
     deleteAtom("backward"),
     backspaceAtItemStart,
     joinParagraphs("backward"),
   );
-  const forward = chainCommands(deleteAtom("forward"), joinParagraphs("forward"));
+  const forward = chainCommands(deletePicture, deleteAtom("forward"), joinParagraphs("forward"));
   const nothing: Command = () => true;
   return [
     history({ depth: UNDO_DEPTH }),
@@ -354,7 +362,7 @@ export function breaksSectionSequence(
  * blocks too (BR-31, BR-40).
  */
 export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = false): boolean {
-  const managed = (node: PMNode) => isFence(node) || isCode(node) || isTable(node);
+  const managed = (node: PMNode) => isFence(node) || isCode(node) || isTable(node) || isImage(node);
   const free = (node: PMNode) =>
     isText(node) || isSeparator(node) || (structureFree && managed(node));
   let j = 0;
@@ -367,7 +375,7 @@ export function fixedBlocksKept(before: PMNode, after: PMNode, structureFree = f
     if (free(a)) continue;
     const b = nextFixed();
     if (b === null) return false;
-    const kept = isCode(a)
+    const kept = isCode(a) || isImage(a)
       ? a.hasMarkup(b.type, b.attrs)
       : isTable(a)
       ? a === b || sameTableShape(a, b)
@@ -387,10 +395,28 @@ export function refuseOutside(onHint: HintSink): Command {
 }
 
 /**
- * REQ-048, REQ-064, BR-16: Enter splits the paragraph, heading or list item at the cursor and drops
- * the whitespace at the cut; at its end the new part is an empty block. The part after the cut of a
- * heading is a paragraph; that of an item an item at the same level. At the start of a non-empty
- * block, an empty paragraph, or an empty item for an item, goes before it instead.
+ * REQ-095: Enter in an empty admonition paragraph turns it into a paragraph with the same key, as
+ * Enter in an empty item leaves the list (REQ-064).
+ */
+export const leaveAdmonition: Command = (state, dispatch) => {
+  const sel = state.selection;
+  if (!(sel instanceof TextSelection) || !sel.empty) return false;
+  const node = sel.$from.parent;
+  if (node.type.name !== "admonition" || node.content.size > 0) return false;
+  dispatch?.(
+    state.tr.setNodeMarkup(sel.$from.before(), state.schema.nodes.paragraph, {
+      blockId: node.attrs.blockId,
+    }),
+  );
+  return true;
+};
+
+/**
+ * REQ-048, REQ-064, REQ-095, BR-16: Enter splits the paragraph, heading, admonition paragraph or
+ * list item at the cursor and drops the whitespace at the cut; at its end the new part is an empty
+ * block. The part after the cut of a heading or an admonition paragraph is a paragraph; that of an
+ * item an item at the same level. At the start of a non-empty block, an empty paragraph, or an
+ * empty item for an item, goes before it instead.
  */
 export const splitParagraph: Command = (state, dispatch) => {
   const sel = state.selection;
@@ -415,13 +441,31 @@ export const splitParagraph: Command = (state, dispatch) => {
   let to = from;
   while (from > 0 && /\s/.test(text[from - 1])) from--;
   while (to < text.length && /\s/.test(text[to])) to++;
-  const heading = $cut.parent.type.name === "heading";
+  const toParagraph = ["heading", "admonition"].includes($cut.parent.type.name);
   tr.delete(start + from, start + to).split(
     start + from,
     1,
-    heading ? [{ type: state.schema.nodes.paragraph }] : undefined,
+    toParagraph ? [{ type: state.schema.nodes.paragraph }] : undefined,
   );
   dispatch(tr.setSelection(TextSelection.create(tr.doc, start + from + 2)).scrollIntoView());
+  return true;
+};
+
+/** REQ-104: Enter on a selected picture, block or inline, opens the picture dialog. */
+export function openPicture(onPicture: (() => void) | undefined): Command {
+  return (state) => {
+    const sel = state.selection;
+    if (!(sel instanceof NodeSelection) || !isPicture(sel.node)) return false;
+    onPicture?.();
+    return true;
+  };
+}
+
+/** REQ-107: Backspace or Delete on a selected block image removes it as a whole. */
+export const deletePicture: Command = (state, dispatch) => {
+  const sel = state.selection;
+  if (!(sel instanceof NodeSelection) || !isImage(sel.node)) return false;
+  dispatch?.(state.tr.deleteSelection().setMeta(STRUCTURE_COMMAND, true).scrollIntoView());
   return true;
 };
 
@@ -475,9 +519,32 @@ export function joinParagraphs(direction: "backward" | "forward"): Command {
  * block, after any hidden blocks, and never before an attached block or the header.
  */
 export function gapAllowed(doc: PMNode, pos: number): boolean {
-  const after = doc.maybeChild(doc.resolve(pos).index(0));
+  const index = doc.resolve(pos).index(0);
+  const after = doc.maybeChild(index);
   if (after === null || after === undefined) return true;
-  return after.type.name !== "hidden" && after.attrs.attached !== true;
+  if (after.type.name === "hidden" || after.attrs.attached === true) return false;
+  // REQ-132: a paragraph here would end a list that Asciidoctor continues with this item.
+  return !(index > 0 && startsItem(after) && listOpenAfter(doc, index - 1));
+}
+
+/** REQ-132: a list item, editable or read-only. */
+function startsItem(node: PMNode): boolean {
+  if (node.type.name === "item") return true;
+  return node.type.name === "readonly" && P.LIST.test(node.attrs.source.split("\n", 1)[0]);
+}
+
+/**
+ * REQ-132: whether Asciidoctor may still be inside a list after the block at `index`: the block is
+ * an item, or attached to one through blocks attached in turn. Hidden blocks count like any other:
+ * a comment or `//-` after a blank line ends the list, one that touches the block before does not.
+ */
+function listOpenAfter(doc: PMNode, index: number): boolean {
+  for (let i = index; i >= 0; i--) {
+    const node = doc.child(i);
+    if (startsItem(node)) return true;
+    if (node.attrs.attached !== true) return false;
+  }
+  return false;
 }
 
 const shown = (node: PMNode) => node.type.name !== "hidden";
@@ -571,7 +638,7 @@ export function uniqueKeys(firstFree: number): Plugin {
       let managed = false;
       state.doc.forEach((node) => {
         const id = node.attrs.blockId as number | null;
-        const piece = isFence(node) || isCode(node) || isTable(node);
+        const piece = isFence(node) || isCode(node) || isTable(node) || isImage(node);
         const own = isText(node) || node.attrs.separator === "added" || piece;
         if (own && (id === null || seen.has(id))) {
           tr.setNodeAttribute(pos, "blockId", next++);

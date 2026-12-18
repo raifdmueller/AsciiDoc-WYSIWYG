@@ -20,7 +20,14 @@ export const RULES: Rule[] = [
   {
     why: "the Document Service depends on no adapter, HTTP or CLI code (dependency inversion)",
     covers: under("backend/src/domain/"),
-    forbids: (t) => !under("backend/src/domain/")(t) && !t.startsWith("@std/"),
+    forbids: (t) =>
+      !under("backend/src/domain/")(t) && !t.startsWith("@std/") &&
+      !(under("shared/")(t) && t !== "shared/api.ts"),
+  },
+  {
+    why: "shared code is pure: it depends on nothing but shared code and the standard library",
+    covers: under("shared/"),
+    forbids: (t) => !under("shared/")(t) && !t.startsWith("@std/"),
   },
   {
     why: "browser and backend share code only through shared/",
@@ -92,6 +99,18 @@ Deno.test("#21: the import rules catch a forbidden import", () => {
     1,
   );
   assertEquals(violations("web/src/model/x.ts", 'import { P } from "./patterns.ts";'), []);
+  assertEquals(
+    violations("backend/src/domain/x.ts", 'import { t } from "../../../shared/image-type.ts";'),
+    [],
+  );
+  assertEquals(
+    violations("backend/src/domain/x.ts", 'import { D } from "../../../shared/api.ts";').length,
+    2,
+  );
+  assertEquals(
+    violations("shared/x.ts", 'import { f } from "../backend/src/domain/a.ts";').length,
+    1,
+  );
   // String literals in declarations are no imports.
   assertEquals(violations("web/src/model/x.ts", 'export type K = "header" | "item";'), []);
   assertEquals(

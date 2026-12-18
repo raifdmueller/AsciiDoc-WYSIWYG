@@ -98,6 +98,19 @@ Deno.test("VR-14 rule 5: accepted text near the refused cases", () => {
   assertEquals(read('"File" > "Save"'), '"File" | > | "Save"');
 });
 
+Deno.test("VR-17, REQ-120: a plus sign between two word characters is text", () => {
+  assertEquals(read("Press Shift+Tab."), "Press | Shift+Tab.");
+  assertEquals(read("x+y+z and *a+b*"), "x+y+z | and | S(a+b)");
+  // Next to R0's escape `++c++`, as Asciidoctor renders it: a+bcd.
+  assertEquals(read("a+b++c++d"), "a+bcd");
+});
+
+Deno.test("VR-17: a plus sign that may open or close a passthrough stays refused", async (t) => {
+  for (const text of ["a+ b", "a +b", "+a", "a+", "a++b", "a+-b", "a.+b", "a+[b]"]) {
+    await t.step(text, () => assertEquals(read(text), null));
+  }
+});
+
 Deno.test("VR-14 rule 2, BR-23: inline atoms", () => {
   assertEquals(read("see <<intro>> and"), "see | A(<<intro>>) | and");
   assertEquals(read("see <<intro,the intro>> now"), "see | A(<<intro,the intro>>) | now");

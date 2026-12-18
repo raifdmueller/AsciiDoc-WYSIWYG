@@ -52,9 +52,9 @@ Deno.test("REQ-095: a kind change is one undo step", async () => {
   assertEquals(w.menu().current, "NOTE");
 });
 
-Deno.test("UC-07: Enter in a note starts a new note of the same kind", async () => {
+Deno.test("REQ-095: Enter in a note keeps the first part a note and writes the rest as a paragraph", async () => {
   const w = await openedInEditor(DOC);
   w.at("Short note.", 5);
   w.press("Enter");
-  assertEquals(await w.save(), "Intro.\n\n== Section\n\nNOTE: Short\n\nNOTE: note.\n");
+  assertEquals(await w.save(), "Intro.\n\n== Section\n\nNOTE: Short\n\nnote.\n");
 });

@@ -1,14 +1,28 @@
 /** The editor page: wires Session, Editor View and the page controls to a DocumentStore (arc42 chapter 5). */
-import { type EditorState, TextSelection } from "prosemirror-state";
+import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import type { DocumentStore } from "./document-store.ts";
-import { mountEditor, syncHeadingStyles } from "./editor-view.ts";
+import { ChooseDialog } from "./choose-dialog.ts";
+import { drawShortcuts } from "./shortcuts-dialog.ts";
+import { mountEditor, showBlocks, syncHeadingStyles } from "./editor-view.ts";
+import { hasCredentials } from "./link-targets.ts";
 import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
-import { MESSAGES } from "./messages.ts";
-import { type Action, type Notice, Session, type ViewState } from "./session.ts";
+import { applyPicture, pictureFields } from "./picture-dialog.ts";
+import { DocumentPictures } from "./picture-loader.ts";
+import { MESSAGES, messageText } from "./messages.ts";
+import { insertPicture, renamePictures } from "./picture-commands.ts";
+import { showBlob } from "./pictures.ts";
+import {
+  type Action,
+  type ConflictView,
+  type Notice,
+  type Outcome,
+  Session,
+  type ViewState,
+} from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
 import { type BoxChoice, boxMenu, changeBoxKind, insertBox, removeBox } from "./box-commands.ts";
 import {
@@ -19,7 +33,6 @@ import {
   setCodeLanguage,
 } from "./code-commands.ts";
 import { insertTable, type TableAction, tableAction, tableMenu } from "./table-commands.ts";
-import { cellAt } from "./tables.ts";
 import {
   type ControlId,
   CONTROLS,
@@ -28,6 +41,9 @@ import {
   toolbarState,
   tooltip,
 } from "./toolbar.ts";
+import { mountToolbarMore } from "./toolbar-more.ts";
+import { mountContextMenu } from "./context-menu.ts";
+import { blockMenuCommand } from "./block-menu.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -40,9 +56,21 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     if (params.has("token")) return location.reload();
     const doc = params.get("doc");
     const current = session.openDocument?.path;
-    if (doc !== null && current !== undefined && doc !== current) void openDocument(doc, "history");
+    if (doc !== null && current !== undefined && doc !== current) {
+      void openDocument(doc, historyPosition());
+    }
   });
-  history.replaceState(null, "", location.pathname + launch.cleanFragment);
+  /** REQ-122: the position of the history entry the editor shows; each entry it makes holds its own. */
+  let position = 0;
+  history.replaceState({ position }, "", location.pathname + launch.cleanFragment);
+  /** The position of the entry Back or Forward went to; one after the current for a typed address. */
+  const historyPosition = (): number => {
+    const state: unknown = history.state;
+    const held = typeof state === "object" && state !== null && "position" in state
+      ? state.position
+      : null;
+    return typeof held === "number" ? held : position + 1;
+  };
 
   const session = new Session(
     store,
@@ -74,6 +102,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     text: document.getElementById("link-text") as HTMLInputElement,
     address: document.getElementById("link-address") as HTMLInputElement,
     error: document.getElementById("link-error")!,
+    hint: document.getElementById("link-hint")!,
     remove: document.getElementById("link-remove") as HTMLButtonElement,
     cancel: document.getElementById("link-cancel") as HTMLButtonElement,
   };
@@ -99,6 +128,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     });
   }
 
+  mountToolbarMore(el.toolbar);
+
   /** REQ-055: the style menu turns the block at the cursor into a paragraph or a heading. */
   const styleSelect = controls.get("style") as HTMLSelectElement;
   styleSelect.addEventListener("change", () => {
@@ -120,6 +151,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     const choice = insertSelect.value;
     insertSelect.value = "";
     if (editor === null) return;
+    if (choice === "picture") return void openChooser();
     if (choice === "code") insertCode(editor.state, editor.dispatch);
     else if (choice === "table") insertTable(editor.state, editor.dispatch);
     else insertBox(choice as BoxChoice)(editor.state, editor.dispatch);
@@ -164,61 +196,17 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     editor.focus();
   });
 
-  /** REQ-100: the context menu of a cell offers what the Table menu offers there. */
-  const contextMenu = document.getElementById("table-menu")!;
-  const contextItems: HTMLButtonElement[] = [];
-  for (const option of tableSelect.options) {
-    if (option.value === "") continue;
-    const item = document.createElement("button");
-    item.type = "button";
-    item.setAttribute("role", "menuitem");
-    item.dataset.action = option.value;
-    item.textContent = option.textContent;
-    // The editor keeps the focus and the selection.
-    item.addEventListener("mousedown", (event) => event.preventDefault());
-    item.addEventListener("click", () => {
-      closeContextMenu();
+  /** REQ-139: the context menu of the block at the cursor (REQ-100 for a table cell). */
+  mountContextMenu(document.getElementById("block-menu")!, el.editor, {
+    view: () => editor,
+    readOnly: () => session.isReadOnly,
+    run: (id) => {
       if (editor === null) return;
-      tableAction(item.dataset.action as TableAction)(editor.state, editor.dispatch);
+      if (id === "editPicture") return openPictureDialog();
+      if (id === "removeBox") return removeBoxAsking(editor);
+      blockMenuCommand(id)?.(editor.state, editor.dispatch);
       editor.focus();
-    });
-    contextItems.push(item);
-  }
-  contextMenu.append(...contextItems);
-  const closeContextMenu = () => {
-    contextMenu.hidden = true;
-  };
-  el.editor.addEventListener("contextmenu", (event) => {
-    closeContextMenu();
-    if (editor === null || session.isReadOnly) return;
-    if ((event.target as Element).closest(".table-block .cell") === null) return;
-    const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
-    if (at === null) return;
-    // The cell clicked becomes the cursor's cell, unless it is part of the selection already.
-    const clicked = editor.state.doc.resolve(at.pos);
-    const { from, to } = editor.state.selection;
-    if (at.pos < from || at.pos > to) {
-      editor.dispatch(editor.state.tr.setSelection(TextSelection.near(clicked)));
-    }
-    const menu = cellAt(editor.state) === null ? null : tableMenu(editor.state);
-    if (menu === null) return;
-    event.preventDefault();
-    for (const item of contextItems) {
-      item.hidden = !menu[item.dataset.action as TableAction];
-    }
-    contextMenu.style.left = `${event.clientX}px`;
-    contextMenu.style.top = `${event.clientY}px`;
-    contextMenu.hidden = false;
-    contextItems.find((item) => !item.hidden)?.focus();
-  });
-  document.addEventListener("mousedown", (event) => {
-    if (!contextMenu.contains(event.target as Node)) closeContextMenu();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !contextMenu.hidden) {
-      closeContextMenu();
-      editor?.focus();
-    }
+    },
   });
 
   /**
@@ -239,6 +227,11 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       changeBoxKind(value as BoxChoice)(view.state, view.dispatch);
       return view.focus();
     }
+    removeBoxAsking(view);
+  });
+
+  /** REQ-096: removes the box at the cursor; asks first if it has a title or an ID (M-35). */
+  function removeBoxAsking(view: EditorView) {
     if (boxMenu(view.state)?.named !== true) {
       removeBox(view.state, view.dispatch);
       return view.focus();
@@ -252,7 +245,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       view.focus();
     }, { once: true });
     confirmBox.dialog.showModal();
-  });
+  }
 
   /** Fixed labels of the notice actions (BR-06). */
   const ACTION_LABEL: Record<Action, string> = {
@@ -283,20 +276,24 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
   /**
    * UC-06 step 5, SM-02, REQ-069, REQ-070: switches to `path`. From the tree, the address gets a new
-   * history entry; from Back or Forward it already names the document and is restored if the editor
-   * stays.
+   * history entry; from Back or Forward (`from` is the entry's position) it already names the
+   * document, and if the editor stays, the browser goes back to the entry it came from (REQ-122).
    */
-  async function openDocument(path: string, from: "tree" | "history") {
+  async function openDocument(path: string, from: "tree" | number) {
     tree.close();
     if (path === session.openDocument?.path) return;
     const pending = session.switchTo(path);
     refreshEditable(); // SM-02 Switching: the current document is read-only while the chosen one loads
     const outcome = await pending;
     if (outcome.kind === "opened") {
+      if (from !== "tree") position = from;
       return render(outcome.state, from === "tree" ? "push" : "replace");
     }
     if (outcome.notice !== undefined) notify(outcome.notice);
-    if (from === "history") setFragment(session.openDocument?.path ?? null, "replace");
+    // Back to the entry the writer came from; its hashchange names the current document and opens
+    // nothing. history.go(0) would reload the page, so an unknown position keeps the entry instead.
+    if (from !== "tree" && from !== position) history.go(position - from);
+    else if (from !== "tree") setFragment(session.openDocument?.path ?? null, "replace");
     refreshEditable();
     showDirty(session.isDirty);
   }
@@ -306,8 +303,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     const url = path === null
       ? location.pathname
       : `${location.pathname}#doc=${encodeURIComponent(path)}`;
-    if (how === "push") history.pushState(null, "", url);
-    else history.replaceState(null, "", url);
+    if (how === "push") history.pushState({ position: ++position }, "", url);
+    else history.replaceState({ position }, "", url);
   }
 
   el.form.addEventListener("submit", async (event) => {
@@ -332,9 +329,16 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     link.address.value = context.kind === "edit" ? context.target : "";
     link.remove.hidden = context.kind !== "edit";
     show(link.error, undefined);
+    showCredentialsHint();
     link.dialog.showModal();
     (link.textRow.hidden ? link.address : link.text).focus();
   }
+
+  /** REQ-124: M-29 while the address has a user name or password; the address stays acceptable. */
+  function showCredentialsHint() {
+    show(link.hint, hasCredentials(link.address.value) ? "M-29" : undefined);
+  }
+  link.address.addEventListener("input", showCredentialsHint);
 
   link.form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -350,6 +354,173 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     if (editor !== null) editor.dispatch(removeLink(editor.state));
   });
   link.cancel.addEventListener("click", () => link.dialog.close());
+
+  /** The picture dialog (REQ-104). */
+  const picture = {
+    dialog: document.getElementById("picture-dialog") as HTMLDialogElement,
+    form: document.getElementById("picture-form") as HTMLFormElement,
+    description: document.getElementById("picture-description") as HTMLInputElement,
+    titleRow: document.getElementById("picture-title-row")!,
+    title: document.getElementById("picture-title") as HTMLInputElement,
+    error: document.getElementById("picture-error")!,
+    cancel: document.getElementById("picture-cancel") as HTMLButtonElement,
+    file: document.getElementById("picture-file")!,
+  };
+
+  /**
+   * UC-09 2 to 4: description and, for a block image, title of the selected picture. After an
+   * upload, `stored` names where the new file goes (REQ-110).
+   */
+  function openPictureDialog(stored?: { path: string; renamed: boolean }) {
+    if (editor === null || session.isReadOnly) return;
+    const fields = pictureFields(editor.state);
+    if (fields === null) return;
+    picture.file.hidden = stored === undefined;
+    if (stored !== undefined) {
+      const at = stored.path.lastIndexOf("/");
+      const folder = at < 0 ? "the project's top folder" : `the folder ${stored.path.slice(0, at)}`;
+      const name = stored.path.slice(at + 1);
+      picture.file.textContent = `The picture is stored as ${name} in ${folder}.` +
+        (stored.renamed ? " Its name has a number, because the name was taken." : "");
+    }
+    picture.description.value = fields.description;
+    picture.titleRow.hidden = fields.kind === "inline";
+    picture.title.value = fields.title ?? "";
+    show(picture.error, undefined);
+    picture.dialog.showModal();
+    picture.description.focus();
+  }
+
+  picture.form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (editor === null) return;
+    const title = picture.titleRow.hidden ? null : picture.title.value;
+    const outcome = applyPicture(editor.state, picture.description.value, title);
+    if ("error" in outcome) return show(picture.error, outcome.error);
+    picture.dialog.close();
+    editor.dispatch(outcome.tr);
+    // M-26 does not block: the change is made, the hint stays.
+    if (outcome.hint !== undefined) show(el.hint, outcome.hint);
+  });
+  picture.cancel.addEventListener("click", () => picture.dialog.close());
+  picture.dialog.addEventListener("close", () => editor?.focus());
+
+  /** REQ-103: the pictures of the opened document, fetched once while it is open. */
+  let pictures: DocumentPictures | null = null;
+  function documentPictures(): DocumentPictures | undefined {
+    const doc = session.openDocument;
+    if (doc === null) return undefined;
+    if (pictures?.path !== doc.path) {
+      pictures = new DocumentPictures(store, doc.path, doc.base, () => session.files);
+    }
+    return pictures;
+  }
+
+  /** UC-09 5 to 8: the pictures of the project to insert, and the upload (REQ-105, REQ-106). */
+  const chooser = {
+    dialog: document.getElementById("chooser-dialog") as HTMLDialogElement,
+    search: document.getElementById("chooser-search") as HTMLInputElement,
+    message: document.getElementById("chooser-message")!,
+    list: document.getElementById("chooser-list")!,
+    more: document.getElementById("chooser-more")!,
+    file: document.getElementById("chooser-file") as HTMLInputElement,
+    upload: document.getElementById("chooser-upload") as HTMLButtonElement,
+    cancel: document.getElementById("chooser-cancel") as HTMLButtonElement,
+  };
+  /** REQ-105: at most this many pictures are listed; the search narrows the rest. */
+  const CHOOSER_ROWS = 50;
+  let chooserImages: string[] = [];
+
+  async function openChooser() {
+    const source = documentPictures();
+    if (editor === null || session.isReadOnly || source === undefined) return;
+    chooser.search.value = "";
+    chooser.file.value = "";
+    show(chooser.message, undefined);
+    chooserImages = [...await source.projectImages()].sort();
+    drawChooser();
+    chooser.dialog.showModal();
+    chooser.search.focus();
+  }
+
+  /** REQ-105: the pictures whose path holds the search text, each with a preview. */
+  function drawChooser() {
+    const source = documentPictures();
+    if (source === undefined) return;
+    const text = chooser.search.value.trim().toLowerCase();
+    const found = chooserImages.filter((p) => p.toLowerCase().includes(text));
+    chooser.more.hidden = found.length <= CHOOSER_ROWS;
+    chooser.list.replaceChildren(
+      ...found.slice(0, CHOOSER_ROWS).map((path) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.path = path;
+        const preview = document.createElement("img");
+        preview.className = "preview";
+        preview.alt = "";
+        const label = document.createElement("span");
+        label.textContent = path;
+        button.append(preview, label);
+        button.addEventListener("click", () => void insertExisting(path));
+        item.append(button);
+        void source.load(path).then((loaded) => {
+          if (loaded.ok && preview.isConnected) void showBlob(preview, loaded.blob);
+        });
+        return item;
+      }),
+    );
+  }
+
+  chooser.search.addEventListener("input", drawChooser);
+  chooser.cancel.addEventListener("click", () => chooser.dialog.close());
+  chooser.upload.addEventListener("click", () => chooser.file.click());
+  chooser.dialog.addEventListener("close", () => {
+    chooser.list.replaceChildren();
+    if (!picture.dialog.open) editor?.focus();
+  });
+
+  /** REQ-105, UC-09 6a: a picture of the project, written as the document names it (VR-23). */
+  async function insertExisting(path: string) {
+    const source = documentPictures();
+    if (editor === null || source === undefined) return;
+    const target = session.targetFor(path, await source.projectImages());
+    chooser.dialog.close();
+    const tr = target === null || editor === null ? null : insertPicture(editor.state, target);
+    if (tr === null || editor === null) return;
+    editor.dispatch(tr);
+    openPictureDialog();
+  }
+
+  /** REQ-106, REQ-109 to REQ-111, REQ-129: an uploaded file becomes a new picture. */
+  chooser.file.addEventListener("change", async () => {
+    const picked = chooser.file.files?.[0];
+    const source = documentPictures();
+    if (picked === undefined || editor === null || source === undefined) return;
+    chooser.upload.disabled = true;
+    try {
+      const bytes = new Uint8Array(await picked.arrayBuffer());
+      const images = await source.projectImages();
+      const upload = await session.upload({ name: picked.name, bytes }, images);
+      if (!upload.ok) {
+        chooser.file.value = "";
+        return show(chooser.message, upload.message);
+      }
+      chooser.dialog.close();
+      const tr = editor === null ? null : insertPicture(editor.state, upload.target);
+      if (tr === null || editor === null) return;
+      editor.dispatch(tr);
+      if (upload.hint !== undefined) show(el.hint, upload.hint);
+      // REQ-112, BR-30: the writer learns at once that the draft does not hold the picture.
+      if (upload.draftLost === true) notify({ message: "M-20", actions: ["keep-copy"] });
+      openPictureDialog({ path: upload.path, renamed: upload.renamed });
+    } finally {
+      chooser.upload.disabled = false;
+    }
+  });
+
+  // REQ-112, F-05: a draft that could not be stored after an edit is reported at once.
+  session.onDraftLost = () => notify({ message: "M-20", actions: ["keep-copy"] });
   link.dialog.addEventListener("close", () => editor?.focus());
 
   // REQ-018: the writer keeps the written-back source as a file.
@@ -412,8 +583,30 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     } else if (key === "o") {
       event.preventDefault();
       void openTree();
+    } else if (key === "/") {
+      event.preventDefault();
+      showShortcuts();
     }
   });
+
+  /**
+   * REQ-136: the keyboard shortcuts, also while the text is read-only. Closing a modal dialog gives
+   * the focus back to where it was, so the editor keeps its cursor.
+   */
+  const shortcuts = {
+    dialog: document.getElementById("shortcuts-dialog") as HTMLDialogElement,
+    list: document.getElementById("shortcuts-list")!,
+    close: document.getElementById("shortcuts-close") as HTMLButtonElement,
+    button: document.getElementById("shortcuts") as HTMLButtonElement,
+  };
+  drawShortcuts(shortcuts.list, MAC);
+  shortcuts.button.title = "Keyboard shortcuts (" + (MAC ? "Cmd" : "Ctrl") + "+/)";
+  shortcuts.button.addEventListener("click", showShortcuts);
+  shortcuts.close.addEventListener("click", () => shortcuts.dialog.close());
+
+  function showShortcuts() {
+    if (document.querySelector("dialog[open]") === null) shortcuts.dialog.showModal();
+  }
 
   // REQ-013: leaving the page with unsaved changes asks for confirmation.
   addEventListener("beforeunload", (event) => {
@@ -434,7 +627,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
   /** Shows a notice's message and its actions below it; undefined clears both. */
   function notify(notice: Notice | undefined) {
-    show(el.message, notice?.message);
+    show(el.message, notice?.message, notice?.name);
     el.actions.replaceChildren(...(notice?.actions ?? []).map((action) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -484,17 +677,56 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       return;
     }
     notify(view.notice);
-    showDirty(session.isDirty);
     refreshEditable();
+    // SM-03 Choosing: the writer chooses per conflict (UC-11).
+    if (view.conflicts !== undefined) chooseVersions(view.conflicts);
+    // SM-03: a new file renamed after NAME_TAKEN; its pictures take the new name (M-27).
+    if (view.renamed !== undefined && editor !== null) {
+      const tr = renamePictures(editor.state, view.renamed);
+      if (tr !== null) editor.dispatch(tr);
+    }
+    showDirty(session.isDirty);
     if (focused) editor?.focus();
+  }
+
+  /** UC-11: the choose dialog; its outcome is the merged text (M-14) or M-07 (REQ-118, REQ-119). */
+  const choose = new ChooseDialog({
+    dialog: document.getElementById("choose-dialog") as HTMLDialogElement,
+    list: document.getElementById("choose-list")!,
+    allMine: document.getElementById("choose-all-mine") as HTMLButtonElement,
+    allTheirs: document.getElementById("choose-all-theirs") as HTMLButtonElement,
+    copy: document.getElementById("choose-copy") as HTMLButtonElement,
+    use: document.getElementById("choose-use") as HTMLButtonElement,
+    cancel: document.getElementById("choose-cancel") as HTMLButtonElement,
+  });
+
+  function chooseVersions(conflicts: ConflictView[]) {
+    choose.open(conflicts, {
+      show: (place, blocks, idPrefix) => showBlocks(place, blocks, idPrefix, documentPictures()),
+      onCopy: keepCopy,
+      onChoose: async (choices) => chosen(await session.chooseVersions(choices)),
+      onCancel: () => chosen(session.cancelChoice()),
+    });
+  }
+
+  function chosen(outcome: Outcome | null) {
+    if (outcome === null) return;
+    if (outcome.ok) mountBlocks(outcome.blocks);
+    notify(outcome.notice);
+    refreshEditable();
+    showDirty(session.isDirty);
+    if (outcome.ok) editor?.focus();
   }
 
   function mountBlocks(blocks: ViewBlock[]) {
     editor?.destroy();
     editor = mountEditor(el.editor, blocks, {
       onHint: (hint) => show(el.hint, hint),
+      canChange: () => !session.isReadOnly,
       onState: drawToolbar,
       onLink: openLinkDialog,
+      onPicture: openPictureDialog,
+      pictures: documentPictures(),
       onContentChange: (sequence) => {
         const result = session.edit(sequence);
         if (result.accepted) show(el.hint, undefined);
@@ -541,12 +773,12 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
   }
 
-  /** REQ-094, REQ-115, REQ-101: Insert offers box kinds, code and tables only where they can go. */
+  /** REQ-094, REQ-115, REQ-101, REQ-105: Insert offers boxes, code, tables and pictures where they fit. */
   function drawInsertMenu(state: EditorState) {
-    const offers = insertOffers(state);
+    const offers: string[] = insertOffers(state);
     for (const option of insertSelect.options) {
       if (option.value === "") continue;
-      const kind = option.value === "code" || option.value === "table" ? option.value : "box";
+      const kind = ["code", "table", "picture"].includes(option.value) ? option.value : "box";
       const disabled = !offers.includes(kind);
       if (option.disabled !== disabled) option.disabled = disabled;
     }
@@ -613,10 +845,10 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     document.body.dataset.state = state.kind;
   }
 
-  function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined) {
+  function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined, name?: string) {
     if (message === undefined && target.hidden) return;
     target.hidden = message === undefined;
-    target.textContent = message === undefined ? "" : MESSAGES[message];
+    target.textContent = message === undefined ? "" : messageText(message, name);
     if (message !== undefined) target.dataset.message = message;
     else delete target.dataset.message;
   }

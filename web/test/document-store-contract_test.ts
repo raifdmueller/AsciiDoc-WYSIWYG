@@ -10,5 +10,5 @@ Deno.test("SUC-04, SUC-10 to SUC-12: the demo store keeps the DocumentStore cont
         store: new DemoStore(documents, "demo", images),
         cleanup: () => Promise.resolve(),
       }),
-    { pictures: true },
+    { newFiles: true },
   ));

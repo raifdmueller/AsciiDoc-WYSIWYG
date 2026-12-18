@@ -617,6 +617,8 @@ class InlineReader {
   private checkText(i: number): void {
     const src = this.src;
     const c = src[i];
+    // VR-17: between two word characters a `+` can neither open nor close a passthrough.
+    if (c === "+" && isWord(src[i - 1]) && isWord(src[i + 1])) return;
     if (TEXT_REFUSED.includes(c)) fail();
     switch (c) {
       case "&":
@@ -636,4 +638,12 @@ class InlineReader {
         }
     }
   }
+}
+
+/** BR-39: `text` as the inline reader reads it, if that is plain text without marks or atoms. */
+export function plainText(text: string): string | null {
+  const content = readInline([text]);
+  if (content === null) return null;
+  if (!content.runs.every((r) => "text" in r && !isMarked(r.marks))) return null;
+  return runText(content.runs);
 }

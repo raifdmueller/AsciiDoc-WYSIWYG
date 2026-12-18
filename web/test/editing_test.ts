@@ -20,7 +20,7 @@ import {
 import { selectionEditable } from "../src/editor-nodes.ts";
 import { schema, toProseMirror } from "../src/editor-view.ts";
 import type { ViewBlock } from "../src/view-model.ts";
-import { para } from "./runs.ts";
+import { para, textRuns } from "./runs.ts";
 
 const DOC: ViewBlock[] = [
   { type: "title", id: 0, text: "Guide", attached: true },
@@ -178,6 +178,69 @@ Deno.test("REQ-048: Enter at the start of a paragraph inserts an empty paragraph
   assertEquals(e.texts(), ["First paragraph.", "", "Second paragraph."]);
   assertEquals(e.keys(), [0, 1, 2, 4, 3]);
   assertEquals(e.state.selection.$from.parent.textContent, "Second paragraph.");
+});
+
+/** An admonition paragraph between a title and a paragraph (C-15). */
+const NOTE: ViewBlock[] = [
+  { type: "title", id: 0, text: "Guide", attached: true },
+  { type: "admonition", id: 1, label: "NOTE", runs: textRuns("Remember this.") },
+  para(2, "After."),
+];
+const kinds = (state: EditorState) => {
+  const k: string[] = [];
+  state.doc.forEach((n) => k.push(`${n.type.name}:${n.textContent}`));
+  return k;
+};
+
+Deno.test("REQ-095: Enter at the end of an admonition paragraph starts a normal paragraph", () => {
+  const e = setup(NOTE);
+  e.at(e.pos("Remember this.", 14));
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), [
+    "title:",
+    "admonition:Remember this.",
+    "paragraph:",
+    "paragraph:After.",
+  ]);
+  assertEquals(e.state.selection.$from.parent.type.name, "paragraph");
+});
+
+Deno.test("REQ-095: Enter inside an admonition paragraph keeps the note and moves the rest out", () => {
+  const e = setup(NOTE);
+  e.at(e.pos("Remember", 8));
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), [
+    "title:",
+    "admonition:Remember",
+    "paragraph:this.",
+    "paragraph:After.",
+  ]);
+  assertEquals(e.state.doc.child(1).attrs.label, "NOTE");
+});
+
+Deno.test("REQ-095: Enter in an empty admonition paragraph turns it into a normal paragraph", () => {
+  const e = setup([
+    { type: "title", id: 0, text: "Guide", attached: true },
+    { type: "admonition", id: 1, label: "TIP", runs: [] },
+    para(2, "After."),
+  ]);
+  e.at(e.start(1) + 1);
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), ["title:", "paragraph:", "paragraph:After."]);
+  assertEquals(e.keys(), [0, 1, 2]);
+  assertEquals(e.state.selection.$from.parent.type.name, "paragraph");
+});
+
+Deno.test("REQ-048, REQ-095: Enter at the start of an admonition paragraph inserts a paragraph before it", () => {
+  const e = setup(NOTE);
+  e.at(e.pos("Remember"));
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), [
+    "title:",
+    "paragraph:",
+    "admonition:Remember this.",
+    "paragraph:After.",
+  ]);
 });
 
 Deno.test("REQ-050: Enter on a selection across a read-only block changes nothing", () => {
@@ -359,6 +422,52 @@ Deno.test("REQ-051: a new paragraph goes after hidden blocks, never before an at
   if (gapAllowed(doc, pos)) gaps.push(doc.childCount);
   // Before the title: no; before the hidden block: no; after it: yes; before the attached: no.
   assertEquals(gaps, [1, 3, 5]);
+});
+
+/** The indices before which `doc` offers a place to type (REQ-051). */
+function gapsOf(doc: PMNode): number[] {
+  const gaps: number[] = [];
+  let pos = 0;
+  doc.forEach((n, _, i) => {
+    if (gapAllowed(doc, pos)) gaps.push(i);
+    pos += n.nodeSize;
+  });
+  if (gapAllowed(doc, pos)) gaps.push(doc.childCount);
+  return gaps;
+}
+
+Deno.test("REQ-132: no place to type between blocks of one list", () => {
+  // fixes-r2.feature: an item, a block attached to it, and the next item of the same list.
+  const doc = toProseMirror([
+    { type: "readonly", id: 0, source: ". Step one\n+" },
+    { type: "readonly", id: 1, source: "--\ninside\n--", attached: true },
+    { type: "readonly", id: 2, source: ". Step two" },
+    { type: "readonly", id: 3, source: "----\ncode\n----" },
+  ]);
+  // Before "Step two": no, Asciidoctor is still in the list; before the code block: yes.
+  assertEquals(gapsOf(doc), [0, 3, 4]);
+});
+
+Deno.test("REQ-132: blocks that touch keep a list open, hidden ones too; a blank line ends it", () => {
+  const doc = toProseMirror([
+    { type: "item", id: 0, list: "bulleted", level: 1, runs: textRuns("one") },
+    { type: "readonly", id: 1, source: "----\ncode\n----", attached: true },
+    { type: "hidden", id: 2, attached: true },
+    { type: "readonly", id: 3, source: "* [x] task" },
+    { type: "hidden", id: 4, separator: true },
+    { type: "readonly", id: 5, source: "* [ ] other list" },
+  ]);
+  // After the touching comment (index 3): still the list; after the separator (index 5): a new list.
+  assertEquals(gapsOf(doc), [0, 5, 6]);
+  const ended = toProseMirror([
+    { type: "item", id: 0, list: "numbered", level: 1, runs: textRuns("one") },
+    { type: "hidden", id: 1 },
+    { type: "readonly", id: 2, source: ". two" },
+    { type: "readonly", id: 3, source: "----\ncode\n----" },
+    { type: "readonly", id: 4, source: ". three" },
+  ]);
+  // A comment or a block after a blank line has ended the list already.
+  assertEquals(gapsOf(ended), [0, 2, 3, 4, 5]);
 });
 
 Deno.test("REQ-051: a gap cursor at a forbidden place moves on to the next shown block", () => {

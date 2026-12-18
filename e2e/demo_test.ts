@@ -10,7 +10,7 @@ import {
   webkit,
 } from "playwright-core";
 import { buildDemo } from "../scripts/build-demo.ts";
-import { BROWSER, e2eTest, select } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select } from "./editor-page.ts";
 
 const TYPES: Record<string, BrowserType> = { chromium, firefox, webkit };
 
@@ -29,7 +29,7 @@ async function withDemo(fn: (page: Page, problems: string[]) => Promise<void>) {
     const problems: string[] = [];
     page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
     page.on("pageerror", (e) => problems.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.addr.port}/AsciiDoc-WYSIWYG/`);
+    await openPage(page, `http://127.0.0.1:${server.addr.port}/AsciiDoc-WYSIWYG/`);
     await page.waitForSelector(".ProseMirror");
     await fn(page, problems);
   } finally {
@@ -48,6 +48,13 @@ e2eTest(
     withDemo(async (page, problems) => {
       assertEquals(await page.textContent("#project"), "demo");
       assertEquals(await page.textContent("#path"), "index.adoc");
+      // The page's icon lies next to it, as GitHub Pages serves a project site.
+      const icon = await page.evaluate(async () => {
+        const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+        const r = await fetch(link.href);
+        return `${r.status} ${(await r.text()).slice(0, 4)}`;
+      });
+      assertEquals(icon, "200 <svg");
       await select(page, ["Click into a paragraph and type.", 0]);
       await page.keyboard.type("Hello. ");
       await page.click("#save");

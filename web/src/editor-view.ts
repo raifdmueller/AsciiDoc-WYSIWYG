@@ -11,10 +11,14 @@
  * gets a fresh key (editing.ts).
  */
 import { type DOMOutputSpec, type Mark, type Node as PMNode, Schema } from "prosemirror-model";
-import { EditorState, type Transaction } from "prosemirror-state";
+import { EditorState, NodeSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
+import { boxSemantics } from "./boxes.ts";
 import { editingPlugins } from "./editing.ts";
-import { isCode, isText, textItem } from "./editor-nodes.ts";
+import { listSemantics } from "./lists.ts";
+import { isCode, isImage, isPicture, isText, textItem } from "./editor-nodes.ts";
+import { unusualTarget } from "./link-targets.ts";
+import { type PictureSource, pictureViews } from "./pictures.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem, TableCellItem, TableRowItem } from "./model/document.ts";
 import { type Marks, normaliseRuns, type Run, toUnits } from "./model/inline.ts";
@@ -28,7 +32,12 @@ const linkSpec = (inclusive: boolean) => ({
   attrs: { target: {} },
   inclusive,
   // REQ-081: a span, not `a[href]`; the target is a text attribute (REQ-087).
-  toDOM: (mark: Mark) => ["span", { class: "link", title: mark.attrs.target }, 0] as const,
+  toDOM: (mark: Mark) => {
+    const target: string = mark.attrs.target;
+    // REQ-124: a target a rendered site may run or open gets a warning icon (app.css).
+    const kind = unusualTarget(target) ? "link link-unusual" : "link";
+    return ["span", { class: kind, title: target }, 0] as const;
+  },
 });
 
 /**
@@ -296,6 +305,34 @@ export const schema = new Schema({
         return ["div", attrs, ...parts];
       },
     },
+    /**
+     * A block image (C-13, REQ-103, REQ-107): one block the writer selects and deletes as a whole.
+     * Its target is never changed; description and title change only by the picture dialog
+     * (BR-39). The picture itself is drawn by the node view of pictures.ts; this is its form
+     * without one, the target as text.
+     */
+    image: {
+      group: "block",
+      atom: true,
+      selectable: true,
+      draggable: false,
+      attrs: {
+        blockId: { default: null },
+        target: {},
+        description: { default: null },
+        title: { default: null },
+        attached: { default: false },
+      },
+      toDOM: (node) => [
+        "figure",
+        {
+          class: "picture",
+          "data-block": String(node.attrs.blockId),
+          contenteditable: "false",
+        },
+        ["span", { class: "picture-placeholder" }, node.attrs.target],
+      ],
+    },
     readonly: {
       group: "block",
       atom: true,
@@ -316,7 +353,7 @@ export const schema = new Schema({
       group: "block",
       atom: true,
       selectable: false,
-      attrs: { blockId: {}, separator: { default: null } },
+      attrs: { blockId: {}, separator: { default: null }, attached: { default: false } },
       toDOM: () => ["div", { class: "hidden-block", hidden: "", contenteditable: "false" }],
     },
   },
@@ -411,6 +448,10 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
           const attrs = { blockId: b.id, language, literal, delimiter, attached };
           return schema.node("code", attrs, b.text === "" ? [] : [schema.text(b.text)]);
         }
+        case "image": {
+          const { target, description, title } = b;
+          return schema.node("image", { blockId: b.id, target, description, title, attached });
+        }
         case "readonly":
           return schema.node("readonly", { blockId: b.id, source: b.source, attached });
         case "table":
@@ -437,7 +478,11 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
             named: b.named,
           });
         case "hidden":
-          return schema.node("hidden", { blockId: b.id, separator: b.separator ? "base" : null });
+          return schema.node("hidden", {
+            blockId: b.id,
+            separator: b.separator ? "base" : null,
+            attached,
+          });
       }
     }),
   );
@@ -526,6 +571,11 @@ export function editorSequence(doc: PMNode): SequenceItem[] {
       items.push(tableItem(node));
       return;
     }
+    if (isImage(node)) {
+      const { blockId, target, description, title } = node.attrs;
+      items.push({ image: blockId, target, description, title });
+      return;
+    }
     if (node.type.name === "fence") {
       const { blockId, side, box, label } = node.attrs;
       items.push({ fence: blockId, side, box, label });
@@ -554,10 +604,34 @@ export interface EditorCallbacks {
    * editor shows the document as before and hint M-19 (REQ-075).
    */
   onContentChange(sequence: SequenceItem[]): boolean;
+  /** REQ-121: false while the text is read-only; a change then never reaches the screen. */
+  canChange(): boolean;
   /** Called with every new editor state, also for a selection change (toolbar, REQ-076). */
   onState?(state: EditorState): void;
   /** Ctrl+K: the link dialog opens (REQ-059). */
   onLink?(): void;
+  /** Enter or a double-click on a picture: the picture dialog opens (REQ-104). */
+  onPicture?(): void;
+  /** The pictures of the opened document (REQ-103); without it, pictures show their target. */
+  pictures?: PictureSource;
+}
+
+/**
+ * The state after a transaction (REQ-075, REQ-121): a selection change or an accepted change is
+ * kept; a change the Session refuses goes back with M-19; a change while the text is read-only
+ * goes back without a hint, and the Session is not asked.
+ */
+export function settleChange(
+  previous: EditorState,
+  next: EditorState,
+  canChange: () => boolean,
+  accepted: (sequence: SequenceItem[]) => boolean,
+): { state: EditorState; hint: "M-19" | null } {
+  if (next.doc === previous.doc) return { state: next, hint: null };
+  if (!canChange()) return { state: previous, hint: null };
+  return accepted(editorSequence(next.doc))
+    ? { state: next, hint: null }
+    : { state: previous, hint: "M-19" };
 }
 
 export function mountEditor(
@@ -569,19 +643,40 @@ export function mountEditor(
   const view: EditorView = new EditorView(place, {
     state: EditorState.create({
       doc: toProseMirror(blocks),
-      plugins: editingPlugins({ onHint: cb.onHint, nextKey: blocks.length, onLink: cb.onLink }),
+      plugins: editingPlugins({
+        onHint: cb.onHint,
+        nextKey: blocks.length,
+        onLink: cb.onLink,
+        onPicture: cb.onPicture,
+      }),
     }),
+    nodeViews: cb.pictures === undefined ? {} : pictureViews(cb.pictures),
+    handleDOMEvents: {
+      // REQ-121: ProseMirror ignores DOM changes while it is not editable, so input that still
+      // arrives would stay on the screen; the browser must not make it.
+      beforeinput(_view, event) {
+        if (cb.canChange()) return false;
+        event.preventDefault();
+        return true;
+      },
+    },
+    // REQ-104: a double-click on a picture selects it and opens the picture dialog.
+    handleDoubleClickOn(view, _pos, node, nodePos) {
+      if (!isPicture(node) || !view.editable) return false;
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)));
+      cb.onPicture?.();
+      return true;
+    },
     dispatchTransaction(tr) {
       const previous = view.state;
       const next = previous.apply(tr);
       // A transaction the guard rejected leaves the document object unchanged.
-      const changed = next.doc !== previous.doc;
+      const settled = settleChange(previous, next, cb.canChange, cb.onContentChange);
       view.updateState(next);
-      if (changed && !cb.onContentChange(editorSequence(next.doc))) {
-        // The browser may already show the change: draw it, then go back to the state before.
-        view.updateState(previous);
-        cb.onHint("M-19");
-      }
+      // The browser may already show the change: draw it, then go back to the state before, in one
+      // task, so that the browser never paints it.
+      if (settled.state !== next) view.updateState(settled.state);
+      if (settled.hint !== null) cb.onHint(settled.hint);
       cb.onState?.(view.state);
     },
   });
@@ -615,4 +710,25 @@ export function headingStyles(
     if (node.attrs.style !== style) tr.setNodeAttribute(pos, "style", style);
   });
   return tr.docChanged ? tr.setMeta("addToHistory", false) : null;
+}
+
+/**
+ * REQ-117: blocks shown as the editor shows them, read-only and without editing commands, such as
+ * one version of a conflict. `idPrefix` keeps the element ids of lists and boxes apart from those
+ * of the editor and of other views (REQ-089, REQ-090).
+ */
+export function showBlocks(
+  place: HTMLElement,
+  blocks: ViewBlock[],
+  idPrefix: string,
+  pictures?: PictureSource,
+): EditorView {
+  return new EditorView(place, {
+    state: EditorState.create({
+      doc: toProseMirror(blocks),
+      plugins: [listSemantics(idPrefix), boxSemantics(idPrefix)],
+    }),
+    nodeViews: pictures === undefined ? {} : pictureViews(pictures),
+    editable: () => false,
+  });
 }

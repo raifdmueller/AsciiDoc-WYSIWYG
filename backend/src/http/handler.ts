@@ -1,6 +1,7 @@
 /**
  * HTTP API (arc42 chapter 5): serves the editor page and /api/v1.
- * Access checks run before routing (REQ-032); every response carries the security headers (REQ-040).
+ * Access checks run before routing (REQ-032); every response carries the security headers (REQ-040);
+ * the editor page carries the stricter page policy of REQ-127.
  * DTOs are created here and never leave this module.
  */
 import type {
@@ -9,6 +10,10 @@ import type {
   DocumentListDto,
   ErrorCode,
   ErrorDto,
+  ImageListDto,
+  NewFileCheckDto,
+  NewFileDto,
+  SaveRequestDto,
   SaveResultDto,
   StatusDto,
 } from "../../../shared/api.ts";
@@ -20,6 +25,8 @@ import {
   type SaveError,
   type SaveResult,
 } from "../domain/document-service.ts";
+import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
+import type { NewFile } from "../domain/working-copy.ts";
 import { checkAccess } from "./access.ts";
 
 export interface Asset {
@@ -41,14 +48,28 @@ export interface BackendStatus {
 /** The part of the Document Service the HTTP API uses. */
 export interface Documents {
   load(path: string): Promise<LoadResult>;
-  save(path: string, baseRevision: string, content: string): Promise<SaveResult>;
+  save(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files?: readonly NewFile[],
+  ): Promise<SaveResult>;
   list(): Promise<ListResult>;
   /** No further save fits into the queue (ARCH-12). */
   readonly isBusy: boolean;
 }
 
+/** The part of the Image Service the HTTP API uses (SUC-10). */
+export interface Images {
+  list(): Promise<ImageListResult>;
+  read(path: string): Promise<ImageResult>;
+  checkNewFile(path: string): Promise<NewFileResult>;
+}
+
 /** SEC-11: JSON escaping can make the body up to six times the content (`\u0000`). */
 export const MAX_BODY_BYTES = 6 * MAX_DOCUMENT_BYTES + 64 * 1024;
+/** SUC-11: with new files, their 20 MiB in base64 (under 27 MiB) fit into 28 MiB more. */
+export const MAX_BODY_WITH_FILES_BYTES = MAX_BODY_BYTES + 28 * 1024 * 1024;
 
 /** REQ-128: the declared lengths of all saves being read or waiting together. */
 export const BODY_BUDGET_BYTES = 64 * 1024 * 1024;
@@ -77,6 +98,7 @@ export interface HandlerConfig {
   status: BackendStatus;
   assets: AssetSource;
   documents: Documents;
+  images: Images;
   log: (line: string) => void;
   /** REQ-128; defaults to a budget of BODY_BUDGET_BYTES and the timeouts above. */
   body?: { budget?: BodyBudget; idleMs?: number; totalMs?: number };
@@ -88,10 +110,37 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
 };
 
+/**
+ * REQ-127, T-020: the editor page shows pictures only from `blob:` addresses it made itself, and
+ * runs no script but its own; COOP keeps other windows away from it.
+ */
+const PAGE_HEADERS: Record<string, string> = {
+  "content-security-policy": "default-src 'self'; script-src 'self'; img-src 'self' blob:; " +
+    "object-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; " +
+    "frame-ancestors 'none'",
+  "cross-origin-opener-policy": "same-origin",
+};
+
+/** SUC-10: headers of an image answer; an SVG also gets a policy of its own (T-020). */
+const IMAGE_HEADERS: Record<string, string> = {
+  "cross-origin-resource-policy": "same-origin",
+  "cache-control": "no-store",
+};
+const SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+
+const IMAGE_STATUS: Record<Exclude<ImageResult, { ok: true }>["error"], number> = {
+  INVALID_PATH: 400,
+  NOT_FOUND: 404,
+  TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  BUSY: 503,
+};
+
 const STATIC_ROUTES: Record<string, string> = {
   "/": "index.html",
   "/app.js": "app.js",
   "/app.css": "app.css",
+  "/favicon.svg": "favicon.svg",
 };
 
 export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Response> {
@@ -146,6 +195,9 @@ const SAVE_STATUS: Record<SaveError, number> = {
   CHANGED_ON_DISK: 409,
   CHANGED_BY_OTHERS: 409,
   WORKING_COPY_NOT_READY: 409,
+  NAME_TAKEN: 409,
+  LFS: 409,
+  INVALID_FILE: 422,
   INTERNAL: 500,
   REMOTE_REJECTED: 502,
   REMOTE_UNREACHABLE: 503,
@@ -173,6 +225,12 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
     };
     return json(status, dto);
   }
+  if (!result.ok && result.path !== undefined) {
+    // SUC-11: the new file the answer is about, and for INVALID_FILE why.
+    const dto: ErrorDto = { code: result.error, message: "document not saved", path: result.path };
+    if (result.reason !== undefined) dto.reason = result.reason;
+    return json(status, dto);
+  }
   if (!result.ok) return error(status, result.error, "document not saved");
   const dto: SaveResultDto = { revision: result.revision, unchanged: result.unchanged };
   if (result.adopted === false) dto.adopted = false;
@@ -188,7 +246,7 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
   if (header === null) return { ok: false, error: "LENGTH_REQUIRED" };
   if (!/^\d{1,15}$/.test(header)) return { ok: false, error: "INVALID_REQUEST" };
   const declared = Number(header);
-  if (declared > MAX_BODY_BYTES) return { ok: false, error: "TOO_LARGE" };
+  if (declared > MAX_BODY_WITH_FILES_BYTES) return { ok: false, error: "TOO_LARGE" };
   // OWASP review F-5: a full queue refuses before the body is read.
   if (cfg.documents.isBusy) return { ok: false, error: "BUSY" };
   const budget = cfg.body?.budget ?? defaultBudget;
@@ -211,7 +269,13 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
       return { ok: false, error: "INVALID_REQUEST" };
     }
     if (!isSaveRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
-    return await cfg.documents.save(path, body.baseRevision, body.content);
+    // SUC-11: only a body with new files may use the larger limit.
+    if ((body.files?.length ?? 0) === 0 && declared > MAX_BODY_BYTES) {
+      return { ok: false, error: "TOO_LARGE" };
+    }
+    const files = newFiles(body.files ?? []);
+    if (files === null) return { ok: false, error: "INVALID_REQUEST" };
+    return await cfg.documents.save(path, body.baseRevision, body.content, files);
   } finally {
     budget.release(declared);
   }
@@ -219,15 +283,34 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
 
 const defaultBudget = new BodyBudget();
 
-/**
- * The contract is closed (`additionalProperties: false`). Fagan F-03: `files` is refused until the
- * backend writes new files (#77), so a save never reports files as saved that it dropped.
- */
-function isSaveRequest(body: unknown): body is { baseRevision: string; content: string } {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
-  const b = body as Record<string, unknown>;
-  return Object.keys(b).every((k) => k === "baseRevision" || k === "content") &&
-    typeof b.baseRevision === "string" && typeof b.content === "string";
+/** The contract is closed (`additionalProperties: false`). */
+function isSaveRequest(body: unknown): body is SaveRequestDto {
+  if (!isObject(body)) return false;
+  const keys = ["baseRevision", "content", "files"];
+  if (!Object.keys(body).every((k) => keys.includes(k))) return false;
+  if (typeof body.baseRevision !== "string" || typeof body.content !== "string") return false;
+  if (body.files === undefined) return true;
+  return Array.isArray(body.files) &&
+    body.files.every((f) =>
+      isObject(f) && Object.keys(f).every((k) => k === "path" || k === "data") &&
+      typeof f.path === "string" && typeof f.data === "string"
+    );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** SUC-11: the files with their bytes; null if a `data` is no canonical base64. */
+function newFiles(dtos: readonly NewFileDto[]): NewFile[] | null {
+  const files: NewFile[] = [];
+  for (const dto of dtos) {
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(dto.data)) {
+      return null;
+    }
+    files.push({ path: dto.path, bytes: Uint8Array.from(atob(dto.data), (c) => c.charCodeAt(0)) });
+  }
+  return files;
 }
 
 type BodyRead =
@@ -290,6 +373,9 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
     return json(200, dto);
   }
   if (url.pathname === "/api/v1/documents") return await list(cfg);
+  if (url.pathname === "/api/v1/images") return await listImages(cfg);
+  if (url.pathname === "/api/v1/image") return await image(url, cfg);
+  if (url.pathname === "/api/v1/new-file") return await newFile(url, cfg);
   if (url.pathname === "/api/v1/status") {
     const dto: StatusDto = {
       version: cfg.status.version,
@@ -321,13 +407,66 @@ async function list(cfg: HandlerConfig): Promise<Response> {
   return json(200, dto);
 }
 
+/** SUC-10; logs the number of paths, never the paths themselves. */
+async function listImages(cfg: HandlerConfig): Promise<Response> {
+  const result = await cfg.images.list();
+  if (!result.ok) {
+    const status = result.error === "BUSY" ? 503 : 500;
+    cfg.log(`images ${status} ${result.error}`);
+    if (result.detail) cfg.log(`images detail: ${result.detail}`);
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(status, result.error, "images not listed", extra);
+  }
+  cfg.log(`images 200 ${result.paths.length} paths`);
+  const dto: ImageListDto = {
+    images: result.paths.map((path) => ({ path })),
+    truncated: result.truncated,
+  };
+  return json(200, dto);
+}
+
+/** SUC-12: advice whether a new image file may be created; the path is never logged. */
+async function newFile(url: URL, cfg: HandlerConfig): Promise<Response> {
+  const result = await cfg.images.checkNewFile(url.searchParams.get("path") ?? "");
+  if (!result.ok) {
+    if (result.detail) cfg.log(`new-file detail: ${result.detail}`);
+    const status = result.error === "INVALID_PATH" ? 400 : result.error === "BUSY" ? 503 : 500;
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(status, result.error, "path not checked", extra);
+  }
+  const dto: NewFileCheckDto = result.free
+    ? { free: true }
+    : { free: false, reason: result.reason };
+  return json(200, dto);
+}
+
+/** SUC-10: one image for display; the path is never logged. */
+async function image(url: URL, cfg: HandlerConfig): Promise<Response> {
+  const result = await cfg.images.read(url.searchParams.get("path") ?? "");
+  if (!result.ok) {
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(IMAGE_STATUS[result.error], result.error, "image not served", extra);
+  }
+  const svg: Record<string, string> = result.type === "image/svg+xml"
+    ? { "content-security-policy": SVG_POLICY }
+    : {};
+  return respond(200, result.bytes, { ...IMAGE_HEADERS, "content-type": result.type, ...svg });
+}
+
 async function staticFile(url: URL, assets: AssetSource): Promise<Response> {
   const name = Object.hasOwn(STATIC_ROUTES, url.pathname) ? STATIC_ROUTES[url.pathname] : null;
   const asset = name === null ? null : await assets.get(name);
   if (asset === null) return error(404, "NOT_FOUND", "no such route");
+  // T-020: the icon is an SVG like the project's pictures, and gets their policy too.
+  const page = name === "index.html"
+    ? PAGE_HEADERS
+    : asset.contentType === "image/svg+xml"
+    ? { "content-security-policy": SVG_POLICY }
+    : {};
   return respond(200, asset.body, {
     "content-type": asset.contentType,
     "cache-control": "no-cache",
+    ...page,
   });
 }
 

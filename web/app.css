@@ -398,7 +398,7 @@ main {
 /* REQ-076: the toolbar. */
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.25rem;
   padding: 0.4rem 1.5rem;
@@ -413,6 +413,10 @@ main {
 }
 .toolbar button,
 .toolbar select {
+  /* REQ-138: one height for buttons and menus in every browser, so that the row keeps its height
+     whichever groups it holds. */
+  box-sizing: border-box;
+  height: 2rem;
   font: inherit;
   padding: 0.2rem 0.6rem;
   border: 1px solid transparent;
@@ -423,15 +427,61 @@ main {
   border-color: #d0d7de;
   background: #fff;
 }
-.toolbar button[aria-pressed="true"] {
+.toolbar button[aria-pressed="true"],
+#toolbar-more[aria-expanded="true"] {
   border-color: #0969da;
   background: #ddf4ff;
 }
 .toolbar :disabled {
   color: #8c959f;
 }
-.toolbar-gap {
-  width: 0.75rem;
+/* REQ-137: toolbar icons, drawn with the button's text colour. */
+.toolbar .icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* REQ-138: groups keep their controls together; the row never wraps. */
+.toolbar-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+.toolbar > .toolbar-group:not(:first-child):not(.joined) {
+  margin-left: 0.75rem;
+}
+/* A menu is as wide as its longest choice; a fixed width keeps it to the size of its name. */
+.toolbar .joined select,
+.toolbar [data-control="insert"] {
+  width: 7rem;
+}
+#toolbar-more {
+  flex: none;
+  margin-left: auto;
+}
+.toolbar-more-panel {
+  position: absolute;
+  top: 100%;
+  right: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  max-width: calc(100vw - 3rem);
+  padding: 0.4rem;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #f6f8fa;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+.toolbar-more-panel[hidden] {
+  display: none;
 }
 
 /* Link dialog (REQ-059) */
@@ -459,6 +509,121 @@ main {
   margin-top: 0.25rem;
   padding: 0.35rem 0.5rem;
   font: inherit;
+}
+/* REQ-105: the pictures of the project to insert, with a preview */
+.chooser-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.chooser-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chooser-list button:hover,
+.chooser-list button:focus {
+  background: #eef3fb;
+}
+.chooser-list .preview {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+  background: #f6f8fa;
+}
+/* REQ-136: the keyboard shortcuts, grouped */
+.shortcuts-dialog {
+  width: min(40rem, 95vw);
+}
+#shortcuts-list {
+  max-height: 65vh;
+  overflow-y: auto;
+}
+.shortcuts-dialog h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
+}
+.shortcuts-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.shortcuts-dialog th,
+.shortcuts-dialog td {
+  padding: 0.2rem 0.5rem 0.2rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.shortcuts-dialog th {
+  white-space: nowrap;
+  font-weight: normal;
+}
+.shortcuts-dialog kbd {
+  padding: 0 0.3rem;
+  border: 1px solid #d0d7de;
+  border-radius: 3px;
+  background: #f6f8fa;
+  font-family: inherit;
+}
+/* REQ-117: both versions of each conflict side by side */
+.choose-dialog {
+  width: min(60rem, 95vw);
+}
+.choose-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.choose-conflict fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 0 0 0.75rem;
+}
+.choose-conflict legend {
+  font-weight: 600;
+}
+.choose-side h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+.choose-text {
+  border: 1px solid #d0d7de;
+  padding: 0 0.5rem;
+  min-height: 2rem;
+  background: #fff;
+}
+.choose-text .ProseMirror {
+  outline: none;
+}
+.choose-choice {
+  display: block;
+  margin-top: 0.25rem;
+}
+@media (max-width: 40rem) {
+  .choose-conflict fieldset {
+    grid-template-columns: 1fr;
+  }
+}
+.chooser-more[hidden],
+.picture-file[hidden] {
+  display: none;
+}
+.picture-file {
+  margin: 0 0 0.75rem;
+  color: #57606a;
+  overflow-wrap: anywhere;
 }
 /* REQ-100: the context menu of a cell */
 .context-menu {
@@ -488,6 +653,28 @@ main {
 }
 .context-menu button[hidden] {
   display: none;
+}
+/* REQ-139: the current kind, style or language, and one headed group per block. */
+.context-menu button[role="menuitemradio"] {
+  padding-left: 1.75rem;
+}
+.context-menu button[aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  margin-left: -1.25rem;
+}
+.context-menu [role="group"] {
+  display: flex;
+  flex-direction: column;
+}
+.context-menu [role="group"] + [role="group"] {
+  margin-top: 0.25rem;
+  border-top: 1px solid #d0d7de;
+}
+.context-menu-heading {
+  padding: 0.3rem 1rem 0.1rem;
+  font-size: 0.8rem;
+  color: #57606a;
 }
 /* REQ-096, M-35: the question before a named box is removed */
 .confirm-dialog {
@@ -567,6 +754,18 @@ main {
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: text;
+}
+
+/* REQ-124: a link target a rendered site may run or open. */
+.ProseMirror .link-unusual {
+  color: #8a4b00;
+}
+
+.ProseMirror .link-unusual::after {
+  content: "⚠";
+  margin-left: 2px;
+  text-decoration: none;
+  display: inline-block;
 }
 
 /* REQ-061: an inline atom is a read-only piece that keeps its source. */
@@ -739,4 +938,55 @@ main {
   height: 0;
   overflow: hidden;
   content-visibility: visible;
+}
+
+/*
+ * C-13, REQ-103: a block image is the picture, at most as wide as the text column, with its title
+ * below it; an inline image is a picture at the height of the line. A picture that cannot be shown
+ * is a placeholder with the reason and the target (REQ-108).
+ */
+.editor .picture {
+  margin: 0.75rem 0;
+  padding: 0.25rem 0.5rem;
+  cursor: default;
+}
+.editor .picture-frame img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.editor .picture figcaption {
+  margin-top: 0.25rem;
+  font-style: italic;
+  color: #59636e;
+}
+.editor .picture-placeholder {
+  display: inline-block;
+  padding: 0.5rem 0.75rem;
+  background: #f6f8fa;
+  border: 1px dashed #afb8c1;
+  border-radius: 6px;
+  color: #59636e;
+}
+.editor .picture-reason:empty {
+  display: none;
+}
+.editor .picture-target {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+}
+.ProseMirror .atom.inline-picture {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.ProseMirror .inline-picture img {
+  height: 1.2em;
+  width: auto;
+  vertical-align: text-bottom;
+}
+.ProseMirror .inline-picture .picture-placeholder {
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 0.9em;
 }

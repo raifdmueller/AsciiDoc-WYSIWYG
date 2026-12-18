@@ -11,7 +11,9 @@ import { listActive, listEnabled, toggleList } from "./lists.ts";
 import { styleMenuEnabled } from "./styles.ts";
 import { boxMenu, insertRange } from "./box-commands.ts";
 import { codeInsertPos, codeMenu } from "./code-commands.ts";
+import { pictureInsertPos } from "./picture-commands.ts";
 import { tableInsertPos, tableMenu } from "./table-commands.ts";
+import { keyLabel, shortcutOf } from "./shortcuts.ts";
 
 export type ControlId =
   | "open"
@@ -34,21 +36,19 @@ export interface Control {
   id: ControlId;
   /** Fixed label (chapter 7), also the start of the tooltip. */
   label: string;
-  /** Keys with "Mod" for Ctrl, or Cmd on macOS (keyboard map, chapter 7). */
-  shortcut?: string;
 }
 
 /** REQ-076: the controls in toolbar order. */
 export const CONTROLS: readonly Control[] = [
-  { id: "open", label: "Open", shortcut: "Mod+O" },
-  { id: "save", label: "Save", shortcut: "Mod+S" },
-  { id: "undo", label: "Undo", shortcut: "Mod+Z" },
-  { id: "redo", label: "Redo", shortcut: "Mod+Y" },
+  { id: "open", label: "Open" },
+  { id: "save", label: "Save" },
+  { id: "undo", label: "Undo" },
+  { id: "redo", label: "Redo" },
   { id: "style", label: "Style" },
-  { id: "bold", label: "Bold", shortcut: "Mod+B" },
-  { id: "italic", label: "Italic", shortcut: "Mod+I" },
-  { id: "monospace", label: "Monospace", shortcut: "Mod+Shift+M" },
-  { id: "link", label: "Link", shortcut: "Mod+K" },
+  { id: "bold", label: "Bold" },
+  { id: "italic", label: "Italic" },
+  { id: "monospace", label: "Monospace" },
+  { id: "link", label: "Link" },
   { id: "bulleted", label: "Bulleted list" },
   { id: "numbered", label: "Numbered list" },
   { id: "insert", label: "Insert" },
@@ -64,10 +64,10 @@ const MARKS: Partial<Record<ControlId, string>> = {
   monospace: "monospace",
 };
 
-/** REQ-076: "Bold (Ctrl+B)", or with Cmd on macOS. */
+/** REQ-076, REQ-136: "Bold (Ctrl+B)", or with Cmd on macOS; the keys come from shortcuts.ts. */
 export function tooltip(control: Control, mac: boolean): string {
-  if (control.shortcut === undefined) return control.label;
-  return `${control.label} (${control.shortcut.replace("Mod", mac ? "Cmd" : "Ctrl")})`;
+  const keys = shortcutOf(control.id);
+  return keys === undefined ? control.label : `${control.label} (${keyLabel(keys, mac)})`;
 }
 
 export interface ControlState {
@@ -130,12 +130,13 @@ export function toolbarState(
   return result;
 }
 
-/** REQ-094, REQ-115, REQ-101: what *Insert* offers at the selection. */
-export function insertOffers(state: EditorState): ("box" | "code" | "table")[] {
-  const offers: ("box" | "code" | "table")[] = [];
+/** REQ-094, REQ-115, REQ-101, REQ-105: what *Insert* offers at the selection. */
+export function insertOffers(state: EditorState): ("box" | "code" | "table" | "picture")[] {
+  const offers: ("box" | "code" | "table" | "picture")[] = [];
   if (insertRange(state) !== null) offers.push("box");
   if (codeInsertPos(state) !== null) offers.push("code");
   if (tableInsertPos(state) !== null) offers.push("table");
+  if (pictureInsertPos(state) !== null) offers.push("picture");
   return offers;
 }
 

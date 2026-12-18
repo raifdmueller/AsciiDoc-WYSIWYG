@@ -2,7 +2,7 @@
 // REQ-005, REQ-008 and REQ-044 (structure-text_test.ts).
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 
 const DOC = "First paragraph.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
@@ -11,7 +11,7 @@ function withDoc(fn: (page: Page) => Promise<void>) {
     { "index.adoc": DOC },
     ["--doc", "index.adoc"],
     async ({ b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page);
       assertEquals(problems, []);

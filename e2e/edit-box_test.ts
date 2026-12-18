@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 
 const INDEX = "Intro.\n\nNOTE: Short note.\n";
 const styleSelect = '[data-control="style"]';
@@ -13,7 +13,7 @@ function withDoc(content: string, fn: (page: Page, f: Fixture) => Promise<void>)
     { "index.adoc": content },
     ["--doc", "index.adoc"],
     async ({ f, b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       assertEquals(problems, []);
@@ -87,6 +87,30 @@ e2eTest(
     }),
 );
 
+e2eTest(
+  `edit-box.feature: Enter after an admonition paragraph starts a normal paragraph (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page, f) => {
+      await select(page, ["Short note.", 11]);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Next.");
+      assertEquals(await page.locator("p.admonition").count(), 1);
+      await save(page);
+      assertEquals(saved(f), INDEX + "\nNext.\n");
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Enter inside an admonition paragraph keeps the first part a note (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page, f) => {
+      await select(page, ["Short note.", 5]);
+      await page.keyboard.press("Enter");
+      await save(page);
+      assertEquals(saved(f), "Intro.\n\nNOTE: Short\n\nnote.\n");
+    }),
+);
+
 // C-11: sidebars, examples and admonition blocks (#69).
 const BOXES = "Intro.\n\n[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n====\n\n" +
   "****\nSide note.\n****\n\nNOTE: Short note.\n";
@@ -96,7 +120,7 @@ e2eTest(
   () =>
     withDoc(BOXES, async (page) => {
       const groups = await page.evaluate(() =>
-        [...document.querySelectorAll('[role="group"]')].map((g) => ({
+        [...document.querySelectorAll('#editor [role="group"]')].map((g) => ({
           name: g.getAttribute("aria-label"),
           owned: g.getAttribute("aria-owns")!.split(" ").map((id) =>
             document.getElementById(id)?.textContent ?? null

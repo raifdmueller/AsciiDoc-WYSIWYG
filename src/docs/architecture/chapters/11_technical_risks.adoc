@@ -249,6 +249,29 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |medium
 |#81: a counter test bounds the blocks each keystroke touches, and a relative guard compares each benchmark with `main` in the same job. Incremental checks (#53) come before R4 include previews.
 
+|R-41
+|A picture with a huge pixel count, committed by anyone, makes the writer's tab decode it: the 40-megapixel limit (REQ-109) is checked only when the editor uploads (OWASP S-02 of the R2 part-2 review).
+|low
+|medium
+|#104: the backend refuses such a new file, and the editor shows a placeholder instead of decoding a picture above the limit.
+
+|R-42
+|Pictures travel as base64 inside one JSON body; the body budget (64 MiB) and the draft limit (20 MiB) sit in different modules. A document with more than 20 MiB of new pictures cannot be drafted, and R3 drafts on a branch need another transport for large media (ATAM A-06 of the R2 part-2 review).
+|medium
+|medium
+|#107: one table of size limits, defined once in `shared/`; an ADR on the transport before R3 drafts (#16, #83).
+
+|R-43
+|The merge runs in the browser, turn by turn, on the latest version of at most 2 MiB. It does not carry real-time collaboration or a Git-mode rebase over several commits, and each new block kind must define how its conflict grows (ATAM A-08, A-09 of the R2 part-2 review).
+|medium
+|high
+|#109: ADR-013 records the conflict model and its limits before R3 builds on it; a block kind without a conflict range falls back to M-07, which loses nothing.
+
+|R-44
+|A save whose push succeeded but whose adopt did not (`adopted: false`) leaves the working copy behind the branch while the editor reports success. The next save catches up, but in Git mode the working copy is the base for switching branches (ATAM A-16 of the R2 part-2 review).
+|low
+|medium
+|#110: the storage port reports the state, decided with the port design for Git mode (#16).
 |===
 
 == Technical debt
@@ -288,4 +311,8 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |TD-08
 |A save that leaves out an emptied box (BR-33) cannot keep the editor's keys: the box's fences have no block in the saved source. The editor shows the saved document anew, and its undo history starts empty, unlike BR-28 (#69).
 |Repaid in #70: the editor keeps the empty box, which the writer writes as a new box once it holds text; the keys and the undo history stay.
+
+|TD-09
+|The Session names no block kind, but it holds the new picture files of a document: pending and stored files, their draft and the rename after NAME_TAKEN. `session.ts` grew to 873 lines and `editor-app.ts` to 855 in R2 part 2 (ATAM A-07 of the R2 part-2 review).
+|#108: a pending-files collaborator owns adding, storing, renaming and sending new files, before R4 adds existing files to a save.
 |===

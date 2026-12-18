@@ -88,12 +88,13 @@ Deno.test("auto-merge.feature: The text is read-only while the editor merges (RE
   assertEquals(session.openDocument!.written, "Alpha changed.\n\nBeta.\n\nGamma changed.\n");
 });
 
-Deno.test("auto-merge.feature: Changes to the same block are a conflict", async () => {
+Deno.test("REQ-117, SM-03: changes to the same block lead to a choice, read-only until made", async () => {
   const { session } = await opened("Alpha.\n\nBeta from dev.\n\nGamma.\n");
   session.edit(textEdits([[1, "Beta from writer."]]));
   assertEquals(await session.save(), {
     ok: false,
-    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+    notice: { message: "M-24", actions: ["keep-copy"] },
+    conflicts: [{ ours: [para(1, "Beta from writer.")], theirs: [para(1, "Beta from dev.")] }],
   });
   assert(session.isReadOnly);
   assert(!session.canOpen);
@@ -178,4 +179,15 @@ Deno.test("SUC-08, Fagan C-10: a merge that throws ends as a conflict, never stu
     notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
   });
   assertEquals(session.copy()!.content, "Alpha changed.\n\nBeta.\n\nGamma.\n");
+});
+
+Deno.test("REQ-123, BR-30: a merged text that cannot be stored as a draft is reported (M-20)", async () => {
+  const { session, drafts } = await opened("Alpha.\n\nBeta.\n\nGamma changed.\n");
+  drafts.refusing = true;
+  session.edit(textEdits([[0, "Alpha changed."]]));
+  const outcome = await session.save();
+  // The merged text lives only in the editor: M-20 instead of M-14.
+  assert(outcome!.ok);
+  assertEquals(outcome!.notice, { message: "M-20", actions: ["keep-copy"] });
+  assert(session.isDirty);
 });

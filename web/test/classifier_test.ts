@@ -207,7 +207,8 @@ Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => 
     "Q;; A",
     // R2: C-15 reads a label on the first line; on a later line it stays block syntax.
     "Text\nNOTE: Careful.",
-    "image::a.png[]",
+    // C-13 (R2) reads a block image; other block macros stay unsupported.
+    "video::a.mp4[]",
     "toc::[]",
     "'''",
     "''''",
@@ -612,4 +613,17 @@ Deno.test("C-11: other boxes stay read-only as a whole", () => {
     "unsupported",
     "unsupported",
   ]);
+});
+
+Deno.test("REQ-133, C-08: a paragraph whose first line starts with '> ' is a quote, read-only", () => {
+  assertEquals(summary("> quoted text\n> more\n\nAfter.\n"), [
+    "unsupported@1-2",
+    "text:After.@4-4",
+  ]);
+  // Asciidoctor needs it on the first line; the editor is stricter and keeps any such line, so
+  // that a join cannot turn it into a first line (the line guard shares the rule).
+  assertEquals(summary("Text\n> no quote\n"), ["unsupported@1-2"]);
+  assertEquals(summary(">no space\n"), ["text:>no space@1-1"]);
+  // Asciidoctor drops trailing spaces first: "> " alone is a paragraph ">".
+  assertEquals(summary("> \n"), ["text:>@1-1"]);
 });

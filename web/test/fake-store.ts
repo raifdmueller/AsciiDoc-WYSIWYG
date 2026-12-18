@@ -73,7 +73,15 @@ export class FakeStore implements DocumentStore {
     );
   }
 
+  /** SUC-12 answers that differ from "taken if present, else free". */
+  newFileAnswers = new Map<string, NewFileCheck>();
+  /** Each path checked with SUC-12. */
+  checked: string[] = [];
+
   checkNewFile(path: string): Promise<NewFileCheck> {
+    this.checked.push(path);
+    const answer = this.newFileAnswers.get(path);
+    if (answer !== undefined) return Promise.resolve(answer);
     return Promise.resolve(this.images.has(path) || this.files.has(path) ? "taken" : "free");
   }
 }

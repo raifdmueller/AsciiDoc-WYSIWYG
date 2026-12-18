@@ -39,6 +39,27 @@ include::features/edit-code.feature[]
 include::features/choose-version.feature[]
 ----
 
+== See all keyboard shortcuts
+
+[source,gherkin]
+----
+include::features/keyboard-shortcuts.feature[]
+----
+
+== A compact toolbar
+
+[source,gherkin]
+----
+include::features/toolbar-r2.feature[]
+----
+
+== A context menu for blocks
+
+[source,gherkin]
+----
+include::features/context-menu.feature[]
+----
+
 == Fixes from the R1 backlog
 
 [source,gherkin]

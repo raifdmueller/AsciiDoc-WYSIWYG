@@ -104,6 +104,16 @@ const KINDS: { [K in Kind]: SequenceKind<K> } = {
       text: it.text,
     }),
   },
+  // BR-39: an image without a block id is a new one.
+  image: {
+    key: (it) => it.image,
+    rekey: (it, origin) => ({
+      image: origin(it.image),
+      target: it.target,
+      description: it.description,
+      title: it.title,
+    }),
+  },
   // BR-36: a table without a block id is a new one; its row and column keys map like block keys.
   table: { key: (it) => it.table, rekey: rekeyTable },
   // BR-25: a separator the editor added is a hidden block of the base once it is saved.
@@ -125,6 +135,7 @@ type Kind =
   | "fence"
   | "code"
   | "table"
+  | "image"
   | "separator";
 
 /** The names of all sequence kinds. */
@@ -200,4 +211,9 @@ export function withParagraphRuns(
     const runs = contents.get(item.paragraph);
     return runs === undefined ? item : { paragraph: item.paragraph, runs };
   });
+}
+
+/** REQ-113, VR-23: the targets of the block images of a sequence, in order. */
+export function imageTargets(sequence: FinalSequence): string[] {
+  return sequence.flatMap((item) => "image" in item ? [item.target] : []);
 }

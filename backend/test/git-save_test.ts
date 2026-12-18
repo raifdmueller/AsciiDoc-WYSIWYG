@@ -533,6 +533,38 @@ Deno.test("ATAM A-06, Fagan F-02: a hand edit right after the branch moved is no
   });
 });
 
+Deno.test("OWASP S-01, T-027: after a hand edit while the branch moved, the new pictures are still adopted", () => {
+  let clone = "";
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const files = [{ path: "images/new.png", bytes: png }];
+  return withSetup(async (s) => {
+    clone = s.f.clone;
+    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc", files);
+    assert(commit.kind === "prepared", commit.kind);
+    assertEquals(
+      await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED), files),
+      false,
+    );
+    // HEAD holds the picture, so the working tree and the index must hold it too; otherwise the
+    // user's next commit deletes it.
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), commit.commit);
+    assertEquals(await Deno.readFile(`${s.f.clone}/images/new.png`), png);
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "M guide.adoc");
+  }, {
+    wc: (g, c, l) =>
+      new GitWorkingCopy(
+        hooked(
+          g,
+          "update-ref",
+          "after",
+          () => Deno.writeTextFile(`${clone}/guide.adoc`, HAND_EDIT),
+        ),
+        c,
+        l,
+      ),
+  });
+});
+
 Deno.test("ATAM A-06, Fagan F-02: undoing a failed adoption keeps a hand edit made meanwhile", () => {
   let clone = "";
   let armed = false;

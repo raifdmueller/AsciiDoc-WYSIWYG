@@ -21,3 +21,11 @@ Deno.test("SUC-05: patterns in the specification equal the patterns in the code"
   assertEquals(fromCode, fromSpec);
   assertEquals(Object.keys(fromSpec).length, 20);
 });
+
+Deno.test("SUC-09: the R2 pattern P-IMAGE in the specification equals the code", async () => {
+  const spec = await Deno.readTextFile(
+    new URL("../../src/docs/spec/r2/03-system-use-cases.adoc", import.meta.url),
+  );
+  const line = spec.match(/^P-IMAGE\s+(.+)$/m);
+  assertEquals(line?.[1], P.IMAGE.source);
+});

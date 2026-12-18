@@ -356,11 +356,11 @@ export function listStructure(doc: PMNode): ListRun[] {
  * `role="list"` before each run owns its items through `aria-owns`; each item gets
  * `role="listitem"`, its level, position and set size. The document stays flat (ADR-007).
  */
-export function listSemantics(): Plugin<DecorationSet> {
+export function listSemantics(prefix = "aw"): Plugin<DecorationSet> {
   return new Plugin<DecorationSet>({
     state: {
-      init: (_, state) => listDecorations(state.doc),
-      apply: (tr, old) => tr.docChanged ? listDecorations(tr.doc) : old,
+      init: (_, state) => listDecorations(state.doc, prefix),
+      apply: (tr, old) => tr.docChanged ? listDecorations(tr.doc, prefix) : old,
     },
     props: {
       decorations(state) {
@@ -374,21 +374,21 @@ export function listSemantics(): Plugin<DecorationSet> {
  * REQ-089, REQ-090: the element id of the owner of the list that holds item `index` at `pos`, named
  * after the list's first item, so that a box can own the list as a whole.
  */
-export function listOwnerId(doc: PMNode, index: number, pos: number): string {
+export function listOwnerId(doc: PMNode, index: number, pos: number, prefix = "aw"): string {
   let first = index;
   while (first > 0 && isItem(doc.child(first - 1))) {
     first--;
     pos -= doc.child(first).nodeSize;
   }
-  return `aw-list-${doc.child(first).attrs.blockId ?? `at-${pos}`}`;
+  return `${prefix}-list-${doc.child(first).attrs.blockId ?? `at-${pos}`}`;
 }
 
-function listDecorations(doc: PMNode): DecorationSet {
+function listDecorations(doc: PMNode, prefix: string): DecorationSet {
   const decorations: Decoration[] = [];
   for (const run of listStructure(doc)) {
     const ids = run.items.map((item) => {
       const node = doc.nodeAt(item.pos)!;
-      const id = `aw-item-${node.attrs.blockId ?? `at-${item.pos}`}`;
+      const id = `${prefix}-item-${node.attrs.blockId ?? `at-${item.pos}`}`;
       decorations.push(Decoration.node(item.pos, item.pos + node.nodeSize, {
         id,
         role: "listitem",
@@ -400,7 +400,7 @@ function listDecorations(doc: PMNode): DecorationSet {
     });
     const owns = ids.join(" ");
     const first = doc.nodeAt(run.start)!;
-    const ownerId = `aw-list-${first.attrs.blockId ?? `at-${run.start}`}`;
+    const ownerId = `${prefix}-list-${first.attrs.blockId ?? `at-${run.start}`}`;
     decorations.push(Decoration.widget(run.start, () => {
       const owner = document.createElement("span");
       owner.className = "list-owner";

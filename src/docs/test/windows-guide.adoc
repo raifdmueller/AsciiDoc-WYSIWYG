@@ -5,7 +5,7 @@
 
 [NOTE]
 ====
-Runs:: Session S3 of link:charter-r0-editing.adoc[charter R0] and link:charter-r1-structure.adoc[charter R1]: Windows, Edge, Microsoft IME (Japanese) and Narrator.
+Runs:: Session S3 of link:charter-r0-editing.adoc[charter R0] and link:charter-r1-structure.adoc[charter R1], and session S1 of link:charter-r2-rich-structure.adoc[charter R2]: Windows, Edge, Microsoft IME (Japanese) and Narrator.
 Needs:: Windows 10 or 11 and Edge. Nothing to install: the steps use the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages].
 Takes:: About 70 minutes: 10 to prepare, 30 for the input method, 30 for the screen reader.
 ====

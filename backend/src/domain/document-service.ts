@@ -1,6 +1,14 @@
 /** Document Service, the domain core (arc42 chapter 5): SUC-03 load and SUC-04 save. */
-import { checkDocumentPath, compareCodePoints, isListable } from "./document-path.ts";
-import type { SavingWorkingCopy, Snapshot } from "./working-copy.ts";
+import {
+  checkDocumentPath,
+  checkImagePath,
+  compareCodePoints,
+  isListable,
+} from "../../../shared/document-path.ts";
+import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path.ts";
+import { imageType } from "../../../shared/image-type.ts";
+import { MAX_IMAGE_BYTES } from "./image-service.ts";
+import type { NewFile, SavingWorkingCopy, Snapshot } from "./working-copy.ts";
 import { WorkingCopyFailure } from "./working-copy.ts";
 
 /** VR-05, decision 2026-12-16. */
@@ -11,6 +19,9 @@ export const MAX_MERGE_BYTES = 2 * 1024 * 1024;
 export const MAX_LISTED_DOCUMENTS = 10_000;
 /** ARCH-12: saves waiting behind the running one. */
 export const MAX_WAITING_SAVES = 8;
+/** SUC-11, REQ-111: new files of one save, and their bytes together. */
+export const MAX_NEW_FILES = 20;
+export const MAX_NEW_FILES_BYTES = 20 * 1024 * 1024;
 
 export type LoadError = "INVALID_PATH" | "NOT_FOUND" | "TOO_LARGE" | "UNSUPPORTED_ENCODING";
 
@@ -30,7 +41,19 @@ export type SaveError =
   | "REMOTE_REJECTED"
   | "REMOTE_UNREACHABLE"
   | "BUSY"
+  | "NAME_TAKEN"
+  | "LFS"
+  | "INVALID_FILE"
   | "INTERNAL";
+
+/** SUC-11: why a new file was refused (`INVALID_FILE`). */
+export type InvalidFileReason =
+  | "name"
+  | "content"
+  | "duplicate"
+  | "folder"
+  | "ignored"
+  | "attributes";
 
 /** SUC-04 in R1: the file as `GET /document` would return it; `revision` belongs to exactly these bytes. */
 export interface Version {
@@ -48,7 +71,45 @@ export type ListResult =
  */
 export type SaveResult =
   | { ok: true; revision: string; unchanged: boolean; adopted?: false; detail?: string }
-  | { ok: false; error: SaveError; detail?: string; latest?: Version };
+  | {
+    ok: false;
+    error: SaveError;
+    detail?: string;
+    latest?: Version;
+    /** SUC-11: the new file a `NAME_TAKEN`, `LFS` or `INVALID_FILE` answer is about. */
+    path?: string;
+    reason?: InvalidFileReason;
+  };
+
+/** SUC-11 step 1: the new files of a save are valid as a whole, or the first problem. */
+export function newFilesProblem(files: readonly NewFile[]): SaveResult | null {
+  if (files.length > MAX_NEW_FILES) return { ok: false, error: "INVALID_REQUEST" };
+  let total = 0;
+  for (const f of files) {
+    total += f.bytes.length;
+    if (f.bytes.length > MAX_IMAGE_BYTES || total > MAX_NEW_FILES_BYTES) {
+      return { ok: false, error: "TOO_LARGE" };
+    }
+  }
+  const keys: string[] = [];
+  for (const f of files) {
+    // VR-01 to VR-03 belong to the request; VR-24 to the file (SUC-11).
+    if (!checkImagePath(f.path).ok) return { ok: false, error: "INVALID_REQUEST" };
+    // Whether a folder is tracked is checked after the fast-forward (checkNewPath).
+    const problem = newFilePathProblem(f.path, () => true);
+    if (problem !== null) return invalidFile(f.path, problem);
+    if (imageType(f.path, f.bytes) === null) return invalidFile(f.path, "content");
+    const key = comparisonKey(f.path);
+    const clash = keys.some((k) => k === key || key.startsWith(`${k}/`) || k.startsWith(`${key}/`));
+    if (clash) return invalidFile(f.path, "duplicate");
+    keys.push(key);
+  }
+  return null;
+}
+
+function invalidFile(path: string, reason: InvalidFileReason): SaveResult {
+  return { ok: false, error: "INVALID_FILE", path, reason };
+}
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
 
@@ -109,8 +170,16 @@ export class DocumentService {
     }
   }
 
-  /** SUC-04: validates, then runs the save behind every earlier one (REQ-031). */
-  save(path: string, baseRevision: string, content: string): Promise<SaveResult> {
+  /**
+   * SUC-04, SUC-11: validates, then runs the save behind every earlier one (REQ-031). `files` are
+   * new image files that go into the same commit (BR-42).
+   */
+  save(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files: readonly NewFile[] = [],
+  ): Promise<SaveResult> {
     if (!checkDocumentPath(path).ok) return Promise.resolve({ ok: false, error: "INVALID_PATH" });
     if (!REVISION.test(baseRevision)) {
       return Promise.resolve({ ok: false, error: "INVALID_REQUEST" });
@@ -119,11 +188,13 @@ export class DocumentService {
     if (bytes.length > MAX_DOCUMENT_BYTES) {
       return Promise.resolve({ ok: false, error: "TOO_LARGE" });
     }
+    const invalid = newFilesProblem(files);
+    if (invalid !== null) return Promise.resolve(invalid);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     this.waiting++;
     const run = this.queue.then(() => {
       this.waiting--;
-      return this.saveNow(path, baseRevision, bytes);
+      return this.saveNow(path, baseRevision, bytes, files);
     });
     this.queue = run.catch(() => {});
     return run;
@@ -133,6 +204,7 @@ export class DocumentService {
     path: string,
     base: string,
     bytes: Uint8Array,
+    files: readonly NewFile[],
     caughtUp = false,
   ): Promise<SaveResult> {
     const wc = this.workingCopy;
@@ -142,20 +214,20 @@ export class DocumentService {
       if (disk.kind === "too-large") return { ok: false, error: "CHANGED_ON_DISK" };
       const status = await wc.documentStatus(path);
       const unshared = await wc.hasUnsharedCommits();
-      // BR-12: a save that already went through reports success again.
-      if (equal(disk.bytes, bytes) && status === "clean" && !unshared) {
+      // BR-12: a save that already went through reports success again, its new files included.
+      if (equal(disk.bytes, bytes) && status === "clean" && !unshared && await this.stored(files)) {
         return { ok: true, revision: await revisionOf(disk.bytes), unchanged: true };
       }
       if (await revisionOf(disk.bytes) !== base) {
         // Fagan F-01: after a save that was not adopted (SUC-11), the base is on the remote and
         // the working copy lags behind. It catches up first, so its old text is no "latest".
         if (!caughtUp && status === "clean" && !unshared && await this.catchUp(path)) {
-          return await this.saveNow(path, base, bytes, true);
+          return await this.saveNow(path, base, bytes, files, true);
         }
         return await this.conflict(path, "CHANGED_ON_DISK", () => status === "clean" && !unshared);
       }
       if (status !== "clean" || unshared) return { ok: false, error: "WORKING_COPY_NOT_READY" };
-      return await this.publish(wc, path, base, bytes);
+      return await this.publish(wc, path, base, bytes, files);
     } catch (e) {
       return { ok: false, error: "INTERNAL", detail: detailOf(e) };
     }
@@ -167,6 +239,7 @@ export class DocumentService {
     path: string,
     base: string,
     bytes: Uint8Array,
+    files: readonly NewFile[],
   ): Promise<SaveResult> {
     for (let attempt = 1;; attempt++) {
       if (await wc.fetch() === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
@@ -186,7 +259,7 @@ export class DocumentService {
       const current = await wc.readDocument(path, MAX_DOCUMENT_BYTES);
       if (current.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
       if (current.kind === "too-large") return { ok: false, error: "CHANGED_ON_DISK" };
-      if (equal(current.bytes, bytes)) {
+      if (equal(current.bytes, bytes) && await this.stored(files)) {
         return { ok: true, revision: await revisionOf(current.bytes), unchanged: true };
       }
       // Fagan F-02: fetch and fast-forward took time; check disk and branch again right before writing.
@@ -196,8 +269,21 @@ export class DocumentService {
       if (await wc.documentStatus(path) !== "clean" || await wc.hasUnsharedCommits()) {
         return { ok: false, error: "WORKING_COPY_NOT_READY" };
       }
+      // SUC-11: after the fast-forward, so that files that arrived with it count.
+      const checked = await this.checkNewPaths(wc, files);
+      if (!Array.isArray(checked)) return checked;
+      if (equal(current.bytes, bytes) && checked.length === 0) {
+        return { ok: true, revision: await revisionOf(current.bytes), unchanged: true };
+      }
       const snapshot = await wc.snapshot();
-      const outcome = await this.preparePushAdopt(wc, snapshot, path, current.bytes, bytes);
+      const outcome = await this.preparePushAdopt(
+        wc,
+        snapshot,
+        path,
+        current.bytes,
+        bytes,
+        checked,
+      );
       if (outcome !== "outdated") return outcome;
       if (attempt === 2) return { ok: false, error: "REMOTE_REJECTED" };
     }
@@ -226,6 +312,46 @@ export class DocumentService {
     }
   }
 
+  /**
+   * BR-12: every new file is already committed with these bytes. A file that only sits in the
+   * working tree, untracked or changed, is not stored: the commit would name a missing picture.
+   */
+  private async stored(files: readonly NewFile[]): Promise<boolean> {
+    for (const f of files) {
+      const found = await this.workingCopy.readImage(f.path, MAX_IMAGE_BYTES);
+      if (found.kind !== "found" || !equal(found.bytes, f.bytes)) return false;
+      if (await this.workingCopy.documentStatus(f.path) !== "clean") return false;
+    }
+    return true;
+  }
+
+  /**
+   * SUC-11 "check new paths": the files still to write, or why the save is refused. A name taken
+   * by a file with identical bytes counts as stored (BR-38: the backend never renames). The local
+   * configuration is read again first (REQ-047).
+   */
+  private async checkNewPaths(
+    wc: SavingWorkingCopy,
+    files: readonly NewFile[],
+  ): Promise<NewFile[] | SaveResult> {
+    if (files.length === 0) return [];
+    const readiness = await wc.readiness();
+    if (!readiness.ready) {
+      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: readiness.reason };
+    }
+    const toWrite: NewFile[] = [];
+    for (const f of files) {
+      const state = await wc.checkNewPath(f.path);
+      if (state.kind === "free") toWrite.push(f);
+      else if (state.kind === "lfs") return { ok: false, error: "LFS", path: f.path };
+      else if (state.kind === "refused") return invalidFile(f.path, state.reason);
+      else if (state.existing !== f.path || !(await this.stored([f]))) {
+        return { ok: false, error: "NAME_TAKEN", path: f.path };
+      }
+    }
+    return toWrite;
+  }
+
   /** Fetches and fast-forwards a clean working copy; false if there was nothing to take over. */
   private async catchUp(path: string): Promise<boolean> {
     const wc = this.workingCopy;
@@ -250,9 +376,11 @@ export class DocumentService {
     path: string,
     before: Uint8Array,
     bytes: Uint8Array,
+    files: readonly NewFile[],
   ): Promise<SaveResult | "outdated"> {
-    const prepared = await wc.prepareCommit(path, bytes, `Update ${path}`);
+    const prepared = await wc.prepareCommit(path, bytes, `Update ${path}`, files);
     if (prepared.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
+    if (prepared.kind === "taken") return { ok: false, error: "NAME_TAKEN", path: prepared.path };
     if (prepared.kind !== "prepared") {
       return { ok: false, error: "WORKING_COPY_NOT_READY", detail: prepared.kind };
     }
@@ -266,7 +394,9 @@ export class DocumentService {
     const pushed = await this.push(wc, prepared.commit, bytes);
     if (pushed === "outdated" || !pushed.ok) return pushed;
     try {
-      if (await wc.adopt(path, prepared.commit, prepared.parent, before, bytes)) return pushed;
+      if (await wc.adopt(path, prepared.commit, prepared.parent, before, bytes, files)) {
+        return pushed;
+      }
       return { ...pushed, adopted: false, detail: "the working copy changed during the save" };
     } catch (e) {
       return { ...pushed, adopted: false, detail: `not adopted: ${detailOf(e)}` };

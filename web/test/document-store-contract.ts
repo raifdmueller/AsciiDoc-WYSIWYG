@@ -16,14 +16,16 @@ export type ContractSetup = (
 const TEXT = "= Guide\n\nFirst paragraph.\n";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2, 255]);
 
+const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+
 /**
- * Runs the contract as steps of `t`. `pictures: false` leaves out SUC-10 to SUC-12 for an adapter
- * whose backend does not serve them yet (#76, #77).
+ * Runs the contract as steps of `t`. `newFiles: false` leaves out SUC-11 and SUC-12 for an adapter
+ * whose backend does not take new files yet (#77).
  */
 export async function documentStoreContract(
   t: Deno.TestContext,
   setup: ContractSetup,
-  options: { pictures: boolean },
+  options: { newFiles: boolean },
 ) {
   const step = (name: string, fn: (p: ContractProject) => Promise<void>, images = {}) =>
     t.step(name, async () => {
@@ -73,7 +75,28 @@ export async function documentStoreContract(
     assertEquals(loaded.document.content, `${TEXT}\nMine.\n`);
   });
 
-  if (!options.pictures) return;
+  await step("pictures are listed and read byte for byte with their type", async ({ store }) => {
+    const list = await store.listImages();
+    assert(list.ok);
+    assertEquals(list.paths, ["images/logo.png", "images/plan.svg"]);
+    assertEquals(list.truncated, false);
+    assertEquals(await store.readImage("images/logo.png"), {
+      ok: true,
+      bytes: PNG,
+      type: "image/png",
+    });
+    assertEquals(await store.readImage("images/plan.svg"), {
+      ok: true,
+      bytes: SVG,
+      type: "image/svg+xml",
+    });
+  }, { "images/logo.png": PNG, "images/plan.svg": SVG });
+
+  await step("a missing image is not found", async ({ store }) => {
+    assertEquals(await store.readImage("images/none.png"), { ok: false, reason: "not-found" });
+  });
+
+  if (!options.newFiles) return;
 
   await step("new files are saved with the document, listed and read byte for byte", async (p) => {
     const { store } = p;
@@ -102,7 +125,8 @@ export async function documentStoreContract(
     const base = await revision(store);
     const outcome = await store.save("guide.adoc", base, `${TEXT}\nimage::logo.png[]\n`, [
       { path: "images/fresh.png", bytes: PNG },
-      { path: "images/logo.png", bytes: new Uint8Array([1, 2, 3]) },
+      // Another picture: the name is taken, whatever the bytes.
+      { path: "images/logo.png", bytes: new Uint8Array([...PNG, 1]) },
     ]);
     assertEquals(outcome, { ok: false, reason: "name-taken", path: "images/logo.png" });
     assertEquals(await revision(store), base);
@@ -115,10 +139,6 @@ export async function documentStoreContract(
       type: "image/png",
     });
   }, { "images/logo.png": PNG });
-
-  await step("a missing image is not found", async ({ store }) => {
-    assertEquals(await store.readImage("images/none.png"), { ok: false, reason: "not-found" });
-  });
 }
 
 async function revision(store: DocumentStore): Promise<string> {

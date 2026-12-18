@@ -93,4 +93,14 @@ export const ADVERSARIAL: Adversarial[] = [
     origin: "#28 part intro of a book",
     source: "= Book\n:doctype: book\n\n= Part\n\n_Intro_ text.\n\n== Chapter\n\nText.\n",
   },
+  { origin: "#57 VR-17 plus sign between words", source: "Press Shift+Tab, a+b c+d, x+y+z.\n" },
+  { origin: "#57 VR-17 plus sign in list items", source: "* Press Shift+Tab.\n* Done.\n" },
+  {
+    origin: "#57 VR-17 plus sign next to spans and atoms",
+    source: "*a+b* _c+d_ `e+f` g+h{empty}i a+b`c` see <<x,a+b>> and https://x.org/a+b[a+b]\n",
+  },
+  {
+    origin: "#57 VR-17 near misses: a plus sign that may open or close a passthrough",
+    source: "a+b+ c, x +y+z, a+b++c++d, C++ and 1+\n",
+  },
 ];

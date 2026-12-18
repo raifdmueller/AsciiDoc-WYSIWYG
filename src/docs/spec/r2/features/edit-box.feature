@@ -139,6 +139,31 @@ Feature: Write inside boxes
     And the writer saves
     Then the document is unchanged
 
+  @REQ-095 @BR-34
+  Scenario: Enter after an admonition paragraph starts a normal paragraph
+    When the writer places the cursor at the end of "Short note."
+    And the writer presses Enter
+    And the writer types "Next."
+    And the writer saves
+    Then the document ends with:
+      """
+      NOTE: Short note.
+
+      Next.
+      """
+
+  @REQ-095 @BR-34
+  Scenario: Enter inside an admonition paragraph keeps the first part a note
+    When the writer places the cursor after "Short"
+    And the writer presses Enter
+    And the writer saves
+    Then the document ends with:
+      """
+      NOTE: Short
+
+      note.
+      """
+
   @REQ-096 @BR-33
   Scenario: Removing a box keeps its content
     When the writer places the cursor in "Side note."

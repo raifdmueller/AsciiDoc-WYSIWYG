@@ -7,6 +7,11 @@ import { execFile } from "node:child_process";
 /** ADR-012: what a single call may add: standard input, and a temporary index. */
 export interface GitOptions {
   input?: Uint8Array;
+  /**
+   * False only for a command that reads paths from standard input and refuses pathspec magic
+   * (`check-ignore`): its paths are no pathspecs, so `--literal-pathspecs` changes nothing for it.
+   */
+  literalPathspecs?: boolean;
   /** Sets `GIT_INDEX_FILE` for this call only. */
   indexFile?: string;
 }
@@ -69,7 +74,7 @@ export class GitCli {
       `core.hooksPath=${this.emptyHooksDir}`,
       "-c",
       "core.fsmonitor=false",
-      "--literal-pathspecs",
+      ...(options.literalPathspecs === false ? [] : ["--literal-pathspecs"]),
     ];
     // ADR-012: the one environment override a call may set.
     const env = options.indexFile === undefined

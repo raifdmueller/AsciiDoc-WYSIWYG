@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>AsciiDoc Editor</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/app.css">
     <script type="module" src="/app.js"></script>
   </head>
@@ -16,76 +17,107 @@
       <button id="copy" type="button" hidden>Keep a copy of my text</button>
     </header>
     <div id="toolbar" class="toolbar" role="toolbar" hidden>
-      <button type="button" data-control="open" disabled>Open</button>
-      <button id="save" type="button" data-control="save" disabled>Save</button>
-      <span class="toolbar-gap"></span>
-      <button type="button" data-control="undo" disabled>Undo</button>
-      <button type="button" data-control="redo" disabled>Redo</button>
-      <span class="toolbar-gap"></span>
-      <select data-control="style" disabled>
-        <option value="normal">Normal text</option>
-        <option value="1">Heading 1</option>
-        <option value="2">Heading 2</option>
-        <option value="3">Heading 3</option>
-        <option value="4" hidden>Heading 4</option>
-        <option value="5" hidden>Heading 5</option>
-        <option value="NOTE">Note</option>
-        <option value="TIP">Tip</option>
-        <option value="IMPORTANT">Important</option>
-        <option value="CAUTION">Caution</option>
-        <option value="WARNING">Warning</option>
-      </select>
-      <span class="toolbar-gap"></span>
-      <button type="button" data-control="bold" aria-pressed="false" disabled><b>Bold</b></button>
-      <button type="button" data-control="italic" aria-pressed="false"
-        disabled><i>Italic</i></button>
-      <button type="button" data-control="monospace" aria-pressed="false"
-        disabled><code>Monospace</code></button>
-      <button type="button" data-control="link" aria-pressed="false" disabled>Link</button>
-      <span class="toolbar-gap"></span>
-      <button type="button" data-control="bulleted" aria-pressed="false"
-        disabled>Bulleted list</button>
-      <button type="button" data-control="numbered" aria-pressed="false"
-        disabled>Numbered list</button>
-      <span class="toolbar-gap"></span>
-      <select data-control="insert" aria-label="Insert" disabled>
-        <option value="" selected>Insert</option>
-        <option value="sidebar">Sidebar</option>
-        <option value="example">Example</option>
-        <option value="NOTE">Note</option>
-        <option value="TIP">Tip</option>
-        <option value="IMPORTANT">Important</option>
-        <option value="CAUTION">Caution</option>
-        <option value="WARNING">Warning</option>
-        <option value="code">Code</option>
-        <option value="table">Table</option>
-      </select>
-      <select data-control="box" aria-label="Box" disabled>
-        <option value="" selected>Box</option>
-        <option value="sidebar">Sidebar</option>
-        <option value="example">Example</option>
-        <option value="NOTE">Note</option>
-        <option value="TIP">Tip</option>
-        <option value="IMPORTANT">Important</option>
-        <option value="CAUTION">Caution</option>
-        <option value="WARNING">Warning</option>
-        <option value="remove">Remove box</option>
-      </select>
-      <select data-control="code" aria-label="Code" disabled>
-        <option value="" selected>Code</option>
-        <option value="nolang">No language</option>
-        <option value="delete">Delete code block</option>
-      </select>
-      <select data-control="table" aria-label="Table" disabled>
-        <option value="" selected>Table</option>
-        <option value="rowAbove">Insert row above</option>
-        <option value="rowBelow">Insert row below</option>
-        <option value="deleteRow">Delete row</option>
-        <option value="columnLeft">Insert column left</option>
-        <option value="columnRight">Insert column right</option>
-        <option value="deleteColumn">Delete column</option>
-        <option value="deleteTable">Delete table</option>
-      </select>
+      <span class="toolbar-group">
+        <button type="button" data-control="open" aria-label="Open"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h6l2 2h10v11H3z"/></svg></button>
+        <button id="save" type="button" data-control="save" aria-label="Save"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7"/></svg></button>
+      </span>
+      <span class="toolbar-group">
+        <button type="button" data-control="undo" aria-label="Undo"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+        <button type="button" data-control="redo" aria-label="Redo"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+      </span>
+      <span class="toolbar-group">
+        <select data-control="style" disabled>
+          <option value="normal">Normal text</option>
+          <option value="1">Heading 1</option>
+          <option value="2">Heading 2</option>
+          <option value="3">Heading 3</option>
+          <option value="4" hidden>Heading 4</option>
+          <option value="5" hidden>Heading 5</option>
+          <option value="NOTE">Note</option>
+          <option value="TIP">Tip</option>
+          <option value="IMPORTANT">Important</option>
+          <option value="CAUTION">Caution</option>
+          <option value="WARNING">Warning</option>
+        </select>
+      </span>
+      <span class="toolbar-group">
+        <button type="button" data-control="bold" aria-label="Bold" aria-pressed="false"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z"/></svg></button>
+        <button type="button" data-control="italic" aria-label="Italic" aria-pressed="false"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4h8M6 20h8M14 4l-4 16"/></svg></button>
+        <button type="button" data-control="monospace" aria-label="Monospace" aria-pressed="false"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></button>
+        <button type="button" data-control="link" aria-label="Link" aria-pressed="false"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg></button>
+      </span>
+      <span class="toolbar-group">
+        <button type="button" data-control="bulleted" aria-label="Bulleted list"
+          aria-pressed="false"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+        <button type="button" data-control="numbered" aria-label="Numbered list"
+          aria-pressed="false"
+          disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 6h11M10 12h11M10 18h11M4 4l1-1v5M3 14.5a1.5 1.5 0 0 1 3 0c0 1.5-3 2-3 3.5h3"/></svg></button>
+      </span>
+      <span class="toolbar-group">
+        <select data-control="insert" aria-label="Insert" disabled>
+          <option value="" selected>Insert</option>
+          <option value="sidebar">Sidebar</option>
+          <option value="example">Example</option>
+          <option value="NOTE">Note</option>
+          <option value="TIP">Tip</option>
+          <option value="IMPORTANT">Important</option>
+          <option value="CAUTION">Caution</option>
+          <option value="WARNING">Warning</option>
+          <option value="code">Code</option>
+          <option value="table">Table</option>
+          <option value="picture">Picture…</option>
+        </select>
+      </span>
+      <span class="toolbar-group joined">
+        <select data-control="box" aria-label="Box" disabled>
+          <option value="" selected>Box</option>
+          <option value="sidebar">Sidebar</option>
+          <option value="example">Example</option>
+          <option value="NOTE">Note</option>
+          <option value="TIP">Tip</option>
+          <option value="IMPORTANT">Important</option>
+          <option value="CAUTION">Caution</option>
+          <option value="WARNING">Warning</option>
+          <option value="remove">Remove box</option>
+        </select>
+      </span>
+      <span class="toolbar-group joined">
+        <select data-control="code" aria-label="Code" disabled>
+          <option value="" selected>Code</option>
+          <option value="nolang">No language</option>
+          <option value="delete">Delete code block</option>
+        </select>
+      </span>
+      <span class="toolbar-group joined">
+        <select data-control="table" aria-label="Table" disabled>
+          <option value="" selected>Table</option>
+          <option value="rowAbove">Insert row above</option>
+          <option value="rowBelow">Insert row below</option>
+          <option value="deleteRow">Delete row</option>
+          <option value="columnLeft">Insert column left</option>
+          <option value="columnRight">Insert column right</option>
+          <option value="deleteColumn">Delete column</option>
+          <option value="deleteTable">Delete table</option>
+        </select>
+      </span>
+      <span class="toolbar-group">
+        <button id="shortcuts" type="button" aria-label="Keyboard shortcuts"
+          aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+      </span>
+      <button id="toolbar-more" type="button" aria-label="More" title="More" aria-expanded="false"
+        aria-controls="toolbar-more-panel"
+        hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+      <div id="toolbar-more-panel" class="toolbar-more-panel" role="group" aria-label="More"
+        hidden></div>
     </div>
     <main>
       <p id="message" class="message" role="alert" hidden></p>
@@ -111,6 +143,7 @@
           <input id="link-address" type="text" autocomplete="off" spellcheck="false"
             placeholder="https://">
         </label>
+        <p id="link-hint" class="hint" role="status" hidden></p>
         <p id="link-error" class="message" role="alert" hidden></p>
         <div class="dialog-buttons">
           <button type="submit">Apply</button>
@@ -119,7 +152,63 @@
         </div>
       </form>
     </dialog>
-    <div id="table-menu" class="context-menu" role="menu" aria-label="Table" hidden></div>
+    <dialog id="picture-dialog" class="link-dialog" aria-labelledby="picture-heading">
+      <form id="picture-form">
+        <h2 id="picture-heading">Picture</h2>
+        <p id="picture-file" class="picture-file" hidden></p>
+        <label>Description
+          <input id="picture-description" type="text" autocomplete="off">
+        </label>
+        <label id="picture-title-row">Title
+          <input id="picture-title" type="text" autocomplete="off">
+        </label>
+        <p id="picture-error" class="message" role="alert" hidden></p>
+        <div class="dialog-buttons">
+          <button type="submit">OK</button>
+          <button id="picture-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="chooser-dialog" class="link-dialog chooser-dialog"
+      aria-labelledby="chooser-heading">
+      <h2 id="chooser-heading">Insert a picture</h2>
+      <label>Search
+        <input id="chooser-search" type="search" autocomplete="off">
+      </label>
+      <p id="chooser-message" class="message" role="alert" hidden></p>
+      <ul id="chooser-list" class="chooser-list" aria-label="Pictures of the project"></ul>
+      <p id="chooser-more" class="chooser-more"
+        hidden>More pictures match. Please narrow the search.</p>
+      <input id="chooser-file" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg" hidden>
+      <div class="dialog-buttons">
+        <button id="chooser-upload" type="button">Upload from this computer</button>
+        <button id="chooser-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="choose-dialog" class="choose-dialog" aria-labelledby="choose-heading"
+      aria-describedby="choose-text">
+      <h2 id="choose-heading">Choose versions</h2>
+      <p id="choose-text" class="message" data-message="M-24">You and someone else changed the same
+        parts of this document. Please choose which version to keep for each part.</p>
+      <div class="dialog-buttons">
+        <button id="choose-all-mine" type="button">Keep mine for all</button>
+        <button id="choose-all-theirs" type="button">Take theirs for all</button>
+        <button id="choose-copy" type="button">Keep a copy of my text</button>
+      </div>
+      <ol id="choose-list" class="choose-list"></ol>
+      <div class="dialog-buttons">
+        <button id="choose-use" type="button" disabled>Use these versions</button>
+        <button id="choose-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-heading">
+      <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+      <div id="shortcuts-list"></div>
+      <div class="dialog-buttons">
+        <button id="shortcuts-close" type="button">Close</button>
+      </div>
+    </dialog>
+    <div id="block-menu" class="context-menu" role="menu" hidden></div>
     <dialog id="confirm-dialog" class="confirm-dialog" aria-describedby="confirm-text">
       <form method="dialog">
         <p id="confirm-text"></p>

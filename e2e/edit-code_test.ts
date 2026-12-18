@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 
 const DOC = 'Intro.\n\n[source,bash]\n----\n./gradlew build\necho  "two  spaces"\n----\n';
 const END = ["./gradlew build", "./gradlew build".length] as [string, number];
@@ -18,7 +18,7 @@ function withDoc(
     files,
     ["--doc", doc],
     async ({ f, b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       assertEquals(problems, []);

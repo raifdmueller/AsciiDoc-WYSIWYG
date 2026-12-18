@@ -1,11 +1,15 @@
 /** Working Copy Adapter: anti-corruption layer around the file system and `git` (arc42 chapter 5). */
-import { hasDocumentExtension, isGitSegment } from "../domain/document-path.ts";
+import { hasDocumentExtension, isGitSegment } from "../../../shared/document-path.ts";
+import { extensionType } from "../../../shared/image-type.ts";
+import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path.ts";
 import {
   type DocumentFile,
   type DocumentStatus,
   type FetchResult,
   type Incoming,
   NETWORK_TIMEOUT_MS,
+  type NewFile,
+  type NewPathState,
   type PrepareResult,
   type PushResult,
   type Readiness,
@@ -92,6 +96,31 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     }
   }
 
+  async readImage(path: string, maxBytes: number): Promise<DocumentFile> {
+    const resolved = await this.resolve(path, isImageName);
+    if (resolved === null) return { kind: "not-found" };
+    return await readRegularFile(resolved.real, maxBytes);
+  }
+
+  async resolveImage(path: string): Promise<"found" | "not-found"> {
+    return (await this.resolve(path, isImageName)) === null ? "not-found" : "found";
+  }
+
+  async isVisible(path: string): Promise<boolean> {
+    // D-R2-9: tracked, or untracked and not ignored. `--literal-pathspecs` keeps `*` literal.
+    const r = await this.git.run(await this.root(), [
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      path,
+    ]);
+    if (r.code !== 0) throw failure("ls-files", { ...r, stdout: "" });
+    return r.stdout.split("\0").includes(path);
+  }
+
   async documentStatus(path: string): Promise<DocumentStatus> {
     // A document that is gone, for example deleted by a fast-forward, is not tracked any more.
     const doc = await this.resolve(path);
@@ -156,7 +185,92 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     return { head: r.stdout.trim() };
   }
 
-  async prepareCommit(path: string, bytes: Uint8Array, message: string): Promise<PrepareResult> {
+  async checkNewPath(path: string): Promise<NewPathState> {
+    const root = await this.root();
+    const key = comparisonKey(path);
+    const segments = path.split("/");
+    const folders = segments.slice(0, -1).map((_, i) => segments.slice(0, i + 1).join("/"));
+    const folderKeys = folders.map(comparisonKey);
+    const tracked = new Set<string>();
+    // Every index entry, and every working-tree entry along the path, by comparison key (VR-24).
+    const entries: { path: string; folder: boolean }[] = [];
+    for (const raw of await this.listDocuments()) {
+      const entry = new TextDecoder().decode(raw);
+      entries.push({ path: entry, folder: false });
+      const parts = entry.split("/");
+      for (let i = 1; i < parts.length; i++) {
+        const prefix = parts.slice(0, i).join("/");
+        tracked.add(prefix);
+        entries.push({ path: prefix, folder: true });
+      }
+    }
+    for (const folder of ["", ...folders]) {
+      const dir = folder === "" ? root : `${root}/${folder}`;
+      const info = await Deno.lstat(dir).catch(() => null);
+      if (info === null || !info.isDirectory) break;
+      for await (const e of Deno.readDir(dir)) {
+        entries.push({
+          path: folder === "" ? e.name : `${folder}/${e.name}`,
+          // A link is judged below by where it leads, as a folder that is not where it says.
+          folder: e.isDirectory || e.isSymlink,
+        });
+      }
+    }
+    // The path itself, as a file or a folder (index folders are entries too), comes first: a
+    // taken name is renamed by the editor (BR-38).
+    const same = entries.find((e) => comparisonKey(e.path) === key);
+    if (same !== undefined) return { kind: "taken", existing: same.path };
+    for (const e of entries) {
+      const k = comparisonKey(e.path);
+      // A file where one of its folders goes.
+      const at = folderKeys.indexOf(k);
+      if (at < 0) continue;
+      if (!e.folder) return { kind: "taken", existing: e.path };
+      // A folder that Windows and macOS would merge with ours, spelled otherwise.
+      if (e.path !== folders[at]) return { kind: "refused", reason: "folder" };
+    }
+    if (newFilePathProblem(path, (f) => tracked.has(f)) !== null) {
+      return { kind: "refused", reason: "folder" };
+    }
+    // No link, junction or alias among the folders: the deepest existing one is where it says.
+    for (const folder of [...folders].reverse()) {
+      const real = await realPathOrNull(`${root}/${folder}`);
+      if (real === null) continue;
+      if (real !== `${root}/${folder}`) return { kind: "refused", reason: "folder" };
+      break;
+    }
+    const input = new TextEncoder().encode(`${path}\0`);
+    const ignored = await this.git.run(root, ["check-ignore", "--stdin", "-z"], undefined, {
+      input,
+      literalPathspecs: false,
+    });
+    if (ignored.code === 0) return { kind: "refused", reason: "ignored" };
+    if (ignored.code !== 1) throw failure("check-ignore", ignored);
+    const attr = await this.git.run(
+      root,
+      ["check-attr", "--stdin", "-z", "filter", "text", "eol", "ident", "working-tree-encoding"],
+      undefined,
+      { input },
+    );
+    if (attr.code !== 0) throw failure("check-attr", attr);
+    const fields = attr.stdout.split("\0");
+    const values = new Map<string, string>();
+    for (let i = 0; i + 2 < fields.length; i += 3) values.set(fields[i + 1], fields[i + 2]);
+    if (values.get("filter") === "lfs") return { kind: "lfs" };
+    for (const [name, value] of values) {
+      if (value !== "unspecified" && !(name === "text" && value === "unset")) {
+        return { kind: "refused", reason: "attributes" };
+      }
+    }
+    return { kind: "free" };
+  }
+
+  async prepareCommit(
+    path: string,
+    bytes: Uint8Array,
+    message: string,
+    files: readonly NewFile[] = [],
+  ): Promise<PrepareResult> {
     const doc = await this.resolve(path); // SEC-09: again, right before building the commit
     if (doc === null) return { kind: "not-found" };
     const head = await this.git.run(doc.root, ["rev-parse", "--verify", "HEAD"]);
@@ -182,12 +296,46 @@ export class GitWorkingCopy implements SavingWorkingCopy {
         `${mode},${blob.stdout.trim()},${doc.relative}`,
       ]);
       if (update.code !== 0) throw failure("update-index", update);
+      const taken = await this.addNewFiles(run, files);
+      if (taken !== null) return { kind: "taken", path: taken };
       const tree = await run(["write-tree"]);
       if (tree.code !== 0) throw failure("write-tree", tree);
       return await this.commitTree(doc.root, tree.stdout.trim(), parent, message);
     } finally {
       await Deno.remove(folder, { recursive: true }).catch(() => {});
     }
+  }
+
+  /**
+   * SUC-11: the new files into the temporary index, without filters, never replacing an entry.
+   * The path of the first one whose path or folder the branch's tree already holds, else null.
+   */
+  private async addNewFiles(
+    run: (args: string[], input?: Uint8Array) => Promise<GitResult>,
+    files: readonly NewFile[],
+  ): Promise<string | null> {
+    if (files.length === 0) return null;
+    const listed = await run(["ls-files", "-z"]);
+    if (listed.code !== 0) throw failure("ls-files", listed);
+    const present = listed.stdout.split("\0").filter(Boolean);
+    for (const f of files) {
+      const parts = f.path.split("/");
+      const folders = new Set(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/")));
+      if (present.some((p) => p === f.path || p.startsWith(`${f.path}/`) || folders.has(p))) {
+        return f.path;
+      }
+      const blob = await run(["hash-object", "-w", "--no-filters", "--stdin"], f.bytes);
+      if (blob.code !== 0) throw failure("hash-object", blob);
+      const add = await run([
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        `100644,${blob.stdout.trim()},${f.path}`,
+      ]);
+      if (add.code !== 0) throw failure("update-index", add);
+      present.push(f.path);
+    }
+    return null;
   }
 
   /** REQ-130: identity, message encoding and signing as `git commit` would use them. */
@@ -245,9 +393,17 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     parent: string,
     before: Uint8Array,
     after: Uint8Array,
+    files: readonly NewFile[] = [],
   ): Promise<boolean> {
     const doc = await this.resolve(path);
     if (doc === null || !equalBytes(await Deno.readFile(doc.real), before)) return false;
+    // SUC-11: a new file that appeared meanwhile stops the adoption before anything moves.
+    for (const f of files) {
+      if (await Deno.lstat(`${doc.root}/${f.path}`).then(() => true, () => false)) {
+        this.log("adopt: a new file appeared in the working tree; kept it");
+        return false;
+      }
+    }
     const entry = await this.git.run(doc.root, ["ls-tree", "-z", commit, "--", doc.relative]);
     const found = /^(\d{6}) blob ([0-9a-f]+)\t/.exec(entry.stdout);
     if (entry.code !== 0 || found === null) throw failure("ls-tree", entry);
@@ -281,8 +437,14 @@ export class GitWorkingCopy implements SavingWorkingCopy {
         `${found[1]},${found[2]},${doc.relative}`,
       ]);
       if (index.code !== 0) throw failure("update-index", index);
-      if (!untouched) this.log("adopt: the document changed while the branch moved; kept it");
-      return untouched;
+      // OWASP S-01: HEAD holds the new files now, so the working tree and the index must too, also
+      // when the document is not adopted; otherwise the user's next commit would delete them.
+      const filesWritten = await this.writeNewFiles(doc.root, commit, files);
+      if (!untouched) {
+        this.log("adopt: the document changed while the branch moved; kept it");
+        return false;
+      }
+      return filesWritten;
     } catch (e) {
       // ADR-012: the only restore left, for an adoption that failed halfway; only the bytes this
       // adoption wrote are taken back, never an edit made since.
@@ -300,6 +462,51 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       if (back.code !== 0) throw failure("update-ref", back);
       throw e;
     }
+  }
+
+  /**
+   * SUC-11 adopt: each new file from its blob with exclusive creation, never through a link and
+   * never over a file, and into the index. False at the first file that cannot be created: what is
+   * there stays, and `git status` shows a missing file as a staged deletion.
+   */
+  private async writeNewFiles(
+    root: string,
+    commit: string,
+    files: readonly NewFile[],
+  ): Promise<boolean> {
+    for (const f of files) {
+      const parts = f.path.split("/");
+      let folder = root;
+      for (const part of parts.slice(0, -1)) {
+        folder = `${folder}/${part}`;
+        const info = await Deno.lstat(folder).catch(() => null);
+        if (info === null) await Deno.mkdir(folder);
+        else if (!info.isDirectory) return false; // a file or a link: never followed
+      }
+      let file: Deno.FsFile;
+      try {
+        file = await Deno.open(`${root}/${f.path}`, { createNew: true, write: true });
+      } catch {
+        this.log("adopt: a new file could not be created; kept what is there");
+        return false;
+      }
+      try {
+        await file.write(f.bytes);
+      } finally {
+        file.close();
+      }
+      const entry = await this.git.run(root, ["ls-tree", "-z", commit, "--", f.path]);
+      const found = /^(\d{6}) blob ([0-9a-f]+)\t/.exec(entry.stdout);
+      if (entry.code !== 0 || found === null) throw failure("ls-tree", entry);
+      const index = await this.git.run(root, [
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        `${found[1]},${found[2]},${f.path}`,
+      ]);
+      if (index.code !== 0) throw failure("update-index", index);
+    }
+    return true;
   }
 
   /**
@@ -343,13 +550,19 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     return doc;
   }
 
-  /** VR-04: the real path is a regular file inside the project; VR-02 and VR-03 hold for it too (SEC-02). */
-  private async resolve(path: string): Promise<Resolved | null> {
+  /**
+   * VR-04: the real path is a regular file inside the project with a document (or, for images, an
+   * image) extension; VR-02 and VR-03 hold for it too (SEC-02).
+   */
+  private async resolve(
+    path: string,
+    named: (name: string) => boolean = hasDocumentExtension,
+  ): Promise<Resolved | null> {
     const root = await realPathOrNull(this.project);
     const real = await realPathOrNull(`${this.project}/${path}`);
     if (root === null || real === null) return null;
     const relative = relativeInside(root, real);
-    if (relative === null || !hasDocumentExtension(relative)) return null;
+    if (relative === null || !named(relative)) return null;
     if (relative.split(/[\\/]/).some(isGitSegment)) return null;
     const info = await Deno.stat(real);
     return info.isFile
@@ -434,4 +647,45 @@ function relativeInside(root: string, real: string): string | null {
 
 function baseName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+}
+
+/** SUC-10: a real path that keeps an image extension (VR-19). */
+function isImageName(name: string): boolean {
+  return extensionType(name) !== null;
+}
+
+/** SUC-10: at most `maxBytes + 1` bytes of a regular file; a device or pipe is not found. */
+export async function readRegularFile(real: string, maxBytes: number): Promise<DocumentFile> {
+  let file: Deno.FsFile;
+  try {
+    file = await Deno.open(real, { read: true });
+  } catch {
+    return { kind: "not-found" };
+  }
+  try {
+    // SUC-10: the opened file, not only the path checked before, must be a regular file.
+    const info = await file.stat();
+    if (!info.isFile) return { kind: "not-found" };
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const buffer = new Uint8Array(64 * 1024);
+    while (size <= maxBytes) {
+      const n = await file.read(buffer);
+      if (n === null) break;
+      chunks.push(buffer.slice(0, n));
+      size += n;
+    }
+    if (size > maxBytes) return { kind: "too-large" };
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const c of chunks) {
+      bytes.set(c, offset);
+      offset += c.length;
+    }
+    return { kind: "found", bytes };
+  } catch {
+    return { kind: "not-found" };
+  } finally {
+    file.close();
+  }
 }

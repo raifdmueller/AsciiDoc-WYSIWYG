@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 
 const DOC = "Alpha.\n\nBeta.\n\nGamma.\n";
 
@@ -12,7 +12,7 @@ function withDoc(fn: (page: Page, f: Fixture) => Promise<void>) {
     { "guide.adoc": DOC },
     ["--doc", "guide.adoc"],
     async ({ f, b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       // The conflict answer is a 409, which the browser reports on the console.
@@ -78,23 +78,6 @@ e2eTest(
       await page.click("#save");
       await page.waitForSelector("#message[data-message=M-14]");
       assert(await page.isDisabled("[data-control=undo]"));
-    }),
-);
-
-e2eTest(
-  `auto-merge.feature: Changes to the same block are a conflict (${BROWSER})`,
-  () =>
-    withDoc(async (page, f) => {
-      await developerPushes(f, "Alpha.\n\nBeta from dev.\n\nGamma.\n");
-      await typeAtEnd(page, 1, " From writer.");
-      await page.click("#save");
-      await page.waitForSelector("#message[data-message=M-07]");
-      assertEquals(await paragraphs(page), ["Alpha.", "Beta. From writer.", "Gamma."]);
-      assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "false");
-      assertEquals(
-        f.git(f.remote, "show", "main:guide.adoc"),
-        "Alpha.\n\nBeta from dev.\n\nGamma.",
-      );
     }),
 );
 

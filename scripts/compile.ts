@@ -22,7 +22,7 @@ const PERMISSIONS = [
   "--allow-env",
 ];
 
-const ASSETS = ["web/index.html", "web/app.css", "web/dist/app.js"];
+const ASSETS = ["web/index.html", "web/app.css", "web/favicon.svg", "web/dist/app.js"];
 
 const requested = Deno.args.length > 0 ? Deno.args : Object.keys(TARGETS);
 for (const t of requested) if (!(t in TARGETS)) fail(`unknown target ${t}`);

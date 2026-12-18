@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 
 const GUIDE = "= Guide\n\nFirst paragraph.\n";
 
@@ -16,7 +16,7 @@ function withGuide(
     ["--doc", "guide.adoc"],
     async ({ f, b, page, problems }) => {
       await before?.(f);
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       // A failed save answers with an error status, which the browser reports on the console.
@@ -97,7 +97,10 @@ e2eTest(
     }),
 );
 
-/** A developer pushes another text; the writer's save then stops with M-07. */
+/**
+ * A developer pushes another text; the writer's save then stops. Since R2 the writer first gets the
+ * choice per block (SUC-08); cancelling it leads to M-07 as in R0 (REQ-119).
+ */
 async function causeConflict(page: Page, f: Fixture) {
   const dev = `${f.dir}/developer`;
   f.git(f.dir, "clone", "-q", f.remote, dev);
@@ -106,6 +109,8 @@ async function causeConflict(page: Page, f: Fixture) {
   f.git(dev, "push", "-q");
   await typeAtEnd(page, " Mine.");
   await page.click("#save");
+  await page.waitForSelector("#choose-dialog[open]");
+  await page.click("#choose-cancel");
   await page.waitForSelector("#message[data-message=M-07]");
 }
 

@@ -5,6 +5,7 @@ import { type EditorState, TextSelection } from "prosemirror-state";
 import { GapCursor } from "prosemirror-gapcursor";
 import type { SequenceItem } from "./model/document.ts";
 import type { Run } from "./model/inline.ts";
+import { inlineImage } from "./model/image-macro.ts";
 
 /**
  * Block-kind registry of the editor (ADR-010, #49): the nodes that hold text the writer edits, and
@@ -30,6 +31,13 @@ export const isText = (node: PMNode | null | undefined) =>
 
 /** C-14: a code block, whose text is plain and raw (REQ-114). */
 export const isCode = (node: PMNode | null | undefined) => node?.type.name === "code";
+
+/** C-13: a block image, which the writer selects, edits and deletes as a whole (REQ-107). */
+export const isImage = (node: PMNode | null | undefined) => node?.type.name === "image";
+
+/** REQ-104: a picture the picture dialog edits: a block image or an inline image atom. */
+export const isPicture = (node: PMNode | null | undefined) =>
+  isImage(node) || (node?.type.name === "atom" && inlineImage(node.attrs.source) !== null);
 
 /** REQ-114: the selection is text in one code block. */
 export function inCode(state: EditorState): boolean {

@@ -6,7 +6,7 @@
 import Asciidoctor from "@asciidoctor/core";
 import { classify } from "../src/model/classifier.ts";
 import type { Block } from "../src/model/document.ts";
-import type { Inline } from "../src/model/inline.ts";
+import { type Inline, readInline } from "../src/model/inline.ts";
 import { hasAtom, htmlRuns, plainText, readerRuns, withPlaceholders } from "./html-runs.ts";
 
 const asciidoctor = Asciidoctor();
@@ -38,6 +38,7 @@ export function disagreements(source: string): Disagreement[] {
   result.push(...boxDisagreements(doc, blocks));
   result.push(...codeDisagreements(doc, blocks, boxes));
   result.push(...tableDisagreements(doc, blocks, boxes));
+  result.push(...imageDisagreements(doc, blocks, boxes));
   for (const [id, b] of blocks.entries()) {
     if (b.kind !== "paragraph" || b.content === null) continue;
     const line = b.range.startLine + 1;
@@ -195,6 +196,50 @@ function codeDisagreements(doc: any, blocks: Block[], boxes: Fence[][]): Disagre
     }
   }
   return result;
+}
+
+/**
+ * C-13: every block image the reader calls editable is an Asciidoctor image at its macro line, in
+ * the same boxes, with the same target, description (or none) and plain title (BR-39).
+ */
+// deno-lint-ignore no-explicit-any
+function imageDisagreements(doc: any, blocks: Block[], boxes: Fence[][]): Disagreement[] {
+  // deno-lint-ignore no-explicit-any
+  const found = new Map<number, any>();
+  // deno-lint-ignore no-explicit-any
+  for (const x of doc.findBy({ context: "image" }) as any[]) found.set(x.getLineNumber(), x);
+  const result: Disagreement[] = [];
+  for (const [id, b] of blocks.entries()) {
+    if (b.kind !== "image") continue;
+    const line = b.macroLine + 1;
+    const x = found.get(line);
+    const fail = (why: string) => result.push({ line, text: b.target, why });
+    const outside = x ? parentsDisagree(x, boxes[id]) : null;
+    const description = b.attributes.description;
+    if (!x) fail("no Asciidoctor image on this line");
+    else if (outside !== null) fail(outside);
+    // REQ-108: a target with an attribute reference is shown as a placeholder; only its
+    // description and title are edited, which Asciidoctor reads after the reference is replaced.
+    else if (!b.target.includes("{") && x.getAttribute("target") !== b.target) {
+      fail(`target ${x.getAttribute("target")}`);
+    } else if (
+      description === null ? !x.hasAttribute("default-alt") : x.getAttribute("alt") !== description
+    ) {
+      fail(`description ${x.getAttribute("alt")}`);
+    } else if (b.title === null ? x.hasTitle() : !x.hasTitle()) {
+      fail(`title ${x.hasTitle() ? x.getTitle() : "none"}`);
+    } else if (b.titleLine !== null) {
+      const raw = rawTitle(doc, b.titleLine);
+      const why = runsDisagreement([raw], readInline([raw])!, () => x.getTitle());
+      if (why !== null) fail(`title ${why}`);
+    }
+  }
+  return result;
+}
+
+// deno-lint-ignore no-explicit-any
+function rawTitle(doc: any, line: number): string {
+  return String(doc.getSourceLines()[line]).replace(/\s+$/, "").slice(1);
 }
 
 /**

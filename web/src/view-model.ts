@@ -79,9 +79,24 @@ export type ViewBlock =
     rows: readonly (readonly ViewCell[])[];
     attached?: boolean;
   }
+  /**
+   * A block image (C-13, REQ-103): its target as written, its description (null: none, the file
+   * name stands in) and its title.
+   */
+  | {
+    type: "image";
+    id: number;
+    target: string;
+    description: string | null;
+    title: string | null;
+    attached?: boolean;
+  }
   | { type: "readonly"; id: number; source: string; attached?: boolean }
-  /** `separator`: the list separator line `//-` (BR-25). */
-  | { type: "hidden"; id: number; separator?: boolean };
+  /**
+   * `separator`: the list separator line `//-` (BR-25). `attached`: it touches the block before,
+   * so a list before it stays open (REQ-132).
+   */
+  | { type: "hidden"; id: number; separator?: boolean; attached?: boolean };
 
 /** A cell of a table (REQ-098): its text, null `runs` for a locked cell (BR-35), and its look. */
 export interface ViewCell {
@@ -130,8 +145,8 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
     switch (b.kind) {
       case "hidden":
         return source.slice(b.range.start, b.range.end).trimEnd() === "//-"
-          ? { type: "hidden", id, separator: true }
-          : { type: "hidden", id };
+          ? { type: "hidden", id, separator: true, ...attached }
+          : { type: "hidden", id, ...attached };
       case "item":
         return {
           type: "item",
@@ -178,6 +193,11 @@ export function toViewBlocks(source: string, blocks: Block[]): ViewBlock[] {
           rows: b.rows.map((r) => r.map(viewCell)),
           ...attached,
         };
+      case "image": {
+        const { target, title } = b;
+        const description = b.attributes.description;
+        return { type: "image", id, target, description, title, ...attached };
+      }
       case "paragraph":
         if (b.content !== null) return { type: "paragraph", id, runs: b.content.runs };
     }

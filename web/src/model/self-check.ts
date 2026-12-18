@@ -3,8 +3,17 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, FenceItem, ListKind, Reader, RegionItem, TableItem } from "./document.ts";
+import type {
+  Block,
+  FenceItem,
+  ImageItem,
+  ListKind,
+  Reader,
+  RegionItem,
+  TableItem,
+} from "./document.ts";
 import { metadataLines } from "./headings.ts";
+import { P } from "./patterns.ts";
 import { type Inline, type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
 
@@ -114,12 +123,17 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const wasCode = previous.codes.get(anchor);
     const codeChanged = code !== undefined &&
       (wasCode === undefined || wasCode.text !== code.text || wasCode.language !== code.language);
+    // BR-39: an image of the base with another description or title.
+    const image = next.images.get(anchor);
+    const wasImage = previous.images.get(anchor);
+    const imageChanged = image !== undefined &&
+      (wasImage === undefined || !sameImage(wasImage, image));
     // BR-36: a table of the base with other cells.
     const table = next.tables.get(anchor);
     const tableChanged = table !== undefined && !sameTable(previous.tables.get(anchor), table);
     if (
       !same || headingChanged || itemChanged || admonitionChanged || fenceChanged || codeChanged ||
-      tableChanged
+      tableChanged || imageChanged
     ) {
       changed.push(k);
     }
@@ -137,8 +151,15 @@ function sameTable(a: TableItem | undefined, b: TableItem): boolean {
     });
 }
 
+/** The same block image: target, description and title. */
+function sameImage(a: ImageItem, b: ImageItem): boolean {
+  return a.image === b.image && a.target === b.target && a.description === b.description &&
+    a.title === b.title;
+}
+
 function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in a) return "separator" in b;
+  if ("image" in a || "image" in b) return "image" in a && "image" in b && sameImage(a, b);
   if ("table" in a || "table" in b) return "table" in a && "table" in b && sameTable(a, b);
   if ("code" in a || "code" in b) {
     return "code" in a && "code" in b && a.text === b.text && a.language === b.language;
@@ -171,7 +192,12 @@ export function readsBackAround(
   plan: Plan,
   changed: Iterable<number>,
 ): boolean {
-  for (const [first, last] of windows(blocks, plan, [...changed].sort((a, b) => a - b))) {
+  const regions = [...changed].sort((a, b) => a - b);
+  // REQ-132: whether a read-only item stays in its list depends on blocks before any window.
+  if (regions.some((k) => movesListItem(blocks, base, plan, k))) {
+    return readsBackWhole(reader, base, blocks, writer, plan);
+  }
+  for (const [first, last] of windows(blocks, plan, regions)) {
     const from = first === -1 ? 0 : blocks[plan.anchors[first]].range.startLine;
     const to = last === plan.anchors.length
       ? writer.lineCount - 1
@@ -209,14 +235,69 @@ export function readsBackWhole(
 ): boolean {
   const written = writer.writePlan(plan);
   if (written === null) return false;
+  // REQ-132: a read-only item keeps its place in its list; a block between would start a new one.
+  const continued = listContinuations(blocks, base);
   const expected = expectedShapes(
     plan,
     -1,
     plan.anchors.length,
-    (id) => blockShape(blocks[id], base),
+    (id) => blockShape(blocks[id], base) + (continued.has(id) ? IN_LIST : ""),
     writer,
   );
-  return same(reader.read(written).map((b) => blockShape(b, written)), expected);
+  const reread = reader.read(written);
+  const continues = listContinuations(reread, written);
+  return same(
+    reread.map((b, i) => blockShape(b, written) + (continues.has(i) ? IN_LIST : "")),
+    expected,
+  );
+}
+
+/**
+ * REQ-132: whether region `k` gains or loses blocks right before a read-only list item (over hidden
+ * anchors); typing in its blocks keeps their number and cannot move the item into another list.
+ */
+function movesListItem(blocks: readonly Block[], base: string, plan: Plan, k: number): boolean {
+  const n = plan.anchors.length;
+  const anchor = (j: number) => j < 0 ? -1 : j >= n ? blocks.length : plan.anchors[j];
+  if (plan.regions[k].length === anchor(k) - anchor(k - 1) - 1) return false;
+  let next = k;
+  while (next < n && blocks[plan.anchors[next]].kind === "hidden") next++;
+  if (next >= n) return false;
+  const item = blocks[plan.anchors[next]];
+  return item.kind === "unsupported" && isListItem(item, base);
+}
+
+/** REQ-132: the mark of a read-only item that continues the list before it. */
+const IN_LIST = "\0in-list";
+
+/** Whether a block is a list item: editable, or read-only with an item line first. */
+function isListItem(b: Block, source: string): boolean {
+  if (b.kind === "item") return true;
+  if (b.kind !== "unsupported") return false;
+  const start = source.slice(b.range.start, b.range.end).split("\n", 1)[0];
+  return P.LIST.test(start);
+}
+
+/**
+ * REQ-132: the read-only items that Asciidoctor reads as part of the list before them: the
+ * blocks before them reach back to an item through blocks that touch the block before them, hidden
+ * ones included; a blank line ends the list.
+ */
+function listContinuations(blocks: readonly Block[], source: string): Set<number> {
+  const continued = new Set<number>();
+  blocks.forEach((b, i) => {
+    if (b.kind !== "unsupported" || !isListItem(b, source)) return;
+    for (let j = i - 1; j >= 0; j--) {
+      const before = blocks[j];
+      if (isListItem(before, source)) {
+        continued.add(i);
+        return;
+      }
+      const attached = j > 0 && before.range.startLine === blocks[j - 1].range.endLine + 1;
+      if (!attached) return;
+    }
+  });
+  return continued;
 }
 
 /**
@@ -244,6 +325,10 @@ function expectedShapes(
         }
         if ("table" in item) {
           expected.push(writtenTableShape(writer, null, item));
+          continue;
+        }
+        if ("image" in item) {
+          expected.push(`image:${writer.imageSource(null, item)}`);
           continue;
         }
         if ("fence" in item) {
@@ -277,6 +362,12 @@ function expectedShapes(
     const code = plan.codes.get(id);
     if (code !== undefined) {
       expected.push(`code:${writer.codeSource(id, code)}`);
+      continue;
+    }
+    // BR-39: an image as written.
+    const image = plan.images.get(id);
+    if (image !== undefined) {
+      expected.push(`image:${writer.imageSource(id, image)}`);
       continue;
     }
     // BR-36: a table as written, with the cells the editor shows.

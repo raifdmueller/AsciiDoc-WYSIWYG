@@ -26,7 +26,36 @@ export interface WorkingCopy {
   resolveDocument(path: string): Promise<"found" | "not-found">;
   /** Reads the resolved real file (VR-04); files above `maxBytes` are not read (VR-05). */
   readDocument(path: string, maxBytes: number): Promise<DocumentFile>;
+  /**
+   * SUC-10: reads an image file as `readDocument` reads a document: its real path keeps an image
+   * extension, and the opened file must be a regular file; at most `maxBytes` and one byte are read.
+   */
+  readImage(path: string, maxBytes: number): Promise<DocumentFile>;
+  /** VR-04 for an image: its real path is a regular file inside the project with an image extension. */
+  resolveImage(path: string): Promise<"found" | "not-found">;
+  /** D-R2-9: the file is tracked by Git, or untracked and not ignored. */
+  isVisible(path: string): Promise<boolean>;
+  /**
+   * SUC-11 "check new paths", SUC-12: whether a new file may be created at `path`, a path that
+   * passed VR-24's syntax. Taken: a tracked file, a working-tree entry or an index entry has the
+   * same comparison key, also for a folder of `path` as a file; `existing` names it. Refused: a
+   * folder is a link or junction, or not tracked and not a new folder name of VR-24 (`folder`),
+   * the path is ignored, or Git attributes would change the file's bytes.
+   */
+  checkNewPath(path: string): Promise<NewPathState>;
 }
+
+/** SUC-11: a new file of a save; `path` passed VR-24. */
+export interface NewFile {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+}
+
+export type NewPathState =
+  | { kind: "free" }
+  | { kind: "taken"; existing: string }
+  | { kind: "lfs" }
+  | { kind: "refused"; reason: "folder" | "ignored" | "attributes" };
 
 /** Save workflow (SUC-04): the operations the Document Service needs; paths are request paths. */
 export type DocumentStatus = "clean" | "modified" | "untracked";
@@ -41,6 +70,8 @@ export interface Incoming {
  */
 export type PrepareResult =
   | { kind: "prepared"; commit: string; parent: string }
+  /** SUC-11: the branch's tree already holds a new file's path or one of its folders. */
+  | { kind: "taken"; path: string }
   | { kind: "no-identity" }
   | { kind: "signing-failed" }
   | { kind: "not-found" };
@@ -72,16 +103,23 @@ export interface SavingWorkingCopy extends WorkingCopy {
   /**
    * SUC-11 prepare, ADR-012: builds one commit with the document's new bytes on top of the branch,
    * without touching the working tree, the index or the branch (BR-42). Identity, message encoding
-   * and signing as `git commit` (REQ-130). SEC-09: resolves the path again first.
+   * and signing as `git commit` (REQ-130). SEC-09: resolves the path again first. New files are
+   * stored without filters and added, never replacing an entry (SUC-11).
    */
-  prepareCommit(path: string, bytes: Uint8Array, message: string): Promise<PrepareResult>;
+  prepareCommit(
+    path: string,
+    bytes: Uint8Array,
+    message: string,
+    files?: readonly NewFile[],
+  ): Promise<PrepareResult>;
   /** Pushes exactly this commit to the upstream branch (Fagan F-02: never whatever HEAD is by then). */
   push(commit: string): Promise<PushResult>;
   /**
    * SUC-11 adopt, after the remote accepted `commit`: only if the document still holds `before` and
    * the branch still points at `parent`, moves the branch to `commit` and writes `after` with its
    * index entry. False if it found anything else; it then leaves what it found untouched. A step
-   * that fails after the branch moved is undone (the only restore left, ADR-012).
+   * that fails after the branch moved is undone (the only restore left, ADR-012). Each new file is
+   * created exclusively, never through a link and never over a file (SUC-11).
    */
   adopt(
     path: string,
@@ -89,5 +127,6 @@ export interface SavingWorkingCopy extends WorkingCopy {
     parent: string,
     before: Uint8Array,
     after: Uint8Array,
+    files?: readonly NewFile[],
   ): Promise<boolean>;
 }

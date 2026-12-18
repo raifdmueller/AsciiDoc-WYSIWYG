@@ -1,7 +1,7 @@
 [[section-runtime-view]]
 = Runtime view
 
-The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification] and AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
+The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification], AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] and the activity diagrams of the R2 specification cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
 
 == Start the backend and open a document
 
@@ -43,3 +43,21 @@ plantuml::generated/sequence-merge-on-save.puml[target=bs-merge-on-save,format=s
 * Step 7 starts a new editor with an empty undo history and stores the merged text as a draft (REQ-072, BR-28). Nothing reaches the remote before step 8.
 * If someone pushes again before step 9, the editor merges again.
 
+
+== Choose between my version and theirs
+
+plantuml::generated/sequence-choose-versions.puml[target=bs-choose-versions,format=svg]
+
+* Step 6 finds conflicts where both sides touched the same block, or where no unchanged line lies between their changes (SUC-08 in R2). More than 50 conflicts, or a missing or too large latest version, end as the R0 conflict with M-07.
+* Step 7 shows each conflict's two versions as the writer would see them, read by the Reader; a table, a picture or a box shows whole (REQ-117). A conflict never splits a box, and a table is always one block. The writer can still keep a copy of the own text or cancel back to M-07 (BR-41).
+* Step 9 applies the chosen side inside each conflict and both sides elsewhere, then reads the result again. If that check fails, the merge fails and the editor shows M-07 (REQ-119, AD-16).
+* As in the merge above, nothing reaches the remote before step 12, and a new push of others before it starts the merge again.
+
+== Upload a picture whose name was taken meanwhile
+
+plantuml::generated/sequence-upload-picture.puml[target=bs-upload-picture,format=svg]
+
+* Step 2 checks type and size in the browser and keeps the file as a pending file of the document, also in the file draft, until a save stores it (REQ-112, REQ-113). A photo with a location shows M-30.
+* Step 7 runs after the fast-forward, so that a file that arrived with it counts. A file with identical bytes counts as stored only if it is committed and unchanged in the working tree (SUC-11).
+* Step 8: the backend never renames (BR-38). The editor picks a free name, changes the file and its reference in one step and shows M-27 (SM-03); the writer saves again.
+* Steps 12 to 14 run as in the save above: one commit holds the document and all its new files, and nothing is written before the push succeeded (BR-42). Every other refusal of a new file keeps text and files unsaved (UC-01 8b).

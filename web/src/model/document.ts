@@ -1,4 +1,5 @@
 /** Document Model types (arc42 chapter 5, glossary). Pure data, no DOM. */
+import type { ImageAttributes } from "./image-macro.ts";
 import type { Inline, Run } from "./inline.ts";
 import type { CellStyle, HorizontalAlign, VerticalAlign } from "./table-lexer.ts";
 
@@ -99,6 +100,20 @@ export type Block =
     header: boolean;
     rows: readonly (readonly TableCell[])[];
   }
+  /**
+   * C-13: a block image with its metadata lines. `macroLine` is the line of its macro; `target` and
+   * `attributes` are read from it (VR-21); `title` is its block title as plain text, `titleLine`
+   * that title's line (BR-39). Metadata and macro are managed pieces (BR-31).
+   */
+  | {
+    kind: "image";
+    range: SourceRange;
+    macroLine: number;
+    target: string;
+    attributes: ImageAttributes;
+    title: string | null;
+    titleLine: number | null;
+  }
   | { kind: "unsupported"; range: SourceRange }
   | { kind: "hidden"; range: SourceRange };
 
@@ -172,7 +187,12 @@ export type SequenceItem =
   /** A code block (C-14) with its language and text (BR-40); null for a new one. */
   | { code: number | null; language: string | null; literal: boolean; text: string }
   /** A table (C-12) with the text of its cells (BR-36, BR-37); null for a new one. */
-  | { table: number | null; rows: readonly TableRowItem[] };
+  | { table: number | null; rows: readonly TableRowItem[] }
+  /**
+   * A block image (C-13) with its target, description and title (BR-39); null for a new one. A
+   * null description is none: Asciidoctor then uses the file name.
+   */
+  | { image: number | null; target: string; description: string | null; title: string | null };
 
 /** C-12: a row of a table item; `row` is the index of the row in the base table, null for a new one. */
 export interface TableRowItem {
@@ -191,13 +211,19 @@ export interface TableCellItem {
 /** An item the writer may change: a paragraph, a heading or a list item. */
 export type TextItem = Exclude<
   SequenceItem,
-  { fixed: number } | { separator: number | null } | { fence: number | null } | {
+  | { fixed: number }
+  | { separator: number | null }
+  | { fence: number | null }
+  | {
     code: number | null;
-  } | { table: number | null }
+  }
+  | { table: number | null }
+  | { image: number | null }
 >;
 export type FenceItem = Extract<SequenceItem, { fence: number | null }>;
 export type CodeItem = Extract<SequenceItem, { code: number | null }>;
 export type TableItem = Extract<SequenceItem, { table: number | null }>;
+export type ImageItem = Extract<SequenceItem, { image: number | null }>;
 /**
  * What lies between two anchors: text items, the separators the editor added, new fences, code
  * blocks and tables. A table of the base at its place is an anchor.

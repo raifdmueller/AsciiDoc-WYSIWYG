@@ -1,0 +1,28 @@
+@startuml upload_picture
+title Upload a picture whose name was taken meanwhile (UC-09, SUC-11, SM-03)
+autonumber
+
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+actor "Developer" as developer
+participant "Git Host" as git_host
+participant "Local Backend" as editor_local_backend
+database "Git Working Copy" as working_copy
+
+writer -> editor_browser_editor : Insert > Picture, upload a file
+editor_browser_editor -> editor_browser_editor : check type and size, keep as pending file
+developer -> git_host : push a picture with the same name
+writer -> editor_browser_editor : Save
+editor_browser_editor -> editor_local_backend : PUT /document (content, files)
+editor_local_backend -> git_host : fetch, fast-forward
+editor_local_backend -> working_copy : check new paths: name taken
+editor_local_backend --> editor_browser_editor : 409 NAME_TAKEN with path
+editor_browser_editor --> writer : renamed file and reference, M-27
+writer -> editor_browser_editor : Save
+editor_browser_editor -> editor_local_backend : PUT /document (content, files)
+editor_local_backend -> working_copy : one commit: document and files
+editor_local_backend -> git_host : push the commit by id
+editor_local_backend -> working_copy : adopt: move branch, write files
+editor_local_backend --> editor_browser_editor : 200 revision
+
+@enduml

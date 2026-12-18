@@ -72,11 +72,16 @@ Deno.test("api-security.feature: Every response carries the security headers", (
         authorization: `Bearer ${b.token}`,
         origin: `http://127.0.0.1:${b.port}`,
       });
+      // REQ-127 replaces REQ-040 for the editor page itself.
       assertEquals(
         res.headers.get("content-security-policy"),
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+        path === "/"
+          ? "default-src 'self'; script-src 'self'; img-src 'self' blob:; object-src 'none'; " +
+            "form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+          : "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
         path,
       );
+      if (path === "/") assertEquals(res.headers.get("cross-origin-opener-policy"), "same-origin");
       assertEquals(res.headers.get("referrer-policy"), "no-referrer", path);
       assertEquals(res.headers.get("x-content-type-options"), "nosniff", path);
       assertEquals(res.headers.get("access-control-allow-origin"), null, path);

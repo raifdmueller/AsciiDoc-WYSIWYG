@@ -96,6 +96,11 @@ export class ListRegionWriter {
       const lines = this.w.codeLines(null, it);
       return lines === null ? null : { list: null, hint: null, lines };
     }
+    // BR-39: a new block image.
+    if ("image" in it) {
+      const lines = this.w.imageLines(null, it);
+      return lines === null ? null : { list: null, hint: null, lines };
+    }
     // REQ-101: a new table.
     if ("table" in it) {
       const lines = this.w.tableLines(null, it);
