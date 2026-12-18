@@ -129,7 +129,12 @@ export class DocumentService {
     return run;
   }
 
-  private async saveNow(path: string, base: string, bytes: Uint8Array): Promise<SaveResult> {
+  private async saveNow(
+    path: string,
+    base: string,
+    bytes: Uint8Array,
+    caughtUp = false,
+  ): Promise<SaveResult> {
     const wc = this.workingCopy;
     try {
       const disk = await wc.readDocument(path, MAX_DOCUMENT_BYTES);
@@ -142,6 +147,11 @@ export class DocumentService {
         return { ok: true, revision: await revisionOf(disk.bytes), unchanged: true };
       }
       if (await revisionOf(disk.bytes) !== base) {
+        // Fagan F-01: after a save that was not adopted (SUC-11), the base is on the remote and
+        // the working copy lags behind. It catches up first, so its old text is no "latest".
+        if (!caughtUp && status === "clean" && !unshared && await this.catchUp(path)) {
+          return await this.saveNow(path, base, bytes, true);
+        }
         return await this.conflict(path, "CHANGED_ON_DISK", () => status === "clean" && !unshared);
       }
       if (status !== "clean" || unshared) return { ok: false, error: "WORKING_COPY_NOT_READY" };
@@ -214,6 +224,14 @@ export class DocumentService {
     } catch {
       return { ok: false, error };
     }
+  }
+
+  /** Fetches and fast-forwards a clean working copy; false if there was nothing to take over. */
+  private async catchUp(path: string): Promise<boolean> {
+    const wc = this.workingCopy;
+    if (await wc.fetch() === "unreachable") return false;
+    const incoming = await wc.incoming(path);
+    return incoming.commits > 0 && await wc.fastForward();
   }
 
   private async isClean(path: string): Promise<boolean> {

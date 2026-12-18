@@ -220,3 +220,25 @@ Deno.test("QS-25: after a save stopped between push and adopt, the next save fas
     (git, clone, log) => (wc = new Killable(git, clone, log)),
   );
 });
+
+Deno.test("Fagan F-01, SUC-11: after a save that was not adopted, the next save builds on it", async () => {
+  let wc: Killable | null = null;
+  await withSetup(
+    async (s) => {
+      const first = await s.service.save("guide.adoc", s.base, CHANGED);
+      assert(first.ok && first.adopted === false);
+      wc!.killed = false;
+      // The editor took the save as done: its base is the saved revision, the working copy lags.
+      const newer = "= Guide\n\nNewer text.\n";
+      const second = await s.service.save("guide.adoc", first.revision, newer);
+      assert(second.ok, JSON.stringify(second));
+      assertEquals(s.f.git(s.f.remote, "show", "main:guide.adoc") + "\n", newer);
+      assertEquals(state(s.f).guide, newer);
+      // Saving the saved text again is no conflict either (BR-12).
+      const again = await s.service.save("guide.adoc", second.revision, newer);
+      assertEquals(again.ok && again.unchanged, true);
+    },
+    {},
+    (git, clone, log) => (wc = new Killable(git, clone, log)),
+  );
+});
