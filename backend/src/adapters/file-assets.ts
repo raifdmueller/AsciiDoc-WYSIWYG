@@ -10,6 +10,10 @@ const FILES: Record<string, { url: URL; contentType: string }> = {
     url: new URL("../../../web/app.css", import.meta.url),
     contentType: "text/css; charset=utf-8",
   },
+  "favicon.svg": {
+    url: new URL("../../../web/favicon.svg", import.meta.url),
+    contentType: "image/svg+xml",
+  },
   "app.js": {
     url: new URL("../../../web/dist/app.js", import.meta.url),
     contentType: "text/javascript; charset=utf-8",

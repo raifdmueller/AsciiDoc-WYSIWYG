@@ -46,7 +46,7 @@ const DEMO_CSS = `.demo-banner {
 }
 `;
 
-/** Writes index.html, app.js, app.css, demo.css and .nojekyll into `out`. */
+/** Writes index.html, app.js, app.css, favicon.svg, demo.css and .nojekyll into `out`. */
 export async function buildDemo(out: string): Promise<void> {
   await Deno.mkdir(out, { recursive: true });
   const bundle = await new Deno.Command(Deno.execPath(), {
@@ -64,6 +64,7 @@ export async function buildDemo(out: string): Promise<void> {
   }).output();
   if (!bundle.success) throw new Error("deno bundle failed");
   await Deno.copyFile(new URL("web/app.css", ROOT), `${out}/app.css`);
+  await Deno.copyFile(new URL("web/favicon.svg", ROOT), `${out}/favicon.svg`);
   await Deno.writeTextFile(`${out}/demo.css`, DEMO_CSS);
   await Deno.writeTextFile(`${out}/.nojekyll`, "");
   await Deno.writeTextFile(
@@ -78,6 +79,10 @@ export function demoPage(page: string): string {
     [
       '<link rel="stylesheet" href="/app.css">',
       '<link rel="stylesheet" href="app.css">\n    <link rel="stylesheet" href="demo.css">',
+    ],
+    [
+      '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+      '<link rel="icon" href="favicon.svg" type="image/svg+xml">',
     ],
     [
       '<script type="module" src="/app.js"></script>',

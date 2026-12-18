@@ -48,6 +48,13 @@ e2eTest(
     withDemo(async (page, problems) => {
       assertEquals(await page.textContent("#project"), "demo");
       assertEquals(await page.textContent("#path"), "index.adoc");
+      // The page's icon lies next to it, as GitHub Pages serves a project site.
+      const icon = await page.evaluate(async () => {
+        const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+        const r = await fetch(link.href);
+        return `${r.status} ${(await r.text()).slice(0, 4)}`;
+      });
+      assertEquals(icon, "200 <svg");
       await select(page, ["Click into a paragraph and type.", 0]);
       await page.keyboard.type("Hello. ");
       await page.click("#save");

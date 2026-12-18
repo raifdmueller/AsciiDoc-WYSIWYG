@@ -140,6 +140,7 @@ const STATIC_ROUTES: Record<string, string> = {
   "/": "index.html",
   "/app.js": "app.js",
   "/app.css": "app.css",
+  "/favicon.svg": "favicon.svg",
 };
 
 export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Response> {
@@ -456,7 +457,12 @@ async function staticFile(url: URL, assets: AssetSource): Promise<Response> {
   const name = Object.hasOwn(STATIC_ROUTES, url.pathname) ? STATIC_ROUTES[url.pathname] : null;
   const asset = name === null ? null : await assets.get(name);
   if (asset === null) return error(404, "NOT_FOUND", "no such route");
-  const page = name === "index.html" ? PAGE_HEADERS : {};
+  // T-020: the icon is an SVG like the project's pictures, and gets their policy too.
+  const page = name === "index.html"
+    ? PAGE_HEADERS
+    : asset.contentType === "image/svg+xml"
+    ? { "content-security-policy": SVG_POLICY }
+    : {};
   return respond(200, asset.body, {
     "content-type": asset.contentType,
     "cache-control": "no-cache",
