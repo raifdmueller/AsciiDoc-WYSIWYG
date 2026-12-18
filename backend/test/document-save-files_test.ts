@@ -94,6 +94,24 @@ Deno.test("SUC-11: a taken name with identical bytes counts as stored", async ()
   assertEquals(wc.pushed, ["Update guide.adoc"]);
 });
 
+Deno.test("SUC-11, BR-38: identical bytes that are not committed are taken, not stored", async () => {
+  // The commit must carry every picture the document names: a file that only sits in the working
+  // tree, untracked or changed, is not in the repository.
+  const cases: [string, (wc: FakeWorkingCopy) => void][] = [
+    ["untracked", (wc) => wc.untracked.add("images/new.png")],
+    ["modified", (wc) => wc.history[0].files.set("images/new.png", OTHER_PNG)],
+  ];
+  for (const [name, prepare] of cases) {
+    for (const content of [CHANGED, ORIGINAL]) {
+      const { wc, base, service } = await setup({ "images/new.png": PNG });
+      prepare(wc);
+      const r = await service.save("guide.adoc", base, content, [file("images/new.png")]);
+      assertEquals(r, { ok: false, error: "NAME_TAKEN", path: "images/new.png" }, name);
+      assertEquals(wc.pushed, [], name);
+    }
+  }
+});
+
 Deno.test("SUC-11: LFS, ignored paths, attributes and linked folders are refused", async () => {
   const cases: [(wc: FakeWorkingCopy) => void, Record<string, string>][] = [
     [(wc) => wc.lfs.add("images/new.png"), { error: "LFS", path: "images/new.png" }],

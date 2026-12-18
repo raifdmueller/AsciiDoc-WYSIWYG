@@ -312,11 +312,15 @@ export class DocumentService {
     }
   }
 
-  /** BR-12: every new file already exists with these bytes. */
+  /**
+   * BR-12: every new file is already committed with these bytes. A file that only sits in the
+   * working tree, untracked or changed, is not stored: the commit would name a missing picture.
+   */
   private async stored(files: readonly NewFile[]): Promise<boolean> {
     for (const f of files) {
       const found = await this.workingCopy.readImage(f.path, MAX_IMAGE_BYTES);
       if (found.kind !== "found" || !equal(found.bytes, f.bytes)) return false;
+      if (await this.workingCopy.documentStatus(f.path) !== "clean") return false;
     }
     return true;
   }
