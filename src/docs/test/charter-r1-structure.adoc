@@ -8,6 +8,7 @@
 Mitigates:: Risk R-01 (IME and screen readers are not covered by automated tests) and R-23 (screen readers get no list semantics), arc42 chapter 11.
 Covers:: UC-01 step 4 and extension 8a, UC-03 to UC-06; REQ-048 to REQ-053, REQ-059, REQ-063 to REQ-065, REQ-068, REQ-069, REQ-072, REQ-076, REQ-087, REQ-088.
 Extends:: `charter-r0-editing.adoc`. Run that charter first; steps 1 to 4, 6 and 7 still hold. Step 5 changed in R1: kbd:[Enter] splits a paragraph and kbd:[Backspace] at its start joins it with the one before.
+Before:: Work through the tutorial "Getting started" in the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/#doc=getting-started.adoc[demo] once, without an input method or screen reader. Steps 1 and 3 below repeat tutorial steps 2 and 3 and check only what the tutorial does not: the input method and the screen reader.
 Automated already:: Every step below runs as a Playwright test in Chromium, Firefox and WebKit with synthetic key events. Real input methods and assistive technology need a person.
 Due:: Before R1 ends (#35).
 ====

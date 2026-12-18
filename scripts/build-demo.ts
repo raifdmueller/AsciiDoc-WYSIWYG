@@ -10,6 +10,7 @@ const BANNER = `
     <div class="demo-banner" role="region" aria-label="Demo">
       <strong>Demo</strong>
       <span id="demo-note">Your changes stay in this browser tab and are stored nowhere else.</span>
+      <a id="demo-tutorial" href="#doc=getting-started.adoc">Getting started</a>
       <button id="demo-colleague" type="button">Simulate a colleague</button>
       <button id="demo-source-button" type="button">Show the AsciiDoc file</button>
       <a id="demo-docs" href="docs/">How it is built</a>

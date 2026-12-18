@@ -4,7 +4,7 @@ An HTML-based WYSIWYG editor for AsciiDoc.
 
 Status: R2 rich structure is built: on top of R1 (paragraphs, headings, formatting, links, lists, folder tree, merge on save) come boxes and admonitions, tables, code blocks, pictures with upload, and a choice per conflict when two people changed the same part.
 
-*Try it without installing anything:* https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages]. The demo keeps a sample project in your browser tab; it does not commit or push.
+*Try it without installing anything:* https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages]. The demo keeps a sample project in your browser tab; it does not commit or push. Its tutorial, *Getting started*, teaches the editor in ten short steps.
 The https://raifdmueller.github.io/AsciiDoc-WYSIWYG/docs/[documentation] is published next to it.
 
 * link:src/docs/prd.adoc[Product Requirements Document]

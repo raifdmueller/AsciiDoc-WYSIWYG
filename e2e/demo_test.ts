@@ -84,3 +84,101 @@ e2eTest(
       assertEquals(problems, []);
     }),
 );
+
+e2eTest(
+  `#112, QS-09: a new writer works through the tutorial and saves (${BROWSER})`,
+  () =>
+    withDemo(async (page, problems) => {
+      const status = () => page.textContent("#status");
+      const blocks = (text: string) =>
+        page.evaluate(
+          (text) =>
+            [...document.querySelectorAll(".ProseMirror [data-block]")].filter((b) =>
+              b.textContent === text
+            ).length,
+          text,
+        );
+      await page.click("#demo-tutorial");
+      await page.waitForFunction(() =>
+        document.getElementById("path")!.textContent === "getting-started.adoc"
+      );
+      // Step 1: type a word.
+      await select(page, ["My name is", 10]);
+      await page.keyboard.type(" Ada");
+      assertEquals(await status(), "Unsaved changes");
+      // Step 2: split a paragraph and join it again.
+      await select(page, ["Second half of the paragraph.", 0]);
+      await page.keyboard.press("Enter");
+      assertEquals(await blocks("Second half of the paragraph."), 1);
+      await page.keyboard.press("Backspace");
+      assertEquals(await blocks("First half of the paragraph. Second half of the paragraph."), 1);
+      // Step 3: make a word bold.
+      await select(page, ["important", 0], ["important", 9]);
+      await page.keyboard.press("ControlOrMeta+b");
+      assertEquals(await page.locator(".ProseMirror strong", { hasText: "important" }).count(), 1);
+      // Step 4: add an item to a list.
+      await select(page, ["Bread", 5]);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Milk");
+      assertEquals(
+        await page.locator(".ProseMirror [data-list=bulleted]", { hasText: "Milk" }).count(),
+        1,
+      );
+      // Step 5: turn a sentence into a note.
+      await select(page, ["Remember to save", 0]);
+      await page.selectOption('[data-control="style"]', "NOTE");
+      assertEquals(
+        await page.locator('.ProseMirror .admonition[data-kind="note"]').textContent(),
+        "Remember to save before you close the tab.",
+      );
+      // Step 6: insert a table.
+      await select(page, ["My week at a glance.", 0]);
+      await page.selectOption('[data-control="insert"]', "table");
+      await page.keyboard.type("Day");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("Task");
+      assertEquals(
+        await page.locator(".ProseMirror table tr").first().locator("th, td").allTextContents(),
+        ["Day", "Task", ""],
+      );
+      // Step 7: describe a picture; the drawing of the demo is shown.
+      // Pictures load when they come into view (REQ-103).
+      await page.locator("figure.picture").scrollIntoViewIfNeeded();
+      await page.waitForFunction(() =>
+        (document.querySelector("figure.picture img") as HTMLImageElement | null)?.naturalWidth ===
+          200
+      );
+      await page.dblclick("figure.picture");
+      await page.waitForSelector("#picture-dialog[open]");
+      await page.fill("#picture-description", "A yellow flower");
+      await page.fill("#picture-title", "My first picture");
+      await page.click('#picture-form button[type="submit"]');
+      const caption = () => page.locator("figure.picture figcaption").textContent();
+      assertEquals(await caption(), "My first picture");
+      // Step 8: undo and redo.
+      await page.keyboard.press("ControlOrMeta+z");
+      assertEquals(await page.locator("figure.picture figcaption").count(), 0);
+      await page.keyboard.press("ControlOrMeta+y");
+      assertEquals(await caption(), "My first picture");
+      // Step 9: save.
+      await page.keyboard.press("ControlOrMeta+s");
+      await saved(page);
+      // Step 10: the file holds every change, and the lines around them are unchanged.
+      await page.click("#demo-source-button");
+      const source = (await page.textContent("#demo-source-text"))!;
+      for (
+        const expected of [
+          "\nMy name is Ada\n",
+          "\nFirst half of the paragraph. Second half of the paragraph.\n",
+          "*important*",
+          "\n* Bread\n* Milk\n",
+          "\nNOTE: Remember to save before you close the tab.\n",
+          "|Day |Task",
+          "\n.My first picture\nimage::images/flower.svg[A yellow flower]\n",
+        ]
+      ) {
+        assert(source.includes(expected), `${expected}\n---\n${source}`);
+      }
+      assertEquals(problems, []);
+    }),
+);

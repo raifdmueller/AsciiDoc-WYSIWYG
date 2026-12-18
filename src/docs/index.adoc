@@ -3,7 +3,7 @@
 
 The editor lets writers change AsciiDoc documents as they see them, while developers keep clean diffs in Git.
 These pages are built from `src/docs` with docToolchain v4 on every change of `main`.
-The link:../[demo] runs the editor in the browser with a sample project.
+The link:../[demo] runs the editor in the browser with a sample project. New writers start with its tutorial, link:../#doc=getting-started.adoc[Getting started]: ten short steps from typing to saving.
 
 == Product
 

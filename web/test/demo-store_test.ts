@@ -1,7 +1,7 @@
 // #56: the in-browser DocumentStore of the demo behaves like the backend for the Session.
 import { assertEquals } from "@std/assert";
 import { DemoStore } from "../src/demo/demo-store.ts";
-import { SAMPLE_PROJECT } from "../src/demo/sample.ts";
+import { SAMPLE_PICTURES, SAMPLE_PROJECT } from "../src/demo/sample.ts";
 import { classify } from "../src/model/classifier.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { Session } from "../src/session.ts";
@@ -69,6 +69,11 @@ Deno.test("#56: in the sample project only the quote is read-only", () => {
   assertEquals(index.filter((k) => k === "code").length, 1);
   assertEquals(index.filter((k) => k === "item").length, 4);
   assertEquals(kinds(SAMPLE_PROJECT["guides/writing-tips.adoc"]).includes("unsupported"), false);
+  // #112: no paragraph of the start page is read-only because of a character it holds (VR-17).
+  const unreadable = classify(SAMPLE_PROJECT["index.adoc"]).filter((b) =>
+    "content" in b && b.content === null
+  );
+  assertEquals(unreadable, []);
 });
 
 Deno.test("demo: the feature tour shows every kind of block, and Asciidoctor agrees", () => {
@@ -116,4 +121,30 @@ Deno.test("SUC-11: the demo store refuses duplicate and non-image new files", as
     paths: [],
     truncated: false,
   });
+});
+
+Deno.test("#112: the tutorial has ten steps, all of it is editable, and its picture exists", () => {
+  const tutorial = SAMPLE_PROJECT["getting-started.adoc"];
+  const blocks = classify(tutorial);
+  const steps = blocks.flatMap((b) =>
+    b.kind === "heading" && b.level === 1 && /^Step \d+:/.test(b.text) ? [b.text] : []
+  );
+  assertEquals(steps.length, 10);
+  steps.forEach((s, i) => assertEquals(s.startsWith(`Step ${i + 1}:`), true, s));
+  assertEquals(blocks.filter((b) => b.kind === "unsupported" || b.kind === "hidden"), []);
+  // Every paragraph, item and heading can be formatted, not only typed into (VR-14).
+  assertEquals(blocks.filter((b) => "content" in b && b.content === null), []);
+  assertEquals(disagreements(tutorial), []);
+  const pictures = [...tutorial.matchAll(/^image::([^[]+)\[/gm)].map((m) => m[1]);
+  assertEquals(pictures, ["images/flower.svg"]);
+  assertEquals(pictures.every((p) => p in SAMPLE_PICTURES), true);
+  const asciidoctor = Asciidoctor();
+  const logger = asciidoctor.MemoryLogger.create();
+  asciidoctor.LoggerManager.setLogger(logger);
+  asciidoctor.convert(tutorial, { safe: "safe" });
+  assertEquals(logger.getMessages().map((m) => m.getText()), []);
+});
+
+Deno.test("#112: the demo names the tutorial on its start page", () => {
+  assertEquals(SAMPLE_PROJECT["index.adoc"].includes('"Getting started"'), true);
 });
