@@ -41,7 +41,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
-  "fixes-r2.feature: A link with an unusual target is marked": "#46",
   "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
     "#79",
   "round-trip-r2.feature: Random command sequences keep the document readable": "#79",

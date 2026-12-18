@@ -42,6 +42,8 @@ export const MESSAGES = {
     'A picture with the same name was added meanwhile. Your picture now has the name "{name}". Please save again.',
   "M-28":
     "New pictures cannot be added to this project from the editor. Please ask your administrator. You can still use pictures that are already in the project.",
+  "M-29":
+    "This web address contains a user name or password. Everyone who reads the document can see it.",
   "M-30":
     "This photo contains the place where it was taken. Everyone who can read the documentation can see it. If that is not wanted, please remove the location from the photo and add it again.",
   "M-31":

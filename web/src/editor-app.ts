@@ -7,6 +7,7 @@ import type { DocumentStore } from "./document-store.ts";
 import { ChooseDialog } from "./choose-dialog.ts";
 import { drawShortcuts } from "./shortcuts-dialog.ts";
 import { mountEditor, showBlocks, syncHeadingStyles } from "./editor-view.ts";
+import { hasCredentials } from "./link-targets.ts";
 import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
 import { applyPicture, pictureFields } from "./picture-dialog.ts";
@@ -99,6 +100,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     text: document.getElementById("link-text") as HTMLInputElement,
     address: document.getElementById("link-address") as HTMLInputElement,
     error: document.getElementById("link-error")!,
+    hint: document.getElementById("link-hint")!,
     remove: document.getElementById("link-remove") as HTMLButtonElement,
     cancel: document.getElementById("link-cancel") as HTMLButtonElement,
   };
@@ -362,9 +364,16 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     link.address.value = context.kind === "edit" ? context.target : "";
     link.remove.hidden = context.kind !== "edit";
     show(link.error, undefined);
+    showCredentialsHint();
     link.dialog.showModal();
     (link.textRow.hidden ? link.address : link.text).focus();
   }
+
+  /** REQ-124: M-29 while the address has a user name or password; the address stays acceptable. */
+  function showCredentialsHint() {
+    show(link.hint, hasCredentials(link.address.value) ? "M-29" : undefined);
+  }
+  link.address.addEventListener("input", showCredentialsHint);
 
   link.form.addEventListener("submit", (event) => {
     event.preventDefault();

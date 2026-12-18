@@ -17,6 +17,7 @@ import { boxSemantics } from "./boxes.ts";
 import { editingPlugins } from "./editing.ts";
 import { listSemantics } from "./lists.ts";
 import { isCode, isImage, isPicture, isText, textItem } from "./editor-nodes.ts";
+import { unusualTarget } from "./link-targets.ts";
 import { type PictureSource, pictureViews } from "./pictures.ts";
 import type { MessageId } from "./messages.ts";
 import type { SequenceItem, TableCellItem, TableRowItem } from "./model/document.ts";
@@ -31,7 +32,12 @@ const linkSpec = (inclusive: boolean) => ({
   attrs: { target: {} },
   inclusive,
   // REQ-081: a span, not `a[href]`; the target is a text attribute (REQ-087).
-  toDOM: (mark: Mark) => ["span", { class: "link", title: mark.attrs.target }, 0] as const,
+  toDOM: (mark: Mark) => {
+    const target: string = mark.attrs.target;
+    // REQ-124: a target a rendered site may run or open gets a warning icon (app.css).
+    const kind = unusualTarget(target) ? "link link-unusual" : "link";
+    return ["span", { class: kind, title: target }, 0] as const;
+  },
 });
 
 /**

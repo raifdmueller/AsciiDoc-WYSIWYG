@@ -2,7 +2,7 @@
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
 
 /** Opens `name` with `content`, committed and pushed. */
 function withDoc(
@@ -202,5 +202,63 @@ e2eTest(
         "Alpha. Mine.",
         "Beta changed.",
       ]);
+    }),
+);
+
+e2eTest(
+  `fixes-r2.feature: A link with an unusual target is marked (${BROWSER})`,
+  () =>
+    withDoc(
+      "index.adoc",
+      "See link:javascript:alert(1)[this] and https://example.com[that].\n",
+      async (page) => {
+        const unusual = page.locator(".link", { hasText: "this" });
+        assertEquals(await unusual.getAttribute("class"), "link link-unusual");
+        assertEquals(
+          await unusual.getAttribute("title"),
+          "javascript:alert(1)",
+        );
+        // The warning icon comes after the link text.
+        const icon = await unusual.evaluate((e) => getComputedStyle(e, "::after").content);
+        assertEquals(icon, '"⚠"');
+        const usual = page.locator(".link", { hasText: "that" });
+        assertEquals(await usual.getAttribute("class"), "link");
+        assertEquals(await usual.getAttribute("title"), "https://example.com");
+      },
+    ),
+);
+
+e2eTest(
+  `REQ-124: the link dialog warns about a user name or password and still accepts it (${BROWSER})`,
+  () =>
+    withDoc("index.adoc", "Some words.\n", async (page) => {
+      await select(page, ["words", 0], ["words", 5]);
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.waitForSelector("#link-dialog[open]");
+      await page.keyboard.type("https://user:pw@example.com/");
+      await page.waitForSelector("#link-hint[data-message=M-29]");
+      await page.keyboard.press("Backspace");
+      assertEquals(await page.isVisible("#link-hint"), true);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#link-dialog:not([open])", { state: "attached" });
+      assertEquals(
+        await page.locator(".link").getAttribute("title"),
+        "https://user:pw@example.com",
+      );
+      // Editing that link shows the warning at once; without the user name, it goes.
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.waitForSelector("#link-hint[data-message=M-29]");
+      await page.fill("#link-address", "https://example.com");
+      assertEquals(await page.isVisible("#link-hint"), false);
+      // A dialog cancelled with the warning leaves none behind for the next link.
+      await page.fill("#link-address", "https://user@example.com");
+      await page.click("#link-cancel");
+      await page.locator("p.editable").click({ position: { x: 2, y: 5 } });
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowRight");
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.waitForSelector("#link-dialog[open]");
+      assertEquals(await page.inputValue("#link-address"), "");
+      assertEquals(await page.isVisible("#link-hint"), false);
     }),
 );
