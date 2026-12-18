@@ -617,6 +617,8 @@ class InlineReader {
   private checkText(i: number): void {
     const src = this.src;
     const c = src[i];
+    // VR-17: between two word characters a `+` can neither open nor close a passthrough.
+    if (c === "+" && isWord(src[i - 1]) && isWord(src[i + 1])) return;
     if (TEXT_REFUSED.includes(c)) fail();
     switch (c) {
       case "&":

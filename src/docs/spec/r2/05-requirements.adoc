@@ -173,7 +173,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-120
-|The inline reader shall accept a `+` that can neither open nor close a passthrough (VR-17) as plain text, in paragraphs and list items alike.
+|The inline reader shall accept a `+` between two word characters, which can neither open nor close a passthrough (VR-17), as plain text, in paragraphs and list items alike.
 |#57; VR-17
 
 |REQ-121

@@ -165,7 +165,7 @@ The browser ports are the seam for R6, where the editor talks to the Git host wi
 
 |VR-17
 |Plus sign as text
-|A `+` is text unless it belongs to `+++`, `++`, `+{plus}+`, a hard line break (a space and `+` at a line end), or a constrained passthrough: two `+` in one unit, the first after the start, whitespace or punctuation and followed by a non-space, the second after a non-space and followed by the end, whitespace or punctuation, as VR-14 demands for constrained spans. Agreement with Asciidoctor.js on the corpus and on an adversarial set decides (#57).
+|A `+` between two word characters (Asciidoctor's CC_WORD: letters, letter numbers, digits, connector punctuation) is text: Asciidoctor opens a constrained passthrough only after a non-word character and closes one only before a non-word character. Any other `+` keeps the block read-only, unless it belongs to an R0 escape or a hard line break (VR-14). The writer still writes a typed `+` as `+{plus}+` (VR-11); unchanged words keep their source. Agreement with Asciidoctor.js on the corpus and on an adversarial set decides (#57).
 
 |VR-18
 |New file name (derivation)

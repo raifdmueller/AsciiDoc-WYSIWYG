@@ -50,3 +50,12 @@ e2eTest(
       assertEquals(await page.locator(".ProseMirror > p").count(), 0);
     }),
 );
+
+e2eTest(
+  `fixes-r2.feature: A plus sign between words keeps a list editable (${BROWSER})`,
+  () =>
+    withDoc("index.adoc", "* Press Shift+Tab.\n* Done.\n", async (page) => {
+      assertEquals(await page.locator(".readonly").count(), 0);
+      assertEquals(await page.locator(".item").allTextContents(), ["Press Shift+Tab.", "Done."]);
+    }),
+);
