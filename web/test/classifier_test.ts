@@ -614,3 +614,16 @@ Deno.test("C-11: other boxes stay read-only as a whole", () => {
     "unsupported",
   ]);
 });
+
+Deno.test("REQ-133, C-08: a paragraph whose first line starts with '> ' is a quote, read-only", () => {
+  assertEquals(summary("> quoted text\n> more\n\nAfter.\n"), [
+    "unsupported@1-2",
+    "text:After.@4-4",
+  ]);
+  // Asciidoctor needs it on the first line; the editor is stricter and keeps any such line, so
+  // that a join cannot turn it into a first line (the line guard shares the rule).
+  assertEquals(summary("Text\n> no quote\n"), ["unsupported@1-2"]);
+  assertEquals(summary(">no space\n"), ["text:>no space@1-1"]);
+  // Asciidoctor drops trailing spaces first: "> " alone is a paragraph ">".
+  assertEquals(summary("> \n"), ["text:>@1-1"]);
+});

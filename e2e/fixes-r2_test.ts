@@ -1,0 +1,40 @@
+// fixes-r2.feature: fixes from the R1 backlog, in a real browser against a real Git remote.
+import { assertEquals } from "@std/assert";
+import type { Page } from "playwright-core";
+import type { Fixture } from "../backend/test/git-fixture.ts";
+import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+
+/** Opens `name` with `content`, committed and pushed. */
+function withDoc(
+  name: string,
+  content: string,
+  fn: (page: Page, f: Fixture) => Promise<void>,
+) {
+  return withEditorPage(
+    { [name]: content },
+    ["--doc", name],
+    async ({ f, b, page, problems }) => {
+      await page.goto(b.url);
+      await page.waitForSelector("body[data-state=document]");
+      await fn(page, f);
+      assertEquals(problems.filter((p) => !/status of 409/.test(p)), []);
+    },
+    (f) => {
+      f.git(f.clone, "add", name);
+      f.git(f.clone, "commit", "-q", "-m", name);
+      f.git(f.clone, "push", "-q");
+      return Promise.resolve();
+    },
+  );
+}
+
+e2eTest(
+  `fixes-r2.feature: A Markdown-style quote stays read-only (${BROWSER})`,
+  () =>
+    withDoc("q.adoc", "> quoted text\n", async (page) => {
+      const block = page.locator(".readonly");
+      assertEquals(await block.count(), 1);
+      assertEquals(await block.locator("pre").textContent(), "> quoted text");
+      assertEquals(await page.locator("p.editable", { hasText: "quoted text" }).count(), 0);
+    }),
+);

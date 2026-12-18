@@ -215,3 +215,12 @@ Deno.test("round-trip.feature: Unsupported constructs survive edits elsewhere", 
   const result = edit(source, ["Edit me.", "Edited."]);
   assertEquals(result, source.replace("Edit me.", "Edited."));
 });
+
+Deno.test("REQ-133, VR-11: a typed '> ' at a line start gets the line guard, never a quote", () => {
+  assertEquals(edit("Plain text.\n", ["Plain text.", "> not a quote"]), "++>++ not a quote\n");
+  const source = "Alpha beta.\nGamma delta.\n";
+  assertEquals(
+    edit(source, ["Alpha beta. Gamma delta.", "Alpha beta. > delta."]),
+    "Alpha beta.\n++>++ delta.\n",
+  );
+});

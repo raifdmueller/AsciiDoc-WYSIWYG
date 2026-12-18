@@ -193,7 +193,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |#60
 
 |REQ-133
-|The Reader shall classify a paragraph whose first line starts with `> ` as read-only (C-08), because Asciidoctor reads it as a quote.
+|The Reader shall classify a paragraph with a line that starts with `> ` and more text as read-only (C-08), because Asciidoctor reads it as a quote when it is the first line; any line counts, so that a join cannot make such a line the first. The writer shall guard a written line that starts so (VR-11 rule 3).
 |#61
 
 |REQ-124
