@@ -13,6 +13,7 @@ import type {
   CodeItem,
   FenceItem,
   FinalSequence,
+  ImageItem,
   ListItem,
   OpenFence,
   RegionItem,
@@ -54,6 +55,7 @@ import {
   withLanguage,
 } from "./code-writer.ts";
 import { newTable, writeTable } from "./table-writer.ts";
+import { keptImageLines, newImageLines } from "./image-writer.ts";
 import { join, type Line, toLines } from "./written-lines.ts";
 import { guardLine, withoutGuard } from "./escapes.ts";
 import { needsLineGuard } from "./block-syntax.ts";
@@ -95,6 +97,7 @@ export function unwrittenFences(plan: Plan, sequence: FinalSequence): Set<number
 type ParagraphItem = Extract<SequenceItem, { paragraph: number | null }>;
 type CodeBlock = Extract<Block, { kind: "code" }>;
 type TableBlock = Extract<Block, { kind: "table" }>;
+type ImageBlock = Extract<Block, { kind: "image" }>;
 
 /**
  * Writes final sequences into one base source (REQ-082): the base is split into lines once, and
@@ -141,7 +144,7 @@ export class SourceWriter implements WriterBase {
       blocks.filter((_, id) =>
         !this.isEditable(id) && !this.isHeading(id) && !this.isItem(id) &&
         !this.isAdmonition(id) && !this.isSeparator(id) && !this.isFenceBlock(id) &&
-        !this.isCode(id) && !this.isTable(id)
+        !this.isCode(id) && !this.isTable(id) && !this.isImage(id)
       ).length;
     this.pairFences();
     this.readLists();
@@ -199,6 +202,14 @@ export class SourceWriter implements WriterBase {
         return { code: id, language: b.language, literal: b.literal, text: b.text };
       }
       if (b.kind === "table") return tableItem(id, b);
+      if (b.kind === "image") {
+        return {
+          image: id,
+          target: b.target,
+          description: b.attributes.description,
+          title: b.title,
+        };
+      }
       return { fixed: id };
     });
   }
@@ -254,6 +265,7 @@ export class SourceWriter implements WriterBase {
     const fences = new Map<number, FenceItem>();
     const codes = new Map<number, CodeItem>();
     const tables = new Map<number, TableItem>();
+    const images = new Map<number, ImageItem>();
     let last = -1;
     let fixed = 0;
     for (let i = 0; i < sequence.length; i++) {
@@ -269,7 +281,9 @@ export class SourceWriter implements WriterBase {
           return null;
         }
         // BR-40: a code block shown read-only stays as it is; like any code block it may go.
-        if (!this.isSeparator(id) && !this.isCode(id) && !this.isTable(id)) fixed++;
+        if (!this.isSeparator(id) && !this.isCode(id) && !this.isTable(id) && !this.isImage(id)) {
+          fixed++;
+        }
       } else if ("fence" in item) {
         // BR-31: a fence of the base stays at its place; a new box's fences lie in a region.
         if (item.fence === null) {
@@ -297,6 +311,15 @@ export class SourceWriter implements WriterBase {
         id = item.table;
         if (!this.isTable(id) || id <= last || id >= nextFixed[i + 1]) return null;
         tables.set(id, item);
+      } else if ("image" in item) {
+        // REQ-107: an image of the base stays at its place or goes; a new one lies in a region.
+        if (item.image === null) {
+          regions[regions.length - 1].push(item);
+          continue;
+        }
+        id = item.image;
+        if (!this.isImage(id) || id <= last || id >= nextFixed[i + 1]) return null;
+        images.set(id, item);
       } else if ("separator" in item) {
         regions[regions.length - 1].push(item);
         continue;
@@ -342,6 +365,7 @@ export class SourceWriter implements WriterBase {
       fences,
       codes,
       tables,
+      images,
       markers,
       keep,
       delimiters,
@@ -374,7 +398,7 @@ export class SourceWriter implements WriterBase {
         // BR-40: a code block is content, also an empty one.
         const content = "runs" in item
           ? hasUnits(item.runs)
-          : "fixed" in item || "code" in item || "table" in item;
+          : "fixed" in item || "code" in item || "table" in item || "image" in item;
         if (content) { for (const b of stack) b.empty = false; }
         continue;
       }
@@ -520,6 +544,7 @@ export class SourceWriter implements WriterBase {
         const fence = plan.fences.get(id);
         const code = plan.codes.get(id);
         const table = plan.tables.get(id);
+        const image = plan.images.get(id);
         if (fence !== undefined) {
           push(this.fenceLines(id, fence, plan.delimiters.get(fence)!));
         } else if (code !== undefined) {
@@ -528,6 +553,10 @@ export class SourceWriter implements WriterBase {
           push(lines);
         } else if (table !== undefined) {
           const lines = this.tableLines(id, table);
+          if (lines === null) return null;
+          push(lines);
+        } else if (image !== undefined) {
+          const lines = this.imageLines(id, image);
           if (lines === null) return null;
           push(lines);
         } else if (heading !== undefined || item !== undefined || admonition !== undefined) {
@@ -660,6 +689,22 @@ export class SourceWriter implements WriterBase {
     return writeTable(this.source, b, item);
   }
 
+  /**
+   * BR-39: the lines of a block image as `item`; a kept image keeps its bytes but for a changed
+   * description or title. `id` null: a new image. Null if a value cannot be written (M-33).
+   */
+  imageLines(id: number | null, item: ImageItem): Line[] | null {
+    if (id === null) return newImageLines(item, this.eol);
+    const b = this.blocks[id] as ImageBlock;
+    return keptImageLines(b, this.lines.slice(b.range.startLine, b.range.endLine + 1), item);
+  }
+
+  /** The source of a block image as written, as a reader's block range spans it (self-check). */
+  imageSource(id: number | null, item: ImageItem): string | null {
+    const lines = this.imageLines(id, item);
+    return lines === null ? null : join(lines).replace(/\r?\n$/, "");
+  }
+
   /** The lines of region k, between anchor k - 1 and anchor k. */
   private region(plan: Plan, k: number): Line[] | null {
     const before = k === 0 ? -1 : plan.anchors[k - 1];
@@ -682,11 +727,11 @@ export class SourceWriter implements WriterBase {
     if (
       old.some((id) =>
         this.isItem(id) || this.isSeparator(id) || this.isAdmonition(id) ||
-        this.isFenceBlock(id) || this.isCode(id) || this.isTable(id)
+        this.isFenceBlock(id) || this.isCode(id) || this.isTable(id) || this.isImage(id)
       ) ||
       items.some((it) =>
         "item" in it || "separator" in it || "admonition" in it || "fence" in it ||
-        "code" in it || "table" in it
+        "code" in it || "table" in it || "image" in it
       ) ||
       touching && (plan.items.has(before) || plan.items.has(after))
     ) {
@@ -874,6 +919,11 @@ export class SourceWriter implements WriterBase {
   /** C-12: a simple table. */
   isTable(id: number): boolean {
     return this.blocks[id]?.kind === "table";
+  }
+
+  /** C-13: a block image. */
+  isImage(id: number): boolean {
+    return this.blocks[id]?.kind === "image";
   }
 
   /** C-14: a code block. */

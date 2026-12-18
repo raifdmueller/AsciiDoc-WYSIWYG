@@ -637,3 +637,11 @@ class InlineReader {
     }
   }
 }
+
+/** BR-39: `text` as the inline reader reads it, if that is plain text without marks or atoms. */
+export function plainText(text: string): string | null {
+  const content = readInline([text]);
+  if (content === null) return null;
+  if (!content.runs.every((r) => "text" in r && !isMarked(r.marks))) return null;
+  return runText(content.runs);
+}

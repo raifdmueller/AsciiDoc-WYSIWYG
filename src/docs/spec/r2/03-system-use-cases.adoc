@@ -26,7 +26,7 @@ Each new class is checked before C-08; a block that fails its conditions falls t
 |A delimited block `\|===` with optional metadata lines, closed by `\|===`. The table is simple if BR-35 holds; each cell is then mapped to its source span, its specifier and its text, read by the inline reader (ADR-011). A bar escaped with a backslash in the source is a plain bar in the text. The inline reader takes that bar as plain text, though VR-14 refuses a bar in a paragraph, because the table has already read its escape. The metadata lines hold at most one attribute line, read by VR-20; as in Asciidoctor, a quoted value needs no comma after it. The header row is the first row if the attribute line sets the `header` option, or, without a `noheader` option, if the first line after the opening fence holds the whole first row and a blank line follows it (Asciidoctor's implicit header).
 
 |[[C-13]]C-13 Block image
-|A line `image::target[attributes]` that matches `P-IMAGE`, with optional metadata lines (block title, ID, role). Editable if its attribute list parses by VR-21 and the block's metadata lines hold nothing else. The target is resolved by REQ-108.
+|A line `image::target[attributes]` that matches `P-IMAGE` and forms a group of its own, with optional metadata lines (block title, ID, role, comments). Editable if its attribute list parses by VR-21, the block's metadata lines hold nothing else, and the inline reader reads the block title as plain text without marks or atoms (BR-39). The target is resolved by REQ-108; a target with an attribute reference stays a placeholder, while its description and title remain editable. A line that matches `P-IMAGE` and fails these conditions is read-only, never paragraph text.
 
 |[[C-14]]C-14 Code block
 |A delimited block of four or more `-` (listing) or `.` (literal), with optional metadata lines whose style is absent, `source`, `listing` or `literal`, closed by the identical line. Editable if BR-40 holds. The text is the lines between the delimiters, byte for byte.
@@ -36,6 +36,13 @@ Each new class is checked before C-08; a block that fails its conditions falls t
 |===
 
 An inline image (`image:target[attributes]`) is an inline atom as in R1, with its description and target parsed by VR-21 (BR-39).
+
+.Pattern of R2 (regular expression, applied per normalised line)
+----
+P-IMAGE          ^image::([^\s[](?:[^[]*[^\s[])?)\[(.*)\]$
+----
+
+`P-IMAGE` follows Asciidoctor's block media macro: the target neither starts nor ends with whitespace and may hold spaces, but no `[`. It runs in linear time like `P-MACRO`.
 
 === Processing: writing back
 

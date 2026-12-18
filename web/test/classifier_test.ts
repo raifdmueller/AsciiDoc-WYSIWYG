@@ -207,7 +207,8 @@ Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => 
     "Q;; A",
     // R2: C-15 reads a label on the first line; on a later line it stays block syntax.
     "Text\nNOTE: Careful.",
-    "image::a.png[]",
+    // C-13 (R2) reads a block image; other block macros stay unsupported.
+    "video::a.mp4[]",
     "toc::[]",
     "'''",
     "''''",

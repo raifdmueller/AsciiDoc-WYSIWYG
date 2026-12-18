@@ -14,7 +14,8 @@ import {
 } from "./document.ts";
 import { endsGroup, isDirective, needsLineGuard, startsBlockSyntax } from "./block-syntax.ts";
 import { decodeLine } from "./escapes.ts";
-import { readInline, runText } from "./inline.ts";
+import { parseImageAttributes } from "./image-macro.ts";
+import { plainText, readInline, runText } from "./inline.ts";
 import { P, setextLevel } from "./patterns.ts";
 import { SourceLines } from "./source-lines.ts";
 import { MAX_TABLE_BYTES, PSV_DELIMITER, readTableBody, tableMeta } from "./table-reader.ts";
@@ -201,6 +202,37 @@ function codeMeta(lines: readonly string[], literal: boolean): { language: strin
   return { language };
 }
 
+/**
+ * C-13, BR-39: the metadata lines from `start` to `end` (exclusive) above a block image, if they
+ * hold only comments, a block title that the inline reader reads as plain text, an anchor and one
+ * attribute line without a style; null for anything else.
+ */
+function imageMeta(
+  lines: readonly string[],
+  start: number,
+  end: number,
+): { title: string | null; titleLine: number | null } | null {
+  let title: string | null = null;
+  let titleLine: number | null = null;
+  let attributes = false;
+  for (let j = start; j < end; j++) {
+    const line = lines[j];
+    if (P.COMMENT.test(line)) continue;
+    if (/^\.[^\s.]/.test(line) && titleLine === null) {
+      const text = plainText(line.slice(1));
+      if (text === null) return null;
+      title = text;
+      titleLine = j;
+      continue;
+    }
+    if (/^\[\[[A-Za-z_][\w:.-]*\]\]$/.test(line)) continue;
+    const list = attributeList(line);
+    if (list === null || list.style !== null || attributes || line.includes("{")) return null;
+    attributes = true;
+  }
+  return { title, titleLine };
+}
+
 /** C-11: the kind of a box with this delimiter and style, or null if it stays read-only. */
 function boxKind(delimiter: string, style: string | null): BoxKind | null {
   if (/^\*{4,}$/.test(delimiter)) return style === null || style === "sidebar" ? "sidebar" : null;
@@ -382,6 +414,7 @@ class Scan {
   private group(): void {
     const end = this.endOfGroup(this.i, endsGroup);
     const groupLines = this.n.slice(this.i, end + 1);
+    if (groupLines.length === 1 && this.image(end)) return;
     const label = groupLines[0].match(P.ADMONITION_MARKER);
     if (label !== null && this.admonition(groupLines, label[0], end)) return;
     if (
@@ -396,6 +429,37 @@ class Scan {
     const text = content ? runText(content.runs) : groupLines.map(decodeLine).join(" ");
     this.blocks.push({ kind: "paragraph", range, content, text });
     this.i = end + 1;
+  }
+
+  /**
+   * C-13: a block image at line `line`, a group of its own, with the metadata lines above it.
+   * False leaves the line to C-08, which makes it read-only.
+   */
+  private image(line: number): boolean {
+    const m = this.n[line].match(P.IMAGE);
+    if (m === null) return false;
+    if (this.touchesDirective(this.i, line) || this.followsEmptyTerm(this.i) || this.inPartIntro) {
+      return false;
+    }
+    const start = this.metaStart ?? this.i;
+    const meta = imageMeta(this.n, start, this.i);
+    const attributes = parseImageAttributes(m[2], false);
+    if (meta === null || attributes === null || !this.standsAlone(start)) return false;
+    const range = this.lines.range(start, line);
+    if (utf8Length(this.lines.source.slice(range.start, range.end)) > MAX_BLOCK_BYTES) return false;
+    this.metaStart = null;
+    this.blocks.push({
+      kind: "image",
+      range,
+      macroLine: line,
+      target: m[1],
+      attributes,
+      title: meta.title,
+      titleLine: meta.titleLine,
+    });
+    this.i = line + 1;
+    this.inList = false;
+    return true;
   }
 
   /**

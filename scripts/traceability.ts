@@ -82,7 +82,6 @@ const PENDING: Record<string, string> = {
   "fixes-r2.feature: A Markdown-style quote stays read-only": "#61",
   "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
     "#79",
-  "round-trip-r2.feature: Random description edits keep the other image attributes": "#76",
   "round-trip-r2.feature: Random command sequences keep the document readable": "#79",
 };
 

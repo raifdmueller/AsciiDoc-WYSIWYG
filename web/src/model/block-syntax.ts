@@ -7,7 +7,8 @@ import { P } from "./patterns.ts";
 /** C-08: a line that makes its group unsupported. */
 export function startsBlockSyntax(line: string): boolean {
   return /^\s/.test(line) || line.startsWith("//") || P.LIST.test(line) || P.DLIST.test(line) ||
-    P.ADMONITION.test(line) || P.CALLOUT.test(line) || P.MACRO.test(line) || P.BREAK.test(line) ||
+    P.ADMONITION.test(line) || P.CALLOUT.test(line) || P.MACRO.test(line) || P.IMAGE.test(line) ||
+    P.BREAK.test(line) ||
     P.CONT.test(line) ||
     P.SECTION.test(line) || P.ATTR.test(line) || P.META.test(line) || P.SETEXT.test(line);
 }

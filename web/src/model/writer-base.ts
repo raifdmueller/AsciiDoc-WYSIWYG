@@ -8,6 +8,7 @@ import type {
   Block,
   CodeItem,
   FenceItem,
+  ImageItem,
   ListItem,
   RegionItem,
   SequenceItem,
@@ -47,6 +48,8 @@ export interface Plan {
   codes: Map<number, CodeItem>;
   /** C-12: the tables of the base, with the cells the editor shows (BR-36). */
   tables: Map<number, TableItem>;
+  /** C-13: the block images of the base at their place, as the editor shows them (BR-39). */
+  images: Map<number, ImageItem>;
   markers: Map<ListItem, string>;
   keep: ReadonlySet<number>;
   /** BR-33: the delimiter every fence of the sequence is written with. */
@@ -71,4 +74,5 @@ export interface WriterBase {
   fenceLines(id: number | null, item: FenceItem, delimiter: string): Line[];
   codeLines(id: number | null, item: CodeItem): Line[] | null;
   tableLines(id: number | null, item: TableItem): Line[] | null;
+  imageLines(id: number | null, item: ImageItem): Line[] | null;
 }

@@ -3,7 +3,15 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, FenceItem, ListKind, Reader, RegionItem, TableItem } from "./document.ts";
+import type {
+  Block,
+  FenceItem,
+  ImageItem,
+  ListKind,
+  Reader,
+  RegionItem,
+  TableItem,
+} from "./document.ts";
 import { metadataLines } from "./headings.ts";
 import { type Inline, type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
@@ -114,12 +122,17 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const wasCode = previous.codes.get(anchor);
     const codeChanged = code !== undefined &&
       (wasCode === undefined || wasCode.text !== code.text || wasCode.language !== code.language);
+    // BR-39: an image of the base with another description or title.
+    const image = next.images.get(anchor);
+    const wasImage = previous.images.get(anchor);
+    const imageChanged = image !== undefined &&
+      (wasImage === undefined || !sameImage(wasImage, image));
     // BR-36: a table of the base with other cells.
     const table = next.tables.get(anchor);
     const tableChanged = table !== undefined && !sameTable(previous.tables.get(anchor), table);
     if (
       !same || headingChanged || itemChanged || admonitionChanged || fenceChanged || codeChanged ||
-      tableChanged
+      tableChanged || imageChanged
     ) {
       changed.push(k);
     }
@@ -137,8 +150,15 @@ function sameTable(a: TableItem | undefined, b: TableItem): boolean {
     });
 }
 
+/** The same block image: target, description and title. */
+function sameImage(a: ImageItem, b: ImageItem): boolean {
+  return a.image === b.image && a.target === b.target && a.description === b.description &&
+    a.title === b.title;
+}
+
 function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in a) return "separator" in b;
+  if ("image" in a || "image" in b) return "image" in a && "image" in b && sameImage(a, b);
   if ("table" in a || "table" in b) return "table" in a && "table" in b && sameTable(a, b);
   if ("code" in a || "code" in b) {
     return "code" in a && "code" in b && a.text === b.text && a.language === b.language;
@@ -246,6 +266,10 @@ function expectedShapes(
           expected.push(writtenTableShape(writer, null, item));
           continue;
         }
+        if ("image" in item) {
+          expected.push(`image:${writer.imageSource(null, item)}`);
+          continue;
+        }
         if ("fence" in item) {
           if (!plan.dropped.has(item)) {
             expected.push(`fence:${writer.fenceSource(null, item, plan.delimiters.get(item)!)}`);
@@ -277,6 +301,12 @@ function expectedShapes(
     const code = plan.codes.get(id);
     if (code !== undefined) {
       expected.push(`code:${writer.codeSource(id, code)}`);
+      continue;
+    }
+    // BR-39: an image as written.
+    const image = plan.images.get(id);
+    if (image !== undefined) {
+      expected.push(`image:${writer.imageSource(id, image)}`);
       continue;
     }
     // BR-36: a table as written, with the cells the editor shows.

@@ -23,6 +23,8 @@ export const P = {
   ADMONITION_MARKER: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):[ \t]+/,
   // The target ends at the first `[`, which matches the same lines in linear time (OWASP S-01).
   MACRO: /^[a-z][a-z0-9_-]*::[^\s[]*\[.*\]$/,
+  /** C-13 (R2): a block image macro; the target neither starts nor ends with whitespace. */
+  IMAGE: /^image::([^\s[](?:[^[]*[^\s[])?)\[(.*)\]$/,
   BREAK: /^('{3,}|<{3,}|-{3}|\*{3})$/,
   CONT: /^\+$/,
   HARDBREAK: /\s\+$/,
