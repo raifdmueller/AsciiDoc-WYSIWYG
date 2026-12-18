@@ -173,10 +173,20 @@ Evidence:: Spike S-9.
 [horizontal]
 Property:: `ifdef::x[]` … `endif::[]` keeps or drops lines depending on attributes set by the build. The arc42 template wraps its help sidebars in `ifdef::arc42help[]`.
 Goal:: G-1.
-Effect:: Text inside a conditional may not appear in the published document, so showing it as ordinary text would mislead the writer. The editor keeps conditionals read-only: 438 of 522 boxes in the corpus lie inside them.
+Effect:: Text inside a conditional may not appear in the published document, so showing it as ordinary text would mislead the writer. The editor keeps conditionals read-only: 438 of 522 boxes in the corpus lie inside them. With R2's reader (#69), 50 corpus boxes are editable; nearly all others are the arc42 help sidebars inside `ifdef::arc42help[]`.
 Handling:: Read-only in R2; a spike asks whether the editor can show such text honestly (#62).
 Markdown:: Has no conditionals.
 Evidence:: Spike S-8.
+
+=== AL-15: A code block's language can come from outside the document
+
+[horizontal]
+Property:: The `source-language` attribute gives every source block without a language of its own a language, and Asciidoctor even turns plain listing blocks into source blocks with it. The attribute may stand in the document or come from the build, for example from docToolchain's configuration.
+Goal:: G-1.
+Effect:: The editor cannot know a language the build sets. In the corpus, 23 listing blocks of the Asciidoctor READMEs take `ruby` this way.
+Handling:: The editor shows only a block's own language (the second positional attribute of its style line). A block without one shows no label, though the published page may highlight it. Code text is written byte for byte either way; choosing a language writes `[source,language]` and overrides the inherited one (BR-40).
+Markdown:: A fenced code block names its language itself or has none.
+Evidence:: Asciidoctor oracle on the corpus (#71).
 
 == What this means for the goals
 

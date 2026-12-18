@@ -4,17 +4,27 @@ import type {
   DocumentDto,
   DocumentListDto,
   ErrorDto,
+  ImageListDto,
+  NewFileCheckDto,
   SaveRequestDto,
   SaveResultDto,
   StatusDto,
 } from "../../shared/api.ts";
-import type {
-  Connection,
-  DocumentStore,
-  ListOutcome,
-  LoadOutcome,
-  SaveOutcome,
-  StoredVersion,
+import {
+  type Connection,
+  type DocumentStore,
+  IMAGE_TYPES,
+  type ImageListOutcome,
+  type ImageOutcome,
+  type ImageType,
+  type InvalidFile,
+  type ListOutcome,
+  type LoadOutcome,
+  MAX_IMAGE_BYTES,
+  type NewFile,
+  type NewFileCheck,
+  type SaveOutcome,
+  type StoredVersion,
 } from "./document-store.ts";
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
@@ -51,8 +61,14 @@ export class ApiClient implements DocumentStore {
     return { ok: true, document: { path: dto.path, content: dto.content, revision: dto.revision } };
   }
 
-  async save(path: string, baseRevision: string, content: string): Promise<SaveOutcome> {
+  async save(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files: readonly NewFile[] = [],
+  ): Promise<SaveOutcome> {
     const body: SaveRequestDto = { baseRevision, content };
+    if (files.length > 0) body.files = files.map((f) => ({ path: f.path, data: base64(f.bytes) }));
     const res = await this.request(`/api/v1/document?path=${encodeURIComponent(path)}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -74,9 +90,22 @@ export class ApiClient implements DocumentStore {
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
     if (res.status === 404) return { ok: false, reason: "not-found" };
     if (res.status === 413) return { ok: false, reason: "too-large" };
+    if (res.status === 422) {
+      const dto = await json<ErrorDto>(res);
+      if (dto?.code === "INVALID_FILE" && INVALID_FILES.includes(dto.reason as InvalidFile)) {
+        const file = dto.reason as InvalidFile;
+        return typeof dto.path === "string"
+          ? { ok: false, reason: "invalid-file", path: dto.path, file }
+          : { ok: false, reason: "invalid-file", file };
+      }
+    }
     if (res.status === 409) {
       const dto = await json<ConflictDto>(res);
       if (dto?.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };
+      if (dto?.code === "LFS") return { ok: false, reason: "lfs" };
+      if (dto?.code === "NAME_TAKEN" && typeof dto.path === "string") {
+        return { ok: false, reason: "name-taken", path: dto.path };
+      }
       if (dto?.code === "CHANGED_ON_DISK" || dto?.code === "CHANGED_BY_OTHERS") {
         const latest = versionOf(dto.latest);
         return latest
@@ -87,22 +116,66 @@ export class ApiClient implements DocumentStore {
     return { ok: false, reason: "failed" };
   }
 
-  async list(): Promise<ListOutcome> {
-    const res = await this.get("/api/v1/documents");
+  list(): Promise<ListOutcome> {
+    return this.paths("/api/v1/documents", (dto: DocumentListDto | null) => dto?.documents);
+  }
+
+  listImages(): Promise<ImageListOutcome> {
+    return this.paths("/api/v1/images", (dto: ImageListDto | null) => dto?.images);
+  }
+
+  async readImage(path: string): Promise<ImageOutcome> {
+    const res = await this.get(`/api/v1/image?path=${encodeURIComponent(path)}`);
+    if (res === null) return { ok: false, reason: "unreachable" };
+    if (res.status === 400 || res.status === 404) return { ok: false, reason: "not-found" };
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
+    if (res.status === 413) return { ok: false, reason: "too-large" };
+    if (res.status === 415) return { ok: false, reason: "unsupported" };
+    if (res.status === 503) return { ok: false, reason: "busy" };
+    if (!res.ok) return { ok: false, reason: "failed" };
+    // Only the five image types are shown; an answer of another type is not ours (VR-19).
+    const type = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (!IMAGE_TYPES.includes(type as ImageType)) return { ok: false, reason: "unsupported" };
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch {
+      return { ok: false, reason: "unreachable" };
+    }
+    if (bytes.length > MAX_IMAGE_BYTES) return { ok: false, reason: "too-large" };
+    return { ok: true, bytes, type: type as ImageType };
+  }
+
+  async checkNewFile(path: string): Promise<NewFileCheck> {
+    const res = await this.get(`/api/v1/new-file?path=${encodeURIComponent(path)}`);
+    if (res === null) return "unavailable";
+    if (res.status === 400) return "invalid";
+    if (!res.ok) return "unavailable";
+    const dto = await json<NewFileCheckDto>(res);
+    if (dto?.free === true) return "free";
+    if (dto?.free === false && (dto.reason === "taken" || dto.reason === "lfs")) return dto.reason;
+    return "unavailable";
+  }
+
+  /** SUC-06, SUC-10: a sorted list of paths under `items` of the answer. */
+  private async paths<T extends { truncated: boolean }>(
+    url: string,
+    items: (dto: T | null) => unknown,
+  ): Promise<ListOutcome> {
+    const res = await this.get(url);
     if (res === null) return { ok: false, reason: "unreachable" };
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
     if (res.status === 503) return { ok: false, reason: "busy" };
     if (!res.ok) return { ok: false, reason: "failed" };
-    const dto = await json<DocumentListDto>(res);
-    const documents: unknown = dto?.documents;
+    const dto = await json<T>(res);
+    const listed = items(dto);
     if (
-      !Array.isArray(documents) || documents.length > MAX_LISTED ||
-      typeof dto?.truncated !== "boolean"
+      !Array.isArray(listed) || listed.length > MAX_LISTED || typeof dto?.truncated !== "boolean"
     ) {
       return { ok: false, reason: "failed" };
     }
     const paths: string[] = [];
-    for (const d of documents) {
+    for (const d of listed) {
       if (typeof d?.path !== "string") return { ok: false, reason: "failed" };
       paths.push(d.path);
     }
@@ -134,6 +207,24 @@ function versionOf(dto: unknown): StoredVersion | null {
     return null;
   }
   return { content, revision };
+}
+
+const INVALID_FILES: readonly InvalidFile[] = [
+  "name",
+  "content",
+  "duplicate",
+  "folder",
+  "ignored",
+  "attributes",
+];
+
+/** Base64 of `bytes`, in chunks, so that 20 MiB do not overflow the argument list. */
+function base64(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(text);
 }
 
 /** The body as JSON, or null if it is none. */

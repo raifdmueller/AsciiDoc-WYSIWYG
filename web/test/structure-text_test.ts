@@ -10,6 +10,7 @@ import {
   EMPTY_PLACEHOLDER,
   headingsWithMetadataKept,
 } from "../src/editing.ts";
+import { headingInBox } from "../src/boxes.ts";
 import { applyStyle } from "../src/styles.ts";
 import { toolbarState } from "../src/toolbar.ts";
 import { REDRAWN } from "../src/editor-view.ts";
@@ -236,8 +237,11 @@ Deno.test("BR-28: an empty paragraph is no block of the saved source", async () 
 // #32: headings through the editor's style menu, keys and guard.
 
 /** Enabled options of the style menu, by value. */
+// The heading choices only; the admonition kinds of R2 (C-15) are tested in edit-admonition_test.ts.
+const headingChoice = (o: { value: unknown }) =>
+  o.value === "normal" || typeof o.value === "number";
 const offered = (w: Awaited<ReturnType<typeof openedInEditor>>) =>
-  w.menu().options.filter((o) => o.enabled).map((o) => o.value);
+  w.menu().options.filter((o) => o.enabled && headingChoice(o)).map((o) => o.value);
 
 Deno.test("structure-text.feature: A paragraph becomes a heading", async () => {
   const w = await opened();
@@ -433,7 +437,7 @@ Deno.test("BR-29: after a save, a heading with a new anchor line can no longer b
 });
 
 const shownLevels = (w: Awaited<ReturnType<typeof openedInEditor>>) =>
-  w.menu().options.filter((o) => o.shown).map((o) => o.value);
+  w.menu().options.filter((o) => o.shown && headingChoice(o)).map((o) => o.value);
 
 Deno.test("REQ-055: Heading 4 and 5 are shown only as the current style", async () => {
   const w = await opened("= T\n\n== A\n\n=== B\n\n==== C\n\n===== D\n\nText.\n");
@@ -507,7 +511,7 @@ Deno.test("BR-29: after a save with an empty paragraph, the heading after it get
   assertEquals(offered(w), []);
 });
 
-Deno.test("BR-18, BR-24: the style menu offers exactly what the transaction guard lets through", async () => {
+Deno.test("BR-18, BR-24, BR-32: the style menu offers exactly what the transaction guard lets through", async () => {
   const { roots } = await corpusRoots();
   let checked = 0;
   const differ: string[] = [];
@@ -524,7 +528,8 @@ Deno.test("BR-18, BR-24: the style menu offers exactly what the transaction guar
           ? w.state.tr.setNodeMarkup(pos, nodes.paragraph, { blockId: node.attrs.blockId })
           : w.state.tr.setNodeMarkup(pos, nodes.heading, { ...node.attrs, level: choice });
         const guard = headingsWithMetadataKept(w.state.doc, tr.doc) &&
-          !breaksSectionSequence(w.state.doc, tr.doc);
+          !breaksSectionSequence(w.state.doc, tr.doc) &&
+          !headingInBox(tr.doc, 0, tr.doc.childCount);
         checked++;
         if ((applyStyle(w.state, choice) !== null) !== guard) {
           differ.push(`${name} ${node.textContent.slice(0, 30)} -> ${choice}: guard ${guard}`);

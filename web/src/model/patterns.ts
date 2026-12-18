@@ -19,6 +19,8 @@ export const P = {
   EMPTY_TERM: /\S(::|:::|::::|;;)$/,
   CALLOUT: /^<(\d+|\.)>\s/,
   ADMONITION: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):\s/,
+  /** C-15: group 1 is the label, group 0 the marker: the label, its colon and the whitespace after. */
+  ADMONITION_MARKER: /^(NOTE|TIP|IMPORTANT|WARNING|CAUTION):[ \t]+/,
   // The target ends at the first `[`, which matches the same lines in linear time (OWASP S-01).
   MACRO: /^[a-z][a-z0-9_-]*::[^\s[]*\[.*\]$/,
   BREAK: /^('{3,}|<{3,}|-{3}|\*{3})$/,

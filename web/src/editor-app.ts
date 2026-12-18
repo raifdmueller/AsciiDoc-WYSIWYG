@@ -1,6 +1,7 @@
 /** The editor page: wires Session, Editor View and the page controls to a DocumentStore (arc42 chapter 5). */
-import type { EditorState } from "prosemirror-state";
+import { type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import type { DocumentStore } from "./document-store.ts";
 import { mountEditor, syncHeadingStyles } from "./editor-view.ts";
@@ -9,7 +10,24 @@ import { applyLink, removeLink, startLink } from "./link.ts";
 import { MESSAGES } from "./messages.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
-import { type ControlId, CONTROLS, runControl, toolbarState, tooltip } from "./toolbar.ts";
+import { type BoxChoice, boxMenu, changeBoxKind, insertBox, removeBox } from "./box-commands.ts";
+import {
+  CODE_LANGUAGES,
+  codeMenu,
+  deleteCode,
+  insertCode,
+  setCodeLanguage,
+} from "./code-commands.ts";
+import { insertTable, type TableAction, tableAction, tableMenu } from "./table-commands.ts";
+import { cellAt } from "./tables.ts";
+import {
+  type ControlId,
+  CONTROLS,
+  insertOffers,
+  runControl,
+  toolbarState,
+  tooltip,
+} from "./toolbar.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -30,6 +48,9 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     store,
     undefined,
     new LocalStorageDraftStore(localStorage),
+    undefined,
+    // REQ-112: a browser without IndexedDB keeps no file drafts; storing one then shows M-20.
+    globalThis.indexedDB ? new IndexedDbDraftFileStore(globalThis.indexedDB) : NO_FILE_DRAFTS,
   );
   const el = {
     project: document.getElementById("project")!,
@@ -83,11 +104,154 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   styleSelect.addEventListener("change", () => {
     if (editor === null) return;
     const value = styleSelect.value;
-    const choice: StyleChoice = value === "normal" ? "normal" : Number(value);
+    const choice = (/^\d+$/.test(value) ? Number(value) : value) as StyleChoice;
     const tr = applyStyle(editor.state, choice);
     if (tr !== null) editor.dispatch(tr);
     else drawToolbar(editor.state);
     editor.focus();
+  });
+
+  /**
+   * REQ-094, REQ-115, REQ-101: Insert puts the blocks at the cursor into a new box, or a code block
+   * or a table after them; the menu then shows "Insert".
+   */
+  const insertSelect = controls.get("insert") as HTMLSelectElement;
+  insertSelect.addEventListener("change", () => {
+    const choice = insertSelect.value;
+    insertSelect.value = "";
+    if (editor === null) return;
+    if (choice === "code") insertCode(editor.state, editor.dispatch);
+    else if (choice === "table") insertTable(editor.state, editor.dispatch);
+    else insertBox(choice as BoxChoice)(editor.state, editor.dispatch);
+    editor.focus();
+  });
+
+  /**
+   * REQ-115, VR-22: the code menu sets the language of the code block at the cursor or deletes
+   * the block. Languages are `lang:` options, built from the fixed list; a kept language that is
+   * not on it gets an option of its own while the cursor is in its block.
+   */
+  const codeSelect = controls.get("code") as HTMLSelectElement;
+  const deleteOption = codeSelect.querySelector<HTMLOptionElement>('option[value="delete"]')!;
+  const languageOption = (value: string, label: string) => {
+    const option = document.createElement("option");
+    option.value = `lang:${value}`;
+    option.textContent = label;
+    codeSelect.insertBefore(option, deleteOption);
+    return option;
+  };
+  const listedLanguages = CODE_LANGUAGES.map((l) => languageOption(l.value, l.label));
+  const keptLanguage = languageOption("", "");
+  codeSelect.addEventListener("change", () => {
+    if (editor === null) return;
+    const value = codeSelect.value;
+    drawCodeMenu(editor.state);
+    if (value === "delete") deleteCode(editor.state, editor.dispatch);
+    else if (value === "nolang") setCodeLanguage(null)(editor.state, editor.dispatch);
+    else if (value.startsWith("lang:")) {
+      setCodeLanguage(value.slice(5))(editor.state, editor.dispatch);
+    }
+    editor.focus();
+  });
+
+  /** REQ-100, REQ-101: the Table menu changes the table at the cursor; it then shows "Table". */
+  const tableSelect = controls.get("table") as HTMLSelectElement;
+  tableSelect.addEventListener("change", () => {
+    const action = tableSelect.value as TableAction | "";
+    tableSelect.value = "";
+    if (editor === null || action === "") return;
+    tableAction(action)(editor.state, editor.dispatch);
+    editor.focus();
+  });
+
+  /** REQ-100: the context menu of a cell offers what the Table menu offers there. */
+  const contextMenu = document.getElementById("table-menu")!;
+  const contextItems: HTMLButtonElement[] = [];
+  for (const option of tableSelect.options) {
+    if (option.value === "") continue;
+    const item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.dataset.action = option.value;
+    item.textContent = option.textContent;
+    // The editor keeps the focus and the selection.
+    item.addEventListener("mousedown", (event) => event.preventDefault());
+    item.addEventListener("click", () => {
+      closeContextMenu();
+      if (editor === null) return;
+      tableAction(item.dataset.action as TableAction)(editor.state, editor.dispatch);
+      editor.focus();
+    });
+    contextItems.push(item);
+  }
+  contextMenu.append(...contextItems);
+  const closeContextMenu = () => {
+    contextMenu.hidden = true;
+  };
+  el.editor.addEventListener("contextmenu", (event) => {
+    closeContextMenu();
+    if (editor === null || session.isReadOnly) return;
+    if ((event.target as Element).closest(".table-block .cell") === null) return;
+    const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
+    if (at === null) return;
+    // The cell clicked becomes the cursor's cell, unless it is part of the selection already.
+    const clicked = editor.state.doc.resolve(at.pos);
+    const { from, to } = editor.state.selection;
+    if (at.pos < from || at.pos > to) {
+      editor.dispatch(editor.state.tr.setSelection(TextSelection.near(clicked)));
+    }
+    const menu = cellAt(editor.state) === null ? null : tableMenu(editor.state);
+    if (menu === null) return;
+    event.preventDefault();
+    for (const item of contextItems) {
+      item.hidden = !menu[item.dataset.action as TableAction];
+    }
+    contextMenu.style.left = `${event.clientX}px`;
+    contextMenu.style.top = `${event.clientY}px`;
+    contextMenu.hidden = false;
+    contextItems.find((item) => !item.hidden)?.focus();
+  });
+  document.addEventListener("mousedown", (event) => {
+    if (!contextMenu.contains(event.target as Node)) closeContextMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !contextMenu.hidden) {
+      closeContextMenu();
+      editor?.focus();
+    }
+  });
+
+  /**
+   * REQ-095, REQ-096: the box menu changes the kind of the box at the cursor or removes it; a box
+   * with a title or an ID asks first (M-35).
+   */
+  const boxSelect = controls.get("box") as HTMLSelectElement;
+  const confirmBox = {
+    dialog: document.getElementById("confirm-dialog") as HTMLDialogElement,
+    text: document.getElementById("confirm-text")!,
+  };
+  boxSelect.addEventListener("change", () => {
+    if (editor === null) return;
+    const view = editor;
+    const value = boxSelect.value;
+    drawBoxMenu(view.state);
+    if (value !== "remove") {
+      changeBoxKind(value as BoxChoice)(view.state, view.dispatch);
+      return view.focus();
+    }
+    if (boxMenu(view.state)?.named !== true) {
+      removeBox(view.state, view.dispatch);
+      return view.focus();
+    }
+    confirmBox.text.textContent = MESSAGES["M-35"];
+    confirmBox.dialog.returnValue = "";
+    confirmBox.dialog.addEventListener("close", () => {
+      if (confirmBox.dialog.returnValue === "ok" && editor === view) {
+        removeBox(view.state, view.dispatch);
+      }
+      view.focus();
+    }, { once: true });
+    confirmBox.dialog.showModal();
   });
 
   /** Fixed labels of the notice actions (BR-06). */
@@ -208,7 +372,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       case "keep-copy":
         return keepCopy();
       case "restore": {
-        const outcome = session.restoreDraft();
+        const outcome = await session.restoreDraft();
         if (outcome === null) return;
         if (outcome.ok) {
           notify(undefined);
@@ -361,6 +525,56 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       }
     }
     drawStyleMenu(state);
+    drawBoxMenu(state);
+    drawInsertMenu(state);
+    drawCodeMenu(state);
+    drawTableMenu(state);
+  }
+
+  /** REQ-100: the Table menu offers only what can be done at the cursor's cell. */
+  function drawTableMenu(state: EditorState) {
+    const menu = tableMenu(state);
+    for (const option of tableSelect.options) {
+      if (option.value === "") continue;
+      const hidden = menu === null || !menu[option.value as TableAction];
+      if (option.hidden !== hidden) option.hidden = hidden;
+    }
+  }
+
+  /** REQ-094, REQ-115, REQ-101: Insert offers box kinds, code and tables only where they can go. */
+  function drawInsertMenu(state: EditorState) {
+    const offers = insertOffers(state);
+    for (const option of insertSelect.options) {
+      if (option.value === "") continue;
+      const kind = option.value === "code" || option.value === "table" ? option.value : "box";
+      const disabled = !offers.includes(kind);
+      if (option.disabled !== disabled) option.disabled = disabled;
+    }
+  }
+
+  /** REQ-115, VR-22: the code menu shows the language of the block at the cursor. */
+  function drawCodeMenu(state: EditorState) {
+    const menu = codeMenu(state);
+    const offered = menu !== null && menu.languages.length > 0;
+    for (const option of [...listedLanguages, codeSelect.options[1]]) {
+      if (option.hidden === offered) option.hidden = !offered;
+    }
+    const current = menu?.current ?? null;
+    const kept = current !== null && !CODE_LANGUAGES.some((l) => l.value === current);
+    keptLanguage.hidden = !kept;
+    if (kept) {
+      keptLanguage.value = `lang:${current}`;
+      keptLanguage.textContent = current;
+    }
+    // A literal block offers no language: the menu shows its name only.
+    const value = !offered ? "" : current === null ? "nolang" : `lang:${current}`;
+    if (codeSelect.value !== value) codeSelect.value = value;
+  }
+
+  /** REQ-095: the box menu shows the kind of the box at the cursor. */
+  function drawBoxMenu(state: EditorState) {
+    const value = boxMenu(state)?.current ?? "";
+    if (boxSelect.value !== value) boxSelect.value = value;
   }
 
   /** REQ-055, REQ-056: the current style, and which styles are shown and enabled. */

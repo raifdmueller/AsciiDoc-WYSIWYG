@@ -91,7 +91,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The storage port and the HTTP API assume one file, one save, Wiki mode. Git mode (R3), several files per change (R2, R4) and browser-only mode (R6) each change them (ATAM review 2026-12-16, RK3, RK4, RK8).
 |high
 |medium
-|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10).
+|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10). R2 (#75) adds pictures and new files to the port; one contract suite runs against every adapter, the API Client against the real backend process included (#17). Spike S-3 is still open.
 
 |R-15
 |The merge (SUC-08) has no spike evidence. A wrong merge could lose, duplicate or misplace a block, and ambiguous blank lines make line differences depend on the algorithm (R1 specification review A-04, F-08, S-05).
@@ -211,13 +211,13 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Table size against keystroke latency: every cell keystroke checks and decorates the whole table (R2 review A-05).
 |medium
 |medium
-|Editable tables limited to 500 cells (D-R2-14); per-row guard and self-check; one incremental decoration plugin; a CI benchmark (REQ-125).
+|Editable tables limited to 200 cells (D-R2-14, lowered from 500 in #72 by measurement); a CI benchmark (REQ-125). Built in #72: the guard compares the table cell by cell without reading text; the self-check reads the changed table whole, but takes the inline reading of unchanged cells from a cache; separate borders keep the browser's repaint small. Measured in #72 in the same page: a cell keystroke cost 9 ms more than a paragraph keystroke in a 500-cell table, 7 ms in a 200-cell table and nothing in a 24-cell table; most of it is the browser's layout, layering and paint of the table, not script. Separate borders and no scroll container around the table reduce it. Per-row checks and one incremental decoration plugin are not built (ADR-011, implementation notes).
 
 |R-35
 |prosemirror-tables bypasses the transaction guard or creates merged cells on paste (R2 review A-13).
 |medium
 |medium
-|One wrapper module, exact pin, schema without span attributes, paste filter (REQ-131), tests for paste and undo (ADR-011).
+|One wrapper module (`tables.ts`, a test checks it), exact pin, span attributes fixed at 1 and refused by the reader, merging, splitting and resizing off, paste as plain text only (REQ-131), and a guard that refuses any change of a table's rows, cells or locked cells unless a table command or undo makes it. The table commands build rows and cells themselves and use no prosemirror-tables command. Tests paste HTML with `colspan`, paste over selected cells and undo (ADR-011, #72, #73).
 
 |R-36
 |The browser ports and the save request freeze too early for R3, R4 and R6 (R2 review A-04, A-07, A-08).
@@ -230,6 +230,25 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |medium
 |high
 |Pictures stored without filters after an attribute check; a comparison key per segment; exclusive creation on adopt; a test table of at least 40 names on Linux, Windows and macOS (VR-24).
+
+|R-38
+|The QS-16 benchmarks sit close to their 50 ms median limit in Chromium and Firefox on CI runners: one commit measured 33 and 49 ms in Chromium and 43 and 51 ms in Firefox in two runs (#72); another measured 34 to 43 ms in Firefox in one run and 47 to 62 ms in the next, the paragraph benchmark included (#73). A local A/B of the table benchmarks in Firefox showed no regression of #73: whichever commit ran later measured 3 to 6 ms slower, in both orders, and the Session alone measured 13 ms per key at both commits. Every keystroke still walks the whole document several times (editor sequence, box and list structure, plan, written source). A slower runner fails CI without a change in the code, and each new construct adds cost.
+|high
+|medium
+|Since D-R2-17 CI asserts 80 ms and 250 ms on its runners and reports the 50 ms target, so a slow runner no longer fails a correct commit; a missed target is still visible in each job summary. A failing benchmark is rerun once before it counts; a profile per construct finds the cost (done for tables in #72). The Web Worker spike (#53) and incremental structure checks are the fix; until then a new construct must not make the paragraph benchmark slower.
+
+|R-39
+|The backend sets no timeout for request headers: 1 500 connections that never finish their headers stay open, and could exhaust file descriptors or memory (OWASP S-04 of the R2 review).
+|low
+|medium
+|Accepted: the backend listens on `127.0.0.1` only, so the attacker must run on the writer's computer, and Deno's server offers no header timeout. Revisit if the backend ever listens on another interface.
+
+|R-40
+|Since D-R2-17 the CI limit of 80 ms cannot catch a latency regression from 35 ms to 70 ms, and every block kind adds work to each keystroke (ATAM A-01 of the R2 review).
+|medium
+|medium
+|#81: a counter test bounds the blocks each keystroke touches, and a relative guard compares each benchmark with `main` in the same job. Incremental checks (#53) come before R4 include previews.
+
 |===
 
 == Technical debt
@@ -260,9 +279,13 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-06
 |`shared/api.ts` is written by hand after the OpenAPI contract; nothing detects drift (ATAM A-08).
-|A contract test compares the DTOs with the YAML (#50).
+|Repaid in #75: a contract test compares every DTO, the error codes and the backend's answers with the R2 YAML (#50).
 
 |TD-07
 |Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
-|Split the region writers into modules and give block kinds a registry before R2 (#49).
+|Partly repaid in #49: the region writers have their own modules, and a block-kind registry keeps the Session free of kind names, which a test checks. Open, at lower severity: each R2 kind still added cases to `classifier.ts`, `serializer.ts`, `self-check.ts`, `editing.ts` and `editor-view.ts` (ATAM A-02 of the R2 review). Extend the registry with read, write, guard and node hooks when a kind next needs these modules.
+
+|TD-08
+|A save that leaves out an emptied box (BR-33) cannot keep the editor's keys: the box's fences have no block in the saved source. The editor shows the saved document anew, and its undo history starts empty, unlike BR-28 (#69).
+|Repaid in #70: the editor keeps the empty box, which the writer writes as a new box once it holds text; the keys and the undo history stay.
 |===

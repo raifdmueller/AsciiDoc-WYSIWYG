@@ -6,6 +6,7 @@ import type { Mark, Node as PMNode, ResolvedPos } from "prosemirror-model";
 import { type EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { isLinkMark } from "./editing.ts";
 import { selectionEditable } from "./editor-nodes.ts";
+import { inCell } from "./tables.ts";
 import { isPlainLinkText, isReadableTarget } from "./model/inline.ts";
 
 /** What the link dialog works on. */
@@ -89,7 +90,7 @@ function markRange(parent: PMNode, start: number, at: number, mark: Mark) {
 /** REQ-059: what the link dialog would work on now. */
 export function linkContext(state: EditorState): LinkContext {
   const sel = state.selection;
-  if (!(sel instanceof TextSelection) || !selectionEditable(state)) return NONE;
+  if (!(sel instanceof TextSelection) || !(selectionEditable(state) || inCell(state))) return NONE;
   if (sel.$from.parent !== sel.$to.parent) return NONE;
   let atom = false;
   state.doc.nodesBetween(sel.from, sel.to, (node) => {

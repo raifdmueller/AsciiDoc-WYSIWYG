@@ -4,7 +4,7 @@ import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
 
-const DOC = "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n";
+const DOC = "First paragraph.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
 function withDoc(fn: (page: Page) => Promise<void>) {
   return withEditorPage(

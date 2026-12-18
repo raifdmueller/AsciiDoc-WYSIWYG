@@ -219,7 +219,7 @@ The writer repeats these steps in any order.
 3b. The writer chooses *Insert row above* or *Delete row* in the header row:::
 . The menu does not offer them; the header row stays the first row (REQ-100, D-R2-11).
 
-5a. The table has reached 64 columns or 500 cells:::
+5a. The table has reached 64 columns or 200 cells:::
 . The menu offers no further row or column; kbd:[Tab] in the last cell shows M-34 (REQ-100, BR-35).
 
 8a. The writer places the cursor in a paragraph and chooses *Insert* > *Table*:::

@@ -3,9 +3,44 @@
 import type { Node as PMNode } from "prosemirror-model";
 import { type EditorState, TextSelection } from "prosemirror-state";
 import { GapCursor } from "prosemirror-gapcursor";
+import type { SequenceItem } from "./model/document.ts";
+import type { Run } from "./model/inline.ts";
+
+/**
+ * Block-kind registry of the editor (ADR-010, #49): the nodes that hold text the writer edits, and
+ * the sequence item each becomes (ADR-007). A new text kind registers here.
+ */
+// deno-lint-ignore no-explicit-any -- node attributes are untyped in ProseMirror
+type Attrs = Readonly<Record<string, any>>;
+const TEXT_NODES: Readonly<Record<string, (attrs: Attrs, runs: readonly Run[]) => SequenceItem>> = {
+  paragraph: (a, runs) => ({ paragraph: a.blockId, runs }),
+  heading: (a, runs) => ({ heading: a.blockId, level: a.level, runs }),
+  item: (a, runs) => ({ item: a.blockId, list: a.list, level: a.level, runs }),
+  admonition: (a, runs) => ({ admonition: a.blockId, label: a.label, runs }),
+};
+
+/**
+ * BR-31: the transaction meta of a structure command (box and code commands): it may add, change
+ * and remove managed pieces, which typing never changes.
+ */
+export const STRUCTURE_COMMAND = "structureCommand";
 
 export const isText = (node: PMNode | null | undefined) =>
-  node?.type.name === "paragraph" || node?.type.name === "heading" || node?.type.name === "item";
+  node !== null && node !== undefined && Object.hasOwn(TEXT_NODES, node.type.name);
+
+/** C-14: a code block, whose text is plain and raw (REQ-114). */
+export const isCode = (node: PMNode | null | undefined) => node?.type.name === "code";
+
+/** REQ-114: the selection is text in one code block. */
+export function inCode(state: EditorState): boolean {
+  const sel = state.selection;
+  return sel instanceof TextSelection && isCode(sel.$from.parent) && sel.$from.sameParent(sel.$to);
+}
+
+/** The sequence item of a text node with these runs. */
+export function textItem(node: PMNode, runs: readonly Run[]): SequenceItem {
+  return TEXT_NODES[node.type.name](node.attrs, runs);
+}
 
 /**
  * REQ-050: the selection is a place to type: a gap cursor, or text in paragraphs only, with no

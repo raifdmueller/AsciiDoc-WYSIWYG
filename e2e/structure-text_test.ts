@@ -4,10 +4,10 @@ import Asciidoctor from "@asciidoctor/core";
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, paste, select, withEditorPage } from "./editor-page.ts";
 
 const INDEX =
-  "= Title\n\nFirst paragraph\ngoes on here.\n\n----\ncode\n----\n\nSecond paragraph.\n";
+  "= Title\n\nFirst paragraph\ngoes on here.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
 /** Opens `content` as index.adoc, committed and pushed. */
 function withDoc(content: string, fn: (page: Page, f: Fixture) => Promise<void>) {
@@ -40,22 +40,6 @@ async function save(page: Page) {
   await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
 }
 
-/** Real clipboard: copy plain text from a scratch text area, paste into the selection. */
-async function paste(page: Page, text: string, at: [string, number], to?: [string, number]) {
-  await page.evaluate((text) => {
-    const source = document.createElement("textarea");
-    source.id = "clipboard-source";
-    source.value = text;
-    document.body.append(source);
-    source.select();
-  }, text);
-  await page.keyboard.press("ControlOrMeta+c");
-  await page.evaluate(() => document.getElementById("clipboard-source")!.remove());
-  await select(page, at, to);
-  await page.keyboard.press("ControlOrMeta+v");
-  await page.waitForTimeout(100);
-}
-
 e2eTest(
   `structure-text.feature: Enter splits a paragraph and the diff stays local (${BROWSER})`,
   () =>
@@ -66,7 +50,7 @@ e2eTest(
       await save(page);
       assertEquals(
         saved(f),
-        "= Title\n\nFirst paragraph\n\ngoes on here.\n\n----\ncode\n----\n\nSecond paragraph.\n",
+        "= Title\n\nFirst paragraph\n\ngoes on here.\n\n++++\ncode\n++++\n\nSecond paragraph.\n",
       );
     }),
 );
@@ -125,7 +109,7 @@ e2eTest(
 e2eTest(
   `structure-text.feature: Typing between two read-only blocks creates a paragraph (${BROWSER})`,
   () =>
-    withDoc("----\none\n----\n\n----\ntwo\n----\n", async (page, f) => {
+    withDoc("++++\none\n++++\n\n++++\ntwo\n++++\n", async (page, f) => {
       // The gap: below the first block, above the second.
       const [first, second] = await page.$$eval(
         ".readonly",
@@ -135,7 +119,7 @@ e2eTest(
       await page.keyboard.type("Between.");
       assertEquals(await texts(page), ["Between."]);
       await save(page);
-      assertEquals(saved(f), "----\none\n----\n\nBetween.\n\n----\ntwo\n----\n");
+      assertEquals(saved(f), "++++\none\n++++\n\nBetween.\n\n++++\ntwo\n++++\n");
     }),
 );
 
@@ -204,6 +188,11 @@ e2eTest(
         "3 disabled",
         "4 hidden disabled",
         "5 hidden disabled",
+        "NOTE",
+        "TIP",
+        "IMPORTANT",
+        "CAUTION",
+        "WARNING",
       ]);
       await page.selectOption(styleSelect, "1");
       assertEquals(await page.$eval("h2.editable", (h) => h.textContent), "Second paragraph.");

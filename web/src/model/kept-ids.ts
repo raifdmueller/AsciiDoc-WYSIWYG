@@ -55,6 +55,7 @@ export class KeptIds {
     let fixed = -1;
     for (const item of sequence) {
       if ("fixed" in item) fixed = item.fixed;
+      else if ("fence" in item) fixed = item.fence ?? fixed;
       else if ("heading" in item) {
         const atPlace = item.heading !== null && placed.get(item.heading) === item;
         key.push(fixed, item.heading, item.runs, atPlace);
@@ -77,6 +78,12 @@ export class KeptIds {
     const numbering = new Numbering(this.claims);
     const keep = new Set<number>();
     for (const item of sequence) {
+      // C-11: a box's ID lives on its opening fence, which counts like a fixed block.
+      if ("fence" in item) {
+        const entry = item.fence === null ? null : this.entries[item.fence];
+        if (entry !== null && entry.kind !== "heading") numbering.pass(entry);
+        continue;
+      }
       if (!("fixed" in item) && !("heading" in item)) continue;
       if ("fixed" in item) {
         const entry = this.entries[item.fixed];

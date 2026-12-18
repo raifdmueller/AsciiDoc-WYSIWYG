@@ -1,10 +1,10 @@
 // In-memory WorkingCopy for service tests (Chicago style: a fake with Git-like behaviour, not a mock).
 import type {
-  CommitResult,
   DocumentFile,
   DocumentStatus,
   FetchResult,
   Incoming,
+  PrepareResult,
   PushResult,
   Readiness,
   SavingWorkingCopy,
@@ -27,6 +27,7 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   /** Files the incoming commits change; a fast-forward takes them over into a new commit. */
   incomingFiles = new Map<string, Bytes>();
   identity = true;
+  signing = true;
   pushResults: PushResult[] = [];
   failOn: string | null = null;
   /** Called before each push, commit or fetch; lets a test act while a save runs. */
@@ -35,7 +36,10 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   afterFetch: () => void = () => {};
   /** Commit ids pushed, in order. */
   readonly pushedCommits: string[] = [];
-  restores = 0;
+  /** Commits built off the branch by prepareCommit, by id (ADR-012). */
+  readonly prepared = new Map<string, { message: string; files: Map<string, Bytes> }>();
+  /** Lets a test act after the push, before the adoption. */
+  beforeAdopt: () => void = () => {};
   /** Paths Git tracks besides `files`, as raw bytes; they do not resolve (deleted, links out, folders). */
   readonly trackedOnly: Uint8Array[] = [];
   resolveCalls = 0;
@@ -124,16 +128,18 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     this.history.push({ message, files: new Map(this.head) });
   }
 
-  writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult> {
+  /** Builds a commit off the branch: neither the files nor the history change. */
+  prepareCommit(path: string, bytes: Uint8Array, message: string): Promise<PrepareResult> {
     this.beforeCommit();
     this.check("commit");
-    this.files.set(path, new Uint8Array(bytes));
+    if (!this.files.has(path)) return Promise.resolve({ kind: "not-found" });
     if (!this.identity) return Promise.resolve({ kind: "no-identity" });
+    if (!this.signing) return Promise.resolve({ kind: "signing-failed" });
     const files = new Map(this.head);
     files.set(path, new Uint8Array(bytes));
-    this.history.push({ message, files });
-    const commit = String(this.history.length);
-    return Promise.resolve({ kind: "committed", commit, parent: String(this.history.length - 1) });
+    const commit = `c${this.prepared.size + 1}`;
+    this.prepared.set(commit, { message, files });
+    return Promise.resolve({ kind: "prepared", commit, parent: String(this.history.length) });
   }
 
   async push(commit: string): Promise<PushResult> {
@@ -141,22 +147,26 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     this.check("push");
     const result = this.pushResults.shift() ?? "accepted";
     if (result === "accepted") {
-      this.pushed.push(this.history[Number(commit) - 1].message);
+      this.pushed.push(this.prepared.get(commit)!.message);
       this.pushedCommits.push(commit);
     }
     return result;
   }
 
-  restore(path: string, to: string, commit: string | null): Promise<void> {
-    this.restores++;
-    if (commit !== null) {
-      if (String(this.history.length) !== commit) {
-        return Promise.reject(new WorkingCopyFailure("update-ref: branch moved"));
-      }
-      this.history.length = Number(to);
-    }
-    const committed = this.history[Number(to) - 1].files.get(path);
-    if (committed) this.files.set(path, committed);
-    return Promise.resolve();
+  /** Compare and swap of the branch, then the document; nothing changes if either moved. */
+  adopt(
+    path: string,
+    commit: string,
+    parent: string,
+    before: Uint8Array,
+    after: Uint8Array,
+  ): Promise<boolean> {
+    this.beforeAdopt();
+    this.check("adopt");
+    if (String(this.files.get(path)) !== String(before)) return Promise.resolve(false);
+    if (String(this.history.length) !== parent) return Promise.resolve(false);
+    this.history.push(this.prepared.get(commit)!);
+    this.files.set(path, new Uint8Array(after));
+    return Promise.resolve(true);
   }
 }

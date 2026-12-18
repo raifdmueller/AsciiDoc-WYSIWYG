@@ -23,8 +23,21 @@ export interface StoredVersion {
   revision: string;
 }
 
+/** A file the save creates next to the document (SUC-11, BR-42): its path and exact bytes. */
+export interface NewFile {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/** Why the backend refused a new file (SUC-11). */
+export type InvalidFile = "name" | "content" | "duplicate" | "folder" | "ignored" | "attributes";
+
 export type SaveOutcome =
   | { ok: true; revision: string }
+  /** A new file's name exists meanwhile; nothing was saved (BR-38: the editor renames, M-27). */
+  | { ok: false; reason: "name-taken"; path: string }
+  /** A new file failed a check; nothing was saved. */
+  | { ok: false; reason: "invalid-file"; path?: string; file: InvalidFile }
   /** `latest` only when the editor may merge (REQ-078, SUC-08). */
   | { ok: false; reason: "conflict"; latest?: StoredVersion }
   | {
@@ -35,6 +48,8 @@ export type SaveOutcome =
       | "rejected"
       | "not-found"
       | "too-large"
+      /** Git LFS handles a new file's path (M-28). */
+      | "lfs"
       | "failed";
   };
 
@@ -43,11 +58,61 @@ export type ListOutcome =
   | { ok: true; paths: string[]; truncated: boolean }
   | { ok: false; reason: "unreachable" | "rejected" | "busy" | "failed" };
 
+/** SUC-10: the project's image files, sorted, at most 10,000. */
+export type ImageListOutcome =
+  | { ok: true; paths: string[]; truncated: boolean }
+  | { ok: false; reason: "unreachable" | "rejected" | "busy" | "failed" };
+
+/** The image types the editor shows (VR-19). */
+export const IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+] as const;
+export type ImageType = typeof IMAGE_TYPES[number];
+
+/** SUC-10: one image file, at most 10 MiB. */
+export type ImageOutcome =
+  | { ok: true; bytes: Uint8Array; type: ImageType }
+  | {
+    ok: false;
+    reason:
+      | "not-found"
+      | "rejected"
+      | "too-large"
+      | "unsupported"
+      | "busy"
+      | "unreachable"
+      | "failed";
+  };
+
+/**
+ * SUC-12: whether a new file may be created at a path. Advice only, the save checks again;
+ * `invalid`: the path itself is refused; `unavailable`: no answer.
+ */
+export type NewFileCheck = "free" | "taken" | "lfs" | "invalid" | "unavailable";
+
+/** Images are at most 10 MiB (REQ-111). */
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
 export interface DocumentStore {
   connect(): Promise<Connection>;
   load(path: string): Promise<LoadOutcome>;
-  /** SUC-04: saves `content`, written against `baseRevision`. */
-  save(path: string, baseRevision: string, content: string): Promise<SaveOutcome>;
+  /** SUC-04, SUC-11: saves `content`, written against `baseRevision`, with new `files` in one commit. */
+  save(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files?: readonly NewFile[],
+  ): Promise<SaveOutcome>;
   /** SUC-06, REQ-079. */
   list(): Promise<ListOutcome>;
+  /** SUC-10. */
+  listImages(): Promise<ImageListOutcome>;
+  /** SUC-10. */
+  readImage(path: string): Promise<ImageOutcome>;
+  /** SUC-12. */
+  checkNewFile(path: string): Promise<NewFileCheck>;
 }

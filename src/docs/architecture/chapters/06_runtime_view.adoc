@@ -16,11 +16,14 @@ plantuml::generated/sequence-start-and-open.puml[target=bs-start-and-open,format
 
 plantuml::generated/sequence-save-wiki-mode.puml[target=bs-save-wiki-mode,format=svg]
 
-* Step 3 compares the file's SHA-256 with `baseRevision` and checks that the working copy has no foreign changes (BR-10, BR-11). Failures end with `409` and messages M-07 or M-10.
+* Step 3 compares the file's SHA-256 with `baseRevision` and checks that the document has no uncommitted changes (BR-10, BR-11). If the file differs only because an earlier save was not adopted, the backend first fast-forwards the working copy and compares again. Failures end with `409` and messages M-07 or M-10.
 * Step 4 fetches; if new remote commits touch the document, the save ends with `409 CHANGED_BY_OTHERS` (M-07) after a fast-forward, so that "Load the latest version" reads the newer text. Other remote changes are taken over by fast-forward before the commit.
-* Step 5 commits only the document with the message `Update <path>` (BR-07).
-* Step 6: a rejected push restores the working copy and retries once from step 4 (REQ-034). Any other failure restores file and branch (REQ-035).
+* Before step 3 the backend requires `Content-Length` and reserves it against a body budget of 64 MiB; it reads no more than declared and gives up on a stalled or slow body (REQ-128).
+* Step 5 builds one commit with the message `Update <path>` (BR-07) in a temporary index, from the branch's tree and the document's new bytes, without touching the working tree, its index or the branch. Identity, message encoding and signing are those of `git commit` (REQ-130, ADR-012).
+* Step 6 pushes exactly this commit. An outdated push repeats once from step 4 (REQ-034); every other failure ends the save, and there is nothing to restore (BR-42).
+* Step 7 adopts the commit only if the branch and the document are as the save found them: compare-and-swap of the branch, then the saved bytes and their index entry. Right before the write it reads the file again; a file edited meanwhile keeps the edit and shows as changed. If adoption fails, the save still counts and answers `"adopted": false`; the next save brings the working copy up to date first (SUC-11).
 * An unchanged document ends after step 3 with `unchanged: true` and no commit (BR-01, BR-12).
+* A backend that dies between steps 6 and 7 leaves the branch behind the remote; the next save fast-forwards as for a change of others (QS-25).
 
 == Open a document from the folder tree
 

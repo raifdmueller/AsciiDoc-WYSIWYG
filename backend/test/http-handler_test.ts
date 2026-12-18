@@ -1,6 +1,11 @@
 // SUC-01, SUC-02, BR-14, REQ-032, REQ-040: the HTTP API, tested behind its Request -> Response interface.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { createHandler, type HandlerConfig, MAX_BODY_BYTES } from "../src/http/handler.ts";
+import {
+  BodyBudget,
+  createHandler,
+  type HandlerConfig,
+  MAX_BODY_BYTES,
+} from "../src/http/handler.ts";
 import { DocumentService } from "../src/domain/document-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
 
@@ -217,11 +222,15 @@ Deno.test("SUC-03: errors map to status codes", async (t) => {
   }
 });
 
-function put(path: string, body: string, extra: { length?: string } = {}) {
+/** A save request; like a browser, it declares the body's length unless `length` is null. */
+function put(path: string, body: string, extra: { length?: string | null } = {}) {
   const r = request(`/api/v1/document?path=${encodeURIComponent(path)}`, { method: "PUT" });
   const headers = new Headers(r.headers);
   headers.set("content-type", "application/json");
-  if (extra.length) headers.set("content-length", extra.length);
+  const length = extra.length === undefined
+    ? String(new TextEncoder().encode(body).length)
+    : extra.length;
+  if (length !== null) headers.set("content-length", length);
   return new Request(r.url, { method: "PUT", headers, body });
 }
 
@@ -244,6 +253,21 @@ Deno.test("SUC-04: PUT /api/v1/document saves and returns the new revision", asy
   assert(/^sha256:[0-9a-f]{64}$/.test(body.revision));
   assertEquals(log.length, 1);
   assert(/^save "index\.adoc" 200 SAVED \d+ms$/.test(log[0]), log[0]);
+});
+
+Deno.test("SUC-11: a save the working copy did not take over answers 200 with adopted false", async () => {
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  fake.beforeAdopt = () => fake.commitByOthers("colleague");
+  const { handler, log } = setup({ documents: new DocumentService(fake) });
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content: "= T\n" })),
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals([body.unchanged, body.adopted], [false, false]);
+  assertEquals(log[1], 'save "index.adoc" detail: the working copy changed during the save');
 });
 
 Deno.test("api-security.feature: Every save attempt is logged", async () => {
@@ -292,6 +316,26 @@ Deno.test("SUC-04: save errors map to status codes", async (t) => {
     ],
     ["bad JSON", "index.adoc", "not json", 400, "INVALID_REQUEST"],
     ["missing field", "index.adoc", JSON.stringify({ content: "x" }), 400, "INVALID_REQUEST"],
+    [
+      // Fagan F-03: new files are not written before #77, so a save with them is refused, not
+      // reported as saved without them.
+      "new files",
+      "index.adoc",
+      JSON.stringify({
+        baseRevision: base,
+        content: "x",
+        files: [{ path: "a.png", data: "AA==" }],
+      }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "unknown field",
+      "index.adoc",
+      JSON.stringify({ baseRevision: base, content: "x", extra: 1 }),
+      400,
+      "INVALID_REQUEST",
+    ],
     [
       "bad revision",
       "index.adoc",
@@ -354,6 +398,91 @@ Deno.test("OWASP review F-5: a full save queue answers 503 BUSY before reading t
   assertEquals(res.headers.get("retry-after"), "5");
   assertEquals(await errorCode(res), "BUSY");
   assert(!bodyRead);
+});
+
+/** A body that sends `chunks`, one every `everyMs`, then never ends; records whether it was read. */
+function slowBody(chunks: string[], everyMs: number) {
+  const state = { read: false, cancelled: false };
+  let i = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(c) {
+      state.read = true;
+      if (i < chunks.length) {
+        await new Promise((r) => setTimeout(r, everyMs));
+        c.enqueue(new TextEncoder().encode(chunks[i++]));
+      } else await new Promise(() => {}); // stalls
+    },
+    cancel() {
+      state.cancelled = true;
+    },
+  }, { highWaterMark: 0 });
+  return { stream, state };
+}
+
+const withBody = (length: string, body: ReadableStream<Uint8Array>) => {
+  const r = put("index.adoc", "", { length });
+  return new Request(r.url, { method: "PUT", headers: r.headers, body });
+};
+
+Deno.test("add-image.feature: Saves without a declared length are refused (backend)", async () => {
+  const { handler, log } = setup();
+  const res = await handler(put("index.adoc", "{}", { length: null }));
+  assertEquals(res.status, 411);
+  assertEquals(await errorCode(res), "LENGTH_REQUIRED");
+  assertEquals(log[0].replace(/\d+ms$/, ""), 'save "index.adoc" 411 LENGTH_REQUIRED ');
+  const bad = await handler(put("index.adoc", "{}", { length: "-1" }));
+  assertEquals([bad.status, await errorCode(bad)], [400, "INVALID_REQUEST"]);
+});
+
+Deno.test("REQ-128: declared lengths beyond the budget get 503 BUSY before reading", async () => {
+  const budget = new BodyBudget(100);
+  const { handler } = setup({ body: { budget } });
+  const big = slowBody(["x"], 1);
+  const res = await handler(withBody("101", big.stream));
+  assertEquals(res.status, 503);
+  assertEquals(res.headers.get("retry-after"), "5");
+  assertEquals(await errorCode(res), "BUSY");
+  assert(!big.state.read);
+  // A save holds its reservation until it ends; then the budget is free again.
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  let release = () => {};
+  fake.beforePush = () => new Promise((r) => (release = r));
+  const held = setup({
+    documents: new DocumentService(fake),
+    body: { budget: new BodyBudget(200) },
+  });
+  const content = JSON.stringify({ baseRevision: await INDEX_REVISION(), content: "= T\n\nx\n" });
+  assert(content.length > 100 && content.length <= 200, String(content.length));
+  const first = held.handler(put("index.adoc", content));
+  await new Promise((r) => setTimeout(r, 20));
+  const second = await held.handler(put("index.adoc", content));
+  assertEquals(second.status, 503);
+  release();
+  assertEquals((await first).status, 200);
+  const third = await held.handler(put("index.adoc", content));
+  assertEquals(third.status, 200);
+});
+
+Deno.test("REQ-128: a body that stalls or takes too long is aborted", async () => {
+  const { handler, log } = setup({ body: { idleMs: 50, totalMs: 10_000 } });
+  const stalled = slowBody(['{"base'], 1);
+  const res = await handler(withBody("100", stalled.stream));
+  assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"]);
+  assert(stalled.state.cancelled);
+  assertEquals(log[1], 'save "index.adoc" detail: body stalled');
+  const slow = setup({ body: { idleMs: 1_000, totalMs: 100 } });
+  const trickle = slowBody(Array(50).fill("x"), 20);
+  const late = await slow.handler(withBody("100", trickle.stream));
+  assertEquals(late.status, 400);
+  assertEquals(slow.log[1], 'save "index.adoc" detail: body too slow');
+});
+
+Deno.test("REQ-128: no more than the declared length is read", async () => {
+  const { handler } = setup();
+  const res = await handler(withBody("3", slowBody(["{}", "{}"], 1).stream));
+  assertEquals([res.status, await errorCode(res)], [413, "TOO_LARGE"]);
 });
 
 Deno.test("OWASP review F-4: a Host header that is no valid authority gets 403, not 500", async () => {

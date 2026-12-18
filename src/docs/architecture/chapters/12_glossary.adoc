@@ -98,7 +98,7 @@ The same terms appear in specification, code and tests.
 |Text with the same marks (strong, emphasis, monospace, link, atom) inside a unit (ADR-008).
 
 |Save
-|In Wiki mode: write the document, commit only this file and push, as one all-or-nothing step.
+|In Wiki mode: build one commit with the document off the working tree, push it, and only then take it over into the working copy (ADR-012). Until the remote accepted it, a failure leaves everything as it was.
 
 |Section ID
 |The ID of a heading that cross references use; derived by VR-16 or written explicitly (BR-29).

@@ -99,7 +99,10 @@ Deno.test("SUC-04: save sends PUT with the DTO and maps the new revision", async
 });
 
 Deno.test("SUC-04, SPEC-07: save errors map to outcomes for M-02, M-03 and M-07 to M-12", async (t) => {
-  type Reason = Extract<SaveOutcome, { ok: false }>["reason"];
+  type Reason = Exclude<
+    Extract<SaveOutcome, { ok: false }>["reason"],
+    "name-taken" | "invalid-file"
+  >;
   const cases: [number, unknown, Reason][] = [
     [409, { code: "CHANGED_ON_DISK" }, "conflict"],
     [409, { code: "CHANGED_BY_OTHERS" }, "conflict"],
@@ -217,4 +220,165 @@ Deno.test("SUC-06: list errors and answers that are not ours map to outcomes", a
   }
   const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
   assertEquals(await new ApiClient("tok", failing).list(), { ok: false, reason: "unreachable" });
+});
+
+Deno.test("SUC-11: save sends new files in base64 with the document", async () => {
+  let body: unknown = null;
+  const fetchFn: typeof fetch = (_input, init) => {
+    body = JSON.parse(String(init?.body));
+    return Promise.resolve(
+      new Response(JSON.stringify({ revision: "sha256:r", unchanged: false })),
+    );
+  };
+  // 100,000 bytes: more than one chunk of the encoder, every byte value.
+  const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => (i * 7) % 256);
+  await new ApiClient("tok", fetchFn).save("a.adoc", "sha256:b", "text", [
+    { path: "images/a.png", bytes },
+  ]);
+  const files = (body as { files: { path: string; data: string }[] }).files;
+  assertEquals(files.map((f) => f.path), ["images/a.png"]);
+  assertEquals(Uint8Array.from(atob(files[0].data), (c) => c.charCodeAt(0)), bytes);
+});
+
+Deno.test("SUC-11: refused new files map to their outcomes, malformed answers to failed", async (t) => {
+  const cases: [number, unknown, SaveOutcome][] = [
+    [409, { code: "NAME_TAKEN", path: "images/a.png" }, {
+      ok: false,
+      reason: "name-taken",
+      path: "images/a.png",
+    }],
+    [409, { code: "NAME_TAKEN" }, { ok: false, reason: "failed" }],
+    [409, { code: "LFS" }, { ok: false, reason: "lfs" }],
+    [422, { code: "INVALID_FILE", path: "images/a.png", reason: "content" }, {
+      ok: false,
+      reason: "invalid-file",
+      path: "images/a.png",
+      file: "content",
+    }],
+    [422, { code: "INVALID_FILE", reason: "duplicate" }, {
+      ok: false,
+      reason: "invalid-file",
+      file: "duplicate",
+    }],
+    [422, { code: "INVALID_FILE", reason: "other" }, { ok: false, reason: "failed" }],
+    [422, { code: "UNSUPPORTED_ENCODING" }, { ok: false, reason: "failed" }],
+  ];
+  for (const [status, body, outcome] of cases) {
+    await t.step(`${status} ${JSON.stringify(body)}`, async () => {
+      assertEquals(
+        await new ApiClient("tok", respond(status, body)).save("a.adoc", "r", "c"),
+        outcome,
+      );
+    });
+  }
+});
+
+Deno.test("SUC-10: listImages maps the image list like the document list", async () => {
+  const list = { images: [{ path: "a.png" }, { path: "b/c.svg" }], truncated: true };
+  assertEquals(await new ApiClient("tok", respond(200, list)).listImages(), {
+    ok: true,
+    paths: ["a.png", "b/c.svg"],
+    truncated: true,
+  });
+  for (
+    const [status, body, reason] of [
+      [200, { documents: [], truncated: false }, "failed"],
+      [200, { images: [{ path: 1 }], truncated: false }, "failed"],
+      [401, {}, "rejected"],
+      [503, { code: "BUSY" }, "busy"],
+      [500, {}, "failed"],
+    ] as const
+  ) {
+    assertEquals(await new ApiClient("tok", respond(status, body)).listImages(), {
+      ok: false,
+      reason,
+    });
+  }
+});
+
+const image =
+  (status: number, body: Uint8Array<ArrayBuffer> | string, type: string): typeof fetch => () =>
+    Promise.resolve(new Response(body, { status, headers: { "content-type": type } }));
+
+Deno.test("SUC-10: readImage returns the bytes of the five image types only", async () => {
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  let url = "";
+  const fetchFn: typeof fetch = (input) => {
+    url = String(input);
+    return image(200, bytes, "image/png")(input);
+  };
+  assertEquals(await new ApiClient("tok", fetchFn).readImage("a b/c.png"), {
+    ok: true,
+    bytes,
+    type: "image/png",
+  });
+  assertEquals(url, "/api/v1/image?path=a%20b%2Fc.png");
+  assertEquals(
+    (await new ApiClient("tok", image(200, "<svg/>", "image/svg+xml; charset=utf-8")).readImage(
+      "a.svg",
+    )).ok,
+    true,
+  );
+  for (const type of ["text/html", "application/json", ""]) {
+    assertEquals(await new ApiClient("tok", image(200, bytes, type)).readImage("a.png"), {
+      ok: false,
+      reason: "unsupported",
+    }, type);
+  }
+  const big = new Uint8Array(10 * 1024 * 1024 + 1);
+  assertEquals(await new ApiClient("tok", image(200, big, "image/png")).readImage("a.png"), {
+    ok: false,
+    reason: "too-large",
+  });
+});
+
+Deno.test("SUC-10: readImage maps the error codes", async () => {
+  for (
+    const [status, reason] of [
+      [400, "not-found"],
+      [404, "not-found"],
+      [401, "rejected"],
+      [403, "rejected"],
+      [413, "too-large"],
+      [415, "unsupported"],
+      [503, "busy"],
+      [500, "failed"],
+    ] as const
+  ) {
+    assertEquals(await new ApiClient("tok", respond(status)).readImage("a.png"), {
+      ok: false,
+      reason,
+    }, String(status));
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).readImage("a.png"), {
+    ok: false,
+    reason: "unreachable",
+  });
+});
+
+Deno.test("SUC-12: checkNewFile maps the advice; anything else is unavailable", async () => {
+  let url = "";
+  const fetchFn: typeof fetch = (input) => {
+    url = String(input);
+    return Promise.resolve(new Response(JSON.stringify({ free: true })));
+  };
+  assertEquals(await new ApiClient("tok", fetchFn).checkNewFile("images/a b.png"), "free");
+  assertEquals(url, "/api/v1/new-file?path=images%2Fa%20b.png");
+  for (
+    const [status, body, check] of [
+      [200, { free: false, reason: "taken" }, "taken"],
+      [200, { free: false, reason: "lfs" }, "lfs"],
+      [200, { free: false, reason: "unavailable" }, "unavailable"],
+      [200, { free: false }, "unavailable"],
+      [200, { free: "yes" }, "unavailable"],
+      [400, { code: "INVALID_PATH" }, "invalid"],
+      [401, {}, "unavailable"],
+      [500, {}, "unavailable"],
+    ] as const
+  ) {
+    assertEquals(await new ApiClient("tok", respond(status, body)).checkNewFile("a.png"), check);
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).checkNewFile("a.png"), "unavailable");
 });

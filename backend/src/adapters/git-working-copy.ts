@@ -1,12 +1,12 @@
 /** Working Copy Adapter: anti-corruption layer around the file system and `git` (arc42 chapter 5). */
 import { hasDocumentExtension, isGitSegment } from "../domain/document-path.ts";
 import {
-  type CommitResult,
   type DocumentFile,
   type DocumentStatus,
   type FetchResult,
   type Incoming,
   NETWORK_TIMEOUT_MS,
+  type PrepareResult,
   type PushResult,
   type Readiness,
   type SavingWorkingCopy,
@@ -156,31 +156,67 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     return { head: r.stdout.trim() };
   }
 
-  async writeAndCommit(path: string, bytes: Uint8Array, message: string): Promise<CommitResult> {
-    const doc = await this.resolve(path); // SEC-09: again, right before writing
+  async prepareCommit(path: string, bytes: Uint8Array, message: string): Promise<PrepareResult> {
+    const doc = await this.resolve(path); // SEC-09: again, right before building the commit
     if (doc === null) return { kind: "not-found" };
-    await writeAtomically(doc.real, bytes);
-    const r = await this.git.run(doc.root, [
-      "commit",
-      "--quiet",
+    const head = await this.git.run(doc.root, ["rev-parse", "--verify", "HEAD"]);
+    if (head.code !== 0) throw failure("rev-parse", head);
+    const parent = head.stdout.trim();
+    // ADR-012: a temporary index in a private folder; the working tree and its index stay as they are.
+    const folder = await Deno.makeTempDir({ prefix: "aw-save-" });
+    const indexFile = `${folder}/index`;
+    const run = (args: string[], input?: Uint8Array) =>
+      this.git.run(doc.root, args, undefined, { indexFile, input });
+    try {
+      const read = await run(["read-tree", parent]);
+      if (read.code !== 0) throw failure("read-tree", read);
+      const entry = await run(["ls-files", "--stage", "-z", "--", doc.relative]);
+      const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
+      if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
+      // The attributes Git applies to the path, as `git add` would (S-03).
+      const blob = await run(["hash-object", "-w", `--path=${doc.relative}`, "--stdin"], bytes);
+      if (blob.code !== 0) throw failure("hash-object", blob);
+      const update = await run([
+        "update-index",
+        "--cacheinfo",
+        `${mode},${blob.stdout.trim()},${doc.relative}`,
+      ]);
+      if (update.code !== 0) throw failure("update-index", update);
+      const tree = await run(["write-tree"]);
+      if (tree.code !== 0) throw failure("write-tree", tree);
+      return await this.commitTree(doc.root, tree.stdout.trim(), parent, message);
+    } finally {
+      await Deno.remove(folder, { recursive: true }).catch(() => {});
+    }
+  }
+
+  /** REQ-130: identity, message encoding and signing as `git commit` would use them. */
+  private async commitTree(
+    root: string,
+    tree: string,
+    parent: string,
+    message: string,
+  ): Promise<PrepareResult> {
+    const sign = await this.git.run(root, ["config", "--type=bool", "--get", "commit.gpgSign"]);
+    const signed = sign.code === 0 && sign.stdout.trim() === "true";
+    const r = await this.git.run(root, [
+      "commit-tree",
+      tree,
+      "-p",
+      parent,
+      ...(signed ? ["-S"] : []),
       "-m",
       message,
-      "--only",
-      "--",
-      doc.relative,
     ]);
-    if (r.code !== 0) {
-      if (
-        /tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)
-      ) {
-        return { kind: "no-identity" };
-      }
-      throw failure("commit", r);
+    if (r.code === 0) return { kind: "prepared", commit: r.stdout.trim(), parent };
+    if (/tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)) {
+      return { kind: "no-identity" };
     }
-    const ids = await this.git.run(doc.root, ["rev-parse", "HEAD", "HEAD^"]);
-    if (ids.code !== 0) throw failure("rev-parse", ids);
-    const [commit, parent] = ids.stdout.trim().split("\n");
-    return { kind: "committed", commit, parent };
+    if (signed) {
+      this.log(`signing failed: ${describe(r)}`);
+      return { kind: "signing-failed" };
+    }
+    throw failure("commit-tree", r);
   }
 
   async push(commit: string): Promise<PushResult> {
@@ -203,16 +239,67 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       : "unreachable";
   }
 
-  async restore(path: string, to: string, commit: string | null): Promise<void> {
-    const root = await this.root();
-    const relative = (await this.resolve(path))?.relative ?? path;
-    if (commit !== null) {
-      // The old value makes update-ref refuse if the branch no longer points at our commit.
-      const moved = await this.git.run(root, ["update-ref", "-m", "restore", "HEAD", to, commit]);
-      if (moved.code !== 0) throw failure("update-ref", moved);
+  async adopt(
+    path: string,
+    commit: string,
+    parent: string,
+    before: Uint8Array,
+    after: Uint8Array,
+  ): Promise<boolean> {
+    const doc = await this.resolve(path);
+    if (doc === null || !equalBytes(await Deno.readFile(doc.real), before)) return false;
+    const entry = await this.git.run(doc.root, ["ls-tree", "-z", commit, "--", doc.relative]);
+    const found = /^(\d{6}) blob ([0-9a-f]+)\t/.exec(entry.stdout);
+    if (entry.code !== 0 || found === null) throw failure("ls-tree", entry);
+    // Compare and swap: the old value makes update-ref refuse if the branch moved meanwhile.
+    const moved = await this.git.run(doc.root, [
+      "update-ref",
+      "-m",
+      "save",
+      "HEAD",
+      commit,
+      parent,
+    ]);
+    if (moved.code !== 0) {
+      this.log(`adopt: branch moved: ${describe(moved)}`);
+      return false;
     }
-    const file = await this.git.run(root, ["checkout", to, "--", relative]);
-    if (file.code !== 0) throw failure("checkout", file);
+    // The saved bytes, not a checkout: line-ending conversion could give other bytes than the
+    // editor's revision. The blob was made from exactly these bytes (prepareCommit).
+    let written = false;
+    try {
+      // ATAM A-06: the file may have changed while the branch moved. A newer edit is never
+      // overwritten; it stays as a change on top of the save, which the index takes over anyway.
+      const untouched = equalBytes(await Deno.readFile(doc.real), before);
+      if (untouched) {
+        await writeAtomically(doc.real, after);
+        written = true;
+      }
+      const index = await this.git.run(doc.root, [
+        "update-index",
+        "--cacheinfo",
+        `${found[1]},${found[2]},${doc.relative}`,
+      ]);
+      if (index.code !== 0) throw failure("update-index", index);
+      if (!untouched) this.log("adopt: the document changed while the branch moved; kept it");
+      return untouched;
+    } catch (e) {
+      // ADR-012: the only restore left, for an adoption that failed halfway; only the bytes this
+      // adoption wrote are taken back, never an edit made since.
+      if (written && equalBytes(await Deno.readFile(doc.real).catch(() => null), after)) {
+        await writeAtomically(doc.real, before);
+      }
+      const back = await this.git.run(doc.root, [
+        "update-ref",
+        "-m",
+        "undo save",
+        "HEAD",
+        parent,
+        commit,
+      ]);
+      if (back.code !== 0) throw failure("update-ref", back);
+      throw e;
+    }
   }
 
   /**
@@ -316,6 +403,10 @@ async function writeAtomically(target: string, bytes: Uint8Array): Promise<void>
     await Deno.remove(temp).catch(() => {});
     throw e;
   }
+}
+
+function equalBytes(a: Uint8Array | null, b: Uint8Array): boolean {
+  return a !== null && a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 function describe(r: GitResult): string {

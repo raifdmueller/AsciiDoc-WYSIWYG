@@ -2,15 +2,31 @@
  * Session: the browser's application core (arc42 chapter 5, ARCH-10).
  * Owns the editor states of SM-01 and decides which message and actions the writer sees.
  */
-import type { DocumentStore, LoadOutcome, SaveOutcome, StoredVersion } from "./document-store.ts";
+import type {
+  DocumentStore,
+  LoadOutcome,
+  NewFile,
+  SaveOutcome,
+  StoredVersion,
+} from "./document-store.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
+import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
+import { Drafts } from "./drafts.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
 import { merge } from "./model/merge.ts";
 import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
-import { type Plan, SourceWriter } from "./model/serializer.ts";
+import { type Plan, SourceWriter, unwrittenFences } from "./model/serializer.ts";
+import {
+  baseTablesOrigins,
+  inBlockIds,
+  keyOf,
+  savedTablesOrigins,
+  type TableOrigins,
+  withParagraphRuns,
+} from "./model/sequence-kinds.ts";
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 /** Actions the writer can take on a notice (UC-01 2e and 8a). */
@@ -56,6 +72,10 @@ const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
   "too-large": { notice: { message: "M-12", actions: [] }, phase: "editing" },
   rejected: { notice: { message: "M-03", actions: ["keep-copy"] }, phase: "blocked" },
   "not-found": { notice: { message: "M-02", actions: ["keep-copy"] }, phase: "blocked" },
+  // The Session sends no new files before #77, which shows M-27, M-28, M-25 and M-31 for these.
+  "name-taken": { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  "invalid-file": { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  lfs: { notice: { message: "M-09", actions: [] }, phase: "editing" },
 };
 
 /** SM-01 states beyond Clean and Dirty; all but "editing" keep the text read-only. */
@@ -76,6 +96,8 @@ export interface OpenDocument {
    * saves, so that undo after a save still finds them; a key without a block is a new paragraph.
    */
   origins: Map<number, number>;
+  /** BR-28, BR-36: the base row and column of each row and column key, by table key. */
+  tables: Map<number, TableOrigins>;
   /** `shown` in block ids of `blocks`. */
   sequence: FinalSequence;
   /** Anchors and regions of `sequence`. */
@@ -119,62 +141,23 @@ function isSequence(change: unknown): change is FinalSequence {
   return Array.isArray(change);
 }
 
-/** The sequence in editor keys as block ids; a fixed block without a block id breaks BR-17. */
-function inBlockIds(shown: FinalSequence, origins: ReadonlyMap<number, number>): FinalSequence {
-  const origin = (key: number | null) => key === null ? null : origins.get(key) ?? null;
-  return shown.map((item) => {
-    if ("fixed" in item) return { fixed: origins.get(item.fixed) ?? -1 };
-    if ("heading" in item) {
-      return { heading: origin(item.heading), level: item.level, runs: item.runs };
-    }
-    if ("item" in item) {
-      return { item: origin(item.item), list: item.list, level: item.level, runs: item.runs };
-    }
-    // BR-25: a separator the editor added is a hidden block of the base once it is saved.
-    if ("separator" in item) {
-      const id = origin(item.separator);
-      return id === null ? { separator: null } : { fixed: id };
-    }
-    return { paragraph: origin(item.paragraph), runs: item.runs };
-  });
-}
-
-/** The editor key of an item. */
-function keyOf(item: FinalSequence[number]): number | null {
-  if ("fixed" in item) return item.fixed;
-  if ("separator" in item) return item.separator;
-  return "heading" in item ? item.heading : "item" in item ? item.item : item.paragraph;
-}
-
 /**
  * BR-28: after a save, the key of every written block names its block in the saved source. The
- * written blocks are the shown ones without the empty paragraphs, headings and items, in order
- * (SUC-07 checked this).
+ * written blocks are the shown ones without the empty paragraphs, headings and items and without
+ * the fences of boxes that were not written (`unwritten`, BR-33), in order (SUC-07 checked this).
+ * A fence without a block belongs to a new box from then on.
  */
-function savedOrigins(shown: FinalSequence): Map<number, number> {
+function savedOrigins(shown: FinalSequence, unwritten: ReadonlySet<number>): Map<number, number> {
   const origins = new Map<number, number>();
   let id = 0;
-  for (const item of shown) {
+  for (const [i, item] of shown.entries()) {
     if ("runs" in item && toUnits(item.runs).length === 0) continue;
+    if (unwritten.has(i)) continue;
     const key = keyOf(item);
     if (key !== null) origins.set(key, id);
     id++;
   }
   return origins;
-}
-
-/** The sequence with new runs for the first paragraph of each origin id in `contents`. */
-function withRuns(
-  sequence: FinalSequence,
-  contents: ReadonlyMap<number, readonly Run[]>,
-): FinalSequence {
-  const done = new Set<number>();
-  return sequence.map((item) => {
-    if (!("paragraph" in item) || item.paragraph === null || done.has(item.paragraph)) return item;
-    done.add(item.paragraph);
-    const runs = contents.get(item.paragraph);
-    return runs === undefined ? item : { paragraph: item.paragraph, runs };
-  });
 }
 
 const NO_DRAFTS: DraftStore = {
@@ -198,14 +181,27 @@ export class Session {
   private draft: Draft | null = null;
   /** The document a draft write is scheduled for, or null. */
   private draftScheduledFor: string | null = null;
+  /** A draft is one unit: text, base revision and new files (A-11). */
+  private readonly drafts: Drafts;
+  /** REQ-113: the new files of the open document, kept until another document opens. */
+  private pendingFiles: NewFile[] = [];
 
   constructor(
     private readonly store: DocumentStore,
     private readonly reader: Reader = classifier,
-    private readonly drafts: DraftStore = NO_DRAFTS,
+    textDrafts: DraftStore = NO_DRAFTS,
     /** REQ-021: runs the draft write soon after a change, well within one second. */
     private readonly soon: (task: () => void) => void = (task) => setTimeout(task, 300),
-  ) {}
+    /** REQ-112: where the new files of a draft are kept. */
+    fileDrafts: DraftFileStore = NO_FILE_DRAFTS,
+  ) {
+    this.drafts = new Drafts(textDrafts, fileDrafts);
+  }
+
+  /** REQ-113: the new files of the open document. */
+  get files(): readonly NewFile[] {
+    return this.pendingFiles;
+  }
 
   get openDocument(): OpenDocument | null {
     return this.current;
@@ -258,16 +254,16 @@ export class Session {
     }
     if (!this.canOpen) return { kind: "stayed" };
     const doc = this.current;
-    if (this.isDirty && this.draft === null) {
-      const stored = this.drafts.save(this.projectName, doc.path, {
-        baseRevision: doc.revision,
-        content: doc.written,
-      });
-      if (!stored) return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
-    }
+    // SM-02 Switching: read-only from here, so no edit falls between the draft and the switch.
     this.switching = true;
     let outcome: LoadOutcome;
     try {
+      if (this.isDirty && this.draft === null) {
+        const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+        if (!stored) return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
+      }
+      // BR-30, REQ-112: every draft write, files included, ends before another document opens.
+      await this.drafts.settled();
       outcome = await this.store.load(path);
     } finally {
       this.switching = false;
@@ -286,8 +282,8 @@ export class Session {
     const doc = this.current;
     // REQ-015, REQ-022: input that still arrives while the text is read-only is not taken over.
     if (doc === null || this.isReadOnly) return { accepted: true, dirty: this.isDirty };
-    const shown = isSequence(change) ? change : withRuns(doc.shown, change);
-    const sequence = inBlockIds(shown, doc.origins);
+    const shown = isSequence(change) ? change : withParagraphRuns(doc.shown, change);
+    const sequence = inBlockIds(shown, doc.origins, doc.tables);
     const plan = doc.writer.plan(sequence);
     // BR-17: a sequence that loses, repeats or reorders a fixed block is never written.
     if (plan === null) return { accepted: false, dirty: this.isDirty };
@@ -342,7 +338,8 @@ export class Session {
     }
     // REQ-016: the saved source becomes the loaded one, with its revision as the new base. BR-28:
     // the editor keeps its blocks and their keys.
-    this.current = this.document(doc.path, outcome.revision, sent, doc.shown);
+    const unwritten = unwrittenFences(doc.plan, doc.sequence);
+    this.current = this.document(doc.path, outcome.revision, sent, doc.shown, unwritten);
     this.drafts.delete(this.projectName, doc.path); // REQ-024
     const blocks = toViewBlocks(sent, this.current.blocks);
     return this.current.shown === doc.shown
@@ -375,17 +372,21 @@ export class Session {
       source: latest.content,
     };
     if (this.isDirty) {
-      this.drafts.save(this.projectName, doc.path, {
+      void this.drafts.store(this.projectName, doc.path, {
         baseRevision: latest.revision,
         content: outcome.merged,
+        files: this.pendingFiles,
       });
     } else this.drafts.delete(this.projectName, doc.path);
     const blocks = toViewBlocks(outcome.merged, this.current.blocks);
     return { ok: true, blocks, notice: { message: "M-14", actions: [] } };
   }
 
-  /** REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft offered. */
-  restoreDraft(): Outcome | null {
+  /**
+   * REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft
+   * offered. REQ-112: brings back the draft's new files that are still stored.
+   */
+  async restoreDraft(): Promise<Outcome | null> {
     const doc = this.current;
     const draft = this.draft;
     if (doc === null || draft === null || this.phase !== "draft-offered") return null;
@@ -393,6 +394,10 @@ export class Session {
       this.phase = "draft-outdated";
       return { ok: false, notice: { message: "M-07", actions: ["keep-copy", "discard"] } };
     }
+    const files = await this.drafts.filesOf(this.projectName, doc.path, draft);
+    // The writer may have decided otherwise while the files were read.
+    if (this.current !== doc || this.draft !== draft) return null;
+    this.pendingFiles = files;
     this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     this.draft = null;
     this.phase = "editing";
@@ -434,6 +439,22 @@ export class Session {
     return { fileName: this.current.path.split("/").pop()!, content };
   }
 
+  /**
+   * SM-03 "upload a file", storing half (REQ-112): the file joins the open document's new files,
+   * and the draft with text and files is stored at once. False: the draft was not stored (M-20).
+   */
+  async addFile(file: NewFile): Promise<boolean> {
+    const doc = this.current;
+    if (doc === null || this.isReadOnly) return false;
+    this.pendingFiles = [...this.pendingFiles.filter((f) => f.path !== file.path), file];
+    return await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+  }
+
+  /** The draft of `doc` as it stands: the written-back text and the new files. */
+  private unsaved(doc: OpenDocument) {
+    return { baseRevision: doc.revision, content: doc.written, files: this.pendingFiles };
+  }
+
   /** UC-01 steps 1-2: connect, then open the document of the link or ask for a path (REQ-025). */
   async start(token: string | null, doc: string | null): Promise<ViewState> {
     if (token === null) return { kind: "message", message: "M-03" };
@@ -456,6 +477,8 @@ export class Session {
   }
 
   private present(path: string, outcome: LoadOutcome): ViewState {
+    // REQ-113: new files belong to their document; another document starts without any.
+    if (this.current?.path !== path) this.pendingFiles = [];
     this.current = null;
     this.phase = "editing";
     this.draft = null;
@@ -474,9 +497,10 @@ export class Session {
       blocks: view,
     };
     if (showsOnlyTitle(view)) state.hint = "M-04";
-    const draft = this.drafts.load(this.projectName, path);
-    if (draft !== null && draft.content === content) this.drafts.delete(this.projectName, path);
-    else if (draft !== null) {
+    const draft = this.drafts.peek(this.projectName, path);
+    if (draft !== null && draft.content === content && (draft.files ?? []).length === 0) {
+      this.drafts.delete(this.projectName, path);
+    } else if (draft !== null) {
       this.draft = draft;
       this.phase = "draft-offered";
       state.notice = { message: "M-13", actions: ["restore", "discard"] };
@@ -490,18 +514,23 @@ export class Session {
     revision: string,
     source: string,
     shown?: FinalSequence,
+    unwritten: ReadonlySet<number> = new Set(),
   ): OpenDocument {
     const blocks = this.reader.read(source);
     const writer = new SourceWriter(source, blocks);
     let origins = new Map(blocks.map((_, id) => [id, id]));
+    let tables = baseTablesOrigins(blocks);
     let sequence: FinalSequence = writer.sequenceFor(new Map());
     let plan = writer.plan(sequence)!;
     if (shown !== undefined) {
-      const saved = savedOrigins(shown);
-      const kept = writer.plan(inBlockIds(shown, saved));
+      const saved = savedOrigins(shown, unwritten);
+      const savedTables = savedTablesOrigins(shown);
+      const keptSequence = inBlockIds(shown, saved, savedTables);
+      const kept = writer.plan(keptSequence);
       if (kept !== null) {
         origins = saved;
-        sequence = inBlockIds(shown, saved);
+        tables = savedTables;
+        sequence = keptSequence;
         plan = kept;
       } else shown = undefined;
     }
@@ -513,6 +542,7 @@ export class Session {
       blocks,
       shown: shown ?? sequence,
       origins,
+      tables,
       sequence,
       plan,
       written: source,
@@ -533,12 +563,8 @@ export class Session {
       // An offered draft waits for the writer's decision; a failed save keeps the newest text.
       // After a switch the draft was stored at once; the next document is not this one (BR-30).
       if (doc === null || this.draft !== null || doc.path !== path) return;
-      if (this.isDirty) {
-        this.drafts.save(this.projectName, doc.path, {
-          baseRevision: doc.revision,
-          content: doc.written,
-        });
-      } else this.drafts.delete(this.projectName, doc.path);
+      if (this.isDirty) void this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+      else this.drafts.delete(this.projectName, doc.path);
     });
   }
 }

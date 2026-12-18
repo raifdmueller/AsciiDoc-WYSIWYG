@@ -20,6 +20,12 @@ function describe(b: Block): string {
       return `${b.content !== null ? "text" : "readonly"}:${b.text}`;
     case "item":
       return `item:${b.list}${b.level}:${b.marker}:${b.text}`;
+    case "admonition":
+      return `admonition:${b.label}:${b.marker}:${b.text}`;
+    case "fence":
+      return `${b.side}-${b.box}${b.depth}${b.label ? ":" + b.label : ""}${
+        b.title !== null ? ":" + b.title : ""
+      }${b.id !== null ? "#" + b.id : ""}`;
     default:
       return b.kind;
   }
@@ -83,8 +89,9 @@ Deno.test("SUC-05 C-02: comment lines and comment blocks are hidden; /// is not 
 });
 
 Deno.test("SUC-05 C-03: delimited blocks, also unclosed, with fences and long table delimiters", () => {
+  // C-14: a closed listing or literal block is a code block.
   assertEquals(summary("----\ncode\n\nmore\n----\n\nText."), [
-    "unsupported@1-5",
+    "code@1-5",
     "text:Text.@7-7",
   ]);
   assertEquals(summary("....\nliteral"), ["unsupported@1-2"]);
@@ -93,14 +100,15 @@ Deno.test("SUC-05 C-03: delimited blocks, also unclosed, with fences and long ta
     "unsupported@3-7",
   ]);
   assertEquals(summary("```ruby\ncode\n```"), ["unsupported@1-3"]);
-  assertEquals(summary("|====\n|a |b\n\n|c |d\n|====\n"), ["unsupported@1-5"]);
+  // C-12: a simple table, also with a longer delimiter, is a table.
+  assertEquals(summary("|====\n|a |b\n\n|c |d\n|====\n"), ["table@1-5"]);
   assertEquals(summary(",===\na,b\n,==="), ["unsupported@1-3"]);
 });
 
 Deno.test("SUC-05 C-03: delimiters with trailing whitespace still count (SPEC-01)", () => {
   assertEquals(summary("Intro.\n\n---- \ncode\n\ncode2\n---- \n"), [
     "text:Intro.@1-1",
-    "unsupported@3-7",
+    "code@3-7",
   ]);
   assertEquals(summary("-- \ntext\n--"), ["unsupported@1-3"]);
 });
@@ -133,7 +141,7 @@ Deno.test("SUC-05 C-05: attribute entries are hidden, including continuation lin
 });
 
 Deno.test("SUC-05 C-06: metadata makes the next block read-only and belongs to its range", () => {
-  assertEquals(summary("[source,java]\n----\nclass A {}\n----"), ["unsupported@1-4"]);
+  assertEquals(summary("[source,java]\n----\nclass A {}\n----"), ["code@1-4"]);
   assertEquals(summary(".Title\nA paragraph."), ["unsupported@1-2"]);
   assertEquals(summary("[[anchor]]\nA paragraph."), ["unsupported@1-2"]);
   assertEquals(summary("Intro.\n\n[source]\n\nsome code\n"), [
@@ -197,7 +205,8 @@ Deno.test("SUC-05 C-08: groups with block syntax are unsupported", async (t) => 
     "IV) first",
     "Term:: definition",
     "Q;; A",
-    "NOTE: Careful.",
+    // R2: C-15 reads a label on the first line; on a later line it stays block syntax.
+    "Text\nNOTE: Careful.",
     "image::a.png[]",
     "toc::[]",
     "'''",
@@ -267,7 +276,7 @@ Deno.test("SUC-07 C-10: hidden lines and other blocks end a list", () => {
   ]);
   assertEquals(summary("* a\n\n----\nx\n----\n\n* b").map((s) => s.split(":")[0]), [
     "item",
-    "unsupported@3-5",
+    "code@3-5",
     "item",
   ]);
   assertEquals(summary("== T\n* a\n\n== U").map((s) => s.split(":")[0]), [
@@ -364,7 +373,7 @@ Deno.test("SUC-07 C-10: a list where Asciidoctor may still be inside a list is r
   // An empty term takes the next block across comments, a list too.
   assertEquals(kinds("Term::\n\n// note\n\n* a"), ["unsupported", "hidden", "unsupported"]);
   // List lines inside a delimited block do not count.
-  assertEquals(kinds("----\n* x\n----\n\n* a"), ["unsupported", "item"]);
+  assertEquals(kinds("----\n* x\n----\n\n* a"), ["code", "item"]);
 });
 
 Deno.test("SUC-07 C-10: a region read knows that it may be inside a list", () => {
@@ -458,6 +467,16 @@ Deno.test("SUC-05 C-00: compat mode makes the whole document read-only (SPEC-02)
   ]);
 });
 
+Deno.test("SUC-05 C-00: a block attribute line above a box is no setext document title", () => {
+  // Asciidoctor reads `[TIP]` as block metadata before it looks for a section title.
+  assertEquals(classify("[TIP]\n====\nX.\n====\n").map((b) => b.kind), [
+    "fence",
+    "paragraph",
+    "fence",
+  ]);
+  assertEquals(summary("[[a]]\nMy Doc\n======\n\nText.\n"), ["unsupported@1-5"]);
+});
+
 Deno.test("BR-13: byte order mark and CRLF do not change classification or ranges", () => {
   const source = "\ufeff= T\r\n\r\nText one.\r\nText two.\r\n";
   assertEquals(summary(source), ["header:T@1-1", "text:Text one. Text two.@3-4"]);
@@ -475,4 +494,122 @@ Deno.test("SUC-05: ranges are exact offsets into the raw source", () => {
 
 Deno.test("SUC-05: blank lines belong to no block", () => {
   assertEquals(summary("\n\nOne.\n\n\nTwo.\n\n"), ["text:One.@3-3", "text:Two.@6-6"]);
+});
+
+Deno.test("C-15: an admonition paragraph is editable; its label is a managed piece", () => {
+  assertEquals(summary("NOTE: Short *note*.\nsecond line\n\nTIP:\tTabbed.\n\nWARNING:  Two."), [
+    "admonition:NOTE:NOTE: :Short note. second line@1-2",
+    "admonition:TIP:TIP:\t:Tabbed.@4-4",
+    "admonition:WARNING:WARNING:  :Two.@6-6",
+  ]);
+  assertEquals(summary("CAUTION: a\n\nIMPORTANT: b").map((s) => s.split(":")[1]), [
+    "CAUTION",
+    "IMPORTANT",
+  ]);
+});
+
+Deno.test("C-15, C-08: an admonition paragraph stays read-only where C-09 would refuse it", () => {
+  // A label on a later line, block syntax in the text, a title above, or text the reader refuses.
+  assertEquals(summary("Intro.\nNOTE: later"), ["unsupported@1-2"]);
+  assertEquals(summary("NOTE: x\n* not an item"), ["unsupported@1-2"]);
+  assertEquals(summary(".Title\nNOTE: y"), ["unsupported@1-2"]);
+  assertEquals(summary("NOTE: * text"), ["unsupported@1-1"]);
+  assertEquals(summary("NOTE:"), ["text:NOTE:@1-1"]);
+  assertEquals(summary("Note: lower case is text"), ["text:Note: lower case is text@1-1"]);
+});
+
+Deno.test("C-11: a box splits into fences and the blocks inside", () => {
+  assertEquals(summary("[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n===="), [
+    "open-admonition1:WARNING:Careful@1-3",
+    "text:Back up first.@4-4",
+    "item:bulleted1:* :one@6-6",
+    "item:bulleted1:* :two@7-7",
+    "close-admonition1:WARNING:Careful@8-8",
+  ]);
+  assertEquals(summary("****\nSide note.\n****\n\n[example]\n====\nX.\n===="), [
+    "open-sidebar1@1-1",
+    "text:Side note.@2-2",
+    "close-sidebar1@3-3",
+    "open-example1@5-6",
+    "text:X.@7-7",
+    "close-example1@8-8",
+  ]);
+  assertEquals(summary("[[id]]\n[.role]\n// c\n****\nA.\n****"), [
+    "open-sidebar1#id@1-4",
+    "text:A.@5-5",
+    "close-sidebar1#id@6-6",
+  ]);
+  // An empty box is two fences.
+  assertEquals(summary("====\n===="), ["open-example1@1-1", "close-example1@2-2"]);
+});
+
+Deno.test("C-11, BR-33: a box knows its ID from an anchor line or its attribute line", () => {
+  assertEquals(
+    summary("[[warn]]\n[WARNING]\n====\nX.\n====")[0],
+    "open-admonition1:WARNING#warn@1-3",
+  );
+  assertEquals(summary("[sidebar#side.role]\n****\nX.\n****")[0], "open-sidebar1#side@1-2");
+  assertEquals(summary("A.\n\n[#ex]\n====\nX.\n====")[3], "close-example1#ex@6-6");
+  assertEquals(summary("[.role]\n====\nX.\n====")[0], "open-example1@1-2");
+});
+
+Deno.test("C-11: a role or an ID may also stand as a named attribute", () => {
+  assertEquals(summary('[role="arc42help"]\n****\nHelp.\n****')[0], "open-sidebar1@1-2");
+  assertEquals(summary("[NOTE,role=hint]\n====\nX.\n====")[0], "open-admonition1:NOTE@1-2");
+  assertEquals(summary("[sidebar,id=s, role='a b']\n****\nX.\n****")[0], "open-sidebar1#s@1-2");
+  // Any other named attribute, or a positional one after the style, keeps the box read-only.
+  for (const meta of ['[NOTE,caption="Hint"]', "[role=x,NOTE]", "[example,foo]", '[role="a,b"]']) {
+    assertEquals(summary(`${meta}\n====\nX.\n====`).map((s) => s.split("@")[0]), [
+      "unsupported",
+    ]);
+  }
+});
+
+Deno.test("C-11, D-R2-8: boxes nest two levels; a third level is read-only", () => {
+  assertEquals(summary("=====\n****\nDeep.\n****\n====="), [
+    "open-example1@1-1",
+    "open-sidebar2@2-2",
+    "text:Deep.@3-3",
+    "close-sidebar2@4-4",
+    "close-example1@5-5",
+  ]);
+  assertEquals(summary("=====\n*****\n====\nDeeper.\n====\n*****\n====="), [
+    "open-example1@1-1",
+    "open-sidebar2@2-2",
+    "unsupported@3-5",
+    "close-sidebar2@6-6",
+    "close-example1@7-7",
+  ]);
+});
+
+Deno.test("C-11, BR-32: a section title inside a box is read-only", () => {
+  assertEquals(summary("====\n== Not a section\n\nText.\n===="), [
+    "open-example1@1-1",
+    "unsupported@2-2",
+    "text:Text.@4-4",
+    "close-example1@5-5",
+  ]);
+});
+
+Deno.test("C-11: other boxes stay read-only as a whole", () => {
+  const whole = (source: string) =>
+    assertEquals(summary(source).map((s) => s.split("@")[0]), ["unsupported"]);
+  whole("____\nQuote.\n____");
+  whole("--\nOpen.\n--");
+  whole("[abstract]\n====\nX.\n====");
+  whole("[%collapsible]\n====\nX.\n====");
+  whole("[sidebar]\n====\nX.\n====");
+  whole("[NOTE]\n****\nX.\n****");
+  whole("====\nNot closed.");
+  whole("[NOTE,caption=Hint]\n====\nX.\n====");
+  // Attached to a list item with a continuation line: Asciidoctor puts it inside the item.
+  assertEquals(summary("* a\n+\n====\nX.\n====").map((s) => s.split("@")[0]), [
+    "unsupported",
+    "unsupported",
+  ]);
+  // A list's `+` with the box's style line, read with the list (asciidoctor/ms-word.adoc).
+  assertEquals(summary(". a\n+\n[NOTE]\n====\nX.\n====").map((s) => s.split("@")[0]), [
+    "unsupported",
+    "unsupported",
+  ]);
 });

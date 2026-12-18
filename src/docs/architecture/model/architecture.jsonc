@@ -69,7 +69,7 @@
             },
             "draft-store": {
               "kind": "component", "title": "Draft Store", "technology": "localStorage",
-              "description": "Keeps unsaved text per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, BR-30)"
+              "description": "Keeps unsaved text and new files as one draft per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30)"
             },
             "document-model": {
               "kind": "component", "title": "Document Model", "technology": "TypeScript",
@@ -170,7 +170,7 @@
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.draft-store",    "label": "keeps, restores, deletes drafts", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.merge",          "label": "merges on a conflict", "kind": "uses" },
     { "from": "editor.browser-editor.merge",          "to": "editor.browser-editor.document-model", "label": "reads all four versions", "kind": "uses" },
-    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.api-client",     "label": "list, load, save (DocumentStore port)", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.api-client",     "label": "list, load, save, pictures (DocumentStore port)", "kind": "uses" },
     { "from": "editor.browser-editor.api-client", "to": "editor.local-backend.http-api", "label": "lists, loads and saves documents", "technology": "HTTP/JSON /api/v1", "kind": "uses" },
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.http-api", "label": "starts", "kind": "uses" },
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.working-copy-adapter", "label": "creates, checks project and git", "kind": "uses" },
@@ -226,17 +226,18 @@
     },
     {
       "key": "save-wiki-mode",
-      "title": "Save in Wiki mode (UC-01, SUC-04)",
+      "title": "Save in Wiki mode (UC-01, SUC-04, SUC-11)",
       "description": "Happy path of a save; conflicts and errors see AD-03 in the R0 spec",
       "steps": [
         { "index": 1,  "from": "writer",                "to": "editor.browser-editor", "label": "Save",                          "type": "sync" },
         { "index": 2,  "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (baseRevision, content)", "type": "sync" },
         { "index": 3,  "from": "editor.local-backend",  "to": "working-copy",          "label": "check revision and readiness",  "type": "sync" },
         { "index": 4,  "from": "editor.local-backend",  "to": "git-host",              "label": "fetch",                         "type": "sync" },
-        { "index": 5,  "from": "editor.local-backend",  "to": "working-copy",          "label": "write file, commit only this file", "type": "sync" },
-        { "index": 6,  "from": "editor.local-backend",  "to": "git-host",              "label": "push",                          "type": "sync" },
-        { "index": 7,  "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision",                  "type": "return" },
-        { "index": 8,  "from": "editor.browser-editor", "to": "writer",                "label": "\"Saved\"",                     "type": "return" }
+        { "index": 5,  "from": "editor.local-backend",  "to": "working-copy",          "label": "build the commit in a temporary index", "type": "sync" },
+        { "index": 6,  "from": "editor.local-backend",  "to": "git-host",              "label": "push the commit by id",         "type": "sync" },
+        { "index": 7,  "from": "editor.local-backend",  "to": "working-copy",          "label": "adopt: move branch, write file", "type": "sync" },
+        { "index": 8,  "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision",                  "type": "return" },
+        { "index": 9,  "from": "editor.browser-editor", "to": "writer",                "label": "\"Saved\"",                     "type": "return" }
       ]
     },
     {

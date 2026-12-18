@@ -1,0 +1,177 @@
+// #50: the shared DTOs and the backend's answers against the OpenAPI contract of R2.
+import { assertEquals } from "@std/assert";
+import {
+  type ConflictDto,
+  type DocumentDto,
+  type DocumentListDto,
+  ERROR_CODES,
+  type ErrorDto,
+  type ImageListDto,
+  type NewFileCheckDto,
+  type NewFileDto,
+  type SaveRequestDto,
+  type SaveResultDto,
+  type StatusDto,
+  type VersionDto,
+} from "../../shared/api.ts";
+import { createHandler } from "../src/http/handler.ts";
+import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
+import { FakeWorkingCopy } from "./fake-working-copy.ts";
+import { loadSpec, propertiesOf, resolve, responseSchema, validate } from "./openapi.ts";
+
+const spec = await loadSpec();
+
+/** The keys a DTO may carry and those it must carry; the compiler holds both lists to the type. */
+type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
+function dto<T>(all: Record<keyof T, true>, required: Record<RequiredKeys<T>, true>) {
+  return { all: Object.keys(all).sort(), required: Object.keys(required).sort() };
+}
+
+const DTOS: Record<string, { all: string[]; required: string[] }> = {
+  Status: dto<StatusDto>({ version: true, mode: true, project: true }, {
+    version: true,
+    mode: true,
+    project: true,
+  }),
+  Document: dto<DocumentDto>({ path: true, content: true, revision: true }, {
+    path: true,
+    content: true,
+    revision: true,
+  }),
+  SaveRequest: dto<SaveRequestDto>({ baseRevision: true, content: true, files: true }, {
+    baseRevision: true,
+    content: true,
+  }),
+  NewFile: dto<NewFileDto>({ path: true, data: true }, { path: true, data: true }),
+  SaveResult: dto<SaveResultDto>({ revision: true, unchanged: true, adopted: true }, {
+    revision: true,
+    unchanged: true,
+  }),
+  DocumentList: dto<DocumentListDto>({ documents: true, truncated: true }, {
+    documents: true,
+    truncated: true,
+  }),
+  ImageList: dto<ImageListDto>({ images: true, truncated: true }, {
+    images: true,
+    truncated: true,
+  }),
+  NewFileCheck: dto<NewFileCheckDto>({ free: true, reason: true }, { free: true }),
+  Version: dto<VersionDto>({ content: true, revision: true }, { content: true, revision: true }),
+  Error: dto<ErrorDto>({ code: true, message: true, path: true, reason: true }, {
+    code: true,
+    message: true,
+  }),
+  Conflict: dto<ConflictDto>(
+    { code: true, message: true, path: true, reason: true, latest: true },
+    { code: true, message: true },
+  ),
+};
+
+Deno.test("SUC-02 to SUC-12: every DTO has the properties of its schema, no more and no fewer", () => {
+  const schemas = Object.keys(spec.components.schemas).filter((name) =>
+    propertiesOf(spec, { $ref: `#/components/schemas/${name}` }).all.length > 0
+  );
+  assertEquals(Object.keys(DTOS).sort(), schemas.sort(), "a schema without DTO, or the reverse");
+  for (const [name, keys] of Object.entries(DTOS)) {
+    assertEquals(propertiesOf(spec, { $ref: `#/components/schemas/${name}` }), keys, name);
+  }
+});
+
+Deno.test("SUC-02 to SUC-12: the error codes of the DTOs are those of the contract", () => {
+  const codes = resolve(spec, { $ref: "#/components/schemas/Error" }).properties.code.enum;
+  assertEquals([...ERROR_CODES].sort(), [...codes].sort());
+});
+
+Deno.test("SUC-02 to SUC-12: the validator finds a wrong answer", () => {
+  const error = { $ref: "#/components/schemas/Error" };
+  assertEquals(validate(spec, error, { code: "INTERNAL", message: "x" }), []);
+  assertEquals(validate(spec, error, { code: "OOPS", message: "x" }).length, 1);
+  assertEquals(validate(spec, error, { code: "INTERNAL" }).length, 1);
+  assertEquals(validate(spec, error, { code: "INTERNAL", message: "x", extra: 1 }).length, 1);
+  const conflict = { $ref: "#/components/schemas/Conflict" };
+  const latest = { content: "x", revision: "sha256:" + "a".repeat(64) };
+  assertEquals(validate(spec, conflict, { code: "CHANGED_ON_DISK", message: "x", latest }), []);
+  assertEquals(
+    validate(spec, conflict, { code: "CHANGED_ON_DISK", message: "x", latest: { content: 1 } })
+      .length,
+    2,
+  );
+});
+
+const PORT = 50124;
+const TOKEN = "t".repeat(43);
+
+function backend() {
+  const working = new FakeWorkingCopy(
+    new Map([
+      ["index.adoc", new TextEncoder().encode("= Title\n")],
+      ["latin1.adoc", new Uint8Array([0xf6])],
+    ]),
+  );
+  return createHandler({
+    port: PORT,
+    token: TOKEN,
+    status: { version: "0.1.0", mode: "wiki", projectName: "my-docs" },
+    assets: { get: () => Promise.resolve(null) },
+    documents: new DocumentService(working),
+    log: () => {},
+  });
+}
+
+function call(
+  path: string,
+  init: { method?: string; body?: string; auth?: boolean; length?: boolean } = {},
+): Request {
+  const headers = new Headers({ host: `127.0.0.1:${PORT}` });
+  if (init.auth !== false) headers.set("authorization", `Bearer ${TOKEN}`);
+  if (init.body !== undefined) {
+    headers.set("content-type", "application/json");
+    if (init.length !== false) {
+      headers.set("content-length", String(new TextEncoder().encode(init.body).length));
+    }
+  }
+  return new Request(`http://127.0.0.1:${PORT}/api/v1${path}`, {
+    method: init.method ?? "GET",
+    headers,
+    body: init.body,
+  });
+}
+
+Deno.test("SUC-02 to SUC-06: every JSON answer of the backend fits its schema", async (t) => {
+  const handler = backend();
+  const base = await revisionOf(new TextEncoder().encode("= Title\n"));
+  const save = (body: unknown, length = true) =>
+    call("/document?path=index.adoc", { method: "PUT", body: JSON.stringify(body), length });
+  const cases: [string, string, string, Request, number][] = [
+    ["status", "/status", "get", call("/status"), 200],
+    ["no token", "/status", "get", call("/status", { auth: false }), 401],
+    ["documents", "/documents", "get", call("/documents"), 200],
+    ["document", "/document", "get", call("/document?path=index.adoc"), 200],
+    ["invalid path", "/document", "get", call("/document?path=../x.adoc"), 400],
+    ["missing document", "/document", "get", call("/document?path=none.adoc"), 404],
+    ["not UTF-8", "/document", "get", call("/document?path=latin1.adoc"), 422],
+    ["unchanged save", "/document", "put", save({ baseRevision: base, content: "= Title\n" }), 200],
+    ["save", "/document", "put", save({ baseRevision: base, content: "= Title\n\nText.\n" }), 200],
+    ["stale save", "/document", "put", save({ baseRevision: base, content: "= Other\n" }), 409],
+    ["bad body", "/document", "put", save({ content: 1 }), 400],
+    ["no length", "/document", "put", save({ baseRevision: base, content: "x" }, false), 411],
+    [
+      "too large",
+      "/document",
+      "put",
+      save({ baseRevision: base, content: "x".repeat(11 * 1024 * 1024) }),
+      413,
+    ],
+  ];
+  for (const [name, path, method, request, status] of cases) {
+    await t.step(name, async () => {
+      const res = await handler(request);
+      assertEquals(res.status, status);
+      const schema = responseSchema(spec, path, method, status);
+      if (schema === null) throw new Error(`the contract has no ${status} for ${method} ${path}`);
+      const body = await res.json();
+      assertEquals(validate(spec, schema, body), [], JSON.stringify(body).slice(0, 200));
+      if (name === "stale save") assertEquals(typeof body.latest?.content, "string");
+    });
+  }
+});

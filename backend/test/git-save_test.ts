@@ -324,6 +324,7 @@ Deno.test("SUC-04: a working copy without a commit identity is not ready and sta
     assertEquals(await s.service.save("guide.adoc", s.base, CHANGED), {
       ok: false,
       error: "WORKING_COPY_NOT_READY",
+      detail: "no-identity",
     });
     unchanged(s, head);
   }));
@@ -345,38 +346,92 @@ Deno.test("OWASP review F-3: everything up to the last @ of a URL is hidden", ()
   );
 });
 
-Deno.test("Fagan F-02: restore never moves the branch over a commit made meanwhile", () =>
+/** Prepares the change of guide.adoc; asserts that it was prepared. */
+async function prepared(s: Setup) {
+  const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+  assert(commit.kind === "prepared", commit.kind);
+  return commit;
+}
+
+Deno.test("ADR-012, BR-42: prepare builds the commit without touching working tree, index or branch", () =>
   withSetup(async (s) => {
-    const before = s.f.git(s.f.clone, "rev-parse", "HEAD");
-    const commit = await s.wc.writeAndCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
-    assert(commit.kind === "committed");
-    assertEquals(commit.parent, before);
+    const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const commit = await prepared(s);
+    unchanged(s, head);
+    assertEquals(commit.parent, head);
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
+    assertEquals(s.f.git(s.f.clone, "show", `${commit.commit}:guide.adoc`) + "\n", CHANGED);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", `${commit.commit}^`), head);
+    assertEquals(
+      s.f.git(s.f.clone, "log", "-1", "--format=%B", commit.commit),
+      "Update guide.adoc",
+    );
+    // The commit changes only the document.
+    assertEquals(
+      s.f.git(s.f.clone, "diff-tree", "--no-commit-id", "--name-only", "-r", commit.commit),
+      "guide.adoc",
+    );
+  }));
+
+Deno.test("Fagan F-02, SUC-11: adopt never moves the branch over a commit made meanwhile", () =>
+  withSetup(async (s) => {
+    const commit = await prepared(s);
     await Deno.writeTextFile(`${s.f.clone}/mine.txt`, "colleague\n");
     s.f.git(s.f.clone, "add", "mine.txt");
     s.f.git(s.f.clone, "commit", "--quiet", "-m", "colleague local commit");
     const colleague = s.f.git(s.f.clone, "rev-parse", "HEAD");
-    let failed = false;
-    await s.wc.restore("guide.adoc", commit.parent, commit.commit).catch(() => (failed = true));
-    assert(failed);
+    assertEquals(
+      await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED)),
+      false,
+    );
     assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), colleague);
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), GUIDE);
+  }));
+
+Deno.test("SUC-11: adopt leaves a document changed after the disk check untouched", () =>
+  withSetup(async (s) => {
+    const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const commit = await prepared(s);
+    await Deno.writeTextFile(`${s.f.clone}/guide.adoc`, "= Guide\n\nHand edit.\n");
+    assertEquals(
+      await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED)),
+      false,
+    );
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), "= Guide\n\nHand edit.\n");
+  }));
+
+Deno.test("ADR-012: an adoption that fails halfway is undone", () =>
+  withSetup(async (s) => {
+    const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const commit = await prepared(s);
+    // A Git process of the user holds the index lock.
+    await Deno.writeTextFile(`${s.f.clone}/.git/index.lock`, "");
+    let failed = false;
+    await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED))
+      .catch(() => (failed = true));
+    assert(failed);
+    await Deno.remove(`${s.f.clone}/.git/index.lock`);
+    unchanged(s, head);
   }));
 
 Deno.test("Fagan F-02: push sends the named commit even if HEAD moved on", () =>
   withSetup(async (s) => {
-    const commit = await s.wc.writeAndCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
-    assert(commit.kind === "committed");
+    const commit = await prepared(s);
     s.f.git(s.f.clone, "commit", "--quiet", "--allow-empty", "-m", "colleague local commit");
     assertEquals(await s.wc.push(commit.commit), "accepted");
     assertEquals(s.remoteHead(), commit.commit);
   }));
 
-Deno.test("Fagan F-06: the document is replaced atomically and keeps its mode", () =>
+Deno.test("Fagan F-06: adopt replaces the document atomically and keeps its mode", () =>
   withSetup(async (s) => {
     if (Deno.build.os !== "windows") await Deno.chmod(`${s.f.clone}/guide.adoc`, 0o640);
     s.f.git(s.f.clone, "config", "core.fileMode", "false");
-    const commit = await s.wc.writeAndCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
-    assertEquals(commit.kind, "committed");
+    const commit = await prepared(s);
+    assert(await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED)));
     assertEquals(await Deno.readTextFile(`${s.f.clone}/guide.adoc`), CHANGED);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), commit.commit);
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
     if (Deno.build.os !== "windows") {
       assertEquals((await Deno.stat(`${s.f.clone}/guide.adoc`)).mode! & 0o777, 0o640);
     }
@@ -425,3 +480,86 @@ Deno.test("Fagan F-04: an HTTP transport helper gives up by itself when the remo
     assertEquals(await Promise.race([closed.then(() => "closed"), limit]), "closed");
     listener.close();
   }, { env: { NO_PROXY: "*", no_proxy: "*" } }));
+
+/** A GitCli that runs `hook` right before or after each git command named `command`. */
+function hooked(
+  git: GitCli,
+  command: string,
+  when: "before" | "after",
+  hook: () => Promise<void>,
+): GitCli {
+  return new Proxy(git, {
+    get(target, prop, receiver) {
+      if (prop !== "run") return Reflect.get(target, prop, receiver);
+      return async (...args: Parameters<GitCli["run"]>) => {
+        const named = args[1][0] === command;
+        if (named && when === "before") await hook();
+        const result = await target.run(...args);
+        if (named && when === "after") await hook();
+        return result;
+      };
+    },
+  });
+}
+
+const HAND_EDIT = "= Guide\n\nHand edit while saving.\n";
+
+Deno.test("ATAM A-06, Fagan F-02: a hand edit right after the branch moved is not overwritten", () => {
+  let clone = "";
+  return withSetup(async (s) => {
+    clone = s.f.clone;
+    const commit = await prepared(s);
+    assertEquals(
+      await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED)),
+      false,
+    );
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), HAND_EDIT);
+    // The branch holds the save; the hand edit shows as a change on top of it, nothing staged.
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), commit.commit);
+    assertEquals(s.f.git(s.f.clone, "diff", "--cached", "--name-only"), "");
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain", "--", "guide.adoc"), "M guide.adoc");
+  }, {
+    wc: (g, c, l) =>
+      new GitWorkingCopy(
+        hooked(
+          g,
+          "update-ref",
+          "after",
+          () => Deno.writeTextFile(`${clone}/guide.adoc`, HAND_EDIT),
+        ),
+        c,
+        l,
+      ),
+  });
+});
+
+Deno.test("ATAM A-06, Fagan F-02: undoing a failed adoption keeps a hand edit made meanwhile", () => {
+  let clone = "";
+  let armed = false;
+  return withSetup(async (s) => {
+    clone = s.f.clone;
+    const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const commit = await prepared(s);
+    armed = true;
+    let failed = false;
+    await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED))
+      .catch(() => (failed = true));
+    assert(failed);
+    await Deno.remove(`${s.f.clone}/.git/index.lock`);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), HAND_EDIT);
+  }, {
+    // After the write, the writer's editor saves, and a Git process of the user holds the index.
+    wc: (g, c, l) =>
+      new GitWorkingCopy(
+        hooked(g, "update-index", "before", async () => {
+          if (!armed) return;
+          armed = false;
+          await Deno.writeTextFile(`${clone}/guide.adoc`, HAND_EDIT);
+          await Deno.writeTextFile(`${clone}/.git/index.lock`, "");
+        }),
+        c,
+        l,
+      ),
+  });
+});

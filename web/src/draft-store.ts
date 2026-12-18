@@ -5,6 +5,13 @@
 export interface Draft {
   baseRevision: string;
   content: string;
+  /** REQ-112: the new files the draft keeps in the DraftFileStore; absent when it keeps none. */
+  files?: DraftFileEntry[];
+}
+
+export interface DraftFileEntry {
+  path: string;
+  size: number;
 }
 
 export interface DraftStore {
@@ -27,9 +34,15 @@ export class LocalStorageDraftStore implements DraftStore {
       const raw = this.storage.getItem(key(project, path));
       if (raw === null) return null;
       const draft = JSON.parse(raw);
-      return typeof draft?.baseRevision === "string" && typeof draft?.content === "string"
-        ? { baseRevision: draft.baseRevision, content: draft.content }
-        : null;
+      if (typeof draft?.baseRevision !== "string" || typeof draft?.content !== "string") {
+        return null;
+      }
+      const loaded: Draft = { baseRevision: draft.baseRevision, content: draft.content };
+      if (draft.files !== undefined) {
+        if (!Array.isArray(draft.files) || !draft.files.every(isEntry)) return null;
+        loaded.files = draft.files.map((f: DraftFileEntry) => ({ path: f.path, size: f.size }));
+      }
+      return loaded;
     } catch {
       return null;
     }
@@ -67,6 +80,11 @@ export class LocalStorageDraftStore implements DraftStore {
     }
     return paths;
   }
+}
+
+function isEntry(entry: unknown): entry is DraftFileEntry {
+  const e = entry as DraftFileEntry | null;
+  return typeof e?.path === "string" && Number.isSafeInteger(e.size) && e.size >= 0;
 }
 
 function parseKey(text: string): [string, string] | null {

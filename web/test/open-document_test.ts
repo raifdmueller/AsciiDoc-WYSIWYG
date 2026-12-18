@@ -46,12 +46,12 @@ Deno.test("open-document.feature: Title, headings and plain paragraphs are shown
 
 Deno.test("open-document.feature: Unsupported blocks are shown read-only", async () => {
   const s = await open(
-    "Intro text.\n\n* [x] first item\n* [ ] second item\n\n[source,java]\n----\nclass A {}\n----\n",
+    'Intro text.\n\n* [x] first item\n* [ ] second item\n\n[source,java,subs="attributes+"]\n----\nclass A {}\n----\n',
   );
   assertEquals(editable(s), ["Intro text."]);
   assertEquals(readonly(s), [
     "* [x] first item\n* [ ] second item",
-    "[source,java]\n----\nclass A {}\n----",
+    '[source,java,subs="attributes+"]\n----\nclass A {}\n----',
   ]);
 });
 

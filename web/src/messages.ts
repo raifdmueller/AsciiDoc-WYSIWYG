@@ -1,4 +1,4 @@
-/** Message catalogue (spec R0 and R1, chapter 7). Only these texts reach the writer (BR-06). */
+/** Message catalogue (spec R0 to R2, chapter 7). Only these texts reach the writer (BR-06). */
 export const MESSAGES = {
   "M-01": "The editor cannot reach the document server. Please ask your administrator to start it.",
   "M-02": "This document cannot be found.",
@@ -31,6 +31,29 @@ export const MESSAGES = {
   "M-21": "This text is too long to paste at once. Please paste at most 5,000 lines.",
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
+  "M-23": "This line would end the code box. Please change it, for example by adding a space.",
+  "M-34": "This table cannot grow any further in the editor. Please ask a developer to split it.",
+  "M-35": "This box has a title or a link target that will be lost. Remove the box anyway?",
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;
+
+/** C-15, REQ-090: the name of an admonition kind as the writer sees it. */
+export const ADMONITION_NAMES = {
+  NOTE: "Note",
+  TIP: "Tip",
+  IMPORTANT: "Important",
+  CAUTION: "Caution",
+  WARNING: "Warning",
+} as const;
+
+export const admonitionName = (label: string): string =>
+  ADMONITION_NAMES[label as keyof typeof ADMONITION_NAMES] ?? label;
+
+/** C-11, REQ-090: the name of a box kind as the writer sees it; an admonition box by its label. */
+export const boxName = (box: string, label: string | null): string =>
+  box === "admonition" && label !== null
+    ? admonitionName(label)
+    : box === "sidebar"
+    ? "Sidebar"
+    : "Example";

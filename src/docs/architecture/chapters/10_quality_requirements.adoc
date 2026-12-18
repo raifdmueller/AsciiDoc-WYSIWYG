@@ -197,7 +197,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Browser Editor, write-back, self-check
 |Normal operation, 1 MiB document, current desktop computer
 |Display updated after each keystroke
-|Median at most 50 ms, 99th percentile at most 200 ms (REQ-082, decision OQ-R1-4, 2026-12-16). Asserted in CI in Chromium and Firefox; WebKit on Linux is measured and reported only (in #20: 106 to 201 ms median), Safari is checked by hand with the test charter (decision of the product owner, 2026-12-16).
+|Median at most 50 ms, 99th percentile at most 200 ms (REQ-082, decision OQ-R1-4, 2026-12-16). CI reports every result against this target and asserts 80 ms and 250 ms in Chromium and Firefox, because its shared runners vary by a factor of almost two (D-R2-17, 2026-12-18); WebKit on Linux is measured and reported only (in #20: 106 to 201 ms median), Safari is checked by hand with the test charter (decision of the product owner, 2026-12-16).
 |QG-3
 
 |QS-17
@@ -296,7 +296,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Block-kind registry
 |Development
 |The kind is added in its own module and registered
-|0 changed lines in `session.ts` (ADR-010, #49)
+|0 changed lines in `session.ts` (ADR-010, #49); the classifier, the writers, the self-check and the Editor View still change (TD-07)
 |derived
 
 |QS-28

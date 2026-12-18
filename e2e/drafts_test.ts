@@ -5,7 +5,7 @@ import { createFixture, type Fixture } from "../backend/test/git-fixture.ts";
 import { startBackend } from "./backend-process.ts";
 import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
 
-const INDEX = "First paragraph.\n\n----\ncode\n----\n\nSecond paragraph.\n";
+const INDEX = "First paragraph.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
 function commit(f: Fixture) {
   f.git(f.clone, "add", "index.adoc");

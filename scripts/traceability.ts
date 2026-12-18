@@ -25,12 +25,66 @@ const FEATURE_DIRS: Record<string, string[]> = {
     "auto-merge.feature",
     "round-trip-r1.feature",
   ],
+  "r2/features/": [
+    "edit-box.feature",
+    "edit-table.feature",
+    "add-image.feature",
+    "edit-code.feature",
+    "choose-version.feature",
+    "fixes-r2.feature",
+    "round-trip-r2.feature",
+  ],
 };
 const FEATURES = Object.values(FEATURE_DIRS).flat();
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
 /** Scenarios that wait for a later story, with that story's issue. */
-const PENDING: Record<string, string> = {};
+const PENDING: Record<string, string> = {
+  "add-image.feature: Images show as pictures": "#76",
+  "add-image.feature: Changing the description keeps the other attributes": "#76",
+  "add-image.feature: Changing the title rewrites only the title line": "#76",
+  "add-image.feature: An empty description gives a hint but is accepted": "#76",
+  "add-image.feature: Insert an image of the project": "#77",
+  "add-image.feature: Upload a new image and save it with the document in one commit": "#77",
+  "add-image.feature: An existing name gets a number, nothing is overwritten": "#77",
+  "add-image.feature: A new picture goes where the document's pictures are": "#77",
+  "add-image.feature: A name taken meanwhile is renamed by the editor, not the backend": "#77",
+  "add-image.feature: A photo with a location gives a hint": "#77",
+  "add-image.feature: Files that are not pictures are refused": "#77",
+  "add-image.feature: Files over the limit are refused": "#77",
+  "add-image.feature: Scripts in an SVG file never run": "#76",
+  "add-image.feature: Images that cannot be shown get a placeholder": "#76",
+  "add-image.feature: Projects with Git LFS refuse uploads": "#77",
+  "add-image.feature: An uploaded image survives a closed tab": "#77",
+  "add-image.feature: An image added and removed again is not saved": "#77",
+  "add-image.feature: A failed save leaves no image behind": "#77",
+  "add-image.feature: A save whose working copy cannot take it over still counts as saved": "#77",
+  "add-image.feature: Git attributes that would change a picture refuse the upload": "#77",
+  "add-image.feature: New file names are made safe": "#77",
+  "add-image.feature: The backend refuses unsafe new paths": "#77",
+  "add-image.feature: No request carries the token in its address": "#76",
+  "add-image.feature: A picture with too many pixels is refused": "#77",
+  "add-image.feature: The upload asks the backend whether the name is free": "#77",
+  "choose-version.feature: Both versions of an overlapping block show side by side": "#78",
+  "choose-version.feature: The chosen versions are merged and shown before saving": "#78",
+  "choose-version.feature: Keep mine for all": "#78",
+  "choose-version.feature: The writer can keep a copy before choosing theirs": "#78",
+  "choose-version.feature: A conflict inside a box covers the whole box": "#78",
+  "choose-version.feature: Cancel returns to the conflict message": "#78",
+  "choose-version.feature: Too many conflicts fall back to the conflict message": "#78",
+  "choose-version.feature: An overlapping table shows as a table on both sides": "#78",
+  "fixes-r2.feature: A plus sign between words keeps a list editable": "#57",
+  "fixes-r2.feature: Input while saving does not reach the screen": "#41",
+  "fixes-r2.feature: A refused Back keeps the browser history": "#42",
+  "fixes-r2.feature: A draft that cannot be stored after a merge gives a warning": "#43",
+  "fixes-r2.feature: A link with an unusual target is marked": "#46",
+  "fixes-r2.feature: No paragraph can be typed between blocks of one list": "#60",
+  "fixes-r2.feature: A Markdown-style quote stays read-only": "#61",
+  "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
+    "#79",
+  "round-trip-r2.feature: Random description edits keep the other image attributes": "#76",
+  "round-trip-r2.feature: Random command sequences keep the document readable": "#79",
+};
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */
 const REPLACED: Record<string, string> = {

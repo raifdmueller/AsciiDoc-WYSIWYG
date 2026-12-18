@@ -3,9 +3,9 @@
  * shows the document: the same blocks in the same order, the same text and marks in every editable
  * paragraph, and every other block byte for byte. Emptied paragraphs are gone (BR-09, BR-18).
  */
-import type { Block, ListKind, Reader, RegionItem } from "./document.ts";
+import type { Block, FenceItem, ListKind, Reader, RegionItem, TableItem } from "./document.ts";
 import { metadataLines } from "./headings.ts";
-import { type Run, toUnits, unitKey } from "./inline.ts";
+import { type Inline, type Run, toUnits, unitKey } from "./inline.ts";
 import type { Plan, SourceWriter } from "./serializer.ts";
 
 /** The blocks of the written source if it reads back as shown; null if not. */
@@ -64,7 +64,8 @@ export function contextBounds(
 /**
  * REQ-082: the regions of `next` that differ from `previous`. A region is known by its two anchors;
  * it is unchanged if it holds the same paragraphs and headings with the same runs. A new pair of
- * anchors counts as changed, and so does the region before a heading anchor that changed.
+ * anchors counts as changed, and so does the region before a heading, item, admonition or fence
+ * anchor that changed.
  */
 export function changedRegions(previous: Plan, next: Plan): number[] {
   // Anchors rise, so the regions of both plans are ordered by their closing anchor: one pass finds
@@ -81,7 +82,12 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
       ? previous.regions[i]
       : undefined;
     const same = old !== undefined && old.length === items.length &&
-      old.every((o, j) => sameItem(o, items[j]));
+      old.every((o, j) =>
+        sameItem(o, items[j]) &&
+        ("fence" in o
+          ? previous.delimiters.get(o) === next.delimiters.get(items[j] as FenceItem)
+          : true)
+      );
     const heading = k < next.anchors.length ? next.headings.get(next.anchors[k]) : undefined;
     const was = heading === undefined ? undefined : previous.headings.get(next.anchors[k]);
     const anchor = next.anchors[k];
@@ -93,16 +99,60 @@ export function changedRegions(previous: Plan, next: Plan): number[] {
     const itemChanged = item !== undefined &&
       (before === undefined || before.runs !== item.runs || before.level !== item.level ||
         before.list !== item.list || previous.markers.get(before) !== next.markers.get(item));
-    if (!same || headingChanged || itemChanged) changed.push(k);
+    const admonition = next.admonitions.get(anchor);
+    const had = previous.admonitions.get(anchor);
+    const admonitionChanged = admonition !== undefined &&
+      (had === undefined || had.runs !== admonition.runs || had.label !== admonition.label);
+    // BR-34: a fence of the base that changed its kind or its delimiter.
+    const fence = next.fences.get(anchor);
+    const kept = previous.fences.get(anchor);
+    const fenceChanged = fence !== undefined &&
+      (kept === undefined || kept.box !== fence.box || kept.label !== fence.label ||
+        previous.delimiters.get(kept) !== next.delimiters.get(fence));
+    // BR-40: a code block of the base with other text or another language.
+    const code = next.codes.get(anchor);
+    const wasCode = previous.codes.get(anchor);
+    const codeChanged = code !== undefined &&
+      (wasCode === undefined || wasCode.text !== code.text || wasCode.language !== code.language);
+    // BR-36: a table of the base with other cells.
+    const table = next.tables.get(anchor);
+    const tableChanged = table !== undefined && !sameTable(previous.tables.get(anchor), table);
+    if (
+      !same || headingChanged || itemChanged || admonitionChanged || fenceChanged || codeChanged ||
+      tableChanged
+    ) {
+      changed.push(k);
+    }
   });
   return changed;
 }
 
+/** The same rows and cells, each cell with the same runs object (the editor keeps them). */
+function sameTable(a: TableItem | undefined, b: TableItem): boolean {
+  return a !== undefined && a.rows.length === b.rows.length &&
+    a.rows.every((r, i) => {
+      const other = b.rows[i];
+      return r.row === other.row && r.cells.length === other.cells.length &&
+        r.cells.every((c, j) => c.col === other.cells[j].col && c.runs === other.cells[j].runs);
+    });
+}
+
 function sameItem(a: RegionItem, b: RegionItem): boolean {
   if ("separator" in a) return "separator" in b;
+  if ("table" in a || "table" in b) return "table" in a && "table" in b && sameTable(a, b);
+  if ("code" in a || "code" in b) {
+    return "code" in a && "code" in b && a.text === b.text && a.language === b.language;
+  }
+  if ("fence" in a || "fence" in b) {
+    return "fence" in a && "fence" in b && a.side === b.side && a.box === b.box &&
+      a.label === b.label;
+  }
   if ("separator" in b || a.runs !== b.runs) return false;
   if ("paragraph" in a) return "paragraph" in b && a.paragraph === b.paragraph;
   if ("heading" in a) return "heading" in b && a.heading === b.heading && a.level === b.level;
+  if ("admonition" in a) {
+    return "admonition" in b && a.admonition === b.admonition && a.label === b.label;
+  }
   return "item" in b && a.item === b.item && a.level === b.level && a.list === b.list;
 }
 
@@ -188,6 +238,20 @@ function expectedShapes(
           expected.push(SEPARATOR_SHAPE);
           continue;
         }
+        if ("code" in item) {
+          expected.push(`code:${writer.codeSource(null, item)}`);
+          continue;
+        }
+        if ("table" in item) {
+          expected.push(writtenTableShape(writer, null, item));
+          continue;
+        }
+        if ("fence" in item) {
+          if (!plan.dropped.has(item)) {
+            expected.push(`fence:${writer.fenceSource(null, item, plan.delimiters.get(item)!)}`);
+          }
+          continue;
+        }
         const units = toUnits(item.runs).map(unitKey);
         if (units.length === 0) continue;
         expected.push(
@@ -195,14 +259,35 @@ function expectedShapes(
             ? headingShape(item.level, [], units)
             : "item" in item
             ? itemShape(item.list, item.level, units)
+            : "admonition" in item
+            ? admonitionShape(item.label, units)
             : paragraphShape(units),
         );
       }
     }
-    if (k < 0 || k >= plan.anchors.length) continue;
+    if (k < 0 || k >= plan.anchors.length || writer.isDropped(plan, plan.anchors[k])) continue;
     const id = plan.anchors[k];
+    // BR-34: a fence as written, also after a kind change.
+    const fence = plan.fences.get(id);
+    if (fence !== undefined) {
+      expected.push(`fence:${writer.fenceSource(id, fence, plan.delimiters.get(fence)!)}`);
+      continue;
+    }
+    // BR-40: code as written.
+    const code = plan.codes.get(id);
+    if (code !== undefined) {
+      expected.push(`code:${writer.codeSource(id, code)}`);
+      continue;
+    }
+    // BR-36: a table as written, with the cells the editor shows.
+    const table = plan.tables.get(id);
+    if (table !== undefined) {
+      expected.push(writtenTableShape(writer, id, table));
+      continue;
+    }
     const heading = plan.headings.get(id);
     const item = plan.items.get(id);
+    const admonition = plan.admonitions.get(id);
     expected.push(
       heading !== undefined
         ? headingShape(
@@ -212,6 +297,8 @@ function expectedShapes(
         )
         : item !== undefined
         ? itemShape(item.list, item.level, toUnits(item.runs).map(unitKey))
+        : admonition !== undefined
+        ? admonitionShape(admonition.label, toUnits(admonition.runs).map(unitKey))
         : anchorShape(id),
     );
   }
@@ -220,9 +307,30 @@ function expectedShapes(
 
 const paragraphShape = (units: string[]) => `paragraph:${JSON.stringify(units)}`;
 
+const unitKeys = (content: Inline) => content.units.map((u) => unitKey(u.runs));
+
+/** BR-36: a table as written, with the cells the editor shows; `id` null for a new one. */
+function writtenTableShape(writer: SourceWriter, id: number | null, table: TableItem): string {
+  const cells = table.rows.map((r) =>
+    r.cells.map((c) => c.runs === null ? null : toUnits(c.runs).map(unitKey))
+  );
+  return tableShape(writer.tableSource(id, table), writer.tableHeader(id), cells);
+}
+
+/**
+ * C-12: a table as the writer sees it: its source, whether it has a header row, and per cell the
+ * units of its text, or null for a locked cell, whose bytes the source holds.
+ */
+const tableShape = (source: string | null, header: boolean, cells: (string[] | null)[][]) =>
+  `table:${header}:${JSON.stringify(cells)}:${source}`;
+
 /** A list item as the writer sees it: list kind, level and units; the marker follows from them. */
 const itemShape = (list: ListKind, level: number, units: string[]) =>
   `item:${list}:${level}:${JSON.stringify(units)}`;
+
+/** C-15: an admonition paragraph as the writer sees it: label and units (BR-34). */
+const admonitionShape = (label: string, units: string[]) =>
+  `admonition:${label}:${JSON.stringify(units)}`;
 
 /** BR-25: a separator line the editor added reads back as this hidden block. */
 const SEPARATOR_SHAPE = "hidden://-";
@@ -249,16 +357,73 @@ function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [numb
   // C-10: a list read from a nested item is not simple; the window starts at a level-1 item.
   const nested = (k: number) => (plan.items.get(plan.anchors[k])?.level ?? 1) > 1;
   for (const k of changed) {
-    let first = k - 1;
-    while (first >= 0 && (hidden(first) || nested(first))) first--;
-    // A change before hidden blocks can change how the next shown block reads (the header).
-    let last = k;
-    while (last < n && hidden(last)) last++;
-    const prev = out[out.length - 1];
-    if (prev !== undefined && first <= prev[1]) prev[1] = Math.max(prev[1], last);
-    else out.push([first, last]);
+    let [first, last] = [k - 1, k];
+    // Each widening can reach anchors that need the other one again.
+    for (;;) {
+      while (first >= 0 && (hidden(first) || nested(first))) first--;
+      // A change before hidden blocks can change how the next shown block reads (the header).
+      while (last < n && hidden(last)) last++;
+      const [wider, further] = wholeBoxes(blocks, plan, first, last);
+      if (wider === first && further === last) break;
+      [first, last] = [wider, further];
+    }
+    while (out.length > 0 && first <= out[out.length - 1][1]) {
+      const prev = out.pop()!;
+      first = Math.min(first, prev[0]);
+      last = Math.max(last, prev[1]);
+    }
+    out.push([first, last]);
   }
   return out;
+}
+
+/**
+ * C-11: the window from anchor `first` to anchor `last`, grown until it holds every box it touches
+ * as a whole, in the base and as written: a box reads as a box only with both its fences.
+ */
+function wholeBoxes(
+  blocks: readonly Block[],
+  plan: Plan,
+  first: number,
+  last: number,
+): [number, number] {
+  const n = plan.anchors.length;
+  const baseFences = () => {
+    const from = first === -1 ? 0 : plan.anchors[first];
+    const to = last === n ? blocks.length - 1 : plan.anchors[last];
+    return blocks.slice(from, to + 1).flatMap((b) => b.kind === "fence" ? [b.side] : []);
+  };
+  while (
+    (first > -1 || last < n) &&
+    !(balanced(writtenFences(plan, first, last)) && balanced(baseFences()))
+  ) {
+    first = Math.max(first - 1, -1);
+    last = Math.min(last + 1, n);
+  }
+  return [first, last];
+}
+
+/** The sides of the fences from anchor `first` to anchor `last`, in written order. */
+function writtenFences(plan: Plan, first: number, last: number): ("open" | "close")[] {
+  const sides: ("open" | "close")[] = [];
+  for (let a = first; a <= last; a++) {
+    if (a > first) {
+      for (const item of plan.regions[a]) if ("fence" in item) sides.push(item.side);
+    }
+    const fence = a >= 0 && a < plan.anchors.length ? plan.fences.get(plan.anchors[a]) : undefined;
+    if (fence !== undefined) sides.push(fence.side);
+  }
+  return sides;
+}
+
+/** Every fence has its partner: the opening ones before their closing ones. */
+function balanced(sides: readonly ("open" | "close")[]): boolean {
+  let depth = 0;
+  for (const side of sides) {
+    depth += side === "open" ? 1 : -1;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
 }
 
 /**
@@ -266,6 +431,10 @@ function windows(blocks: readonly Block[], plan: Plan, changed: number[]): [numb
  * metadata and units; else kind and source bytes.
  */
 export function blockShape(b: Block, source: string): string {
+  if (b.kind === "table") {
+    const cells = b.rows.map((r) => r.map((c) => c.content === null ? null : unitKeys(c.content)));
+    return tableShape(source.slice(b.range.start, b.range.end), b.header, cells);
+  }
   if (b.kind === "paragraph" && b.content !== null) {
     return paragraphShape(b.content.units.map((u) => unitKey(u.runs)));
   }
@@ -279,6 +448,9 @@ export function blockShape(b: Block, source: string): string {
       b.level,
       b.content.units.map((u) => unitKey(u.runs)),
     );
+  }
+  if (b.kind === "admonition") {
+    return admonitionShape(b.label, b.content.units.map((u) => unitKey(u.runs)));
   }
   return shape(b, source);
 }

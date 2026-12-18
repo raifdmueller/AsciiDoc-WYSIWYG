@@ -106,8 +106,35 @@ Deno.test("start-backend.feature: The port is taken", () =>
     assertEquals(r.code, 3);
   }));
 
+/** True when nothing holds the port now; a client socket in Linux's ephemeral range can (#37). */
+function portFree(port: number): boolean {
+  try {
+    Deno.listen({ hostname: "127.0.0.1", port }).close();
+    return true;
+  } catch (e) {
+    if (e instanceof Deno.errors.AddrInUse) return false;
+    throw e;
+  }
+}
+
+/** Runs fn with a project whose stable port is free, so the test checks the port and not the host (#37). */
+async function withFreeStablePort(fn: (f: Fixture) => Promise<void>) {
+  for (let attempt = 1;; attempt++) {
+    const f = await createFixture();
+    if (portFree(await stablePort(f.clone)) || attempt === 5) {
+      try {
+        await fn(f);
+      } finally {
+        await f.cleanup();
+      }
+      return;
+    }
+    await f.cleanup();
+  }
+}
+
 Deno.test("start-backend.feature: The same project gets the same port", () =>
-  withFixture(async (f) => {
+  withFreeStablePort(async (f) => {
     const first = await startBackend(["serve", "--project", f.clone]);
     await first.stop();
     const second = await startBackend(["serve", "--project", f.clone]);

@@ -46,6 +46,10 @@ e2eTest(
         "Link",
         "Bulleted list",
         "Numbered list",
+        "Insert",
+        "Box",
+        "Code",
+        "Table",
       ]);
       assertEquals(await control(page, "bold").getAttribute("title"), "Bold (Ctrl+B)");
       await select(page, ["bold", 2]);
@@ -60,7 +64,7 @@ e2eTest(
 e2eTest(
   `format-text.feature: Controls are disabled in read-only parts (${BROWSER})`,
   () =>
-    withDoc("Intro.\n\n----\ncode\n----\n", async (page) => {
+    withDoc("Intro.\n\n++++\ncode\n++++\n", async (page) => {
       await select(page, ["Intro", 2]);
       assertEquals(await control(page, "bold").isDisabled(), false);
       await page.click(".readonly pre");
@@ -107,10 +111,10 @@ e2eTest(
       await select(page, ["words", 2]);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Shift+Tab");
-      // The last enabled control before the editor.
+      // The last enabled control before the editor: the box menu needs a box at the cursor.
       assertEquals(
         await page.evaluate(() => document.activeElement?.getAttribute("data-control")),
-        "numbered",
+        "insert",
       );
     }),
 );
