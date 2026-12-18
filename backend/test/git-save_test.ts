@@ -480,3 +480,86 @@ Deno.test("Fagan F-04: an HTTP transport helper gives up by itself when the remo
     assertEquals(await Promise.race([closed.then(() => "closed"), limit]), "closed");
     listener.close();
   }, { env: { NO_PROXY: "*", no_proxy: "*" } }));
+
+/** A GitCli that runs `hook` right before or after each git command named `command`. */
+function hooked(
+  git: GitCli,
+  command: string,
+  when: "before" | "after",
+  hook: () => Promise<void>,
+): GitCli {
+  return new Proxy(git, {
+    get(target, prop, receiver) {
+      if (prop !== "run") return Reflect.get(target, prop, receiver);
+      return async (...args: Parameters<GitCli["run"]>) => {
+        const named = args[1][0] === command;
+        if (named && when === "before") await hook();
+        const result = await target.run(...args);
+        if (named && when === "after") await hook();
+        return result;
+      };
+    },
+  });
+}
+
+const HAND_EDIT = "= Guide\n\nHand edit while saving.\n";
+
+Deno.test("ATAM A-06, Fagan F-02: a hand edit right after the branch moved is not overwritten", () => {
+  let clone = "";
+  return withSetup(async (s) => {
+    clone = s.f.clone;
+    const commit = await prepared(s);
+    assertEquals(
+      await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED)),
+      false,
+    );
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), HAND_EDIT);
+    // The branch holds the save; the hand edit shows as a change on top of it, nothing staged.
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), commit.commit);
+    assertEquals(s.f.git(s.f.clone, "diff", "--cached", "--name-only"), "");
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain", "--", "guide.adoc"), "M guide.adoc");
+  }, {
+    wc: (g, c, l) =>
+      new GitWorkingCopy(
+        hooked(
+          g,
+          "update-ref",
+          "after",
+          () => Deno.writeTextFile(`${clone}/guide.adoc`, HAND_EDIT),
+        ),
+        c,
+        l,
+      ),
+  });
+});
+
+Deno.test("ATAM A-06, Fagan F-02: undoing a failed adoption keeps a hand edit made meanwhile", () => {
+  let clone = "";
+  let armed = false;
+  return withSetup(async (s) => {
+    clone = s.f.clone;
+    const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const commit = await prepared(s);
+    armed = true;
+    let failed = false;
+    await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED))
+      .catch(() => (failed = true));
+    assert(failed);
+    await Deno.remove(`${s.f.clone}/.git/index.lock`);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/guide.adoc`), HAND_EDIT);
+  }, {
+    // After the write, the writer's editor saves, and a Git process of the user holds the index.
+    wc: (g, c, l) =>
+      new GitWorkingCopy(
+        hooked(g, "update-index", "before", async () => {
+          if (!armed) return;
+          armed = false;
+          await Deno.writeTextFile(`${clone}/guide.adoc`, HAND_EDIT);
+          await Deno.writeTextFile(`${clone}/.git/index.lock`, "");
+        }),
+        c,
+        l,
+      ),
+  });
+});

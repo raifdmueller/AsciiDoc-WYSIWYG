@@ -268,18 +268,27 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     // editor's revision. The blob was made from exactly these bytes (prepareCommit).
     let written = false;
     try {
-      await writeAtomically(doc.real, after);
-      written = true;
+      // ATAM A-06: the file may have changed while the branch moved. A newer edit is never
+      // overwritten; it stays as a change on top of the save, which the index takes over anyway.
+      const untouched = equalBytes(await Deno.readFile(doc.real), before);
+      if (untouched) {
+        await writeAtomically(doc.real, after);
+        written = true;
+      }
       const index = await this.git.run(doc.root, [
         "update-index",
         "--cacheinfo",
         `${found[1]},${found[2]},${doc.relative}`,
       ]);
       if (index.code !== 0) throw failure("update-index", index);
-      return true;
+      if (!untouched) this.log("adopt: the document changed while the branch moved; kept it");
+      return untouched;
     } catch (e) {
-      // ADR-012: the only restore left, for an adoption that failed halfway.
-      if (written) await writeAtomically(doc.real, before);
+      // ADR-012: the only restore left, for an adoption that failed halfway; only the bytes this
+      // adoption wrote are taken back, never an edit made since.
+      if (written && equalBytes(await Deno.readFile(doc.real).catch(() => null), after)) {
+        await writeAtomically(doc.real, before);
+      }
       const back = await this.git.run(doc.root, [
         "update-ref",
         "-m",
@@ -396,8 +405,8 @@ async function writeAtomically(target: string, bytes: Uint8Array): Promise<void>
   }
 }
 
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i]);
+function equalBytes(a: Uint8Array | null, b: Uint8Array): boolean {
+  return a !== null && a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 function describe(r: GitResult): string {
