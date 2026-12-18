@@ -39,10 +39,11 @@ Without `--port`, the backend uses a stable port per project, so unsaved drafts 
 ----
 ./dtcw4 local install java         # once, if Java 17, 21 or 25 is missing
 ./dtcw4 local install doctoolchain # once; builds docToolchain v4 from branch main-4.x
-./dtcw4 local generateHTML
+deno task docs                     # ./dtcw4 local generateHTML, fails on any Asciidoctor warning
 ----
 
 The HTML ends up in `build/html5/`.
+docToolchain finishes even when Asciidoctor reports a broken table or a missing include; `deno task docs` fails on every `WARNING:` or `SEVERE:` line of the build log.
 docToolchain v4 writes all documents into this one directory, so entry documents need unique file names, and `src/docs/index.adoc` is the start page.
 The sources link to each other by their paths in the repository, so that they also read on GitHub.
 To publish, `scripts/publish-docs.ts` copies the pages and points each link to the built page or to the file on GitHub; a link that leads nowhere fails it:

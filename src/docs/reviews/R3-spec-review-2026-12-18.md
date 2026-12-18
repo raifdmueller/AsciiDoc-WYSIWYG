@@ -131,3 +131,4 @@ Further decisions from the findings: two variants of the note for a developer (D
 
 * `deno task traceability`: 294 scenarios tested, 4 replaced, 0 pending (R3 features are registered with the stories).
 * `./dtcw4 local generateHTML` without warnings; `scripts/publish-docs.ts` finds no link that leads nowhere.
+* Correction after the merge: the same build log held one Asciidoctor error, in the R2 specification (VR-24: a `|` in a regular expression split the table cell). The check had searched the log for "warn" and missed `SEVERE:`. VR-24 is fixed, and `deno task docs` now fails on both kinds of message.
