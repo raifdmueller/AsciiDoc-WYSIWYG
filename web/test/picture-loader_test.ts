@@ -6,7 +6,33 @@ import { DocumentPictures, PictureLoader } from "../src/picture-loader.ts";
 import { FakeStore } from "./fake-store.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+const PNG_BYTES = new Uint8Array([
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+  0,
+  13,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
 
 function store(answer: (path: string) => ImageOutcome) {
   const requests: string[] = [];
@@ -38,6 +64,16 @@ Deno.test("REQ-103: a picture is fetched once and carries the type the backend r
   assertEquals(b, a);
   await loader.load("a.svg");
   assertEquals(s.requests, ["a.svg"]);
+});
+
+Deno.test("#104, REQ-109: a picture above 40 million pixels is not decoded", async () => {
+  // A PNG header that declares 60,000 × 60,000 pixels.
+  const huge = new Uint8Array([
+    ...PNG_BYTES.subarray(0, 8),
+    ...[0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60],
+  ]);
+  const loader = new PictureLoader(store(() => ({ ok: true, bytes: huge, type: "image/png" })));
+  assertEquals(await loader.load("huge.png"), { ok: false, reason: "cannot-show" });
 });
 
 Deno.test("REQ-103: at most four pictures load at a time", async () => {

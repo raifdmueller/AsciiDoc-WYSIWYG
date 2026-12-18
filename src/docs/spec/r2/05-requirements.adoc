@@ -108,7 +108,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-09 1a, 1d
 
 |REQ-109
-|If a picked file is not PNG, JPEG, GIF, WebP or SVG by its first bytes, its extension does not match its content (VR-19), or its header declares more than 40 million pixels, then the editor shall refuse it with M-25. The editor shall show SVG files only in `img` elements (REQ-103).
+|If a picked file is not PNG, JPEG, GIF, WebP or SVG by its first bytes, its extension does not match its content (VR-19), or its header declares more than 40 million pixels, then the editor shall refuse it with M-25, and the backend shall refuse it in a save (SUC-11). The editor shall not decode a picture whose header declares more than 40 million pixels or cannot be read; it shows "Picture cannot be shown" (REQ-108). The editor shall show SVG files only in `img` elements (REQ-103).
 |UC-09 7a; BR-38; D-R2-2
 
 |REQ-110

@@ -129,7 +129,7 @@ As SUC-04, with one optional field:
 |Field |Validation
 
 |`files` (optional)
-|Array of at most 20 entries `{ "path", "data" }`. `path` passes VR-01 to VR-03 and VR-24; no two paths have the same comparison key (VR-24), and no path is a folder of another. `data` is the file's bytes in base64; decoded at most 10 MiB each, 20 MiB together, and its first bytes must match the extension (VR-19).
+|Array of at most 20 entries `{ "path", "data" }`. `path` passes VR-01 to VR-03 and VR-24; no two paths have the same comparison key (VR-24), and no path is a folder of another. `data` is the file's bytes in base64; decoded at most 10 MiB each, 20 MiB together, its first bytes must match the extension (VR-19), and a raster header must be readable and declare at most 40 million pixels (REQ-109); otherwise `422 INVALID_FILE` with `reason` `content`.
 |===
 
 The request must carry `Content-Length`; without it the backend answers `411 LENGTH_REQUIRED`.

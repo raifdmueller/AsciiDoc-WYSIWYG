@@ -5,6 +5,7 @@
  */
 import type { DocumentStore, NewFile } from "./document-store.ts";
 import { sniffImageType } from "../../shared/image-type.ts";
+import { tooManyPixels } from "../../shared/image-size.ts";
 import { headerImagesdir, locatePicture, type PictureTarget } from "./picture-location.ts";
 
 /** `not-found`: "Picture not found"; `cannot-show`: "Picture cannot be shown" (REQ-108). */
@@ -39,6 +40,8 @@ export class PictureLoader {
     const outcome = await this.store.readImage(path).catch(() => null);
     if (outcome === null) return { ok: false, reason: "cannot-show" };
     if (outcome.ok) {
+      // REQ-109, #104: a picture anyone committed is not decoded above 40 million pixels.
+      if (tooManyPixels(outcome.type, outcome.bytes)) return { ok: false, reason: "cannot-show" };
       // The content type is the one the backend reported (REQ-103).
       return { ok: true, blob: new Blob([outcome.bytes as BlobPart], { type: outcome.type }) };
     }

@@ -7,6 +7,7 @@ import {
 } from "../../../shared/document-path.ts";
 import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path.ts";
 import { imageType } from "../../../shared/image-type.ts";
+import { tooManyPixels } from "../../../shared/image-size.ts";
 import { MAX_IMAGE_BYTES } from "./image-service.ts";
 import type { NewFile, SavingWorkingCopy, Snapshot } from "./working-copy.ts";
 import { WorkingCopyFailure } from "./working-copy.ts";
@@ -98,7 +99,8 @@ export function newFilesProblem(files: readonly NewFile[]): SaveResult | null {
     // Whether a folder is tracked is checked after the fast-forward (checkNewPath).
     const problem = newFilePathProblem(f.path, () => true);
     if (problem !== null) return invalidFile(f.path, problem);
-    if (imageType(f.path, f.bytes) === null) return invalidFile(f.path, "content");
+    const type = imageType(f.path, f.bytes);
+    if (type === null || tooManyPixels(type, f.bytes)) return invalidFile(f.path, "content");
     const key = comparisonKey(f.path);
     const clash = keys.some((k) => k === key || key.startsWith(`${k}/`) || k.startsWith(`${key}/`));
     if (clash) return invalidFile(f.path, "duplicate");
