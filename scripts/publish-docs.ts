@@ -18,15 +18,21 @@ function dirname(path: string): string {
   return i < 0 ? "." : path.slice(0, i);
 }
 
-/** Joins with `/` and resolves `.` and `..`; a path above the start keeps its leading `..`. */
-function join(...parts: string[]): string {
+/**
+ * Joins with `/` and resolves `.` and `..`. A relative path above the start keeps its leading `..`;
+ * an absolute path keeps its leading `/` and stops at the root.
+ */
+export function join(...parts: string[]): string {
+  const path = parts.join("/");
+  const absolute = path.startsWith("/");
   const out: string[] = [];
-  for (const segment of parts.join("/").split("/")) {
+  for (const segment of path.split("/")) {
     if (segment === "" || segment === ".") continue;
     if (segment === ".." && out.length > 0 && out[out.length - 1] !== "..") out.pop();
+    else if (segment === ".." && absolute) continue;
     else out.push(segment);
   }
-  return out.join("/");
+  return (absolute ? "/" : "") + out.join("/");
 }
 
 async function copyFolder(from: string, to: string): Promise<void> {
