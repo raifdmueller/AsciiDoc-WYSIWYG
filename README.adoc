@@ -23,6 +23,8 @@ deno task build:web                           # bundle the browser code into web
 deno task serve --project /path/to/docs       # prints the editor URL
 deno task test                                # unit and integration tests
 deno task test:e2e                            # end-to-end tests, needs Chromium for Playwright 1.63
+deno task test:affected                       # only the unit tests a change since origin/main can affect
+deno task test:affected:e2e                   # the same for the end-to-end tests
 deno task traceability                        # every feature scenario has a test
 deno task compile                             # release binaries and SHA256SUMS in dist/
 deno task build:demo                          # the demo for GitHub Pages in build/demo/

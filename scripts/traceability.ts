@@ -1,3 +1,4 @@
+// Reads: src/docs/spec/**, backend/**, web/**, shared/**, e2e/**
 /**
  * Fails when a Gherkin scenario has no test, or a test names a scenario that does not exist.
  * A test covers a scenario when its name contains "<feature file>: <scenario name>",

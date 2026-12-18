@@ -1,6 +1,7 @@
 // #111: docToolchain v4 writes every page into one folder, while the sources link to each other by
 // their paths in the repository. The published pages link to the built page, or to the file on
 // GitHub; a link that leads nowhere fails the build.
+// Reads: docToolchainConfig.groovy, web/index.html
 import { assertEquals } from "@std/assert";
 import { entryFiles, rewriteLinks } from "../scripts/publish-docs.ts";
 

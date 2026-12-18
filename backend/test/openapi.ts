@@ -1,4 +1,5 @@
 // #50: the OpenAPI contract of R2 as test data, with a validator for the JSON Schema subset it uses.
+// Reads: src/docs/spec/r2/api/openapi.yaml
 import { parse } from "@std/yaml";
 
 // deno-lint-ignore no-explicit-any

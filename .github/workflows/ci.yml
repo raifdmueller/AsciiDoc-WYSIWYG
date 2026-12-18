@@ -20,7 +20,29 @@ env:
   PLAYWRIGHT_VERSION: 1.63.0
 
 jobs:
+  # #121: a pull request runs the tests its changes can affect; main and manual runs run all.
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      unit: ${{ steps.select.outputs.unit }}
+      e2e: ${{ steps.select.outputs.e2e }}
+      browser: ${{ steps.select.outputs.browser }}
+      product: ${{ steps.select.outputs.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - id: select
+        run: >-
+          deno run --allow-read --allow-run scripts/affected-tests.ts
+          --ci "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}"
+          >> "$GITHUB_OUTPUT"
+
   test:
+    needs: select
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,23 +52,32 @@ jobs:
       - run: deno fmt --check
       - run: deno lint
       - run: deno task check
+      - run: deno task traceability
       - name: Fetch the pinned corpus (ARCH-14)
+        if: needs.select.outputs.unit != ''
         run: deno task corpus:fetch
-      - run: deno task test
+      - name: Unit tests
+        if: needs.select.outputs.unit != ''
+        run: deno task test:only ${{ needs.select.outputs.unit }}
         env:
           CORPUS: required
       - name: Report editable coverage per corpus (R-11)
+        if: needs.select.outputs.unit != ''
         run: deno task coverage .corpus/arc42-template .corpus/asciidoctor .corpus/doctoolchain src/docs >> "$GITHUB_STEP_SUMMARY"
-      - run: deno task traceability
       - name: Use only Ubuntu package sources for browser dependencies
+        if: needs.select.outputs.e2e != ''
         # The runner image adds packages.microsoft.com, which we do not need; when it fails, apt-get update fails.
         run: sudo rm -f /etc/apt/sources.list.d/microsoft*
-      - run: npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium
-      - run: deno task test:e2e
+      - if: needs.select.outputs.e2e != ''
+        run: npx -y playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium
+      - name: Browser and backend tests in Chromium
+        if: needs.select.outputs.e2e != ''
+        run: deno task test:e2e:only ${{ needs.select.outputs.e2e }}
 
   browsers:
     # The acceptance criteria of #6 ask for Chromium, Firefox and WebKit; the test job covers Chromium.
-    needs: test
+    needs: [select, test]
+    if: needs.select.outputs.browser != ''
     strategy:
       fail-fast: false
       matrix:
@@ -65,7 +96,8 @@ jobs:
       - name: Browser tests in ${{ matrix.browser }}
         env:
           BROWSER: ${{ matrix.browser }}
-        run: deno test --allow-all e2e/browser_test.ts e2e/edit-paragraph_test.ts e2e/keep-copy_test.ts e2e/save_test.ts e2e/drafts_test.ts e2e/format-text_test.ts e2e/structure-text_test.ts e2e/toolbar_test.ts e2e/keyboard-shortcuts_test.ts e2e/context-menu_test.ts e2e/edit-list_test.ts e2e/edit-box_test.ts e2e/edit-code_test.ts e2e/edit-table_test.ts e2e/add-image_test.ts e2e/upload-image_test.ts e2e/open-from-tree_test.ts e2e/auto-merge_test.ts e2e/choose-version_test.ts e2e/fixes-r2_test.ts e2e/demo_test.ts e2e/keystroke-latency_test.ts
+        # Review A-17: every selected test file that drives a browser (scripts/affected-tests.ts).
+        run: deno test --allow-all ${{ needs.select.outputs.browser }}
 
   # #111: the documentation builds and every link leads somewhere. On main the Pages workflow
   # builds it anyway; a second build at the same time only doubles the downloads.
@@ -82,7 +114,8 @@ jobs:
           out: build/docs
 
   build:
-    needs: test
+    needs: [select, test]
+    if: needs.select.outputs.product == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

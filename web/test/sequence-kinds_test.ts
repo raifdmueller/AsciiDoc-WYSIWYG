@@ -1,5 +1,6 @@
 // #49, ADR-010, QS-14: the block-kind registry of the final sequence. Every kind says which field
 // holds its key and what it becomes when keys turn into block ids; the Session names no kind.
+// Reads: web/src/**
 import { assertEquals } from "@std/assert";
 import type { FinalSequence } from "../src/model/document.ts";
 import {

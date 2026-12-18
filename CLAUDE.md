@@ -27,11 +27,16 @@ the pull request, or before calling an open one ready.
 
 ## Test runs during development
 
-- While working on a story, run the changed tests only. Use `deno task test:fast` (test files in
-  parallel) for the whole unit suite.
+- While working on a story, run the tests the change can affect: `deno task test:affected` (unit)
+  and `deno task test:affected:e2e` (browser and backend). They compare with `origin/main` and say
+  why they picked each test. Use `deno task test:fast` (test files in parallel) for the whole unit
+  suite.
+- A module that reads repository files at run time or starts the backend names them in a `// Reads:`
+  line (`graph:<entry>` for a whole import graph); a test fails when one is missing.
 - Run browser tests in Chromium only (the default `BROWSER`). At the end of a story, run the touched
-  browser tests in Firefox and WebKit too; CI runs all three for every commit of a pull request and
-  of main; a newer commit of the same pull request cancels the older run.
+  browser tests in Firefox and WebKit too. CI runs the selected tests in all three browsers for
+  every commit of a pull request, and every test for every commit of main; a newer commit of the
+  same pull request cancels the older run.
 - Before the epic review and before a merge, run `deno task test` (sequential, as CI does).
 - A local run of the whole browser suite leaves out `e2e/keystroke-latency_test.ts` in WebKit. There
   the latency is only reported, and the file took 27 of the 37 minutes of a run; CI still runs it.

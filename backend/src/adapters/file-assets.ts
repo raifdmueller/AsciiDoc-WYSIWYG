@@ -1,3 +1,4 @@
+// Reads: web/index.html, web/app.css, web/favicon.svg, web/dist/app.js
 /** Editor page files. `deno compile --include` embeds them; `deno run` reads them from the source tree. */
 import type { Asset, AssetSource } from "../http/handler.ts";
 

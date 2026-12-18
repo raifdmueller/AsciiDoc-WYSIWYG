@@ -1,5 +1,6 @@
 // REQ-136, REQ-076: one list of shortcuts for the tooltips and the shortcut dialog, compared with the
 // keyboard maps of spec R1 and R2 (chapter 7).
+// Reads: src/docs/spec/**
 import { assert, assertEquals } from "@std/assert";
 import { GROUPS, keyLabel, shortcutOf, SHORTCUTS } from "../src/shortcuts.ts";
 import { CONTROLS, tooltip } from "../src/toolbar.ts";
