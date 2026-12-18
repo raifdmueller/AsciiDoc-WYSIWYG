@@ -249,6 +249,14 @@ Deno.test("SM-03, #100: if the references cannot change, the file keeps its name
   assert(session.isDirty);
 });
 
+Deno.test("#101, VR-23: after Load latest, a new picture goes to the folder the header names", async () => {
+  const { store, session } = await opened();
+  store.files.set("docs/guide.adoc", "= Guide\n:imagesdir: pics\n\nFirst paragraph.\n");
+  assert((await session.loadLatest())?.ok);
+  const upload = ok(await session.upload({ name: "new.png", bytes: PNG }, new Set()));
+  assertEquals([upload.path, upload.target], ["docs/pics/new.png", "new.png"]);
+});
+
 Deno.test("SM-03: a taken numbered name goes on counting", async () => {
   const { store, session } = await opened();
   store.newFileAnswers.set("docs/images/new.png", "taken");

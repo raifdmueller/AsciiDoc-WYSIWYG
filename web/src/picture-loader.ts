@@ -68,24 +68,24 @@ const NO_IMAGES: ReadonlySet<string> = new Set();
  */
 export class DocumentPictures {
   private readonly loader: PictureLoader;
-  private readonly imagesdir: string | null;
   private images: Promise<ReadonlySet<string>> | null = null;
 
+  /** `source`: the document's text as it stands, whose header names `imagesdir` (#101). */
   constructor(
     private readonly store: Pick<DocumentStore, "readImage" | "listImages">,
     readonly path: string,
-    source: string,
+    private readonly source: () => string,
     private readonly pending: () => readonly NewFile[] = () => [],
   ) {
     this.loader = new PictureLoader(store);
-    this.imagesdir = headerImagesdir(source);
   }
 
   async locate(target: string): Promise<PictureTarget> {
-    const first = locatePicture(target, this.path, this.imagesdir, NO_IMAGES);
-    if (first.kind !== "file" || this.imagesdir !== null) return first;
+    const imagesdir = headerImagesdir(this.source());
+    const first = locatePicture(target, this.path, imagesdir, NO_IMAGES);
+    if (first.kind !== "file" || imagesdir !== null) return first;
     const present = new Set([...await this.projectImages(), ...this.pending().map((f) => f.path)]);
-    return locatePicture(target, this.path, this.imagesdir, present);
+    return locatePicture(target, this.path, imagesdir, present);
   }
 
   /** SUC-10: the project's image files, fetched once; none if the list cannot be had. */

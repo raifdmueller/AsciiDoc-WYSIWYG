@@ -90,7 +90,7 @@ Deno.test("VR-23, REQ-108: the image list is fetched once, and only for a file r
       return Promise.resolve(ok());
     },
   };
-  const pictures = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n\nText.\n");
+  const pictures = new DocumentPictures(s, "docs/guide.adoc", () => "= Guide\n\nText.\n");
   assertEquals(await pictures.locate("https://example.com/a.png"), { kind: "web" });
   assertEquals(await pictures.locate("{x}/a.png"), { kind: "unresolved" });
   assertEquals(lists, 0);
@@ -107,17 +107,30 @@ Deno.test("VR-23: the header's imagesdir decides; a failed list leaves the searc
     listImages: () => Promise.resolve({ ok: false as const, reason: "busy" as const }),
     readImage: () => Promise.resolve(ok()),
   };
-  const withDir = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n:imagesdir: pics\n\n");
+  const withDir = new DocumentPictures(s, "docs/guide.adoc", () => "= Guide\n:imagesdir: pics\n\n");
   assertEquals(await withDir.locate("a.png"), { kind: "file", path: "docs/pics/a.png" });
-  const without = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n\n");
+  const without = new DocumentPictures(s, "docs/guide.adoc", () => "= Guide\n\n");
   assertEquals(await without.locate("a.png"), { kind: "file", path: "docs/a.png" });
+});
+
+Deno.test("#101, VR-23: a changed imagesdir changes where pictures are found", async () => {
+  const s = {
+    listImages: () => Promise.resolve({ ok: false as const, reason: "busy" as const }),
+    readImage: () => Promise.resolve(ok()),
+  };
+  let source = "= Guide\n\n";
+  const pictures = new DocumentPictures(s, "docs/guide.adoc", () => source);
+  assertEquals(await pictures.locate("a.png"), { kind: "file", path: "docs/a.png" });
+  // The latest version, or a merged one, names another folder: shown pictures follow it.
+  source = "= Guide\n:imagesdir: pics\n\n";
+  assertEquals(await pictures.locate("a.png"), { kind: "file", path: "docs/pics/a.png" });
 });
 
 Deno.test("REQ-113: a new file not saved yet counts as present and shows from its bytes", async () => {
   const store = new FakeStore();
   store.images.set("images/old.png", PNG_BYTES);
   const pending = [{ path: "docs/images/new.png", bytes: PNG_BYTES }];
-  const pictures = new DocumentPictures(store, "docs/guide.adoc", "= Guide\n", () => pending);
+  const pictures = new DocumentPictures(store, "docs/guide.adoc", () => "= Guide\n", () => pending);
   assertEquals(await pictures.locate("new.png"), { kind: "file", path: "docs/images/new.png" });
   assertEquals(await pictures.locate("old.png"), { kind: "file", path: "images/old.png" });
   const loaded = await pictures.load("docs/images/new.png");
