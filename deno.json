@@ -1,6 +1,7 @@
 {
   "tasks": {
     "test": "deno test --allow-read --allow-write --allow-run=git --allow-env --allow-sys=homedir --allow-net=127.0.0.1 backend/ web/ shared/",
+    "test:fast": "deno test --parallel --allow-read --allow-write --allow-run=git --allow-env --allow-sys=homedir --allow-net=127.0.0.1 backend/ web/ shared/",
     "test:e2e": "deno task build:web && deno test --allow-all e2e/",
     "check": "deno check backend/ web/ shared/ e2e/ scripts/",
     "build:web": "deno bundle --platform browser --minify --output web/dist/app.js web/src/main.ts",
