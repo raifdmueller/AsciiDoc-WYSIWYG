@@ -145,25 +145,29 @@ export function boxGroups(doc: PMNode): BoxGroup[] {
   });
 }
 
-/** The element id of a block for `aria-owns`; a list item answers for its whole list (REQ-089). */
-function memberId(doc: PMNode, index: number, pos: number): string {
+/**
+ * The element id of a block for `aria-owns`; a list item answers for its whole list (REQ-089).
+ * `prefix` keeps the ids of several views on one page apart.
+ */
+function memberId(doc: PMNode, index: number, pos: number, prefix: string): string {
   const node = doc.child(index);
-  if (isFence(node, "open")) return groupId(node, pos);
-  if (node.type.name === "item") return listOwnerId(doc, index, pos);
-  return `aw-block-${node.attrs.blockId ?? `at-${pos}`}`;
+  if (isFence(node, "open")) return groupId(node, pos, prefix);
+  if (node.type.name === "item") return listOwnerId(doc, index, pos, prefix);
+  return `${prefix}-block-${node.attrs.blockId ?? `at-${pos}`}`;
 }
 
-const groupId = (fence: PMNode, pos: number) => `aw-box-${fence.attrs.blockId ?? `at-${pos}`}`;
+const groupId = (fence: PMNode, pos: number, prefix: string) =>
+  `${prefix}-box-${fence.attrs.blockId ?? `at-${pos}`}`;
 
 /**
  * REQ-090, ADR-010: the frame of every box, drawn by depth and kind on the blocks inside it, and a
  * zero-size element with `role="group"` before each box that owns its blocks through `aria-owns`.
  */
-export function boxSemantics(): Plugin<DecorationSet> {
+export function boxSemantics(prefix = "aw"): Plugin<DecorationSet> {
   return new Plugin<DecorationSet>({
     state: {
-      init: (_, state) => boxDecorations(state.doc),
-      apply: (tr, old) => tr.docChanged ? boxDecorations(tr.doc) : old,
+      init: (_, state) => boxDecorations(state.doc, prefix),
+      apply: (tr, old) => tr.docChanged ? boxDecorations(tr.doc, prefix) : old,
     },
     props: {
       decorations(state) {
@@ -173,7 +177,7 @@ export function boxSemantics(): Plugin<DecorationSet> {
   });
 }
 
-function boxDecorations(doc: PMNode): DecorationSet {
+function boxDecorations(doc: PMNode, prefix: string): DecorationSet {
   const groups = boxGroups(doc);
   if (groups.length === 0) return DecorationSet.empty;
   const positions: number[] = [];
@@ -198,14 +202,16 @@ function boxDecorations(doc: PMNode): DecorationSet {
     };
     if (stack.length > 1) attrs["data-outer-kind"] = kind(stack[0]);
     if (!isFence(node) && node.type.name !== "item") {
-      attrs.id = memberId(doc, index, pos);
+      attrs.id = memberId(doc, index, pos, prefix);
     }
     decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));
   }
   for (const group of groups) {
     const pos = positions[group.open];
-    const owns = [...new Set(group.members.map((i) => memberId(doc, i, positions[i])))].join(" ");
-    const id = groupId(doc.child(group.open), pos);
+    const owns = [
+      ...new Set(group.members.map((i) => memberId(doc, i, positions[i], prefix))),
+    ].join(" ");
+    const id = groupId(doc.child(group.open), pos, prefix);
     decorations.push(Decoration.widget(pos, () => {
       const owner = document.createElement("span");
       owner.className = "box-owner";
