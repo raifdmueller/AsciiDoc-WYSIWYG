@@ -1,6 +1,7 @@
 /**
  * Composition root of `serve` (SUC-01): checks, wires the building blocks, listens, stops on signals.
- * Exit codes: 0 stopped, 1 invalid arguments or document, 2 project not ready, 3 port taken.
+ * Exit codes: 0 stopped, 1 invalid arguments or document, 2 project not ready or served by
+ * another backend, 3 port taken.
  */
 import type { Mode } from "../../../shared/mode.ts";
 import { checkDocumentPath } from "../../../shared/document-path.ts";
@@ -8,6 +9,7 @@ import { DocumentService } from "../domain/document-service.ts";
 import { ImageService, RequestQueue } from "../domain/image-service.ts";
 import { stablePort } from "../domain/stable-port.ts";
 import type { NotReadyReason } from "../domain/working-copy.ts";
+import { acquireCloneLock } from "../adapters/clone-lock.ts";
 import { FileAssets } from "../adapters/file-assets.ts";
 import { GitCli, locateGit } from "../adapters/git-cli.ts";
 import { GitWorkingCopy } from "../adapters/git-working-copy.ts";
@@ -81,7 +83,28 @@ async function startWithGit(
   if (options.doc !== undefined && (await workingCopy.resolveDocument(options.doc)) !== "found") {
     return invalidDoc(options.doc, console);
   }
+  // BR-84, BR-94: one backend per clone; the OS frees the lock of a stopped process.
+  const lock = await acquireCloneLock(await workingCopy.cloneLockPath());
+  if (!lock.ok) {
+    const holder = lock.holder === null
+      ? "another backend"
+      : `another backend (process ${lock.holder})`;
+    console.err(`error: ${holder} already serves ${project}; stop it first or use its address`);
+    return 2;
+  }
+  try {
+    return await listenUntilStopped(options, readiness, workingCopy, console);
+  } finally {
+    await lock.release();
+  }
+}
 
+async function listenUntilStopped(
+  options: ServeOptions,
+  readiness: { root: string; name: string },
+  workingCopy: GitWorkingCopy,
+  console: Console,
+): Promise<number> {
   const token = newToken();
   const wanted = options.port ?? await stablePort(readiness.root);
   let server: Deno.HttpServer<Deno.NetAddr>;

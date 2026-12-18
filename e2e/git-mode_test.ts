@@ -41,3 +41,45 @@ Deno.test("SUC-01-R3, SUC-02-R3: Git mode starts on a branch without upstream; W
     await f.cleanup();
   }
 });
+
+Deno.test("git-mode.feature: A second backend on the same clone refuses to start", async () => {
+  const f = await createFixture();
+  try {
+    const first = await startBackend(["serve", "--mode", "git", "--project", f.clone]);
+    try {
+      for (const mode of ["git", "wiki"]) {
+        const second = await runToExit(["serve", "--mode", mode, "--project", f.clone]);
+        assertEquals(second.code, 2, `${mode}: ${second.stderr}`);
+        assertStringIncludes(second.stderr, `process ${first.pid}`);
+      }
+      assertEquals((await status(first)).mode, "git");
+    } finally {
+      await first.stop();
+    }
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("git-mode.feature: A lock left by a stopped backend is taken over", async () => {
+  const f = await createFixture();
+  try {
+    const killed = await startBackend(["serve", "--project", f.clone]);
+    await killed.stop("SIGKILL");
+    const lockFile = f.git(f.clone, "rev-parse", "--git-path", "asciidoc-wysiwyg/serve.lock");
+    assertEquals(JSON.parse(await Deno.readTextFile(`${f.clone}/${lockFile}`)).pid, killed.pid);
+
+    const b = await startBackend(["serve", "--mode", "git", "--project", f.clone]);
+    try {
+      const second = await runToExit(["serve", "--project", f.clone]);
+      assertEquals(second.code, 2, second.stderr);
+      assertStringIncludes(second.stderr, `process ${b.pid}`);
+    } finally {
+      await b.stop();
+    }
+    const again = await startBackend(["serve", "--project", f.clone]);
+    await again.stop();
+  } finally {
+    await f.cleanup();
+  }
+});

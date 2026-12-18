@@ -44,7 +44,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 * Browser drafts of an older revision are merged instead of refused (UC-01-R3; replaces the R1 limit OQ-R1-3), and keep their pictures (#83).
 * A working copy that stays behind the remote after a save or publish is an explicit state (#110).
 * The storage port knows modes, change sets of several files, drafts, publish and branches (ADR-014, #16).
-* One backend per clone (#19): a second backend on the same clone refuses to start (BR-84).
+* One backend per clone (#19): a second backend on the same clone refuses to start (BR-84). Built in #129, in both modes.
 
 == R3 depends on these backlog items
 

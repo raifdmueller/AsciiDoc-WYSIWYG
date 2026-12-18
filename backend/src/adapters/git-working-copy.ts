@@ -92,6 +92,15 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     return { branch, upstream, publish: "possible", workingCopy };
   }
 
+  /** BR-84: where the clone lock lives, inside the Git directory so no worktree file appears. */
+  async cloneLockPath(): Promise<string> {
+    const root = await this.root();
+    const r = await this.git.run(root, ["rev-parse", "--git-path", "asciidoc-wysiwyg/serve.lock"]);
+    if (r.code !== 0) throw new WorkingCopyFailure(`git rev-parse --git-path failed: ${r.stderr}`);
+    const path = r.stdout.replace(/\r?\n$/, "");
+    return /^([A-Za-z]:)?[\\/]/.test(path) ? path : `${root}/${path}`;
+  }
+
   /**
    * T-013, OWASP review F-1, BR-132: the first key of the working copy's own configuration (scopes
    * local and worktree, includes followed) that VR-28 does not allow. The machine's own system and

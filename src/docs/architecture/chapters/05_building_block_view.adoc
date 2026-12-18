@@ -72,7 +72,7 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 |Building block |Responsibility
 
 |CLI
-|Composition root: parses `serve` options, creates the Working Copy Adapter and checks project and `git` with it, creates the access token, starts the HTTP API, prints the URL, handles SIGINT and SIGTERM (SUC-01, REQ-038).
+|Composition root: parses `serve` options, creates the Working Copy Adapter and checks project and `git` with it for the chosen mode (`--mode wiki\|git`, SUC-01-R3), takes the clone lock (`clone-lock.ts`, BR-84) and frees it at the stop, creates the access token, starts the HTTP API, prints the URL, handles SIGINT and SIGTERM (SUC-01, REQ-038).
 
 |HTTP API
 |Serves the embedded editor and `/api/v1`. Checks Host, Origin and token before anything else (BR-14, REQ-032). Maps JSON DTOs to commands of the Document Service and results back; DTOs never leave this block.

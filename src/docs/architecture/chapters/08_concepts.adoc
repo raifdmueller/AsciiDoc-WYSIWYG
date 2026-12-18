@@ -325,7 +325,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-034
 |VR-26, D-R3-4
 
-|A lock file under the Git directory lets one backend serve a clone.
+|An operating-system lock on a file under the Git directory lets one backend serve a clone; a second start in either mode exits with code 2 and names the process that holds it.
 |T-035
 |BR-84
 
