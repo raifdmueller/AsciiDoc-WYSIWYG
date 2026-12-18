@@ -317,6 +317,26 @@ Deno.test("SUC-04: save errors map to status codes", async (t) => {
     ["bad JSON", "index.adoc", "not json", 400, "INVALID_REQUEST"],
     ["missing field", "index.adoc", JSON.stringify({ content: "x" }), 400, "INVALID_REQUEST"],
     [
+      // Fagan F-03: new files are not written before #77, so a save with them is refused, not
+      // reported as saved without them.
+      "new files",
+      "index.adoc",
+      JSON.stringify({
+        baseRevision: base,
+        content: "x",
+        files: [{ path: "a.png", data: "AA==" }],
+      }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "unknown field",
+      "index.adoc",
+      JSON.stringify({ baseRevision: base, content: "x", extra: 1 }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
       "bad revision",
       "index.adoc",
       JSON.stringify({ baseRevision: "x", content: "x" }),

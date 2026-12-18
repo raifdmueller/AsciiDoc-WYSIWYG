@@ -219,10 +219,15 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
 
 const defaultBudget = new BodyBudget();
 
+/**
+ * The contract is closed (`additionalProperties: false`). Fagan F-03: `files` is refused until the
+ * backend writes new files (#77), so a save never reports files as saved that it dropped.
+ */
 function isSaveRequest(body: unknown): body is { baseRevision: string; content: string } {
-  if (typeof body !== "object" || body === null) return false;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
   const b = body as Record<string, unknown>;
-  return typeof b.baseRevision === "string" && typeof b.content === "string";
+  return Object.keys(b).every((k) => k === "baseRevision" || k === "content") &&
+    typeof b.baseRevision === "string" && typeof b.content === "string";
 }
 
 type BodyRead =
