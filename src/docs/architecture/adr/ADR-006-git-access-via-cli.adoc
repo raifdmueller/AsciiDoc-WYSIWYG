@@ -58,5 +58,5 @@ The R6 seam is not this port but a browser-side `DocumentStore` port (load, save
 
 * Good: saves behave like the developer's own commits; no credential handling in the editor.
 * Bad: `git` must be installed (checked at start, SUC-01); its version and the user's global configuration influence behaviour. Integration tests run against real `git`.
-* Bad: R6 needs its own adapter (C or B); spike S-3 should run before R3 to confirm the `DocumentStore` port suffices.
+* Bad: R6 needs its own adapter (C or B); spike S-3 should run before R3 to confirm the `DocumentStore` port suffices (done 2026-12-18: it does, link:../spikes/S-3-git-host-apis.adoc[S-3]).
 * The `WorkingCopy` port lets unit tests replace Git with an in-memory fake (arc42 8.3).

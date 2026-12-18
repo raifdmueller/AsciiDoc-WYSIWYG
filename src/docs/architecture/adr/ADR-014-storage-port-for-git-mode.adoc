@@ -1,9 +1,9 @@
 = ADR-014: Git mode reuses the save path; drafts are files with a record, publish is a change set with a target
 
 [horizontal]
-Status:: Proposed with the R3 specification, 2026-12-18. It becomes Accepted after spike S-3 (Git host API shape) has confirmed that an R6 adapter can answer the publish outcomes, before the publish story starts (ADR-006, ADR-012).
+Status:: Accepted, 2026-12-18, on the condition the product owner set with the R3 specification: spike S-3 confirmed that an R6 adapter can give the publish and hand-over answers on GitHub, GitLab and Forgejo (link:../spikes/S-3-git-host-apis.adoc[S-3]). Proposed with the R3 specification, 2026-12-18.
 Date:: 2026-12-18
-Evidence:: Spike S-11; product owner decisions OQ-R3-1 to OQ-R3-3; issue #16 (ATAM RK3, RK8, theme T2 of the R0 review); R3 specification review (ATAM A-07, A-10, A-11)
+Evidence:: Spikes S-11 and S-3; product owner decisions OQ-R3-1 to OQ-R3-3; issue #16 (ATAM RK3, RK8, theme T2 of the R0 review); R3 specification review (ATAM A-07, A-10, A-11)
 Amends:: ADR-006 (Git through the CLI), ADR-012 (prepare, push, adopt; its "draft reference" for R3 is superseded)
 Risks:: R-14 (R6 adapter), R-44 (clone behind the branch), R-45 (drafts in a shared clone), R-46 (discard and save windows)
 
@@ -111,7 +111,7 @@ W, A and D.
 
 * Good: Wiki mode keeps its requests, answers and code paths; the mode switch is one value.
 * Good: every commit, Wiki or Git, goes through the same prepare, attribute check (#87), pixel check (#104), signing and push code.
-* Good: `push` with a target and a lease is the shape of the host APIs (update a ref with an expected old value); spike S-3 checks that the publish outcomes map onto them.
+* Good: the editor port's publish and hand-over answers map on GitHub, GitLab and Forgejo (spike S-3). Only GitHub moves a branch by compare and swap; GitLab and Forgejo check the files a commit changes and put it on the current head, which is what SUC-16 does after its retry (BR-69). The Working Copy port's `push` outcomes stay a matter of the clone.
 * Bad: `PUT /document` means two things depending on the mode; the OpenAPI file documents both, and the access log names the mode.
 * Bad: drafts in a clone the developer also uses can collide with their edits; BR-54, BR-46 and the record's hash catch it, but only at the next save, open or publish (R-45).
 * Bad: a clone that cannot take a publish over stays behind until someone pulls; the banner M-43 and SM-05 make it visible (R-44, #110).

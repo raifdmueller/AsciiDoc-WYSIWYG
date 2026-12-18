@@ -53,8 +53,8 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |Item |Why |When
 
 |Spike S-3 (Git host API shape)
-|ADR-006 and ADR-012 ask for it before the R3 port freezes: an R6 adapter must be able to answer the same publish outcomes (ADR-014).
-|before the publish story
+|ADR-006 and ADR-012 ask for it before the R3 port freezes: an R6 adapter must be able to answer the same publish outcomes (ADR-014). Done 2026-12-18: they map on GitHub, GitLab and Forgejo; ADR-014 is Accepted (link:../../architecture/spikes/S-3-git-host-apis.adoc[S-3]).
+|done
 
 |#109 ADR-013 (conflict model)
 |Publish merges drafts with remote changes (BR-49); the limits of the turn-based merge must be recorded first.
