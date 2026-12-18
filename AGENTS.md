@@ -233,9 +233,8 @@ checks. Improve in small steps (Kaizen).
 
 Documentation follows Docs-as-Code according to Ralf D. Müller:
 
-- AsciiDoc as format, PlantUML for inline diagrams, built by docToolchain
-  (`./dtcw4 local
-  generateHTML`; `scripts/publish-docs.ts` checks every link)
+- AsciiDoc as format, PlantUML for inline diagrams, built by docToolchain (`deno task docs`, which
+  fails on every Asciidoctor warning; `scripts/publish-docs.ts` checks every link)
 - Version-controlled, peer-reviewed, and built automatically
 - Plain English according to Strunk & White
 

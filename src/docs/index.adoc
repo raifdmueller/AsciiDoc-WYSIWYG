@@ -36,6 +36,7 @@ link:ADR-014-storage-port-for-git-mode.html[ADR-014] (proposed)
 * Spikes:
 link:S-1-source-preserving-asciidoc.html[S-1],
 link:S-2-editor-engine.html[S-2],
+link:S-3-git-host-apis.html[S-3],
 link:S-4-backend-single-binary.html[S-4],
 link:S-5-tiptap-asciidoc.html[S-5],
 link:S-6-edit-model.html[S-6],

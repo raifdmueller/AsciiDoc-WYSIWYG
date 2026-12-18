@@ -1,0 +1,121 @@
+= Spike S-3: Git host APIs answer the publish outcomes, but only GitHub checks the branch head
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can an R6 adapter, which talks to a Git host's HTTP API instead of a clone, give the answers of the publish (SUC-16) and the hand-over (SUC-17)? In particular: does a host commit several files on a pinned parent, move a branch only if its head is still the expected one, and create a branch only if it is absent?
+Timebox:: One day; used about two hours. A desk study of the official API documentation and, where the documentation is silent, the hosts' source code. No accounts and no write calls; no error body below was observed live.
+Feeds:: ADR-014 (Accepted with this spike), ADR-012, R-04, R-14, issue #16
+Date:: 2026-12-18
+Hosts:: GitHub (REST and GraphQL), GitLab (REST v4), Forgejo and Gitea (API v1)
+
+== Only GitHub moves a branch by compare and swap
+
+The R3 publish relies on three host operations. The table says which host offers each, and how.
+
+[cols="2,3,3,3"]
+|===
+|Operation |GitHub |GitLab |Forgejo (Gitea)
+
+|One commit of several files, pictures included, on a pinned parent
+|Yes: REST blobs (base64), tree and commit with `parents: [E]`; nothing is visible until a ref moves
+|Only for a new branch: `POST /repository/commits` with `actions[]` and `start_sha`; on an existing branch the parent is the current head
+|No: `POST /contents` with `files[]` commits on the branch's current head; the parent cannot be named
+
+|Move a branch from head E to commit C only if it still points at E
+|Yes: GraphQL `updateRefs` with `beforeOid: E` (atomic). REST `PATCH /git/refs` checks only fast-forward
+|No: no request moves a branch. Gitaly has the check, but the REST API never passes it
+|Forgejo: no. Gitea 1.26 and later: `PUT /branches/{b}` with `old_commit_id`
+
+|Create a branch only if it is absent
+|Yes: `updateRefs` with a zero `beforeOid`, or `POST /git/refs` (422 if it exists)
+|Yes: commit with `branch` and `start_sha` on an absent branch (atomic), or `POST /repository/branches` (400 "Branch already exists")
+|Yes: `POST /branches` (409 "The branch already exists.")
+
+|Refuse a change to a file that changed since a known version
+|Only through the head check above
+|Per file: `last_commit_id` on update, move and delete actions (400 "The file has changed since you started editing it")
+|Per file: `sha` of the file's blob (Forgejo 409, Gitea 422)
+|===
+
+On GitLab and Forgejo, a commit on a branch that moved since E lands on the new head without a word. The only guard is the per-file check: it refuses the commit if one of *our* files changed, and lets it through if only *other* files changed.
+
+== That gap does not change a single publish answer
+
+The R3 publish does the same thing in that case. When the push finds the branch moved, SUC-16 fetches again, checks whether a chosen document changed (step 5), and, if none did, builds the commit on the new tip and pushes once more (BR-69). The per-file guards of GitLab and Forgejo give exactly that result in one request: other files changed, the commit lands on the new head; a chosen document changed, the request fails and the editor merges (`409 CHANGED_BY_OTHERS`).
+
+So the answers of the editor port (`DocumentStore.publish`, ADR-014) map on all three hosts. The table lists the R6 request for each answer of SUC-16 and SUC-17.
+
+[cols="2,3,3,3"]
+|===
+|Answer |GitHub |GitLab |Forgejo (Gitea)
+
+|`200` published
+|`updateRefs` succeeds
+|`201` with the commit
+|`201` from `contents`
+
+|`409 CHANGED_BY_OTHERS`
+|Read the chosen documents at the new head after a failed `updateRefs`; then as in R3
+|`400` from `last_commit_id`; the adapter reads the documents and answers as R3
+|`409`/`422` from the file `sha`; as GitLab
+
+|`503 BUSY` (moved twice)
+|`updateRefs` fails again after one rebuild
+|Does not occur: the host rebases
+|Does not occur, except as below
+
+|`409 NAME_TAKEN` (a new picture exists)
+|Seen before the commit, by reading the tree at the new head
+|`400` from the `create` action
+|`422` from the `create` operation
+
+|`409 BRANCH_TAKEN`
+|`updateRefs` with zero `beforeOid` fails; `POST /git/refs` gives `422`
+|`400` "A branch called … already exists" or "Branch already exists"; in a race a different `400`, so the adapter reads the branch
+|`409` "The branch already exists."
+
+|`502 REMOTE_REJECTED` with `reason`
+|`422`, or GraphQL `FORBIDDEN`, with a generic or ruleset text
+|`403` "You are not allowed to push into this branch", or `400` with the hook's text
+|`403` with git's text (protected branch, hook)
+
+|`503 REMOTE_UNREACHABLE`
+|Timeout, `5xx`, `401`
+|Timeout, `5xx`, `401`
+|Timeout, `5xx`, `401`; but see below
+
+|Lost answer (BR-81)
+|The commit ID is known before the ref moves: read the branch and look for it
+|The commit ID is unknown: read the branch and compare the chosen paths' blobs with ours
+|As GitLab
+|===
+
+== Four gaps remain, and each has a workaround inside the adapter
+
+* *GitHub's single-call commit sets no author.* `createCommitOnBranch` commits as the token's owner and pins no parent. The adapter builds the commit with the REST git data API (`parents: [E]`, our author) and moves the branch with GraphQL `updateRefs` (`beforeOid: E`). REST alone is not enough: `PATCH /git/refs` accepts any fast-forward, also after someone reset the branch to an ancestor of E.
+* *GitHub's refusals share one status.* `422` means a moved branch, an existing branch, a protected branch and a validation error. GitHub's own command line matches the message, not the status. The adapter reads the ref again after every `422` and decides by what it finds.
+* *Forgejo can answer `500` for a moved branch.* Between the server's temporary clone and its push, a foreign push makes the server's push non-fast-forward, which no handler maps. The adapter treats a `500` from `contents` as "unknown", reads the branch and decides as for a lost answer.
+* *No host documents a size refusal.* The adapter checks sizes before the request (SUC-16 already limits a change set to 64 MiB) and maps an unknown `4xx` to `502 REMOTE_REJECTED` with the host's text.
+
+The hand-over (SUC-17) needs a branch that starts at the draft's base commit. GitHub and GitLab can do that in one atomic request each (git data API plus `updateRefs`; commit with `start_sha` on an absent branch). Forgejo's `contents` request starts from a branch head; whether `POST /branches` accepts a commit ID as `old_ref_name` is not confirmed. Where it does not, the R6 adapter uses the existing fallback of D-R3-7: the hand-over starts from the branch head and the note says the whole document shows as changed.
+
+== Two things are not confirmed
+
+* The exact error texts of GitHub for protected branches, rulesets, missing permission and `updateRefs` mismatches. The adapter must not depend on them (gap 2).
+* Whether `POST /branches` of Forgejo accepts a commit ID, and whether, in a race, it fast-forwards an existing branch instead of refusing.
+
+Both are questions for the R6 spike that builds the adapter against real test repositories. Neither changes the port.
+
+== Consequences
+
+* ADR-014 becomes Accepted. The editor port's publish and hand-over answers map on GitHub, GitLab and Forgejo. The Working Copy port's `push` outcomes (`moved`, `taken`, …) stay a matter of the clone: R6 never implements that port (ATAM A-10).
+* ADR-012 said GitLab and Forgejo commit "with a head check". They do not; they check files. The note in ADR-012 points here.
+* R-04 and R-14 lose the open spike; R-04 keeps the four gaps as the R6 adapter's work list.
+* The contract tests of the `DocumentStore` port (#17) must include the case "the branch moved, other files changed": R3 publishes on the new tip, and an R6 adapter must answer the same.
+
+== Sources
+
+* GitHub REST: https://docs.github.com/en/rest/git/blobs[blobs], https://docs.github.com/en/rest/git/commits[commits], https://docs.github.com/en/rest/git/refs[refs]; GraphQL: https://docs.github.com/en/graphql/reference/git[`updateRefs`, `RefUpdate`], https://docs.github.com/en/graphql/reference/commits[`createCommitOnBranch`]; GitHub CLI's message check: https://github.com/cli/cli/blob/trunk/pkg/cmd/repo/sync/sync.go[`sync.go`]
+* GitLab: https://docs.gitlab.com/api/commits/[commits API], https://docs.gitlab.com/api/branches/[branches API], https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/commits/create_service.rb[`create_service.rb`], https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/files/multi_service.rb[`multi_service.rb`], https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/api/commits.rb[`api/commits.rb`], https://gitlab.com/gitlab-org/gitlab/-/issues/24168[issue 24168] (no request moves a branch)
+* Forgejo and Gitea: https://codeberg.org/forgejo/forgejo/src/branch/forgejo/modules/structs/repo_file.go[`repo_file.go`], https://codeberg.org/forgejo/forgejo/src/branch/forgejo/routers/api/v1/repo/branch.go[Forgejo `branch.go`], https://github.com/go-gitea/gitea/blob/main/services/repository/branch.go[Gitea `services/repository/branch.go`] (present in 1.26.0, absent in 1.25.3)

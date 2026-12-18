@@ -28,10 +28,10 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Pin Asciidoctor.js 3.x for the oracle; report the regression upstream (ADR-002).
 
 |R-04
-|The browser-only mode (R6) cannot reuse backend code and depends on Git host API limits (spike S-3, not run yet).
+|The browser-only mode (R6) cannot reuse backend code and depends on Git host API limits. Spike S-3: only GitHub moves a branch by compare and swap; GitHub answers most refusals with one status (`422`); Forgejo can answer `500` for a moved branch; no host documents a size refusal.
 |medium
 |medium
-|The browser `DocumentStore` port is the seam, not the HTTP API; run spike S-3 before R3 (ADR-006).
+|The browser `DocumentStore` port is the seam, not the HTTP API (ADR-006). The R6 adapter handles the four gaps of spike S-3 itself: GraphQL `updateRefs` on GitHub, a fresh read of the branch after every unclear answer, sizes checked before the request.
 
 |R-05
 |docToolchain v4 is not released; it is installed from a branch, and `generateHTML` flattens the output (docToolchain#1757).
@@ -91,7 +91,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The storage port and the HTTP API assume one file, one save, Wiki mode. Git mode (R3), several files per change (R2, R4) and browser-only mode (R6) each change them (ATAM review 2026-12-16, RK3, RK4, RK8).
 |high
 |medium
-|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10). R2 (#75) adds pictures and new files to the port; one contract suite runs against every adapter, the API Client against the real backend process included (#17). Spike S-3 is still open.
+|Design the port once before R3 (#16); save rules as contract tests that every adapter passes (#17). R1 extends the port by `list()` and an optional `latest` in the conflict outcome, both in a form a Git host adapter can honour (R1 specification review, A-10). R2 (#75) adds pictures and new files to the port; one contract suite runs against every adapter, the API Client against the real backend process included (#17). Spike S-3 found that the publish and hand-over answers map on GitHub, GitLab and Forgejo; the contract tests must include a branch that moved for other files.
 
 |R-15
 |The merge (SUC-08) has no spike evidence. A wrong merge could lose, duplicate or misplace a block, and ambiguous blank lines make line differences depend on the algorithm (R1 specification review A-04, F-08, S-05).

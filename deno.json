@@ -15,7 +15,8 @@
     "corpus:fetch": "deno run --allow-read=. --allow-write=.corpus --allow-run=git scripts/corpus.ts",
     "oracle:ruby": "deno run --allow-read scripts/ruby-oracle.ts | ruby scripts/ruby-oracle.rb | deno run scripts/ruby-oracle-compare.ts",
     "traceability": "deno run --allow-read scripts/traceability.ts",
-    "coverage": "deno run --allow-read scripts/coverage.ts"
+    "coverage": "deno run --allow-read scripts/coverage.ts",
+    "docs": "deno run --allow-run=./dtcw4 scripts/build-docs.ts"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@^1.0.0",

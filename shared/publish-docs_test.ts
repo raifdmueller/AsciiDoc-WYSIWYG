@@ -3,7 +3,7 @@
 // GitHub; a link that leads nowhere fails the build.
 // Reads: docToolchainConfig.groovy, web/index.html
 import { assertEquals } from "@std/assert";
-import { entryFiles, rewriteLinks } from "../scripts/publish-docs.ts";
+import { entryFiles, join, rewriteLinks } from "../scripts/publish-docs.ts";
 
 const BLOB = "https://github.com/o/r/blob/main";
 const built = new Set(["architecture", "specification-r0", "prd"]);
@@ -70,4 +70,10 @@ Deno.test("#111: the demo banner links the documentation next to it", async () =
   const { demoPage } = await import("../scripts/build-demo.ts");
   const page = demoPage(await Deno.readTextFile(new URL("../web/index.html", import.meta.url)));
   assertEquals(page.match(/<a id="demo-docs" href="docs\/">[^<]+<\/a>/)?.length, 1);
+});
+
+Deno.test("#111: joined paths keep an absolute start, so the check works with any output folder", () => {
+  assertEquals(join("/home/u/site", "pictures/a.png"), "/home/u/site/pictures/a.png");
+  assertEquals(join("site", "../x/a.png"), "x/a.png");
+  assertEquals(join("/a", "../../b"), "/b");
 });
