@@ -27,6 +27,7 @@ import {
 } from "../domain/document-service.ts";
 import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
 import type { NewFile } from "../domain/working-copy.ts";
+import type { Mode } from "../../../shared/mode.ts";
 import { checkAccess } from "./access.ts";
 
 export interface Asset {
@@ -41,7 +42,7 @@ export interface AssetSource {
 
 export interface BackendStatus {
   version: string;
-  mode: "wiki";
+  mode: Mode;
   projectName: string;
 }
 
@@ -168,6 +169,12 @@ export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Res
       return error(access.status, access.code, "access denied");
     }
     if (url.pathname === "/api/v1/document" && req.method === "PUT") {
+      // #129: Git mode saves drafts (SUC-13, #130); until then it never commits and pushes.
+      if (cfg.status.mode === "git") {
+        return error(405, "INVALID_REQUEST", "saving in Git mode arrives with drafts", {
+          allow: "GET",
+        });
+      }
       return await save(req, url, cfg);
     }
     if (req.method !== "GET" && req.method !== "HEAD") {

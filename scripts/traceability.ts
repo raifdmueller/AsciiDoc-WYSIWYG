@@ -54,7 +54,6 @@ const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
   "git-mode.feature: Git mode shows Save and Publish": "#129",
   "git-mode.feature: Wiki mode stays as it was": "#129",
-  "git-mode.feature: An unknown mode stops the backend": "#129",
   "git-mode.feature: Without a branch to publish to, drafts save but Publish explains why": "#129",
   "git-mode.feature: Local commits do not stop Git mode": "#129",
   "git-mode.feature: A second backend on the same clone refuses to start": "#129",

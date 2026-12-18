@@ -3,7 +3,9 @@
  * Only the HTTP API and the API Client use them.
  */
 
-export type Mode = "wiki";
+import type { Mode } from "./mode.ts";
+
+export type { Mode };
 
 export interface StatusDto {
   version: string;

@@ -3,9 +3,10 @@
  * The API Client implements it with the local backend; R6 adds a Git host implementation.
  */
 import type { ImageType } from "../../shared/image-type.ts";
+import type { Mode } from "../../shared/mode.ts";
 
 export type Connection =
-  | { ok: true; projectName: string; mode: "wiki" }
+  | { ok: true; projectName: string; mode: Mode }
   | { ok: false; reason: "unreachable" | "rejected" };
 
 export interface StoredDocument {
