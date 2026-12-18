@@ -247,4 +247,8 @@ Each decision below can be reversed; the requirement that carries it names it.
 |D-R2-16
 |The save request keeps `files` for new files only. Saving several existing documents in one commit (R4) will add a field; the revision format stays SHA-256 until then (ATAM review A-08).
 |SUC-11
+
+|D-R2-17
+|The target of REQ-082 stays 50 ms (median) and 200 ms (99th percentile) on a current desktop computer. CI asserts 80 ms and 250 ms on its shared runners and reports each result against the target. One commit measured a 32.8 ms and a 59.6 ms median on two runners, so the target failed CI without a change in the code (R-38; decision of the product owner, 2026-12-18).
+|REQ-082, REQ-125
 |===
