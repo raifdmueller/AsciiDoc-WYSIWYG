@@ -53,8 +53,8 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |BR-46
 
 |REQ-149
-|When the writer chooses *Discard*, the editor shall ask with M-39 and then send SUC-15; afterwards it shall reload the document if it is open.
-|UC-13 6a; SUC-15
+|When the writer chooses *Discard*, the editor shall ask with M-39 and then send SUC-15 with the revision it listed. Afterwards it shall reload the document if it is open and has no unsaved changes; unsaved changes stay, and their next save meets the disk check (SUC-13 step 3, UC-13 3a). On `404 NO_DRAFT`, `409 DRAFT_CHANGED` or `409 PICTURE_IN_USE` it reloads the draft list and changes nothing else.
+|UC-13 6a, 6c; SUC-15
 |===
 
 == Publish
@@ -64,8 +64,8 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |ID |Requirement |Traces to
 
 |REQ-150
-|When the writer chooses *Publish*, the editor shall first save unsaved changes as a draft after asking with M-38, then show the publish dialog with every draft: drafts in state `saved` chosen, others shown with their state and not choosable.
-|UC-14 1, 2; D-R3-2
+|When the writer chooses *Publish*, the editor shall first save unsaved changes as a draft after asking with M-38, then show the publish dialog with the target branch and every document draft: drafts in state `saved` chosen, others shown with their state and not choosable; under each chosen document the pictures it brings along (D-R3-14). With more than 100 drafts the first 100 by path are chosen, and the dialog says that one publish takes at most 100. If a draft was saved on another branch, the dialog shows M-48 and offers no *Publish*.
+|UC-14 1, 2, 2b; D-R3-2
 
 |REQ-151
 |The publish dialog shall prefill the message as D-R3-3 says and keep *Publish* disabled while the message fails VR-25, saying which rule fails.
@@ -76,19 +76,19 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |SUC-16, SUC-17; REQ-130
 
 |REQ-153
-|If the push finds that the branch moved, then the backend shall fetch and try once more before it answers (SUC-16 step 7).
+|If the push finds that the branch moved, then the backend shall fetch and try once more before it answers (SUC-16 step 8).
 |UC-14 4a
 
 |REQ-154
-|When a publish answers `409 CHANGED_BY_OTHERS`, the editor shall merge each listed document with its latest version (SUC-08 in R2), let the writer choose for conflicts (UC-11), save each result as a draft with `mergedWith` set to the latest version's commit (SUC-13), and then show the publish dialog again with the same message and choice.
+|When a publish answers `409 CHANGED_BY_OTHERS`, the editor shall merge each listed document's draft with its latest version on the base text of the answer (SUC-08 in R2), let the writer choose for conflicts or hand over (UC-11, UC-15), save each result as a draft with `mergedWith` set to the latest version's commit (SUC-13), and then show the publish dialog again with the same message and choice. If the answer says `more`, the editor publishes again after the merge and handles the next documents the same way.
 |UC-14 3b; BR-49
 
 |REQ-155
-|When a publish answers `409 REMOTE_REFUSED`, the editor shall show M-41 with the remote's reason and offer *Publish to a new branch* with a name as D-R3-4 says, editable and checked by VR-26.
+|When a publish answers `502 REMOTE_REJECTED`, the editor shall show M-41 with the remote's reason and offer *Publish to a new branch* with a name as D-R3-4 says, editable and checked by VR-26.
 |UC-14 5a; BR-50
 
 |REQ-156
-|When a publish to a new branch succeeded, the editor shall show the note for a developer (BR-52) and reload the draft list and the open document.
+|When a publish to a new branch succeeded, the editor shall show the note for a developer in its variant for a refused publish (BR-52) and reload the draft list, and the open document if it has no unsaved changes.
 |UC-14 5a; D-R3-5
 
 |REQ-157
@@ -119,7 +119,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-15 3, 4; BR-52
 
 |REQ-162
-|After the writer closes the note, the editor shall load the latest version of the document (and in Git mode the draft list), and clear the unsaved changes of that document.
+|After the writer closes the note, the editor shall load the latest version of the document (in Wiki mode the branch's, in Git mode the clone's file and the draft list), and clear the unsaved changes of that document, which the branch now holds.
 |UC-15 5; BR-51
 |===
 
@@ -138,7 +138,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-01-R3 1b; BR-53
 |===
 
-== Working copy and logging
+== Working copy, logging and safety
 
 [cols="1,5,2"]
 |===
@@ -149,10 +149,30 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |SM-05; #110
 
 |REQ-166
-|When a publish fetches and finds the clone behind, the backend shall take the remote's commits over in the adopt step (SUC-16 step 8) where that touches no change of the developer, and otherwise leave the clone as it is.
+|When a publish fetches and finds the clone behind, the backend shall take the remote's commits over in the adopt step (SUC-16 step 9) where that touches no change of the developer, and otherwise leave the clone as it is.
 |BR-48; SM-05
 
 |REQ-167
-|The backend shall log each draft save, discard, publish and hand-over with paths, branch, commit ID and outcome, never with the commit message, document content or the remote's credentials.
+|The backend shall log each draft save, discard, publish and hand-over with paths, branch, commit ID and outcome, never with the commit message, document content or the remote's credentials; control characters in logged names and reasons are escaped.
 |8.4 Observability; T-029
+|
+|REQ-168
+|The backend shall run every Git call with hooks switched off (`core.hooksPath=/dev/null`) and without a terminal prompt, and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`, so that no setting of the clone widens a push or runs code. A test plants a hook of every kind and push settings that would add tags, submodules and push options, and checks that none of them takes effect.
+|T-033; extends REQ-047
+
+|REQ-169
+|The backend shall refuse to start, with exit code 2 and a message naming the other process, while another backend holds the lock of the clone (SUC-01-R3); a lock whose process no longer runs is taken over.
+|UC-12 2c; R-01
+
+|REQ-170
+|The editor shall show every text that comes from the remote or the clone (the remote's reason, branch and path names, the remote in the note) as text only, never as markup, after the backend removed control and format characters (SUC-16 step 8).
+|T-036; M-41
+
+|REQ-171
+|When a save answers `409 DOCUMENT_NOT_CLEAN`, the editor shall keep the text as unsaved changes and show M-47.
+|UC-13 3b; BR-54
+
+|REQ-172
+|The *Drafts* list shall show picture entries that no document refers to under *Unused pictures*, each with *Discard*; discarding a document never removes a picture.
+|UC-13 6a, 6c; D-R3-14
 |===

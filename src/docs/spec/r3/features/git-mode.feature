@@ -4,7 +4,7 @@ Feature: Choose the editing mode for a project
   I want to start the editor in Wiki mode or Git mode
   So that each team gets the workflow it agreed on
 
-  @REQ-140 @SUC-02
+  @REQ-140 @SUC-02-R3
   Scenario: Git mode shows Save and Publish
     Given the backend runs in Git mode on branch "main" with upstream "origin/main"
     When the writer opens the editor link
@@ -24,14 +24,44 @@ Feature: Choose the editing mode for a project
     Then the backend exits with code 2
     And the message names "wiki" and "git"
 
-  @REQ-158 @SUC-02
-  Scenario: Without an upstream, drafts save but Publish explains why
-    Given the backend runs in Git mode on a branch without upstream
+  @REQ-158 @SUC-02-R3 @SUC-01-R3
+  Scenario Outline: Without a branch to publish to, drafts save but Publish explains why
+    Given the backend runs in Git mode on <checkout>
     When the writer opens the editor link
-    Then "Publish" is disabled with M-44
+    Then the status reports publish "<publish>"
+    And "Publish" is disabled with M-44
     And "Save" is enabled
+
+    Examples:
+      | checkout                    | publish     |
+      | a branch without upstream   | no-upstream |
+      | a detached HEAD             | no-branch   |
+
+  @SUC-01-R3 @SM-05 @REQ-165
+  Scenario: Local commits do not stop Git mode
+    Given the clone's branch has a commit that is not on "origin/main"
+    When the backend starts in Git mode
+    Then the status reports workingCopy "diverged"
+    And the editor shows the banner M-43
+
+  @REQ-169
+  Scenario: A second backend on the same clone refuses to start
+    Given a backend serves the clone
+    When the integrator starts a second backend on the same clone
+    Then the second backend exits with code 2
+    And the message names the process of the first backend
+
+  @BR-43 @BR-11
+  Scenario: Drafts of a Git-mode run are uncommitted changes in Wiki mode
+    Given the writer saved a draft of "guide.adoc" in Git mode
+    When the backend restarts in Wiki mode
+    Then the backend logs that it found 1 draft entry
+    And the writer can open "guide.adoc" and sees the draft's text
+    And saving "guide.adoc" shows M-10
 
   @REQ-146 @BR-06
   Scenario: Wiki-mode texts contain no Git words
     Given the backend runs in Wiki mode
+    And the Wiki catalogue holds at least as many texts as the R2 catalogue
     Then no text of the Wiki catalogue contains a word of BR-06 outside the note for a developer
+    And no rendered Wiki-mode page contains a word of BR-06 outside the note for a developer

@@ -18,7 +18,7 @@ The rules BR-01 to BR-42 stay in force, with the changes listed in chapter 1.
 
 |[[BR-45]]BR-45
 |A draft is a file plus a record
-|In Git mode a saved document is a *draft*: its bytes in the working tree and a draft record under the Git directory (VR-27). A file is the editor's draft only while its bytes equal the record. The draft's new pictures are files in the working tree, recorded with it (D-R3-8). A *browser draft* is the unsaved text that the browser keeps (R0); the two are different things and the interface calls the first *draft* and the second *unsaved changes*.
+|In Git mode a saved document is a *draft*: its bytes in the working tree and a document entry in the draft record under the Git directory (VR-27). A file is the editor's draft only while its bytes equal its entry. New pictures are files in the working tree with picture entries of their own (D-R3-8, D-R3-14); a document refers to them, but does not own them. A *browser draft* is the unsaved text that the browser keeps (R0); the two are different things and the interface calls the first *draft* and the second *unsaved changes*.
 |git-mode-drafts.feature
 
 |[[BR-46]]BR-46
@@ -28,12 +28,12 @@ The rules BR-01 to BR-42 stay in force, with the changes listed in chapter 1.
 
 |[[BR-47]]BR-47
 |What a publish commits
-|A publish is one commit whose parent is the fetched tip of the target branch and whose tree is that tip's tree with exactly the chosen drafts and their new pictures. Staged or unstaged changes of the clone that are not chosen drafts never enter it. The message is the writer's (VR-25). The push never rewrites the remote's history.
+|A publish is one commit whose parent is the fetched tip of the target branch and whose tree is that tip's tree with exactly the chosen drafts and the picture entries they refer to (D-R3-14), taken from the bytes read once at the start of the publish. Staged or unstaged changes of the clone that are not chosen drafts never enter it. The message is the writer's (VR-25). The push never rewrites the remote's history.
 |publish.feature
 
 |[[BR-48]]BR-48
 |Publish all or nothing
-|Until the remote accepts the push, a failed publish changes nothing: not the working tree, the index, the branch, the draft records or the remote. After the remote accepted, the publish counts as done; the clone takes the commit over only where that touches no change of the developer; otherwise it stays `behind` or `diverged` (SM-05) and the records of the published drafts are removed all the same.
+|Until the remote accepts the push, a failed publish changes nothing: not the working tree, the index, the branch, the draft records or the remote. After the remote accepted, the publish counts as done; the clone takes the commit over only where that touches no change of the developer. Otherwise the published files return to the version of `HEAD` where they still have the recorded bytes (D-R3-11), the clone stays `behind` or `diverged` (SM-05), and the entries of the published drafts are removed all the same.
 |publish.feature
 
 |[[BR-49]]BR-49
@@ -43,21 +43,31 @@ The rules BR-01 to BR-42 stay in force, with the changes listed in chapter 1.
 
 |[[BR-50]]BR-50
 |A refused push offers a new branch
-|Only a push that the remote refuses (`[remote rejected]`) offers a new branch; a branch that moved is a change of others (BR-49). A push to a new branch never changes an existing branch. After it, the published drafts leave the working tree where their files still have the recorded bytes (D-R3-5).
+|Only a push that the remote refuses (`[remote rejected]`) offers a new branch; a branch that moved is a change of others (BR-49). A push to a new branch never changes an existing branch; the new branch starts with `asciidoc-editor/` (D-R3-4). After it, the published documents leave the working tree where their files still have the recorded bytes (D-R3-5); pictures stay.
 |publish.feature
 
 |[[BR-51]]BR-51
 |Hand-over
-|A hand-over is one commit with the writer's version of one document, on the newest commit in which the document had the bytes the writer started from (D-R3-7), pushed to a new branch. It never changes the current branch, an existing branch or, in Wiki mode, the working tree. In Git mode the document's draft is discarded after the push, as BR-46 allows.
+|A hand-over is one commit with the writer's version of one document, on the commit the writer's text started from (D-R3-7), pushed to a new branch under `asciidoc-editor/handover/`. It never changes the current branch, an existing branch or, in Wiki mode, the working tree. In Git mode the document's draft is discarded after the push, as BR-46 allows.
 |hand-over.feature
 
 |[[BR-52]]BR-52
 |The note for a developer
-|After a hand-over or a publish to a new branch, the editor shows a note that names the project's remote without credentials, the branch, the document or documents, the short commit ID, whether the parent was found (BR-51), and the next step: "Please merge this branch or tell me which version to keep." The writer can copy it as plain text. The editor sends it nowhere itself.
+|After a hand-over or a publish to a new branch, the editor shows a note that names the project's remote without credentials (SUC-17), the branch, the document or documents, the short commit ID and the next step. It has two variants (D-R3-13): after a hand-over it says that the writer could not decide and whether the parent was found (BR-51); after a refused publish it says that the usual branch is protected. The writer can copy it as plain text. The editor sends it nowhere itself.
 |hand-over.feature
 
 |[[BR-53]]BR-53
 |Browser drafts merge
 |Unsaved changes that the browser kept for another version of the document are merged with the loaded version, with the base text kept next to them, as a save conflict is (SUC-08 in R2, UC-11). Without a base text (kept before R3) they are refused with M-07 as in R0.
 |fixes-r3.feature
+
+|[[BR-54]]BR-54
+|A draft starts from a clean file
+|In Git mode a document becomes a draft only if Git tracks it and its file and index entry equal `HEAD` at its first save (D-R3-10). A developer's uncommitted change is therefore never taken into a draft, published under the writer's message or removed by a discard. Later saves need no clean file: the draft is then the file's uncommitted change.
+|git-mode-drafts.feature
+
+|[[BR-55]]BR-55
+|Entries are reconciled, never guessed
+|Before it lists, publishes or discards, the backend reconciles the draft record with the files: a pending entry becomes an entry if its file has the recorded bytes and is dropped otherwise; an entry whose bytes are what the current branch already holds counts as published and is dropped. No reconciliation writes a file.
+|git-mode-drafts.feature, publish.feature
 |===

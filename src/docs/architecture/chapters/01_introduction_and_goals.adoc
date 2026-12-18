@@ -47,7 +47,7 @@ These four goals drive the architecture. Chapter 10 refines them into scenarios.
 
 |QG-3
 |*Usable without Git knowledge* (usability)
-|The primary persona has never used Git. Wiki mode hides it completely (G-3, BR-06, SC-4, SC-5).
+|The primary persona has never used Git. Wiki mode hides it completely, except inside the note for a developer that the writer passes on after a hand-over (G-3, BR-06, BR-44, SC-4, SC-5). Git mode (R3) is for people who accept Git words.
 |QS-08, QS-09
 
 |QG-4

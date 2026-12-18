@@ -66,4 +66,9 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 |Saves build their commit off the working tree; pictures load with the token.
 |Accepted
 |Spike S-10, specification R2
+
+|link:adr/ADR-014-storage-port-for-git-mode.adoc[ADR-014]
+|Git mode reuses the save path; drafts are files in the working tree with a record; publish is a change set with a target.
+|Proposed (Accepted after spike S-3)
+|Spike S-11, specification R3
 |===

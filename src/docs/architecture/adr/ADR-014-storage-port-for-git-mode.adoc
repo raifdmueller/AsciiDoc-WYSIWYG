@@ -1,79 +1,118 @@
 = ADR-014: Git mode reuses the save path; drafts are files with a record, publish is a change set with a target
 
 [horizontal]
-Status:: Proposed with the R3 specification, 2026-12-18
+Status:: Proposed with the R3 specification, 2026-12-18. It becomes Accepted after spike S-3 (Git host API shape) has confirmed that an R6 adapter can answer the publish outcomes, before the publish story starts (ADR-006, ADR-012).
 Date:: 2026-12-18
-Evidence:: Spike S-11; product owner decisions OQ-R3-1 to OQ-R3-3; issue #16 (ATAM RK3, RK8, theme T2 of the R0 review)
-Amends:: ADR-006 (Git through the CLI), ADR-012 (prepare, push, adopt)
-Risks:: R-14 (R6 adapter), R-44 (clone behind the branch), R-45 (drafts in a shared clone)
+Evidence:: Spike S-11; product owner decisions OQ-R3-1 to OQ-R3-3; issue #16 (ATAM RK3, RK8, theme T2 of the R0 review); R3 specification review (ATAM A-07, A-10, A-11)
+Amends:: ADR-006 (Git through the CLI), ADR-012 (prepare, push, adopt; its "draft reference" for R3 is superseded)
+Risks:: R-14 (R6 adapter), R-44 (clone behind the branch), R-45 (drafts in a shared clone), R-46 (discard and save windows)
 
 == Context
 
 The browser's `DocumentStore` port and the API know one mode: a save commits and pushes one document with new pictures (SUC-11). The literal `"wiki"` appears in five places; `SaveOutcome` and the messages are tied to Wiki mode; the commit message is fixed.
 R3 needs drafts in the working tree, a publish of several drafts with the writer's message, a target branch other than the upstream, the difference between a refused and a moved push, and a hand-over branch in both modes.
+R4 will save several existing documents in one Wiki-mode save; R6 will publish through a Git host's API without a clone.
 "Draft" already names the browser's copy of unsaved text.
+
+Three questions are open: where drafts live, which requests the editor sends, and how the backend's Git port grows.
+
+Candidates for the draft location:
+
+* *W:* The working tree of the clone, with a record under the Git directory (spike S-11).
+* *R:* A draft reference per document (`refs/asciidoc-editor/drafts/…`), as ADR-012 foresaw.
+* *L:* The browser only (IndexedDB), as unsaved changes are today.
 
 Candidates for the request shape:
 
-A. Same requests, mode decides: `PUT /document` saves a draft in Git mode; new requests for the draft list, discard, publish and hand-over.
-B. Separate draft requests: `PUT /draft` in Git mode, `PUT /document` only in Wiki mode.
-C. One generic change request (`POST /changes`) for every mode and action.
+* *A:* Same requests, mode decides: `PUT /document` saves a draft in Git mode; new requests for the draft list, discard, publish and hand-over.
+* *B:* Separate draft requests: `PUT /draft` in Git mode, `PUT /document` only in Wiki mode.
+* *C:* One generic change request (`POST /changes`) for every mode and action.
 
 Candidates for the backend port:
 
-D. Extend the Working Copy port of ADR-012: `prepareCommit` takes a base commit, a list of changes and a message; `push` takes a target with a lease; a new Draft Store port keeps the records.
-E. A second Working Copy port for Git mode next to the Wiki one.
+* *D:* Extend the Working Copy port of ADR-012: `prepareCommit` takes a base commit, a list of changes and a message; `push` takes a target with a lease; a new Draft Store port keeps the records.
+* *E:* A second Working Copy port for Git mode next to the Wiki one.
+* *F:* Split the port by capability: a Commit Builder (prepare), a Pusher (push), a Working Tree (adopt, restore) and the Draft Store, each used only by the services that need it.
 
 == Pugh matrices
 
+Each matrix scores against a baseline that is not the chosen option; `+1` better, `0` same, `-1` worse.
+
 [cols="4,1,1,1"]
 |===
-|Request shape |A: same requests (baseline) |B: separate draft requests |C: generic change request
+|Draft location |L: browser only (baseline) |W: working tree |R: draft reference
 
-|One save path in the editor (Session and toolbar unchanged)
-|0 |-1 |-1
-|Wiki mode stays as in R2 (the mode is fixed per run, BR-43)
+|Developers see drafts with their usual tools (`git status`, editor, diff)
+|0 |+1 |0
+|Drafts survive a closed browser or another device
+|0 |+1 |+1
+|Never collides with the developer's own edits
+|0 |-1 |0
+|Fits R6, where no clone exists (a reference can live on the host)
+|0 |-1 |+1
+|*Sum*
+|*0* |*0* |*+2*
+|===
+
+The matrix favours a draft reference. The product owner chose the working tree (OQ-R3-2) because the developers of the target teams review documentation with `git status` and their own editor; that weighs more than the R6 fit, which R6 can still reach through its own `DocumentStore` adapter. The collision risk is mitigated by BR-54 (a draft starts from a clean file), BR-46 and the record's hash, and stays as R-45.
+
+[cols="4,1,1,1"]
+|===
+|Request shape |B: separate draft requests (baseline) |A: same requests, mode decides |C: generic change request
+
+|The editor's Session keeps one save transition (SM-01 to SM-03); the mode chooses only the messages
+|0 |+1 |+1
+|Wiki-mode requests and answers stay as in R2
 |0 |0 |-1
 |Each request says what it does (logs, OpenAPI, tests)
+|0 |-1 |-1
+|R4: one Wiki-mode save of several documents fits without a new request
+|0 |0 |+1
+|Size of the contract (requests to describe and test)
+|0 |+1 |+1
+|Security: a malformed or misrouted request cannot publish
+|0 |0 |-1
+|*Sum*
+|*0* |*+1* |*0*
+|===
+
+A leads narrowly. Its cost, a request that means two things, is paid once in the OpenAPI file and the access log, which names the mode. A Wiki-mode client that reaches a Git-mode backend saves a draft instead of a commit, the safe direction. R4 extends the `files` of the save as D-R2-16 says.
+
+[cols="4,1,1,1"]
+|===
+|Backend port |D: extend the Working Copy port (baseline) |E: second port for Git mode |F: ports per capability
+
+|One prepare and push implementation for the attribute check (#87), the pixel check (#104), signing (REQ-130) and the push flags (REQ-168)
+|0 |-1 |0
+|Wiki-mode code paths and signatures unchanged
 |0 |+1 |-1
-|Fits the Git host APIs of R6 (commit, ref with expected head)
+|Each service depends only on what it uses (interface segregation)
 |0 |0 |+1
 |*Sum*
-|*0* |*0* |*-2*
+|*0* |*0* |*0*
 |===
 
-A and B tie. The tie-breaker is the editor's Session: it has one save transition (SM-01 to SM-03), and B would fork it by mode, while A's cost, a request that means two things, is paid once in the OpenAPI file and the access log.
+The three tie. The tie-breaker is security: every check that keeps a commit safe lives in prepare and push, and E would duplicate them, so a fix could miss one copy. Between D and F, D is the smaller change now; F stays the refactoring target if the port grows further in R4, and the contract tests of #17 make that step safe. The adopt step is not shared with Wiki mode in R3: Wiki saves adopt one document as in ADR-012, publish adopts a change set with the order of SUC-16 step 9; both sit in the same adapter.
 
-[cols="4,1,1"]
-|===
-|Backend port |D: extend the Working Copy port (baseline) |E: second port for Git mode
-
-|One prepare, push and adopt implementation (#87, #104, attributes, signing)
-|0 |-1
-|Wiki-mode code paths unchanged
-|0 |+1
-|R6 adapters see one port shape
-|0 |-1
-|*Sum*
-|*0* |*-1*
-|===
+An earlier version of these matrices used the chosen option as baseline and counted an R6 criterion for the Working Copy port, which R6 never implements; the specification review rejected both (ATAM A-10, A-11).
 
 == Decision
 
-A and D.
+W, A and D.
 
-* *Mode.* `Mode = "wiki" | "git"` in `shared/api.ts` replaces the literal; the backend fixes it at start (BR-43). The status carries `git: { branch, upstream, publish, workingCopy }` (SUC-02-R3).
-* *Editor port.* `DocumentStore` keeps `save` with the same input; its outcome gains `draft: true` in Git mode. It adds `drafts()`, `discard(path, revision)`, `publish(changeSet)` and `handOver(version)`. `SaveOutcome` and the new outcomes are plain unions without messages; the editor maps them to the catalogue of the mode (`messages/wiki.ts`, `messages/git.ts`), and a test scans the Wiki catalogue for BR-06.
-* *Working Copy port.* `prepareCommit(base, changes, message)` builds one commit from a base commit, a list of `{ path, bytes | blob }` and a message passed on standard input; Wiki saves pass the branch tip as in R2, one document and `Update <path>`. `push(commit, target)` takes `{ ref, lease: "fast-forward" | "absent" }` and answers `accepted`, `moved`, `refused(reason)` or `unreachable` from `--porcelain`. `adopt(commit, parent, paths)` stages the drafted paths before the two-tree merge and takes the staging back if the merge refuses (S-11).
-* *Draft Store port.* Reads and writes the draft records under the Git directory (VR-27); an adapter on the file system, a fake for tests. The Draft Service in the backend domain owns SUC-13 to SUC-16 and uses both ports; the Document Service keeps SUC-04 and SUC-11.
-* *Hand-over.* A Hand-over Service uses `prepareCommit` with a parent found by the revision of the checked-out bytes (`cat-file --filters`, D-R3-7) and `push` with `lease: "absent"`. It never calls `adopt`.
-* *Names.* The glossary distinguishes *draft* (Git mode, a file plus a record) from *unsaved changes* (the browser's copy). Code follows: `BrowserDraft` becomes `UnsavedChanges` in the story that moves it to IndexedDB (#83).
+* *Mode.* `Mode = "wiki" | "git"` lives in `shared/mode.ts`, a module of domain values that both sides may import, not in the DTO module `shared/api.ts` (layer rule of `shared/layer-boundaries_test.ts`); the backend fixes the mode at start (BR-43). The status carries `git: { branch, upstream, publish, workingCopy }` (SUC-02-R3).
+* *Editor port.* `DocumentStore` keeps `save` with the same input; it adds `drafts()`, `discard(path, revision)`, `publish(changeSet)` and `handOver(version)`. All outcomes are open tagged unions without messages: each answer has a `kind`, the editor treats an unknown kind as an error, and fields that only a clone can answer (`adopted`, `reason`, `workingCopy`) are optional, so an R6 store answers the same kinds without them (ATAM A-07). The editor maps outcomes to the catalogue of the mode (`messages/wiki.ts`, `messages/git.ts`); a test scans the Wiki catalogue for BR-06.
+* *Working Copy port.* `prepareCommit(base, changes, message)` builds one commit from a base commit, a list of `{ path, bytes }` read once by the caller, and a message passed on standard input; Wiki saves pass the branch tip as in R2, one document and `Update <path>`. `push(commit, target)` takes `{ ref, lease: "fast-forward" | "absent" }` and answers `accepted`, `moved`, `taken`, `refused(reason)` or `unreachable` from `--porcelain`, always with the flags of REQ-168. `adopt(commit, parent, paths)` checks, swaps the branch by compare and swap, then updates index and files, and undoes on failure (SUC-16 step 9). `restore(path, bytes)` returns a file to `HEAD` if it still has the given bytes (SUC-15).
+* *Draft Store port.* Reads and writes the draft record under the Git directory (VR-27) with document and picture entries; an adapter on the file system, a fake for tests. The Draft Service in the backend domain owns SUC-13 to SUC-16 and uses both ports; the Document Service keeps SUC-04 and SUC-11.
+* *Hand-over.* A Hand-over Service uses `prepareCommit` with the parent of D-R3-7 and `push` with `lease: "absent"`. It never calls `adopt`.
+* *Names.* The glossary distinguishes *draft* (Git mode, a file plus an entry) from *unsaved changes* (the browser's copy). Code follows: `BrowserDraft` becomes `UnsavedChanges` in the story that moves it to IndexedDB (#83), and the browser's "Draft Store" block in chapter 5 becomes the "Unsaved Changes Store" with that story.
 
 == Consequences
 
 * Good: Wiki mode keeps its requests, answers and code paths; the mode switch is one value.
 * Good: every commit, Wiki or Git, goes through the same prepare, attribute check (#87), pixel check (#104), signing and push code.
-* Good: `push` with a target and a lease is the shape of the host APIs (update a ref with an expected old value), which R6 needs.
+* Good: `push` with a target and a lease is the shape of the host APIs (update a ref with an expected old value); spike S-3 checks that the publish outcomes map onto them.
 * Bad: `PUT /document` means two things depending on the mode; the OpenAPI file documents both, and the access log names the mode.
-* Bad: drafts in a clone the developer also uses can collide with their edits; BR-46 and the record's hash catch it, but only at the next save, open or publish (R-45).
+* Bad: drafts in a clone the developer also uses can collide with their edits; BR-54, BR-46 and the record's hash catch it, but only at the next save, open or publish (R-45).
 * Bad: a clone that cannot take a publish over stays behind until someone pulls; the banner M-43 and SM-05 make it visible (R-44, #110).
+* Bad: the Working Copy port grows by `restore` and a wider `adopt`; F is the way out if R4 widens it again.

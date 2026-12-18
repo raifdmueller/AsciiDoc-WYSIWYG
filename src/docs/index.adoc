@@ -14,7 +14,7 @@ The link:../[demo] runs the editor in the browser with a sample project. New wri
 * link:specification-r0.html[R0: Walking Skeleton]
 * link:specification-r1.html[R1: Core Writing]
 * link:specification-r2.html[R2: Rich Structure]
-* link:specification-r3.html[R3: Git Mode] (draft for review)
+* link:specification-r3.html[R3: Git Mode] (reviewed)
 
 == Architecture
 

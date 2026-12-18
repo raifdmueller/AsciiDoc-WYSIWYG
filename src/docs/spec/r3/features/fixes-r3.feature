@@ -11,6 +11,12 @@ Feature: Unsaved changes of an older version and a clone behind the remote
     When the writer opens "index.adoc" and restores the unsaved changes
     Then the editor shows "Alpha dev." and "Beta mine." and M-14
 
+  @BR-53 @REQ-163
+  Scenario: Unsaved changes keep their new pictures
+    Given the writer inserted a new picture into "index.adoc" and closed the browser without saving
+    When the writer opens "index.adoc" and restores the unsaved changes
+    Then the editor shows the new picture
+
   @BR-53 @REQ-164
   Scenario: Unsaved changes kept before R3 are refused as before
     Given the browser keeps unsaved changes of another version without a base text

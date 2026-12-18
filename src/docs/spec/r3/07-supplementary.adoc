@@ -5,6 +5,7 @@
 
 EM-04 extends EM-03; unchanged classes are not repeated.
 The draft record lives under the Git directory, never in the working tree (REQ-147); the browser never sees it, only the draft list (SUC-14).
+A document entry and a picture entry are independent: a document refers to pictures through its text, and a picture is published with every chosen document that refers to it (D-R3-14).
 
 [plantuml, em-04-entity-model, svg]
 ----
@@ -24,15 +25,23 @@ package "Backend domain" {
     upstream : String [0..1]
     workingCopy : ready | behind | diverged | not-ready
   }
-  class DraftRecord {
-    path : String
-    sha256 : String
-    baseCommit : String
-    savedAt : Instant
+  enum EntryKind {
+    document
+    picture
   }
-  class DraftFile {
+  class DraftEntry {
+    kind : EntryKind
     path : String
     sha256 : String
+    branch : String
+    upstream : String
+    savedAt : Instant
+    pending : Boolean
+  }
+  class DocumentEntry {
+    baseCommit : String
+  }
+  class PictureEntry {
   }
   class ChangeSet {
     paths : String [1..100]
@@ -63,6 +72,7 @@ package "Editor domain" {
     pendingFiles : NewFile [*]
   }
   class NoteForDeveloper {
+    variant : hand-over | refused-publish
     remote : String
     branch : String
     documents : String [1..*]
@@ -71,9 +81,12 @@ package "Editor domain" {
   }
 }
 
-Project "1" *-- "0..1000" DraftRecord
-DraftRecord "1" *-- "0..20" DraftFile
-ChangeSet "1" o-- "1..100" DraftRecord : chooses
+DraftEntry <|-- DocumentEntry
+DraftEntry <|-- PictureEntry
+Project "1" *-- "0..1000" DraftEntry
+DocumentEntry "*" ..> "*" PictureEntry : refers to\n(VR-23, read from the file)
+ChangeSet "1" o-- "1..100" DocumentEntry : chooses
+ChangeSet "1" o-- "*" PictureEntry : brings along
 ChangeSet ..> PublishOutcome : results in
 HandOver ..> NoteForDeveloper : shown as
 PublishOutcome ..> NoteForDeveloper : shown as\n[new branch]
@@ -90,21 +103,27 @@ PublishOutcome ..> NoteForDeveloper : shown as\n[new branch]
 @startuml
 !pragma layout smetana
 title SM-04: Draft of one document (Git mode)
-[*] --> Saved : save (SUC-13)\n/ write file, record
-Saved --> Saved : save again\n/ write file, update record
-Saved --> ChangedOutside : file bytes differ\nfrom the record
-ChangedOutside --> Saved : writer saves the file\nas it is now\n/ update record
+[*] --> Saved : writer saves a clean file (SUC-13, BR-54)\n/ record (pending), write file, confirm
+Saved --> Saved : writer saves again\n/ write file, update entry
+Saved --> ChangedOutside : another program changes the file\n[bytes differ from the entry]
+ChangedOutside --> Saved : writer saves the file as it is now\n/ record again, base = HEAD
+Saved --> Missing : another program removes the file
 Saved --> NeedsMerge : publish finds\nremote changes (409)
-NeedsMerge --> Saved : merged draft saved\n/ base = mergedWith
-Saved --> [*] : publish accepted\n/ remove record
-Saved --> [*] : publish to a new branch accepted\n/ restore file, remove record
-Saved --> [*] : discard (SUC-15)\n/ restore file, remove record
-ChangedOutside --> [*] : discard\n/ keep file, remove record
-Saved --> [*] : hand-over accepted\n/ restore file, remove record
+NeedsMerge --> Saved : writer saves the merged draft\n/ base = mergedWith
+NeedsMerge --> [*] : writer hands over (UC-15)\n/ restore file, remove entry
+NeedsMerge --> [*] : writer discards\n/ restore file, remove entry
+Saved --> [*] : publish accepted\n/ remove entry; file stays\n(adopted) or returns to HEAD (D-R3-11)
+Saved --> [*] : publish to a new branch accepted\n/ restore file, remove entry
+Saved --> [*] : writer discards (SUC-15)\n/ restore file, remove entry
+Saved --> [*] : hand-over accepted\n/ restore file, remove entry
+Saved --> [*] : reconciliation finds the bytes\non the branch (BR-55)\n/ remove entry
+ChangedOutside --> [*] : writer discards\n/ keep file, remove entry
+Missing --> [*] : writer discards\n/ remove entry
 @enduml
 ----
 
-A record whose file is gone is reported `missing` and can only be discarded.
+Actors: the writer (save, discard, publish, hand-over), the backend (reconciliation) and any other program, the developer's included (changes outside the editor).
+A picture entry has the states *Saved*, *ChangedOutside* and *Missing* only; it ends when a publish brings it along or when the writer discards it as unused.
 
 === SM-05: The working copy can stay behind its upstream
 
@@ -114,13 +133,18 @@ A record whose file is gone is reported `missing` and can only be discarded.
 !pragma layout smetana
 title SM-05: Working copy of the served clone
 [*] --> Ready : start checks pass
+[*] --> Diverged : start in Git mode with\nlocal commits (SUC-01-R3)
 [*] --> NotReady : start checks fail\n(R0, REQ-047)
-Ready --> Behind : push accepted,\nadoption refused\n(developer's change in the way)
+Ready --> Behind : backend: push accepted,\nadoption refused\n(developer's change in the way)
+Ready --> Behind : others push;\nbackend fetches
 Ready --> Diverged : developer commits locally\nwithout pushing
-Behind --> Ready : a later fetch takes the commits over\n[no developer change in the way]
+Behind --> Ready : backend: a later publish adopts\n[no developer change in the way]
 Behind --> Ready : developer runs git pull
+Behind --> Diverged : developer commits locally
+Diverged --> Behind : developer pushes;\nothers push meanwhile
 Diverged --> Ready : developer pushes or rebases
-Diverged --> Diverged : publish\n/ commit on the upstream tip,\nclone left as it is
+Diverged --> Diverged : backend: publish\n/ commit on the upstream tip,\nclone left as it is
+NotReady --> Ready : developer fixes the clone;\nbackend restarts
 @enduml
 ----
 
@@ -139,11 +163,12 @@ Diverged --> Diverged : publish\n/ commit on the upstream tip,\nclone left as it
 
 |[[VR-26]]VR-26
 |Branch name
-|At most 100 characters of ASCII letters, digits, `/`, `-`, `_` and `.`; segments between `/` are not empty, do not start with `.` or `-`, and do not end with `.lock`; no `..`, no `@{`, not `HEAD`, not ending with `/` or `.`; and `git check-ref-format --branch` accepts it. The backend passes it as `refs/heads/<name>` after `--`, never as an option.
+|Starts with `asciidoc-editor/` (D-R3-4); at most 100 characters of ASCII letters, digits, `/`, `-`, `_` and `.`; segments between `/` are not empty, do not start with `.` or `-`, and do not end with `.lock`; no `..`, no `@{`, not ending with `/` or `.`; no segment is `HEAD`, `FETCH_HEAD`, `ORIG_HEAD`, `MERGE_HEAD` or `refs`, and the part after the prefix does not start with `heads/`, `tags/` or `remotes/`; and `git check-ref-format --branch <name>` accepts it (the name follows the option directly; the name cannot start with `-`). The backend pushes it only as `<commit>:refs/heads/<name>`, never as an option. +
+*Slug* for a proposed name: the file name of the alphabetically first chosen document without extension, lower case, every run of characters other than `a`–`z` and `0`–`9` replaced by `-`, leading and trailing `-` removed, cut to 40 characters; `document` if nothing is left.
 
 |[[VR-27]]VR-27
 |Draft record file
-|JSON `{ "version": 1, "drafts": [ … ] }`, at most 1 MiB and 1,000 drafts. Each draft: `path` passes VR-01 to VR-03; `sha256` and each file's `sha256` are 64 lower-case hex digits; `baseCommit` is a full commit ID; at most 20 files, each passing VR-24. An entry that fails is ignored and logged, never acted on; a file that fails as a whole counts as no drafts, and nothing in the working tree is touched because of it.
+|JSON `{ "version": 2, "entries": [ … ] }`, at most 1 MiB and 1,000 entries. Each entry: `kind` is `document` or `picture`; `path` passes VR-01 to VR-03, and for a picture VR-24; no two entries share a path by the comparison key of VR-24; `sha256` is 64 lower-case hex digits; `branch` passes `check-ref-format --branch`; `upstream` is `<remote>/<branch>`; `pending` is a boolean; a document entry has `baseCommit`, a full commit ID. An entry that fails is ignored and logged, never acted on; a file that fails as a whole counts as no drafts, and nothing in the working tree is touched because of it.
 |===
 
 [[messages]]
@@ -204,9 +229,22 @@ Actions: "Publish to a new branch", "Cancel"
 |Inside the note: The branch starts from the latest version, so it shows the whole document as changed.
 |SUC-17 step 3
 
+|M-47
+|*Git:* {path} has changes that are not committed yet, so the editor cannot save your draft over them. Ask the developer to commit or discard them; your text stays here. +
+Wiki (with R3 drafts after a restart, D-R3-12): M-10 as in R0.
+|REQ-171, `409 DOCUMENT_NOT_CLEAN`
+
+|M-48
+|*Git:* These drafts were saved on {saved branch}, but {branch} is checked out now: {paths}. Switch back to {saved branch} to publish them, or discard them.
+|REQ-150, `409 TARGET_CHANGED`
+
+|M-24, M-07 (changed)
+|Actions as in R2, plus "Hand over to a developer" (REQ-160).
+|UC-15
+
 |===
 
-.Note for a developer (BR-52), plain text
+.Note for a developer (BR-52), plain text, variant after a hand-over
 ----
 Hello, I could not decide between my version and a newer one of {documents}.
 My version is on branch {branch} of {remote}, commit {short commit}.
@@ -214,12 +252,19 @@ Please merge this branch or tell me which version to keep.
 {M-46 if the starting version was not found}
 ----
 
+.Note for a developer (BR-52), plain text, variant after a refused publish
+----
+Hello, the branch I usually publish to is protected, so my changes to {documents} are on branch {branch} of {remote}, commit {short commit}.
+Please merge this branch or tell me what to change.
+----
+
 .Fixed labels added in R3
-`Publish`, `Publishing…`, `Drafts`, `Draft`, `Draft saved`, `Changed outside the editor`, `Discard draft`, `Message`, `Publish to a new branch`, `Branch name`, `Hand over to a developer`, `Note for a developer`, `Copy`.
+`Publish`, `Publishing…`, `Drafts`, `Draft`, `Draft saved`, `Changed outside the editor`, `Discard draft`, `Message`, `Publish to a new branch`, `Branch name`, `Hand over to a developer`, `Note for a developer`, `Copy`, `Unused pictures`.
 
 [[interface-contract]]
 == Interface contract
 
 The OpenAPI file of R2 is extended, not replaced, by the stories that build SUC-02-R3, SUC-03-R3 and SUC-13 to SUC-17; the contract test of R2 then reads the R3 file (ADR-014).
-New error codes: `NO_BRANCH`, `DRAFT_CHANGED`, `NOT_A_DRAFT`, `NO_DRAFT`, `BRANCH_TAKEN`, `REMOTE_REFUSED`.
+New error codes: `NO_BRANCH`, `TARGET_CHANGED`, `DRAFT_CHANGED`, `DOCUMENT_NOT_CLEAN`, `NOT_A_DRAFT`, `NO_DRAFT`, `PICTURE_IN_USE`, `BRANCH_TAKEN`. `REMOTE_REJECTED` (502) keeps its R0 code and gains the field `reason`.
+Outcomes of the storage port are open tagged unions: a Wiki-mode store and a later Git-host store (R6) answer the same tags and leave the clone-only fields (`adopted`, `reason`) out (ADR-014).
 In Wiki mode the requests of SUC-14 to SUC-16 answer `404 NOT_FOUND`; SUC-17 serves both modes.

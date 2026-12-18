@@ -127,8 +127,8 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Uses any function of Wiki mode, including all error paths
 |All visible texts
 |Wiki mode
-|No Git term is shown
-|0 hits of the BR-06 word list in an automated scan of all texts (SC-5)
+|No Git term is shown, except inside the note for a developer (BR-44, from R3)
+|0 hits of the BR-06 word list in an automated scan of all Wiki-mode texts and rendered pages outside the note (SC-5, REQ-146)
 |QG-3
 
 |QS-09

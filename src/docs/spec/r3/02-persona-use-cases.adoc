@@ -39,6 +39,12 @@ Success guarantees (postconditions):: The backend serves the project in the chos
 2a. In Git mode, the clone has no current branch (detached HEAD) or the branch has no upstream:::
 . The backend starts. The editor saves drafts, but *Publish* is unavailable and says why (M-44, REQ-158).
 
+2b. In Git mode, the branch has commits that are not on the remote:::
+. The backend starts; the status reports `diverged` (SM-05) and the editor shows M-43. Publishes build on the remote branch, so the developer's local commits never go out with them.
+
+2c. Another backend already serves this clone:::
+. The backend stops with a message naming the other backend's process (REQ-169).
+
 === Activity
 
 [plantuml, ad-17-choose-mode, svg]
@@ -103,7 +109,7 @@ Success guarantees (postconditions)::
 . The writer opens a document (UC-01 steps 1 to 3). If it has a draft, the editor shows the draft and the label *Draft* (REQ-142).
 . The writer edits it (UC-01 step 4, UC-03 to UC-11).
 . The writer chooses *Save*.
-. The backend writes the document and its new pictures into the project folder and records the draft (SUC-13).
+. The backend writes the document and its new pictures into the project folder and records them as draft entries (SUC-13).
 . The editor shows *Draft saved* (M-36) and lists the document under *Drafts* (REQ-143).
 . The writer repeats steps 1 to 5 for other documents.
 . The writer publishes the drafts (<<UC-14>>).
@@ -117,6 +123,9 @@ Success guarantees (postconditions)::
 . The backend answers with the file as it is now (SUC-13, `409 CHANGED_ON_DISK`).
 . The editor merges the two versions as in R1 and R2 (SUC-08 in R2, UC-11), and the writer saves again.
 
+3b. The document is not a draft yet, and its file or index entry differs from the last commit, or Git does not track it:::
+. The backend writes nothing and answers `409 DOCUMENT_NOT_CLEAN`; the editor keeps the text and shows M-47 (D-R3-10). The developer commits or discards their own change first.
+
 4a. A picture's name is taken, or a picture cannot be stored:::
 . As in R2 (UC-01 extension 8b, SUC-11): nothing is written; the editor keeps the text and pictures and shows the cause.
 
@@ -125,7 +134,10 @@ Success guarantees (postconditions)::
 
 6a. The writer discards a draft:::
 . The editor asks for confirmation (M-39).
-. The backend restores the file of the current branch and removes new pictures that only this draft added, if their bytes are still those the editor wrote (SUC-15). The document leaves the draft list.
+. The backend restores the file of the current branch if it still has the bytes the editor wrote (SUC-15). The document leaves the draft list. Pictures stay; those that no draft refers to any more appear under *Unused pictures* (D-R3-14).
+
+6c. The writer discards an unused picture:::
+. The backend removes the file if it is still untracked and has the bytes the editor wrote (SUC-15).
 
 6b. The writer closes the browser with unsaved changes:::
 . As in R0: the browser keeps them; with R3 the browser draft carries its base text, so it can be merged later (REQ-163, REQ-164).
@@ -153,13 +165,19 @@ repeat
   switch (What next?)
   case (Save)
     |Backend|
+    if (first draft and file or index differ from HEAD, or untracked?) then (yes)
+      |Editor|
+      :Keep text, show M-47;
+      detach
+    endif
+    |Backend|
     if (file changed on disk since load?) then (yes)
       |Editor|
       :Merge with the file (SUC-08), choose per conflict (UC-11);
     else (no)
       |Backend|
       if (pictures and file can be written?) then (yes)
-        :Write file and new pictures, record draft;
+        :Write file and new pictures, record entries;
         |Editor|
         :Show "Draft saved" (M-36), list under Drafts;
       else (no)
@@ -172,9 +190,9 @@ repeat
     :Confirm (M-39);
     |Backend|
     if (file still has the draft's bytes?) then (yes)
-      :Restore the branch's version, remove new pictures of the draft;
+      :Restore the branch's version (pictures stay);
     else (no)
-      :Keep file, remove only the draft record;
+      :Keep file, remove only the draft entry;
     endif
   case (Close the browser)
     |Editor|
@@ -214,9 +232,9 @@ Success guarantees (postconditions)::
 
 === Main success scenario
 
-. The editor shows the publish dialog: the drafts, all chosen, and a message prefilled as D-R3-3 says (REQ-150, REQ-151).
+. The editor shows the publish dialog: the target branch, the drafts, all chosen, the new pictures the chosen documents refer to, and a message prefilled as D-R3-3 says (REQ-150, REQ-151).
 . The writer leaves some drafts out, if they like, edits the message and confirms.
-. The backend checks the drafts and the message (SUC-16, VR-25), fetches the branch, and finds that the remote changed none of the chosen documents since their drafts were saved.
+. The backend reads each chosen file once and checks it against its draft entry, checks the message (SUC-16, VR-25), fetches the branch, and finds that the remote changed none of the chosen documents since their drafts were saved.
 . The backend builds one commit on the fetched tip with the chosen drafts and pushes it to the branch (BR-47).
 . The remote accepts. The backend takes the commit over into the clone (BR-48).
 . The editor shows *Published to <branch>* with the short commit ID (M-40).
@@ -226,12 +244,15 @@ Success guarantees (postconditions)::
 2a. The message is empty or too long:::
 . *Publish* stays disabled; the dialog shows what is wrong (VR-25).
 
+2b. The drafts were saved while another branch was checked out:::
+. The dialog names both branches and offers no *Publish*; the writer switches back or discards the drafts (M-48, `409 TARGET_CHANGED`).
+
 3a. A chosen draft's file changed in the project folder after the editor wrote it:::
 . The backend refuses the publish and names the file (`409 DRAFT_CHANGED`); nothing is committed. The editor marks the draft (M-37).
 
 3b. The remote changed a chosen document since its draft was saved:::
-. The backend answers `409 CHANGED_BY_OTHERS` with the documents concerned and their latest versions; nothing is committed.
-. For each document, the editor merges the draft with the latest version (SUC-08 in R2); conflicts lead to the choice of UC-11.
+. The backend answers `409 CHANGED_BY_OTHERS` with the documents concerned, each with the version its draft started from and the latest version (at most 10 per answer); nothing is committed.
+. For each document, the editor merges the draft with the latest version on the base of its starting version (SUC-08 in R2); conflicts lead to the choice of UC-11, which also offers the hand-over (UC-15).
 . The editor saves the merged drafts (SUC-13) and the writer publishes again. The drafts now count as based on the latest versions.
 
 3c. The remote cannot be reached:::
@@ -241,14 +262,17 @@ Success guarantees (postconditions)::
 . The backend fetches again and repeats steps 3 and 4 once; then it answers `409 CHANGED_BY_OTHERS` as in 3b if the documents changed, else `503 BUSY` (REQ-153).
 
 5a. The remote refuses the push, for example because the branch is protected (`[remote rejected]`):::
-. The backend answers `409 REMOTE_REFUSED` with the remote's reason; nothing is committed locally.
+. The backend answers `502 REMOTE_REJECTED` with the remote's reason; nothing changes locally.
 . The editor shows M-41 with the reason and offers *Publish to a new branch*, with a name as D-R3-4 says (REQ-155).
 . The writer confirms or changes the name (VR-26).
 . The backend pushes the same change set as a commit to the new branch, never over an existing one (BR-50).
-. The editor shows the note of UC-15 step 4 with the new branch; the published drafts leave the working tree (D-R3-5).
+. The editor shows the note for a developer in its variant for a refused push (D-R3-13) with the new branch; the published drafts leave the working tree (D-R3-5).
 
 5b. The push succeeded but the clone could not take the commit over (the developer changed a file that the commit also changes):::
-. The publish counts as done (BR-48). The editor shows M-42; the clone is *behind* (SM-05) until a fetch takes the commit over (REQ-157). The developer's changes stay.
+. The publish counts as done (BR-48). The published files return to the version of `HEAD` (D-R3-11); the developer's changes stay. The editor shows M-42; the clone is *behind* (SM-05) until the developer pulls (REQ-157).
+
+5c. The answer to the push does not arrive in time:::
+. The backend fetches once more. If the remote holds the commit, the publish counts as done as in step 5; otherwise as extension 3c. Drafts whose bytes already sit on the branch are treated as published wherever they are found later (BR-55).
 
 === Activity
 
@@ -269,6 +293,14 @@ if (message valid (VR-25)?) then (no)
   stop
 endif
 |Backend|
+if (drafts saved on the current branch?) then (no)
+  |Editor|
+  :Show M-48; no Publish;
+  stop
+endif
+|Backend|
+:Read each chosen file once, check it against its entry;
+|Backend|
 :Fetch the branch;
 if (remote reachable?) then (no)
   |Editor|
@@ -276,7 +308,7 @@ if (remote reachable?) then (no)
   stop
 endif
 |Backend|
-if (a chosen file changed since the editor wrote it?) then (yes)
+if (a chosen file differs from its entry?) then (yes)
   |Editor|
   :Show M-37 for it; nothing committed;
   stop
@@ -284,7 +316,7 @@ endif
 |Backend|
 if (remote changed a chosen document since its draft?) then (yes)
   |Editor|
-  :Merge each with its latest version (SUC-08), choose per conflict (UC-11);
+  :Merge each draft with its latest version\non its starting version (SUC-08),\nchoose per conflict (UC-11) or hand over (UC-15);
   :Save merged drafts (SUC-13);
   |Writer|
   :Publish again;
@@ -299,9 +331,14 @@ case (accepted)
     |Editor|
     :Show "Published to <branch>" (M-40);
   else (no)
+    |Backend|
+    :Return published files to HEAD's version;
     |Editor|
     :Show M-42; clone is behind (SM-05);
   endif
+case (no answer in time)
+  |Backend|
+  :Fetch; commit on the remote?\nthen as accepted, else as unreachable;
 case (branch moved)
   |Backend|
   :Fetch and try once more, else 409 or 503;
@@ -313,7 +350,7 @@ case (remote refused)
   |Backend|
   :Push the same change set to the new branch;
   |Editor|
-  :Show note for a developer; drafts leave the working tree;
+  :Show note for a developer (refused-push variant);\ndrafts leave the working tree;
 endswitch
 stop
 @enduml
@@ -326,8 +363,8 @@ stop
 [horizontal]
 Primary actor:: Writer, in either mode
 Scope:: Browser editor and backend
-Level:: Sub-function (of UC-11 and UC-14 extension 5a)
-Trigger:: The writer cannot decide a conflict and chooses *Hand over to a developer* in the choice of UC-11, or a publish went to a new branch.
+Level:: Sub-function (of UC-11, of M-07 and of UC-14 extension 3b)
+Trigger:: The writer cannot decide a conflict and chooses *Hand over to a developer* in the choice of UC-11 or in M-07.
 
 Stakeholders and interests::
 * *Writer:* their work is safe and someone qualified decides; no Git word in Wiki mode except inside the note.
@@ -347,12 +384,12 @@ Success guarantees (postconditions)::
 . The backend builds a commit with the writer's version on the commit the writer started from (D-R3-7) and pushes it to a new branch (SUC-17).
 . The editor shows M-45 and the note for a developer (REQ-161).
 . The writer copies the note and sends it by mail or chat.
-. The editor loads the latest version of the document; the writer's version is on the branch now (REQ-162).
+. The editor shows the latest version of the document: in Wiki mode as after a save conflict, in Git mode the file of the clone after the draft was discarded; the writer's version is on the branch now (REQ-162).
 
 === Extensions
 
-2a. The push fails (remote unreachable, refused, name taken twice):::
-. The editor keeps the writer's text and shows M-08 or M-09 and *Keep a copy of my text* (R0).
+2a. The push fails (remote unreachable, refused, three names taken):::
+. The editor keeps the writer's text and shows M-08 or M-09 and *Keep a copy of my text* (R0). A refused hand-over offers no new branch; it is one already.
 
 2b. The commit the writer started from cannot be found within 200 commits:::
 . The backend uses the branch tip as parent; the note says that the branch shows the whole document as changed (M-46).
@@ -367,8 +404,12 @@ title AD-20: Hand a version over to a developer (UC-15)
 start
 :Choose "Hand over to a developer"\n(in the choice of UC-11);
 |Backend|
-:Find the newest commit in which the document\nhad the bytes the writer started from;
-if (found within 200 commits?) then (yes)
+if (Git mode and the document has a draft?) then (yes)
+  :Parent = the draft's base commit;
+else (no)
+  :Find the newest commit in which the document\nhad the bytes the writer loaded (200 commits, 5 s);
+endif
+if (parent found?) then (yes)
   :Parent = that commit;
 else (no)
   :Parent = branch tip, note says so (M-46);
@@ -381,7 +422,7 @@ if (push accepted?) then (yes)
   |Writer|
   :Copy the note, send it by mail or chat;
   |Editor|
-  :Load the latest version;
+  :Show the latest version (Wiki) or the clone's file (Git);
 else (no)
   |Editor|
   :Keep the text, show M-08 or M-09 and "Keep a copy of my text";

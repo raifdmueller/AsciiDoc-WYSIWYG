@@ -41,10 +41,10 @@ The same terms appear in specification, code and tests.
 |The port through which the Session loads and saves documents (`DocumentStore`). The API Client implements it with the local backend; in R6 a Git host adapter implements it in the browser (ADR-006).
 
 |Draft
-|In Git mode (R3): a saved, unpublished document; its bytes in the working tree plus a draft record under the Git directory (BR-45). Up to R2 the word also named the browser's copy of unsaved text, which R3 calls *unsaved changes* (ADR-014).
+|In Git mode (R3): a saved, unpublished document; its bytes in the working tree plus a document entry in the draft record under the Git directory (BR-45). New pictures are entries of their own (D-R3-14). Up to R2 the word also named the browser's copy of unsaved text, which R3 calls *unsaved changes* (ADR-014).
 
 |Draft record
-|The entry under the Git directory that names a draft's path, the SHA-256 of the bytes the editor wrote, its base commit and its new pictures (VR-27). A file is the editor's draft only while its bytes equal the record.
+|The file under the Git directory that holds the draft entries: for each document or new picture its path, the SHA-256 of the bytes the editor wrote, the branch it was saved on, and for documents the base commit (VR-27). A file is the editor's draft only while its bytes equal its entry.
 
 |Escape form
 |The source text the serializer writes for typed markup characters: `pass:[++…++]` around a word, `+{plus}+` for `pass:[+]`, `+{empty}+` at a line start (ADR-003).
