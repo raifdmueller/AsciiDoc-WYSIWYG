@@ -40,23 +40,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
-  "add-image.feature: Insert an image of the project": "#77",
-  "add-image.feature: Upload a new image and save it with the document in one commit": "#77",
-  "add-image.feature: An existing name gets a number, nothing is overwritten": "#77",
-  "add-image.feature: A new picture goes where the document's pictures are": "#77",
-  "add-image.feature: A name taken meanwhile is renamed by the editor, not the backend": "#77",
-  "add-image.feature: A photo with a location gives a hint": "#77",
-  "add-image.feature: Files that are not pictures are refused": "#77",
-  "add-image.feature: Files over the limit are refused": "#77",
-  "add-image.feature: Projects with Git LFS refuse uploads": "#77",
-  "add-image.feature: An uploaded image survives a closed tab": "#77",
-  "add-image.feature: An image added and removed again is not saved": "#77",
-  "add-image.feature: A failed save leaves no image behind": "#77",
-  "add-image.feature: A save whose working copy cannot take it over still counts as saved": "#77",
-  "add-image.feature: Git attributes that would change a picture refuse the upload": "#77",
-  "add-image.feature: New file names are made safe": "#77",
-  "add-image.feature: A picture with too many pixels is refused": "#77",
-  "add-image.feature: The upload asks the backend whether the name is free": "#77",
   "choose-version.feature: Both versions of an overlapping block show side by side": "#78",
   "choose-version.feature: The chosen versions are merged and shown before saving": "#78",
   "choose-version.feature: Keep mine for all": "#78",

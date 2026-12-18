@@ -203,7 +203,7 @@ The folder for a new image, and the form of its target, follow the first rule th
 
 . The header sets `imagesdir` as above: the folder is that `imagesdir`; the target is the bare file name.
 . The document has image files found by rule 3: the folder is where most of them are; the target has the same form as those references, usually the bare file name.
-. Documents in the same folder have image files: the folder is where most of theirs are; the target as theirs.
+. Documents in the same folder have image files: the folder is where most of theirs are; the target as theirs. (R2 leaves this rule out: the editor would have to load the other documents. Rule 4 decides instead; see the AsciiDoc limits report.)
 . The nearest `images` folder towards the project root that holds tracked images; else `images` next to the document. The target is relative to the folder that rule 3 would search, usually the bare file name.
 
 The editor checks that the new target, resolved by these rules, names the new file; otherwise it writes the path relative to the document.

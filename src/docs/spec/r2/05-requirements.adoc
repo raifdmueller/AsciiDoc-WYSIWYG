@@ -112,7 +112,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-09 7a; BR-38; D-R2-2
 
 |REQ-110
-|The editor shall name an uploaded file by VR-18 from its original name, in the folder VR-23 chooses, show that folder in the picture dialog, and ask the backend whether the path is free (SUC-12). If the name is taken, in the project or among the save's new files, it shall add `-2`, `-3` … and ask again. If Git LFS handles the path, then the editor shall refuse the upload with M-28; if the path is ignored or lies outside the project, with M-25.
+|The editor shall name an uploaded file by VR-18 from its original name, in the folder VR-23 chooses, show that folder in the picture dialog, and ask the backend whether the path is free (SUC-12). If the name is taken, in the project or among the save's new files, it shall add `-2`, `-3` … and ask again. If Git LFS handles the path, then the editor shall refuse the upload with M-28; if the path is ignored, lies outside the project or behind a link, or Git attributes would change the file, with M-31 (SUC-12 `unavailable`). After ten taken names it refuses the upload with M-31.
 |UC-09 7c, 7d; BR-38; D-R2-1; SUC-12
 
 |REQ-111

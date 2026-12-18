@@ -51,6 +51,8 @@ export function withPictures(
   fn: (o: Opened) => Promise<void>,
   images: Record<string, Uint8Array | string> = { "docs/images/logo.png": PNG },
   prepare: (page: Page) => Promise<unknown> = () => Promise.resolve(),
+  /** More files of the project, committed with the document. */
+  project: (f: Fixture) => Promise<void> = () => Promise.resolve(),
 ) {
   return withEditorPage(
     {},
@@ -70,9 +72,11 @@ export function withPictures(
       await Deno.mkdir(`${f.clone}/docs/images`, { recursive: true });
       await Deno.writeTextFile(`${f.clone}/docs/index.adoc`, doc);
       for (const [path, bytes] of Object.entries(images)) {
+        await Deno.mkdir(`${f.clone}/${path.slice(0, path.lastIndexOf("/"))}`, { recursive: true });
         if (typeof bytes === "string") await Deno.writeTextFile(`${f.clone}/${path}`, bytes);
         else await Deno.writeFile(`${f.clone}/${path}`, bytes);
       }
+      await project(f);
       f.git(f.clone, "add", ".");
       f.git(f.clone, "commit", "-q", "-m", "docs");
       f.git(f.clone, "push", "-q");

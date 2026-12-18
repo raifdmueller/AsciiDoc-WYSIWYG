@@ -154,7 +154,7 @@ Evidence:: `web/test/link_test.ts`; Asciidoctor.js 3.0.4 renders `href="https://
 Property:: An image target is resolved against `imagesdir`, which projects set in an included header file, in the build configuration (docToolchain, `.asciidoctorconfig`) or implicitly (Antora). The document itself rarely sets it.
 Goal:: G-1 (pictures look like pictures), G-2 (a new picture works in the real build).
 Effect:: The editor cannot know for certain which file a target names, nor where a new picture must go. In the corpus, the document's own header named the right folder for 3 of 93 references (3 %).
-Handling:: The editor searches from the document's folder upwards in each folder and its `images` subfolder (92 of 93 references), stores new pictures where the document's existing pictures are, writes the target in the same form, and shows the folder in the dialog (VR-23, D-R2-1). 19 of 93 references have more than one candidate; the nearest wins.
+Handling:: The editor searches from the document's folder upwards in each folder and its `images` subfolder (92 of 93 references), stores new pictures where the document's existing pictures are, writes the target in the same form, and shows the folder in the dialog (VR-23, D-R2-1). 19 of 93 references have more than one candidate; the nearest wins. For a document without pictures, R2 does not look at the pictures of the other documents in its folder, because it would have to load them; it uses the nearest `images` folder that holds pictures instead. The writer sees the folder in the dialog before saving.
 Markdown:: Image paths are relative to the file.
 Evidence:: Spike S-10.
 

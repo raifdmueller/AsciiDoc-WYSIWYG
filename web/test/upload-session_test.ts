@@ -273,3 +273,14 @@ Deno.test("REQ-112, F-05: a draft that cannot be stored after an edit is reporte
   await new Promise((resolve) => setTimeout(resolve, 0));
   assertEquals(lost, 1);
 });
+
+Deno.test("REQ-112, REQ-113: a draft after a save keeps only the files no save stored", async () => {
+  const fileDrafts = new MemoryDraftFiles();
+  const { session } = await opened({ fileDrafts });
+  const first = ok(await session.upload({ name: "first.png", bytes: PNG }, new Set()));
+  insert(session, first.target);
+  assert((await session.save())?.ok);
+  ok(await session.upload({ name: "second.png", bytes: PNG }, new Set()));
+  const stored = [...fileDrafts.files.values()];
+  assertEquals(stored.map((files) => files.map((f) => f.path)), [["docs/images/second.png"]]);
+});
