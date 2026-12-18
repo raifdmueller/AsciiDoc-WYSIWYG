@@ -2,6 +2,7 @@
  * DocumentStore port, owned by the Session (arc42 chapter 5, ADR-006).
  * The API Client implements it with the local backend; R6 adds a Git host implementation.
  */
+import type { ImageType } from "../../shared/image-type.ts";
 
 export type Connection =
   | { ok: true; projectName: string; mode: "wiki" }
@@ -63,15 +64,8 @@ export type ImageListOutcome =
   | { ok: true; paths: string[]; truncated: boolean }
   | { ok: false; reason: "unreachable" | "rejected" | "busy" | "failed" };
 
-/** The image types the editor shows (VR-19). */
-export const IMAGE_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "image/svg+xml",
-] as const;
-export type ImageType = typeof IMAGE_TYPES[number];
+/** The image types the editor shows (VR-19); browser and backend share one list. */
+export { IMAGE_TYPES, type ImageType } from "../../shared/image-type.ts";
 
 /** SUC-10: one image file, at most 10 MiB. */
 export type ImageOutcome =
