@@ -296,7 +296,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Block-kind registry
 |Development
 |The kind is added in its own module and registered
-|0 changed lines in `session.ts` (ADR-010, #49)
+|0 changed lines in `session.ts` (ADR-010, #49); the classifier, the writers, the self-check and the Editor View still change (TD-07)
 |derived
 
 |QS-28

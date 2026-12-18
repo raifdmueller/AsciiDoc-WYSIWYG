@@ -236,6 +236,19 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |high
 |medium
 |Since D-R2-17 CI asserts 80 ms and 250 ms on its runners and reports the 50 ms target, so a slow runner no longer fails a correct commit; a missed target is still visible in each job summary. A failing benchmark is rerun once before it counts; a profile per construct finds the cost (done for tables in #72). The Web Worker spike (#53) and incremental structure checks are the fix; until then a new construct must not make the paragraph benchmark slower.
+
+|R-39
+|The backend sets no timeout for request headers: 1 500 connections that never finish their headers stay open, and could exhaust file descriptors or memory (OWASP S-04 of the R2 review).
+|low
+|medium
+|Accepted: the backend listens on `127.0.0.1` only, so the attacker must run on the writer's computer, and Deno's server offers no header timeout. Revisit if the backend ever listens on another interface.
+
+|R-40
+|Since D-R2-17 the CI limit of 80 ms cannot catch a latency regression from 35 ms to 70 ms, and every block kind adds work to each keystroke (ATAM A-01 of the R2 review).
+|medium
+|medium
+|#81: a counter test bounds the blocks each keystroke touches, and a relative guard compares each benchmark with `main` in the same job. Incremental checks (#53) come before R4 include previews.
+
 |===
 
 == Technical debt
@@ -270,7 +283,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-07
 |Hotspot modules: `serializer.ts`, `editing.ts` and `session.ts` would all change for an R2 block type (ATAM A-05).
-|Repaid in #49: the region writers have their own modules; a block-kind registry in the model and in the Editor View; a test keeps the Session free of kind names.
+|Partly repaid in #49: the region writers have their own modules, and a block-kind registry keeps the Session free of kind names, which a test checks. Open, at lower severity: each R2 kind still added cases to `classifier.ts`, `serializer.ts`, `self-check.ts`, `editing.ts` and `editor-view.ts` (ATAM A-02 of the R2 review). Extend the registry with read, write, guard and node hooks when a kind next needs these modules.
 
 |TD-08
 |A save that leaves out an emptied box (BR-33) cannot keep the editor's keys: the box's fences have no block in the saved source. The editor shows the saved document anew, and its undo history starts empty, unlike BR-28 (#69).
