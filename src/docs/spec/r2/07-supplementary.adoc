@@ -215,7 +215,7 @@ a|The backend accepts the path of a new file only if:
 * every folder segment either exists in the project (tracked) and passes VR-01, or matches `^[A-Za-z0-9][A-Za-z0-9._ -]*$`;
 * no segment ends with `.` or a space, and no segment contains `~` followed by a digit;
 * no segment's part before its first `.` is a Windows device name, compared case-insensitively: `con`, `prn`, `aux`, `nul`, `com0` to `com9`, `lpt0` to `lpt9`, `conin$`, `conout$`, `clock$`;
-* the file name matches `^[a-z0-9][a-z0-9._-]{0,94}\.(png|jpe?g|gif|webp|svg)$`.
+* the file name matches `^[a-z0-9][a-z0-9._-]{0,94}\.(png\|jpe?g\|gif\|webp\|svg)$`.
 
 The *comparison key* of a path is, per segment, Unicode NFKC, then full case folding, then trailing dots and spaces removed. Two paths with the same key are the same file, as on Windows and macOS. A test table of at least 40 names runs on Linux, Windows and macOS.
 
