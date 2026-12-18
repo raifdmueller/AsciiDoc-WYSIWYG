@@ -179,6 +179,9 @@ e2eTest(
       await page.click("#save");
       await openGuide(page);
       release();
+      // R2: the writer may choose per block (SUC-08); cancelling leads to M-07 (REQ-119).
+      await page.waitForSelector("#choose-dialog[open]");
+      await page.click("#choose-cancel");
       await page.waitForSelector("#message[data-message=M-07]");
       assertEquals(await page.textContent("#path"), "README.adoc");
       assertEquals(await paragraphs(page), ["Read me first.x"]);

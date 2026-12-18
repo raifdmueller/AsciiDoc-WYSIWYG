@@ -97,7 +97,10 @@ e2eTest(
     }),
 );
 
-/** A developer pushes another text; the writer's save then stops with M-07. */
+/**
+ * A developer pushes another text; the writer's save then stops. Since R2 the writer first gets the
+ * choice per block (SUC-08); cancelling it leads to M-07 as in R0 (REQ-119).
+ */
 async function causeConflict(page: Page, f: Fixture) {
   const dev = `${f.dir}/developer`;
   f.git(f.dir, "clone", "-q", f.remote, dev);
@@ -106,6 +109,8 @@ async function causeConflict(page: Page, f: Fixture) {
   f.git(dev, "push", "-q");
   await typeAtEnd(page, " Mine.");
   await page.click("#save");
+  await page.waitForSelector("#choose-dialog[open]");
+  await page.click("#choose-cancel");
   await page.waitForSelector("#message[data-message=M-07]");
 }
 
