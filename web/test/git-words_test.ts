@@ -1,4 +1,5 @@
 // BR-06, REQ-020: in Wiki mode no visible text contains a Git word.
+// Reads: web/index.html, web/src/**
 import { assertEquals } from "@std/assert";
 import { EMPTY_PLACEHOLDER } from "../src/editing.ts";
 import { ATOM_TOOLTIP } from "../src/editor-view.ts";

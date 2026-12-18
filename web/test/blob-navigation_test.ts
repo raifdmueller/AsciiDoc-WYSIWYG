@@ -1,6 +1,7 @@
 // REQ-127, T-020: a source check. No code of the editor page sends a `blob:` address anywhere but
 // into an `img` element: no link, frame, object, embed, window, page address or form action. The
 // one exception is the download link of REQ-018, a `text/plain` blob with a `download` attribute.
+// Reads: web/src/**
 import { assertEquals } from "@std/assert";
 
 const ROOT = new URL("../../", import.meta.url);

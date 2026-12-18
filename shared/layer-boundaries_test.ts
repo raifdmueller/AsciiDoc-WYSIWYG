@@ -1,3 +1,4 @@
+// Reads: backend/src/**, web/src/**, shared/**
 /**
  * #21, arc42 chapter 5: the dependency rules hold by test, not by discipline. Each rule names the
  * modules it covers and the imports they must not have. Test files are exempt; they wire layers.

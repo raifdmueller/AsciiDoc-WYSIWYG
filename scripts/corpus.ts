@@ -1,3 +1,4 @@
+// Reads: corpus/sources.json, .corpus/**
 /**
  * Fetches the pinned corpus (corpus/sources.json) into .corpus/<name>: a sparse, blob-filtered
  * clone with only the listed paths at the pinned revision. Idempotent.

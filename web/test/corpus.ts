@@ -1,4 +1,5 @@
 // The pinned corpus (corpus/sources.json, fetched by `deno task corpus:fetch`) plus this repository's documentation.
+// Reads: src/docs/**, .corpus/**, corpus/sources.json
 const ROOT = new URL("../../", import.meta.url);
 
 export interface CorpusFile {

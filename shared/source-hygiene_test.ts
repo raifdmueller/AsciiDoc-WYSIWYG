@@ -1,3 +1,4 @@
+// Reads: backend/**, web/src/**, web/test/**, shared/**, e2e/**, scripts/**
 import { assertEquals } from "@std/assert";
 
 /**

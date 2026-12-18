@@ -1,5 +1,6 @@
 // Starts the backend as a separate process: the compiled binary if AW_BINARY is set, else `deno run`.
 // Uses the same permissions as the release binary (ADR-005), so permission gaps show up here.
+// Reads: graph:backend/main.ts, graph:web/src/main.ts, web/index.html, web/app.css, web/favicon.svg
 
 export const PERMISSIONS = [
   "--allow-net=127.0.0.1",

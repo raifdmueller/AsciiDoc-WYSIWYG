@@ -1,4 +1,5 @@
 // SUC-05: the pattern table of the specification and the code are identical, character for character.
+// Reads: src/docs/spec/**
 import { assertEquals } from "@std/assert";
 import { P } from "../src/model/patterns.ts";
 

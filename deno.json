@@ -1,8 +1,12 @@
 {
   "tasks": {
-    "test": "deno test --allow-read --allow-write --allow-run=git,mkfifo --allow-env --allow-sys=homedir --allow-net=127.0.0.1 backend/ web/ shared/",
-    "test:fast": "deno test --parallel --allow-read --allow-write --allow-run=git,mkfifo --allow-env --allow-sys=homedir --allow-net=127.0.0.1 backend/ web/ shared/",
-    "test:e2e": "deno task build:web && deno test --allow-all e2e/",
+    "test": "deno task test:only backend/ web/ shared/",
+    "test:fast": "deno task test:only --parallel backend/ web/ shared/",
+    "test:only": "deno test --allow-read --allow-write --allow-run=git,mkfifo --allow-env --allow-sys=homedir --allow-net=127.0.0.1",
+    "test:affected": "deno run --allow-read --allow-run scripts/affected-tests.ts --kind unit --run",
+    "test:e2e": "deno task test:e2e:only e2e/",
+    "test:e2e:only": "deno task build:web && deno test --allow-all",
+    "test:affected:e2e": "deno run --allow-read --allow-run scripts/affected-tests.ts --kind e2e --run",
     "check": "deno check backend/ web/ shared/ e2e/ scripts/",
     "build:web": "deno bundle --platform browser --minify --output web/dist/app.js web/src/main.ts",
     "build:demo": "deno run --allow-read --allow-write --allow-run scripts/build-demo.ts",

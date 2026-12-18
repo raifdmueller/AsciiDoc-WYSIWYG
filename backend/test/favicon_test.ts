@@ -1,5 +1,6 @@
 // The editor page's icon: one SVG file served by the backend itself, so the page policy
 // (`img-src 'self'`) stays as it is and no other host is asked.
+// Reads: web/index.html, web/favicon.svg
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { FileAssets } from "../src/adapters/file-assets.ts";
 import { createHandler } from "../src/http/handler.ts";

@@ -1,3 +1,4 @@
+// Reads: graph:web/src/demo/main.ts, web/index.html, web/app.css, web/favicon.svg
 /**
  * #56: builds the demo for GitHub Pages: the editor page with the in-browser sample project.
  * Paths are relative, so the demo works under any Pages path.
