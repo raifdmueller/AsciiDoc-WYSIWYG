@@ -341,6 +341,25 @@ Deno.test("BR-36: a new or deleted cell follows its neighbours' lines in a row o
   );
 });
 
+Deno.test("#86, BR-36: deleting a column in one-cell-per-line layout adds no implicit header", () => {
+  const source = "Before.\n\n[cols=2*]\n|===\n|a\n|b\n\n|c\n|d\n|===\n\nAfter.\n";
+  for (const [col, cells] of [[1, ["a", "c"]], [0, ["b", "d"]]] as const) {
+    const written = write(source, withRows(source, (rows) => withoutColumn(rows, col)))!;
+    assertEquals(
+      written,
+      `Before.\n\n[cols=1]\n|===\n|${cells[0]}\n|${cells[1]}\n|===\n\nAfter.\n`,
+    );
+    assertEquals(asciidoctorTables(written).tables[0].grid.header, false);
+    assertEquals(grid(written), [[cells[0]], [cells[1]]]);
+  }
+  // Rows that stay on more than one line keep their blank lines.
+  const three = "[cols=3*]\n|===\n|a\n|b\n|c\n\n|d\n|e\n|f\n|===\n";
+  assertEquals(
+    write(three, withRows(three, (rows) => withoutColumn(rows, 2))),
+    "[cols=2*]\n|===\n|a\n|b\n\n|d\n|e\n|===\n",
+  );
+});
+
 Deno.test("edit-table.feature: Deleting the first body row keeps the implicit header (writer)", () => {
   const written = write(PRICES, withRows(PRICES, (rows) => rows.filter((_, i) => i !== 1)))!;
   assertEquals(written, PRICES.replace("|Apple |1\n", ""));

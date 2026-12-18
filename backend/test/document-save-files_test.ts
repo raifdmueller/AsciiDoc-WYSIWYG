@@ -11,7 +11,35 @@ import type { DocumentFile } from "../src/domain/working-copy.ts";
 const enc = (s: string) => new TextEncoder().encode(s);
 const ORIGINAL = "= Guide\n\nOld text.\n";
 const CHANGED = "= Guide\n\nimage::new.png[New]\n";
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const PNG = new Uint8Array([
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+  0,
+  13,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  3,
+]);
 const OTHER_PNG = new Uint8Array([...PNG, 9]);
 const png = (size: number) => {
   const bytes = new Uint8Array(size);
@@ -158,6 +186,14 @@ Deno.test("SUC-11: the files are validated completely before any Git work", asyn
     ok: false,
     error: "INVALID_FILE",
     path: "images/a.jpg",
+    reason: "content",
+  });
+  // #104, REQ-109: a header that declares 60,000 × 60,000 pixels.
+  const huge = new Uint8Array([...PNG.subarray(0, 16), 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60]);
+  assertEquals(await save([file("images/huge.png", huge)]), {
+    ok: false,
+    error: "INVALID_FILE",
+    path: "images/huge.png",
     reason: "content",
   });
   for (const path of ["images/Logo.png", "images/con.png", "images/a b.png"]) {

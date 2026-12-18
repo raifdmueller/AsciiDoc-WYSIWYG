@@ -221,6 +221,42 @@ Deno.test("SM-03: a name taken meanwhile renames the file and its targets, with 
   assertEquals(store.saves[1].files?.map((f) => f.path), ["docs/images/new-3.png"]);
 });
 
+Deno.test("SM-03, #100: the file and its references change in one step", async () => {
+  const { store, session } = await opened();
+  const upload = ok(await session.upload({ name: "new.png", bytes: PNG }, new Set()));
+  insert(session, upload.target);
+  store.saveOutcome = { ok: false, reason: "name-taken", path: "docs/images/new.png" };
+  await session.save();
+  // Without any edit of the editor, the text already names the renamed file.
+  assert(session.openDocument!.written.includes("image::new-2.png[]"));
+  store.saveOutcome = { ok: true, revision: "sha256:" + "2".repeat(64) };
+  assert((await session.save())?.ok);
+  assertEquals(store.saves[1].files?.map((f) => f.path), ["docs/images/new-2.png"]);
+  assert(store.saves[1].content.includes("image::new-2.png[]"));
+});
+
+Deno.test("SM-03, #100: if the references cannot change, the file keeps its name: M-09", async () => {
+  const { store, session } = await opened();
+  const upload = ok(await session.upload({ name: "new.png", bytes: PNG }, new Set()));
+  insert(session, upload.target);
+  store.saveOutcome = { ok: false, reason: "name-taken", path: "docs/images/new.png" };
+  // The written-back text refuses the change, e.g. because it does not read back (BR-17).
+  session.edit = () => ({ accepted: false, dirty: true });
+  const outcome = await session.save() as Extract<Outcome, { ok: false }>;
+  assertEquals(outcome, { ok: false, notice: { message: "M-09", actions: [] } });
+  assertEquals(session.files.map((f) => f.path), ["docs/images/new.png"]);
+  assert(session.openDocument!.written.includes("image::new.png[]"));
+  assert(session.isDirty);
+});
+
+Deno.test("#101, VR-23: after Load latest, a new picture goes to the folder the header names", async () => {
+  const { store, session } = await opened();
+  store.files.set("docs/guide.adoc", "= Guide\n:imagesdir: pics\n\nFirst paragraph.\n");
+  assert((await session.loadLatest())?.ok);
+  const upload = ok(await session.upload({ name: "new.png", bytes: PNG }, new Set()));
+  assertEquals([upload.path, upload.target], ["docs/pics/new.png", "new.png"]);
+});
+
 Deno.test("SM-03: a taken numbered name goes on counting", async () => {
   const { store, session } = await opened();
   store.newFileAnswers.set("docs/images/new.png", "taken");

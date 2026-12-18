@@ -375,7 +375,7 @@ Success guarantees (postconditions)::
 . The draft keeps the text and the new images (REQ-112, D-R2-6). If the draft cannot hold them, the editor shows M-20 at once, so the writer saves or keeps the text before leaving (BR-30).
 
 10b. The save fails because a file with the same name appeared meanwhile:::
-. The backend commits nothing and answers with the name (SUC-11). The editor renames the new file (7c), keeps the document unsaved and shows M-27; the writer saves again.
+. The backend commits nothing and answers with the name (SUC-11). The editor renames the new file and the pictures that show it in one step (7c), keeps the document unsaved and shows M-27; the writer saves again. If the text cannot take the new name, the editor renames nothing and shows M-09.
 
 Business rules:: BR-38, BR-39, BR-42
 Frequency:: A few times per week; uploads less often than inserts of existing images.

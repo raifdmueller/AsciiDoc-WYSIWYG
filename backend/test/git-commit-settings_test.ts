@@ -104,6 +104,37 @@ Deno.test("REQ-130: the document is stored with the attributes of its path, as g
     );
   }));
 
+/** #87: commits `.gitattributes` with `rule` in the clone and pushes it. */
+function withAttributes(s: { f: Fixture }, rule: string) {
+  Deno.writeTextFileSync(`${s.f.clone}/.gitattributes`, `${rule}\n`);
+  s.f.git(s.f.clone, "add", ".gitattributes");
+  s.f.git(s.f.clone, "commit", "--quiet", "-m", "attributes");
+  s.f.git(s.f.clone, "push", "--quiet");
+}
+
+Deno.test("#87, T-013: a save whose text an attribute would change is refused", () =>
+  withSetup(async (s) => {
+    withAttributes(s, "*.adoc ident");
+    const text = "= Guide\n\nVersion $Id: 1234 $ of the guide.\n";
+    const commit = await s.wc.prepareCommit("guide.adoc", enc(text), "Update guide.adoc");
+    assertEquals(commit.kind, "filtered");
+    assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
+  }));
+
+Deno.test("#87: an attribute that leaves the text as it is does not refuse the save", () =>
+  withSetup(async (s) => {
+    withAttributes(s, "*.adoc ident");
+    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    assertEquals(commit.kind, "prepared");
+  }));
+
+Deno.test("#87: a working-tree encoding the text cannot pass is refused, not an error", () =>
+  withSetup(async (s) => {
+    withAttributes(s, "*.adoc working-tree-encoding=UTF-16");
+    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    assertEquals(commit.kind, "filtered");
+  }));
+
 /** A GnuPG home with one signing key without passphrase; null if gpg is not installed. */
 async function gpgHome(): Promise<{ home: string; key: string } | null> {
   const home = await Deno.makeTempDir({ prefix: "aw-gpg-" });

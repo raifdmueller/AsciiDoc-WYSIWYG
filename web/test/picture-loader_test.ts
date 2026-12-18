@@ -6,7 +6,33 @@ import { DocumentPictures, PictureLoader } from "../src/picture-loader.ts";
 import { FakeStore } from "./fake-store.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+const PNG_BYTES = new Uint8Array([
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+  0,
+  13,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
 
 function store(answer: (path: string) => ImageOutcome) {
   const requests: string[] = [];
@@ -38,6 +64,16 @@ Deno.test("REQ-103: a picture is fetched once and carries the type the backend r
   assertEquals(b, a);
   await loader.load("a.svg");
   assertEquals(s.requests, ["a.svg"]);
+});
+
+Deno.test("#104, REQ-109: a picture above 40 million pixels is not decoded", async () => {
+  // A PNG header that declares 60,000 × 60,000 pixels.
+  const huge = new Uint8Array([
+    ...PNG_BYTES.subarray(0, 8),
+    ...[0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60],
+  ]);
+  const loader = new PictureLoader(store(() => ({ ok: true, bytes: huge, type: "image/png" })));
+  assertEquals(await loader.load("huge.png"), { ok: false, reason: "cannot-show" });
 });
 
 Deno.test("REQ-103: at most four pictures load at a time", async () => {
@@ -90,7 +126,7 @@ Deno.test("VR-23, REQ-108: the image list is fetched once, and only for a file r
       return Promise.resolve(ok());
     },
   };
-  const pictures = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n\nText.\n");
+  const pictures = new DocumentPictures(s, "docs/guide.adoc", () => "= Guide\n\nText.\n");
   assertEquals(await pictures.locate("https://example.com/a.png"), { kind: "web" });
   assertEquals(await pictures.locate("{x}/a.png"), { kind: "unresolved" });
   assertEquals(lists, 0);
@@ -107,17 +143,30 @@ Deno.test("VR-23: the header's imagesdir decides; a failed list leaves the searc
     listImages: () => Promise.resolve({ ok: false as const, reason: "busy" as const }),
     readImage: () => Promise.resolve(ok()),
   };
-  const withDir = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n:imagesdir: pics\n\n");
+  const withDir = new DocumentPictures(s, "docs/guide.adoc", () => "= Guide\n:imagesdir: pics\n\n");
   assertEquals(await withDir.locate("a.png"), { kind: "file", path: "docs/pics/a.png" });
-  const without = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n\n");
+  const without = new DocumentPictures(s, "docs/guide.adoc", () => "= Guide\n\n");
   assertEquals(await without.locate("a.png"), { kind: "file", path: "docs/a.png" });
+});
+
+Deno.test("#101, VR-23: a changed imagesdir changes where pictures are found", async () => {
+  const s = {
+    listImages: () => Promise.resolve({ ok: false as const, reason: "busy" as const }),
+    readImage: () => Promise.resolve(ok()),
+  };
+  let source = "= Guide\n\n";
+  const pictures = new DocumentPictures(s, "docs/guide.adoc", () => source);
+  assertEquals(await pictures.locate("a.png"), { kind: "file", path: "docs/a.png" });
+  // The latest version, or a merged one, names another folder: shown pictures follow it.
+  source = "= Guide\n:imagesdir: pics\n\n";
+  assertEquals(await pictures.locate("a.png"), { kind: "file", path: "docs/pics/a.png" });
 });
 
 Deno.test("REQ-113: a new file not saved yet counts as present and shows from its bytes", async () => {
   const store = new FakeStore();
   store.images.set("images/old.png", PNG_BYTES);
   const pending = [{ path: "docs/images/new.png", bytes: PNG_BYTES }];
-  const pictures = new DocumentPictures(store, "docs/guide.adoc", "= Guide\n", () => pending);
+  const pictures = new DocumentPictures(store, "docs/guide.adoc", () => "= Guide\n", () => pending);
   assertEquals(await pictures.locate("new.png"), { kind: "file", path: "docs/images/new.png" });
   assertEquals(await pictures.locate("old.png"), { kind: "file", path: "images/old.png" });
   const loaded = await pictures.load("docs/images/new.png");

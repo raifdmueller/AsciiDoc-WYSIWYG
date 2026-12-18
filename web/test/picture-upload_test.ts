@@ -1,11 +1,7 @@
 // REQ-109, REQ-111, REQ-129, VR-19: the checks of a picked file before it becomes a new picture.
 import { assertEquals } from "@std/assert";
-import {
-  checkUpload,
-  hasLocation,
-  MAX_NEW_FILES_BYTES,
-  pixelCount,
-} from "../src/picture-upload.ts";
+import { checkUpload, hasLocation, MAX_NEW_FILES_BYTES } from "../src/picture-upload.ts";
+import { pixelCount } from "../../shared/image-size.ts";
 import { MAX_IMAGE_BYTES } from "../src/document-store.ts";
 
 const u16 = (n: number, little = false) => little ? [n & 255, n >> 8] : [n >> 8, n & 255];

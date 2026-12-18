@@ -5,6 +5,7 @@
  */
 import type { DocumentStore, NewFile } from "./document-store.ts";
 import { sniffImageType } from "../../shared/image-type.ts";
+import { tooManyPixels } from "../../shared/image-size.ts";
 import { headerImagesdir, locatePicture, type PictureTarget } from "./picture-location.ts";
 
 /** `not-found`: "Picture not found"; `cannot-show`: "Picture cannot be shown" (REQ-108). */
@@ -39,6 +40,8 @@ export class PictureLoader {
     const outcome = await this.store.readImage(path).catch(() => null);
     if (outcome === null) return { ok: false, reason: "cannot-show" };
     if (outcome.ok) {
+      // REQ-109, #104: a picture anyone committed is not decoded above 40 million pixels.
+      if (tooManyPixels(outcome.type, outcome.bytes)) return { ok: false, reason: "cannot-show" };
       // The content type is the one the backend reported (REQ-103).
       return { ok: true, blob: new Blob([outcome.bytes as BlobPart], { type: outcome.type }) };
     }
@@ -68,24 +71,24 @@ const NO_IMAGES: ReadonlySet<string> = new Set();
  */
 export class DocumentPictures {
   private readonly loader: PictureLoader;
-  private readonly imagesdir: string | null;
   private images: Promise<ReadonlySet<string>> | null = null;
 
+  /** `source`: the document's text as it stands, whose header names `imagesdir` (#101). */
   constructor(
     private readonly store: Pick<DocumentStore, "readImage" | "listImages">,
     readonly path: string,
-    source: string,
+    private readonly source: () => string,
     private readonly pending: () => readonly NewFile[] = () => [],
   ) {
     this.loader = new PictureLoader(store);
-    this.imagesdir = headerImagesdir(source);
   }
 
   async locate(target: string): Promise<PictureTarget> {
-    const first = locatePicture(target, this.path, this.imagesdir, NO_IMAGES);
-    if (first.kind !== "file" || this.imagesdir !== null) return first;
+    const imagesdir = headerImagesdir(this.source());
+    const first = locatePicture(target, this.path, imagesdir, NO_IMAGES);
+    if (first.kind !== "file" || imagesdir !== null) return first;
     const present = new Set([...await this.projectImages(), ...this.pending().map((f) => f.path)]);
-    return locatePicture(target, this.path, this.imagesdir, present);
+    return locatePicture(target, this.path, imagesdir, present);
   }
 
   /** SUC-10: the project's image files, fetched once; none if the list cannot be had. */

@@ -405,13 +405,23 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   picture.cancel.addEventListener("click", () => picture.dialog.close());
   picture.dialog.addEventListener("close", () => editor?.focus());
 
-  /** REQ-103: the pictures of the opened document, fetched once while it is open. */
+  /**
+   * REQ-103: the pictures of the opened document; the project's list is fetched once per version
+   * (#101: Load latest and a save may bring other pictures), the header is read as it stands.
+   */
   let pictures: DocumentPictures | null = null;
+  let picturesRevision: string | null = null;
   function documentPictures(): DocumentPictures | undefined {
     const doc = session.openDocument;
     if (doc === null) return undefined;
-    if (pictures?.path !== doc.path) {
-      pictures = new DocumentPictures(store, doc.path, doc.base, () => session.files);
+    if (pictures?.path !== doc.path || picturesRevision !== doc.revision) {
+      pictures = new DocumentPictures(
+        store,
+        doc.path,
+        () => session.openDocument?.written ?? doc.written,
+        () => session.files,
+      );
+      picturesRevision = doc.revision;
     }
     return pictures;
   }

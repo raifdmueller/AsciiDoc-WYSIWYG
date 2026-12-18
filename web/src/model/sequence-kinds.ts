@@ -217,3 +217,13 @@ export function withParagraphRuns(
 export function imageTargets(sequence: FinalSequence): string[] {
   return sequence.flatMap((item) => "image" in item ? [item.target] : []);
 }
+
+/** SM-03, #100: the sequence with the block images of `to`'s keys aimed at its values. */
+export function withImageTargets(
+  sequence: FinalSequence,
+  to: ReadonlyMap<string, string>,
+): FinalSequence {
+  return sequence.map((item) =>
+    "image" in item && to.has(item.target) ? { ...item, target: to.get(item.target)! } : item
+  );
+}

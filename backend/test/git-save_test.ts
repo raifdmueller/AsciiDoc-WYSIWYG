@@ -535,7 +535,35 @@ Deno.test("ATAM A-06, Fagan F-02: a hand edit right after the branch moved is no
 
 Deno.test("OWASP S-01, T-027: after a hand edit while the branch moved, the new pictures are still adopted", () => {
   let clone = "";
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const png = new Uint8Array([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0,
+    0,
+    0,
+    13,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    3,
+  ]);
   const files = [{ path: "images/new.png", bytes: png }];
   return withSetup(async (s) => {
     clone = s.f.clone;

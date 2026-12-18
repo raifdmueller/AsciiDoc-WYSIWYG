@@ -146,7 +146,35 @@ Deno.test("SUC-02 to SUC-06, SUC-10 to SUC-12: every JSON answer of the backend 
   const base = await revisionOf(new TextEncoder().encode("= Title\n"));
   const save = (body: unknown, length = true) =>
     call("/document?path=index.adoc", { method: "PUT", body: JSON.stringify(body), length });
-  const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1));
+  const PNG = btoa(
+    String.fromCharCode(
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+      0,
+      0,
+      0,
+      13,
+      0x49,
+      0x48,
+      0x44,
+      0x52,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+    ),
+  );
   const withFile = (path: string, data: string) =>
     save({ baseRevision: base, content: "= Title\n", files: [{ path, data }] });
   const cases: [string, string, string, Request, number][] = [

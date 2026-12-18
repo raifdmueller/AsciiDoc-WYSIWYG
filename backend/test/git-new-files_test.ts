@@ -11,7 +11,36 @@ const enc = (s: string) => new TextEncoder().encode(s);
 const GUIDE = "= Guide\n\nOld text.\n";
 const CHANGED = "= Guide\n\nimage::new.png[New]\n";
 /** A PNG whose bytes a text filter would change (CRLF, a lone LF). */
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x0d, 0x0a, 0x0a, 7]);
+const PNG = new Uint8Array([
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+  0,
+  13,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  1,
+  0x0d,
+  0x0a,
+  0x0a,
+  7,
+]);
 const posix = Deno.build.os !== "windows";
 
 async function withRepo(

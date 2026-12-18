@@ -129,7 +129,7 @@ Choosing --> Dirty : writer confirms\n[resolved merge passes the self-check]\n/ 
 Choosing --> Conflict : writer cancels,\nor the resolved merge fails\n/ show M-07
 Dirty --> Dirty : upload a file [checks pass]\n/ add pending file, store text\nand file draft
 Saving --> Clean : 200\n/ mark sent files as stored
-Saving --> Dirty : 409 NAME_TAKEN\n/ rename the pending file\nand its reference, show M-27
+Saving --> Dirty : 409 NAME_TAKEN\n/ rename the pending file\nand its references in one step,\nshow M-27 (else neither, M-09)
 @enduml
 ----
 
@@ -206,7 +206,7 @@ The folder for a new image, and the form of its target, follow the first rule th
 . Documents in the same folder have image files: the folder is where most of theirs are; the target as theirs. (R2 leaves this rule out: the editor would have to load the other documents. Rule 4 decides instead; see the AsciiDoc limits report.)
 . The nearest `images` folder towards the project root that holds tracked images; else `images` next to the document. The target is relative to the folder that rule 3 would search, usually the bare file name.
 
-The editor checks that the new target, resolved by these rules, names the new file; otherwise it writes the path relative to the document.
+The editor checks that the new target, resolved by these rules, names the new file; otherwise it writes the path relative to the document. Both lists read the header of the version shown: after a header edit or Load latest, pictures are found and stored by the new `imagesdir` (#101).
 
 |VR-24
 |New file path (predicate)

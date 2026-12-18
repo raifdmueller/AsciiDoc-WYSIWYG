@@ -442,7 +442,34 @@ Deno.test("SUC-11, BR-42: a save with a new picture writes its decoded bytes", a
     new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
   );
   const { handler } = setup({ documents: new DocumentService(fake) });
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
+  const png = new Uint8Array([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0,
+    0,
+    0,
+    13,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0xff,
+    0x00,
+  ]);
   const data = btoa(String.fromCharCode(...png));
   const res = await handler(put(
     "index.adoc",
@@ -457,7 +484,34 @@ Deno.test("SUC-11, BR-42: a save with a new picture writes its decoded bytes", a
 });
 
 Deno.test("SUC-11: a taken name answers 409 NAME_TAKEN with the path, never the content", async () => {
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
+  const png = new Uint8Array([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0,
+    0,
+    0,
+    13,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0xff,
+    0x00,
+  ]);
   const fake = new FakeWorkingCopy(
     new Map([["index.adoc", new TextEncoder().encode("= Title\n")], ["images/A.png", png]]),
   );
@@ -484,7 +538,34 @@ Deno.test("add-image.feature: The backend refuses unsafe new paths", async (t) =
     ["docs/images/a.png:x", 400, "INVALID_REQUEST"],
     ["Docs/images/logo.png", 409, "NAME_TAKEN"],
   ];
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
+  const png = new Uint8Array([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0,
+    0,
+    0,
+    13,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0xff,
+    0x00,
+  ]);
   for (const [path, status, code] of cases) {
     await t.step(path, async () => {
       const fake = new FakeWorkingCopy(

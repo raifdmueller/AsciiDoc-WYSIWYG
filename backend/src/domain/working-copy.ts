@@ -72,6 +72,8 @@ export type PrepareResult =
   | { kind: "prepared"; commit: string; parent: string }
   /** SUC-11: the branch's tree already holds a new file's path or one of its folders. */
   | { kind: "taken"; path: string }
+  /** #87, T-013: an attribute of the path (ident, an encoding, a filter) would change the text. */
+  | { kind: "filtered" }
   | { kind: "no-identity" }
   | { kind: "signing-failed" }
   | { kind: "not-found" };

@@ -289,7 +289,16 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
       // The attributes Git applies to the path, as `git add` would (S-03).
       const blob = await run(["hash-object", "-w", `--path=${doc.relative}`, "--stdin"], bytes);
-      if (blob.code !== 0) throw failure("hash-object", blob);
+      if (blob.code !== 0) {
+        // #87: a conversion of the path that the text cannot pass, such as an encoding.
+        const plain = await run(["hash-object", "--no-filters", "--stdin"], bytes);
+        if (plain.code === 0) return { kind: "filtered" };
+        throw failure("hash-object", blob);
+      }
+      // #87, T-013: the stored text is the sent text; only line ends may be normalized (REQ-130).
+      const stored = await this.git.runBytes(doc.root, ["cat-file", "blob", blob.stdout.trim()]);
+      if (stored.code !== 0) throw failure("cat-file", { ...stored, stdout: "" });
+      if (!storedAsSent(stored.stdout, bytes)) return { kind: "filtered" };
       const update = await run([
         "update-index",
         "--cacheinfo",
@@ -688,4 +697,16 @@ export async function readRegularFile(real: string, maxBytes: number): Promise<D
   } finally {
     file.close();
   }
+}
+
+/** #87: the blob holds the sent bytes, or them with CRLF line ends normalized to LF (REQ-130). */
+export function storedAsSent(stored: Uint8Array, sent: Uint8Array): boolean {
+  const same = (a: Uint8Array, b: Uint8Array) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  if (same(stored, sent)) return true;
+  const normalized: number[] = [];
+  for (let i = 0; i < sent.length; i++) {
+    if (sent[i] !== 0x0d || sent[i + 1] !== 0x0a) normalized.push(sent[i]);
+  }
+  return same(stored, Uint8Array.from(normalized));
 }
