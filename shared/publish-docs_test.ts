@@ -42,7 +42,8 @@ Deno.test("#111: a link to another file of the repository goes to GitHub", () =>
 
 Deno.test("#111: web addresses, anchors, pictures and the demo stay as they are", () => {
   const html = '<a href="https://x.org/a.adoc">w</a><a href="#top">t</a>' +
-    '<img src="images/a.svg"><a href="../">demo</a><a href="mailto:a@b.c">m</a>';
+    '<img src="images/a.svg"><a href="../">demo</a><a href="mailto:a@b.c">m</a>' +
+    '<a href="../#doc=getting-started.adoc">a document of the demo</a>';
   const r = rewriteLinks(html, "index.adoc", built, exists, BLOB);
   assertEquals(r.html, html);
   assertEquals(r.missing, []);

@@ -64,11 +64,13 @@ export function rewriteLinks(
 ): { html: string; missing: string[] } {
   const missing: string[] = [];
   const out = html.replace(/href="([^"]*)"/g, (whole, href: string) => {
-    // Web addresses, mail, anchors and folders (the demo) stay.
-    if (/^[a-z][a-z0-9+.-]*:|^\/\/|^#|\/$|^$/i.test(href)) return whole;
+    // Web addresses, mail and anchors stay.
+    if (/^[a-z][a-z0-9+.-]*:|^\/\/|^#|^$/i.test(href)) return whole;
     const hash = href.indexOf("#");
     const path = hash < 0 ? href : href.slice(0, hash);
     const fragment = hash < 0 ? "" : href.slice(hash);
+    // Folders stay too: the demo, also with the document it opens (#112).
+    if (path.endsWith("/")) return whole;
     const name = basename(path, ".adoc");
     if (path.endsWith(".adoc") && built.has(name)) return `href="${name}.html${fragment}"`;
     const repoPath = join(SOURCES, dirname(entry), path);
