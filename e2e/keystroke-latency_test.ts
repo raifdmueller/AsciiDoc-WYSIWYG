@@ -1,15 +1,23 @@
 // QS-16, REQ-082: keystroke to updated display in a 1 MiB document, in a real browser. Median and
-// 99th percentile go to the CI job summary. The limits hold in Chromium and Firefox; WebKit on Linux
-// is measured and reported only, and Safari is checked by hand with the test charter (decision of
-// the product owner, 2026-12-16).
+// 99th percentile go to the CI job summary, compared with the target of QS-16. The CI limits
+// (D-R2-17) hold in Chromium and Firefox; WebKit on Linux is measured and reported only, and Safari
+// is checked by hand with the test charter (decisions of the product owner, 2026-12-16 and -18).
 import { assert } from "@std/assert";
 import type { Page } from "playwright-core";
 import { classify } from "../web/src/model/classifier.ts";
 import { largeDocument } from "../web/test/large-document.ts";
 import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
 
-/** Browsers whose measurement must meet the limits of QS-16. */
+/** Browsers whose measurement must meet the CI limits. */
 const ASSERTED = ["chromium", "firefox"];
+/** QS-16 on a current desktop computer: reported, the goal of every change. */
+const TARGET = { median: 50, p99: 200 };
+/**
+ * The limits CI asserts on shared GitHub runners (D-R2-17): one commit measured a 32.8 ms and a
+ * 59.6 ms median on two runners, so the target alone fails without a change in the code. The
+ * limits still catch a doubled cost per keystroke.
+ */
+const CI_LIMIT = { median: 80, p99: 250 };
 const PLACES = 100;
 const KEYS_PER_PLACE = 10;
 
@@ -164,14 +172,17 @@ async function measureKeystrokes(content: string, blocks: string, title: string,
       const median = percentile(times, 0.5);
       const p99 = percentile(times, 0.99);
       const asserted = ASSERTED.includes(BROWSER);
+      const target = median <= TARGET.median && p99 <= TARGET.p99 ? "met" : "missed";
       const line = `| ${BROWSER} | ${times.length} | ${median.toFixed(1)} ms | ${
         p99.toFixed(1)
-      } ms | ${times[times.length - 1].toFixed(1)} ms | ${asserted ? "limit" : "reported only"} |`;
+      } ms | ${times[times.length - 1].toFixed(1)} ms | ${target} | ${
+        asserted ? `limit ${CI_LIMIT.median}/${CI_LIMIT.p99} ms` : "reported only"
+      } |`;
       console.log(`QS-16 keystroke latency (${title}): ${line}`);
       const summary = Deno.env.get("GITHUB_STEP_SUMMARY");
       if (summary) {
         const head =
-          "| Browser | Keystrokes | Median | 99th percentile | Slowest | Check |\n|---|---|---|---|---|---|\n";
+          "| Browser | Keystrokes | Median | 99th percentile | Slowest | Target 50/200 ms | Check |\n|---|---|---|---|---|---|---|\n";
         await Deno.writeTextFile(
           summary,
           `\n### QS-16 keystroke latency (${title})\n\n${head}${line}\n`,
@@ -182,8 +193,8 @@ async function measureKeystrokes(content: string, blocks: string, title: string,
       }
       assert(problems.length === 0, problems.join("\n"));
       if (!asserted) return;
-      assert(median <= 50, `median ${median.toFixed(1)} ms > 50 ms`);
-      assert(p99 <= 200, `99th percentile ${p99.toFixed(1)} ms > 200 ms`);
+      assert(median <= CI_LIMIT.median, `median ${median.toFixed(1)} ms > ${CI_LIMIT.median} ms`);
+      assert(p99 <= CI_LIMIT.p99, `99th percentile ${p99.toFixed(1)} ms > ${CI_LIMIT.p99} ms`);
     },
     (f) => {
       f.git(f.clone, "add", "index.adoc");
