@@ -224,3 +224,26 @@ Deno.test("REQ-133, VR-11: a typed '> ' at a line start gets the line guard, nev
     "Alpha beta.\n++>++ delta.\n",
   );
 });
+
+Deno.test("BR-19: a moved paragraph with a hard line break is written with its break", async () => {
+  const { classifier } = await import("../src/model/classifier.ts");
+  const { SourceWriter } = await import("../src/model/serializer.ts");
+  const { readsBackWhole } = await import("../src/model/self-check.ts");
+  const source = "Intro.\n\nOne. +\nTwo.\n\nThree.\n";
+  const blocks = classifier.read(source);
+  const writer = new SourceWriter(source, blocks);
+  const base = writer.sequenceFor(new Map());
+  // The paragraph with the break and the one after it change places.
+  const plan = writer.plan([base[0], base[2], base[1]])!;
+  assertEquals(writer.writePlan(plan), "Intro.\n\nThree.\n\nOne. +\nTwo.\n");
+  assertEquals(readsBackWhole(classifier, source, blocks, writer, plan), true);
+  // Between two kept paragraphs the region has old lines to align with; the break cannot take
+  // them, so the region is written paragraph by paragraph.
+  const inner = "Intro.\n\nOne. +\nTwo.\n\nThree.\n\nEnd.\n";
+  const innerBlocks = classifier.read(inner);
+  const innerWriter = new SourceWriter(inner, innerBlocks);
+  const s = innerWriter.sequenceFor(new Map());
+  const innerPlan = innerWriter.plan([s[0], s[2], s[1], s[3]])!;
+  assertEquals(innerWriter.writePlan(innerPlan), "Intro.\n\nThree.\n\nOne. +\nTwo.\n\nEnd.\n");
+  assertEquals(readsBackWhole(classifier, inner, innerBlocks, innerWriter, innerPlan), true);
+});

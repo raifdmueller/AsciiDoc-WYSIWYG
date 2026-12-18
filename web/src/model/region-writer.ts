@@ -73,7 +73,13 @@ export class RegionWriter {
     if (end) stream.push(BREAK);
     const plans = mapWords(tokenLines.map((t) => t.tokens), stream);
     for (let i = 0; i < tokenLines.length; i++) {
-      if (!this.renderLine(tokenLines[i], plans[i], typed)) return null;
+      if (!this.renderLine(tokenLines[i], plans[i], typed)) {
+        // A unit the old lines cannot take, such as a hard line break that must end its line in a
+        // moved paragraph: each paragraph is written on its own instead.
+        this.out.length = 0;
+        this.rebuilt.clear();
+        return this.fresh(tokenLines, lead, end);
+      }
     }
     this.guardTitles();
     return this.out;

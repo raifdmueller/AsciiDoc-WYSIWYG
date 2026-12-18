@@ -44,15 +44,28 @@ export function writeItem(marker: string, runs: readonly Run[], eol: string): Li
 
 /** A new paragraph: all its units written canonically on one line. */
 export function writeFresh(runs: readonly Run[], eol: string): Line[] | null {
-  const parts: string[] = [];
+  const lines: string[][] = [[]];
   for (const unit of toUnits(runs)) {
+    // A hard line break is a `+` after a space at the end of a line: it ends the line it is on.
+    if (isHardBreak(unit)) {
+      lines[lines.length - 1].push("+");
+      lines.push([]);
+      continue;
+    }
     const written = writeUnit(unit);
     if (written === null) return null;
-    parts.push(written);
+    lines[lines.length - 1].push(written);
   }
-  const text = parts.join(" ");
-  return [{ text: needsLineGuard(text) ? guardLine(text) : text, eol }];
+  if (lines.length > 1 && lines[lines.length - 1].length === 0) lines.pop();
+  return lines.map((parts) => {
+    const text = parts.join(" ");
+    return { text: needsLineGuard(text) ? guardLine(text) : text, eol };
+  });
 }
+
+/** The atom the inline reader makes of a hard line break (` +` at the end of a line). */
+const isHardBreak = (unit: readonly Run[]) =>
+  unit.length === 1 && "atom" in unit[0] && unit[0].atom === "+";
 
 /** A new heading (REQ-055): its marker and its units, written canonically, on one line. */
 export function writeHeading(level: number, runs: readonly Run[], eol: string): Line[] | null {
