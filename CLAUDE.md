@@ -32,3 +32,5 @@ the pull request, or before calling an open one ready.
 - Run browser tests in Chromium only (the default `BROWSER`). At the end of a story, run the touched
   browser tests in Firefox and WebKit too; CI runs all three on every push.
 - Before the epic review and before a merge, run `deno task test` (sequential, as CI does).
+- A local run of the whole browser suite leaves out `e2e/keystroke-latency_test.ts` in WebKit. There
+  the latency is only reported, and the file took 27 of the 37 minutes of a run; CI still runs it.
