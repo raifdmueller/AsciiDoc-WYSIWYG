@@ -1,8 +1,8 @@
 // REQ-001, REQ-002, REQ-043: the view model becomes a ProseMirror document of text nodes only.
 import { assertEquals } from "@std/assert";
-import { EditorState } from "prosemirror-state";
-import { editorSequence, toProseMirror } from "../src/editor-view.ts";
-import { para } from "./runs.ts";
+import { EditorState, TextSelection } from "prosemirror-state";
+import { editorSequence, settleChange, toProseMirror } from "../src/editor-view.ts";
+import { para, textRuns } from "./runs.ts";
 
 Deno.test("REQ-001 REQ-002: every view block becomes one ProseMirror node", () => {
   const doc = toProseMirror([
@@ -49,4 +49,27 @@ Deno.test("REQ-082: an unchanged paragraph keeps its runs object, a changed one 
   const after = editorSequence(tr.doc);
   assertEquals((after[0] as { runs: unknown }).runs === (first[0] as { runs: unknown }).runs, true);
   assertEquals((after[1] as { runs: unknown }).runs, [{ text: "Two.!", marks: {} }]);
+});
+
+Deno.test("REQ-121, REQ-075: a change is kept, refused by the Session, or dropped while read-only", () => {
+  const before = EditorState.create({
+    doc: toProseMirror([{ type: "paragraph", id: 0, runs: textRuns("Text.") }]),
+  });
+  const typed = before.apply(before.tr.insertText("X", 1));
+  const moved = before.apply(before.tr.setSelection(TextSelection.create(before.doc, 3)));
+  const asked: string[] = [];
+  const session = (answer: boolean) => (sequence: unknown[]) => {
+    asked.push(`${sequence.length}`);
+    return answer;
+  };
+  const yes = () => true;
+  const no = () => false;
+  assertEquals(settleChange(before, typed, yes, session(true)), { state: typed, hint: null });
+  assertEquals(settleChange(before, typed, yes, session(false)), { state: before, hint: "M-19" });
+  assertEquals(asked, ["1", "1"]);
+  // While read-only the change goes back without a hint, and the Session is not asked.
+  assertEquals(settleChange(before, typed, no, session(true)), { state: before, hint: null });
+  // A selection change is no document change.
+  assertEquals(settleChange(before, moved, no, session(false)), { state: moved, hint: null });
+  assertEquals(asked.length, 2);
 });

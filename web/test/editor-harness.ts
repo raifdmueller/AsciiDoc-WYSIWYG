@@ -5,7 +5,7 @@ import { GapCursor } from "prosemirror-gapcursor";
 import { redo, undo } from "prosemirror-history";
 import { EditorState, type Selection, TextSelection, type Transaction } from "prosemirror-state";
 import { editingPlugins, gapAllowed } from "../src/editing.ts";
-import { editorSequence, headingStyles, toProseMirror } from "../src/editor-view.ts";
+import { headingStyles, settleChange, toProseMirror } from "../src/editor-view.ts";
 import { applyLink, type LinkContext, removeLink, startLink } from "../src/link.ts";
 import { applyPicture, type PictureFields, pictureFields } from "../src/picture-dialog.ts";
 import type { MessageId } from "../src/messages.ts";
@@ -56,14 +56,16 @@ export async function openedInEditor(source: string) {
       }),
     });
   let state = created(view.blocks);
-  // As mountEditor: the Session takes the change over or refuses it (M-19).
+  // As mountEditor: the Session takes the change over or refuses it (M-19); read-only text drops it.
   const dispatch = (tr: Transaction) => {
-    const next = state.apply(tr);
-    if (next.doc !== state.doc && !session.edit(editorSequence(next.doc)).accepted) {
-      hints.push("M-19");
-      return;
-    }
-    state = next;
+    const settled = settleChange(
+      state,
+      state.apply(tr),
+      () => !session.isReadOnly,
+      (sequence) => session.edit(sequence).accepted,
+    );
+    if (settled.hint !== null) hints.push(settled.hint);
+    state = settled.state;
   };
   const fakeView = () =>
     ({

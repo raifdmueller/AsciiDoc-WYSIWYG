@@ -598,6 +598,8 @@ export interface EditorCallbacks {
    * editor shows the document as before and hint M-19 (REQ-075).
    */
   onContentChange(sequence: SequenceItem[]): boolean;
+  /** REQ-121: false while the text is read-only; a change then never reaches the screen. */
+  canChange(): boolean;
   /** Called with every new editor state, also for a selection change (toolbar, REQ-076). */
   onState?(state: EditorState): void;
   /** Ctrl+K: the link dialog opens (REQ-059). */
@@ -606,6 +608,24 @@ export interface EditorCallbacks {
   onPicture?(): void;
   /** The pictures of the opened document (REQ-103); without it, pictures show their target. */
   pictures?: PictureSource;
+}
+
+/**
+ * The state after a transaction (REQ-075, REQ-121): a selection change or an accepted change is
+ * kept; a change the Session refuses goes back with M-19; a change while the text is read-only
+ * goes back without a hint, and the Session is not asked.
+ */
+export function settleChange(
+  previous: EditorState,
+  next: EditorState,
+  canChange: () => boolean,
+  accepted: (sequence: SequenceItem[]) => boolean,
+): { state: EditorState; hint: "M-19" | null } {
+  if (next.doc === previous.doc) return { state: next, hint: null };
+  if (!canChange()) return { state: previous, hint: null };
+  return accepted(editorSequence(next.doc))
+    ? { state: next, hint: null }
+    : { state: previous, hint: "M-19" };
 }
 
 export function mountEditor(
@@ -625,6 +645,15 @@ export function mountEditor(
       }),
     }),
     nodeViews: cb.pictures === undefined ? {} : pictureViews(cb.pictures),
+    handleDOMEvents: {
+      // REQ-121: ProseMirror ignores DOM changes while it is not editable, so input that still
+      // arrives would stay on the screen; the browser must not make it.
+      beforeinput(_view, event) {
+        if (cb.canChange()) return false;
+        event.preventDefault();
+        return true;
+      },
+    },
     // REQ-104: a double-click on a picture selects it and opens the picture dialog.
     handleDoubleClickOn(view, _pos, node, nodePos) {
       if (!isPicture(node) || !view.editable) return false;
@@ -636,13 +665,12 @@ export function mountEditor(
       const previous = view.state;
       const next = previous.apply(tr);
       // A transaction the guard rejected leaves the document object unchanged.
-      const changed = next.doc !== previous.doc;
+      const settled = settleChange(previous, next, cb.canChange, cb.onContentChange);
       view.updateState(next);
-      if (changed && !cb.onContentChange(editorSequence(next.doc))) {
-        // The browser may already show the change: draw it, then go back to the state before.
-        view.updateState(previous);
-        cb.onHint("M-19");
-      }
+      // The browser may already show the change: draw it, then go back to the state before, in one
+      // task, so that the browser never paints it.
+      if (settled.state !== next) view.updateState(settled.state);
+      if (settled.hint !== null) cb.onHint(settled.hint);
       cb.onState?.(view.state);
     },
   });

@@ -9,6 +9,7 @@ function withDoc(
   name: string,
   content: string,
   fn: (page: Page, f: Fixture) => Promise<void>,
+  prepare: (f: Fixture) => Promise<void> = () => Promise.resolve(),
 ) {
   return withEditorPage(
     { [name]: content },
@@ -23,7 +24,7 @@ function withDoc(
       f.git(f.clone, "add", name);
       f.git(f.clone, "commit", "-q", "-m", name);
       f.git(f.clone, "push", "-q");
-      return Promise.resolve();
+      return prepare(f);
     },
   );
 }
@@ -57,5 +58,32 @@ e2eTest(
     withDoc("index.adoc", "* Press Shift+Tab.\n* Done.\n", async (page) => {
       assertEquals(await page.locator(".readonly").count(), 0);
       assertEquals(await page.locator(".item").allTextContents(), ["Press Shift+Tab.", "Done."]);
+    }),
+);
+
+e2eTest(
+  `fixes-r2.feature: Input while saving does not reach the screen (${BROWSER})`,
+  () =>
+    withDoc("index.adoc", "Some text.\n", async (page) => {
+      const text = page.locator("p.editable");
+      await text.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Mine.");
+      await page.click("#save");
+      assertEquals(await page.textContent("#status"), "Saving…");
+      // Input reaches the editor anyway, as a stale contenteditable or an IME may let it.
+      await page.$eval(".ProseMirror", (e) => e.setAttribute("contenteditable", "true"));
+      await text.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type("X");
+      // ProseMirror reads a DOM change on its next frame.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
+      assertEquals(await text.textContent(), "Some text. Mine.");
+      await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
+      assertEquals(await text.textContent(), "Some text. Mine.");
+    }, async (f) => {
+      const hook = `${f.remote}/hooks/pre-receive`;
+      await Deno.writeTextFile(hook, "#!/bin/sh\nsleep 2\n");
+      await Deno.chmod(hook, 0o755);
     }),
 );

@@ -41,7 +41,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
-  "fixes-r2.feature: Input while saving does not reach the screen": "#41",
   "fixes-r2.feature: A refused Back keeps the browser history": "#42",
   "fixes-r2.feature: A draft that cannot be stored after a merge gives a warning": "#43",
   "fixes-r2.feature: A link with an unusual target is marked": "#46",

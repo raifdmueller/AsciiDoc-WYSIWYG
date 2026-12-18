@@ -732,6 +732,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     editor?.destroy();
     editor = mountEditor(el.editor, blocks, {
       onHint: (hint) => show(el.hint, hint),
+      canChange: () => !session.isReadOnly,
       onState: drawToolbar,
       onLink: openLinkDialog,
       onPicture: openPictureDialog,
