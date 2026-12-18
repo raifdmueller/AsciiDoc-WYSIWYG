@@ -234,8 +234,12 @@ async function main(args: string[]): Promise<number> {
   }
   if (files.length === 0) return 0;
   const task = kind === "unit" ? "test:only" : "test:e2e:only";
-  const run = await new Deno.Command(Deno.execPath(), { args: ["task", task, ...files], cwd: ROOT })
-    .output();
+  const run = await new Deno.Command(Deno.execPath(), {
+    args: ["task", task, ...files],
+    cwd: ROOT,
+    stdout: "inherit",
+    stderr: "inherit",
+  }).output();
   return run.code;
 }
 
