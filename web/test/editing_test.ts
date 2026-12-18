@@ -424,6 +424,52 @@ Deno.test("REQ-051: a new paragraph goes after hidden blocks, never before an at
   assertEquals(gaps, [1, 3, 5]);
 });
 
+/** The indices before which `doc` offers a place to type (REQ-051). */
+function gapsOf(doc: PMNode): number[] {
+  const gaps: number[] = [];
+  let pos = 0;
+  doc.forEach((n, _, i) => {
+    if (gapAllowed(doc, pos)) gaps.push(i);
+    pos += n.nodeSize;
+  });
+  if (gapAllowed(doc, pos)) gaps.push(doc.childCount);
+  return gaps;
+}
+
+Deno.test("REQ-132: no place to type between blocks of one list", () => {
+  // fixes-r2.feature: an item, a block attached to it, and the next item of the same list.
+  const doc = toProseMirror([
+    { type: "readonly", id: 0, source: ". Step one\n+" },
+    { type: "readonly", id: 1, source: "--\ninside\n--", attached: true },
+    { type: "readonly", id: 2, source: ". Step two" },
+    { type: "readonly", id: 3, source: "----\ncode\n----" },
+  ]);
+  // Before "Step two": no, Asciidoctor is still in the list; before the code block: yes.
+  assertEquals(gapsOf(doc), [0, 3, 4]);
+});
+
+Deno.test("REQ-132: blocks that touch keep a list open, hidden ones too; a blank line ends it", () => {
+  const doc = toProseMirror([
+    { type: "item", id: 0, list: "bulleted", level: 1, runs: textRuns("one") },
+    { type: "readonly", id: 1, source: "----\ncode\n----", attached: true },
+    { type: "hidden", id: 2, attached: true },
+    { type: "readonly", id: 3, source: "* [x] task" },
+    { type: "hidden", id: 4, separator: true },
+    { type: "readonly", id: 5, source: "* [ ] other list" },
+  ]);
+  // After the touching comment (index 3): still the list; after the separator (index 5): a new list.
+  assertEquals(gapsOf(doc), [0, 5, 6]);
+  const ended = toProseMirror([
+    { type: "item", id: 0, list: "numbered", level: 1, runs: textRuns("one") },
+    { type: "hidden", id: 1 },
+    { type: "readonly", id: 2, source: ". two" },
+    { type: "readonly", id: 3, source: "----\ncode\n----" },
+    { type: "readonly", id: 4, source: ". three" },
+  ]);
+  // A comment or a block after a blank line has ended the list already.
+  assertEquals(gapsOf(ended), [0, 2, 3, 4, 5]);
+});
+
 Deno.test("REQ-051: a gap cursor at a forbidden place moves on to the next shown block", () => {
   const doc = toProseMirror([
     { type: "readonly", id: 0, source: "a" },

@@ -38,3 +38,15 @@ e2eTest(
       assertEquals(await page.locator("p.editable", { hasText: "quoted text" }).count(), 0);
     }),
 );
+
+e2eTest(
+  `fixes-r2.feature: No paragraph can be typed between blocks of one list (${BROWSER})`,
+  () =>
+    withDoc("steps.adoc", ". Step one\n+\n--\ninside\n--\n\n. Step two\n", async (page) => {
+      // Into the gap from the read-only item "Step two": the arrow key goes to the place before it.
+      await page.getByText("Step two").click();
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.type("X");
+      assertEquals(await page.locator(".ProseMirror > p").count(), 0);
+    }),
+);

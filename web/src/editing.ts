@@ -51,6 +51,7 @@ import {
   STRUCTURE_COMMAND,
 } from "./editor-nodes.ts";
 import { closesCode } from "./model/code-writer.ts";
+import { P } from "./model/patterns.ts";
 import type { MessageId } from "./messages.ts";
 import { refusedInLinkText } from "./model/inline.ts";
 
@@ -518,9 +519,32 @@ export function joinParagraphs(direction: "backward" | "forward"): Command {
  * block, after any hidden blocks, and never before an attached block or the header.
  */
 export function gapAllowed(doc: PMNode, pos: number): boolean {
-  const after = doc.maybeChild(doc.resolve(pos).index(0));
+  const index = doc.resolve(pos).index(0);
+  const after = doc.maybeChild(index);
   if (after === null || after === undefined) return true;
-  return after.type.name !== "hidden" && after.attrs.attached !== true;
+  if (after.type.name === "hidden" || after.attrs.attached === true) return false;
+  // REQ-132: a paragraph here would end a list that Asciidoctor continues with this item.
+  return !(index > 0 && startsItem(after) && listOpenAfter(doc, index - 1));
+}
+
+/** REQ-132: a list item, editable or read-only. */
+function startsItem(node: PMNode): boolean {
+  if (node.type.name === "item") return true;
+  return node.type.name === "readonly" && P.LIST.test(node.attrs.source.split("\n", 1)[0]);
+}
+
+/**
+ * REQ-132: whether Asciidoctor may still be inside a list after the block at `index`: the block is
+ * an item, or attached to one through blocks attached in turn. Hidden blocks count like any other:
+ * a comment or `//-` after a blank line ends the list, one that touches the block before does not.
+ */
+function listOpenAfter(doc: PMNode, index: number): boolean {
+  for (let i = index; i >= 0; i--) {
+    const node = doc.child(i);
+    if (startsItem(node)) return true;
+    if (node.attrs.attached !== true) return false;
+  }
+  return false;
 }
 
 const shown = (node: PMNode) => node.type.name !== "hidden";

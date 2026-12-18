@@ -347,7 +347,7 @@ export const schema = new Schema({
       group: "block",
       atom: true,
       selectable: false,
-      attrs: { blockId: {}, separator: { default: null } },
+      attrs: { blockId: {}, separator: { default: null }, attached: { default: false } },
       toDOM: () => ["div", { class: "hidden-block", hidden: "", contenteditable: "false" }],
     },
   },
@@ -472,7 +472,11 @@ export function toProseMirror(blocks: ViewBlock[]): PMNode {
             named: b.named,
           });
         case "hidden":
-          return schema.node("hidden", { blockId: b.id, separator: b.separator ? "base" : null });
+          return schema.node("hidden", {
+            blockId: b.id,
+            separator: b.separator ? "base" : null,
+            attached,
+          });
       }
     }),
   );

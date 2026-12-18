@@ -46,7 +46,6 @@ const PENDING: Record<string, string> = {
   "fixes-r2.feature: A refused Back keeps the browser history": "#42",
   "fixes-r2.feature: A draft that cannot be stored after a merge gives a warning": "#43",
   "fixes-r2.feature: A link with an unusual target is marked": "#46",
-  "fixes-r2.feature: No paragraph can be typed between blocks of one list": "#60",
   "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
     "#79",
   "round-trip-r2.feature: Random command sequences keep the document readable": "#79",

@@ -293,3 +293,29 @@ Deno.test("REQ-082: a heading anchor that gains an anchor line counts as changed
   assertEquals(changedRegions(plan([]), plan([2])), [1]);
   assertEquals(changedRegions(plan([2]), plan([2])), []);
 });
+
+Deno.test("REQ-132: a paragraph that would split a read-only list fails the whole-document check", async () => {
+  const { classify } = await import("../src/model/classifier.ts");
+  const { SourceWriter } = await import("../src/model/serializer.ts");
+  const check = (source: string, at: number) => {
+    const blocks = classify(source);
+    const writer = new SourceWriter(source, blocks);
+    const sequence = writer.sequenceFor(new Map());
+    sequence.splice(at, 0, { paragraph: null, runs: textRuns("New.") });
+    const plan = writer.plan(sequence);
+    assert(plan !== null);
+    return readsBackWhole(classifier, source, blocks, writer, plan);
+  };
+  // Between an item's attached block and the next item: Asciidoctor would start a new list.
+  assert(!check(". Step one\n+\n--\ninside\n--\n\n. Step two\n", 2));
+  // Also where the next item stays read-only, so that no block changes its kind.
+  assert(!check(". Step one\n+\n--\ninside\n--\n\n. Step two\n+\n--\nmore\n--\n", 2));
+  // After the list, before other text, and after a //- separator: the lists stay as they were.
+  assert(check(". Step one\n+\n--\ninside\n--\n\n. Step two\n\n----\ncode\n----\n", 3));
+  assert(check("* [x] one\n\n//-\n\n* [x] two\n", 2));
+  // An editable item before the read-only one, and a comment that touches the block before it.
+  assert(!check(". Step one\n\n. Step two\n+\n--\nmore\n--\n", 1));
+  assert(!check(". Step one\n+\n--\ninside\n--\n// note\n\n. Step two\n+\n--\nmore\n--\n", 2));
+  // A comment after a blank line ends the list, as a //- separator does.
+  assert(check(". Step one\n+\n--\ninside\n--\n\n// note\n\n. Step two\n+\n--\nmore\n--\n", 2));
+});
