@@ -48,7 +48,7 @@ Deno.test("REQ-117: a conflict shows both versions of the block and keeps the te
 Deno.test("REQ-118: the chosen versions are merged, unsaved on the latest version", async () => {
   const { store, session, drafts, revision } = await choosing();
   const merged = "Alpha dev.\n\nBeta mine.\n\nGamma dev.\n";
-  assertEquals(session.chooseVersions(["theirs"]), {
+  assertEquals(await session.chooseVersions(["theirs"]), {
     ok: true,
     blocks: [para(0, "Alpha dev."), para(1, "Beta mine."), para(2, "Gamma dev.")],
     notice: { message: "M-14", actions: [] },
@@ -60,7 +60,7 @@ Deno.test("REQ-118: the chosen versions are merged, unsaved on the latest versio
   assertEquals([doc.source, doc.written, doc.revision], [LATEST, merged, revision]);
   assertEquals(drafts.load("docs", "index.adoc"), { baseRevision: revision, content: merged });
   // The choice is made once.
-  assertEquals(session.chooseVersions(["ours"]), null);
+  assertEquals(await session.chooseVersions(["ours"]), null);
   store.saveOutcome = { ok: true, revision: "sha256:" + "2".repeat(64) };
   assert((await session.save())!.ok);
   assertEquals(store.saves.at(-1), { path: "index.adoc", baseRevision: revision, content: merged });
@@ -68,7 +68,7 @@ Deno.test("REQ-118: the chosen versions are merged, unsaved on the latest versio
 
 Deno.test("REQ-117: keeping mine merges the writer's block with the other changes", async () => {
   const { session } = await choosing();
-  const outcome = session.chooseVersions(["ours"]);
+  const outcome = await session.chooseVersions(["ours"]);
   assert(outcome !== null && outcome.ok);
   assertEquals(session.openDocument!.written, "Alpha mine.\n\nBeta mine.\n\nGamma dev.\n");
 });
@@ -78,14 +78,14 @@ Deno.test("REQ-119: cancelling the choice returns to M-07", async () => {
   assertEquals(session.cancelChoice(), M07);
   assert(session.isReadOnly);
   assert(!session.canOpen);
-  assertEquals(session.chooseVersions(["ours"]), null);
+  assertEquals(await session.chooseVersions(["ours"]), null);
   assertEquals(session.cancelChoice(), null);
   assertEquals(session.copy()!.content, "Alpha mine.\n\nBeta mine.\n\nGamma.\n");
 });
 
 Deno.test("REQ-119: a choice that does not resolve the merge ends in M-07", async () => {
   const { session } = await choosing();
-  assertEquals(session.chooseVersions([]), M07);
+  assertEquals(await session.chooseVersions([]), M07);
   assert(session.isReadOnly);
   assertEquals(session.openDocument!.written, "Alpha mine.\n\nBeta mine.\n\nGamma.\n");
 });
@@ -101,7 +101,7 @@ Deno.test("REQ-119: more than 50 conflicts end in M-07 at once", async () => {
   );
   const { session, outcome } = await choosing(source, latest, edits);
   assertEquals(outcome, M07);
-  assertEquals(session.chooseVersions([]), null);
+  assertEquals(await session.chooseVersions([]), null);
 });
 
 Deno.test("REQ-117, SUC-08: a conflict in a box shows the whole box on both sides", async () => {

@@ -173,3 +173,34 @@ e2eTest(
       await pathIs(page, "b.adoc");
     }),
 );
+
+e2eTest(
+  `fixes-r2.feature: A draft that cannot be stored after a merge gives a warning (${BROWSER})`,
+  () =>
+    withDoc("index.adoc", "Alpha.\n\nBeta.\n", async (page, f) => {
+      const dev = `${f.dir}/developer`;
+      f.git(f.dir, "clone", "-q", f.remote, dev);
+      await Deno.writeTextFile(`${dev}/index.adoc`, "Alpha.\n\nBeta changed.\n");
+      f.git(dev, "commit", "-q", "-am", "developer");
+      f.git(dev, "push", "-q");
+      await page.locator("p.editable").first().click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Mine.");
+      // The typed text is stored as a draft; then the draft store is full.
+      await page.waitForFunction(() =>
+        Object.keys(localStorage).some((k) => k.startsWith("asciidoc-wysiwyg.draft"))
+      );
+      await page.evaluate(() => {
+        Storage.prototype.setItem = () => {
+          throw new DOMException("full", "QuotaExceededError");
+        };
+      });
+      await page.click("#save");
+      await page.waitForSelector("#message[data-message=M-20]");
+      assertEquals(await page.textContent('[data-action="keep-copy"]'), "Keep a copy of my text");
+      assertEquals(await page.locator("p.editable").allTextContents(), [
+        "Alpha. Mine.",
+        "Beta changed.",
+      ]);
+    }),
+);

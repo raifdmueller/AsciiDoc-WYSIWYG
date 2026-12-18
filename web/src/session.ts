@@ -122,6 +122,8 @@ const INVALID_FILE: Record<InvalidFile, MessageId> = {
 
 /** REQ-119: a conflict that the writer resolves by hand, or that cannot be merged (M-07). */
 const CONFLICT: Notice = { message: "M-07", actions: ["keep-copy", "load-latest"] };
+/** BR-30, REQ-123: the text lives only in the editor, because its draft was not stored. */
+const DRAFT_LOST: Notice = { message: "M-20", actions: ["keep-copy"] };
 
 type SaveFailure = Extract<SaveOutcome, { ok: false }>["reason"];
 
@@ -455,24 +457,30 @@ export class Session {
       };
     }
     if (outcome === null || !outcome.ok) return null;
-    return this.adoptMerge(doc, latest, outcome.merged);
+    return await this.adoptMerge(doc, latest, outcome.merged);
   }
 
-  /** REQ-072, REQ-118: the merged text, unsaved on the latest version, with M-14. */
-  private adoptMerge(doc: OpenDocument, latest: StoredVersion, merged: string): Outcome {
-    this.current = {
+  /**
+   * REQ-072, REQ-118: the merged text, unsaved on the latest version, with M-14. REQ-123: if its
+   * draft is not stored, the text lives only in the editor: M-20 instead.
+   */
+  private async adoptMerge(
+    doc: OpenDocument,
+    latest: StoredVersion,
+    merged: string,
+  ): Promise<Outcome> {
+    const current = {
       ...this.document(doc.path, latest.revision, merged),
       source: latest.content,
     };
-    if (this.isDirty) {
-      void this.drafts.store(this.projectName, doc.path, {
-        baseRevision: latest.revision,
-        content: merged,
-        files: this.unsavedFiles,
-      });
-    } else this.drafts.delete(this.projectName, doc.path);
-    const blocks = toViewBlocks(merged, this.current.blocks);
-    return { ok: true, blocks, notice: { message: "M-14", actions: [] } };
+    this.current = current;
+    const blocks = toViewBlocks(merged, current.blocks);
+    if (!this.isDirty) {
+      this.drafts.delete(this.projectName, doc.path);
+      return { ok: true, blocks, notice: { message: "M-14", actions: [] } };
+    }
+    const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(current));
+    return { ok: true, blocks, notice: stored ? { message: "M-14", actions: [] } : DRAFT_LOST };
   }
 
   /**
@@ -508,7 +516,7 @@ export class Session {
    * version, with M-14 and an empty undo history. If the result fails the check: M-07 (REQ-119).
    * Null: no choice is open.
    */
-  chooseVersions(choices: readonly Choice[]): Outcome | null {
+  async chooseVersions(choices: readonly Choice[]): Promise<Outcome | null> {
     const choosing = this.choosing;
     if (choosing === null) return null;
     const { doc, sent, latest, conflicts } = choosing;
@@ -529,7 +537,7 @@ export class Session {
       return { ok: false, notice: CONFLICT };
     }
     this.phase = "editing";
-    return this.adoptMerge(doc, latest, outcome.merged);
+    return await this.adoptMerge(doc, latest, outcome.merged);
   }
 
   /** SM-03 Choosing -> Conflict (REQ-119, UC-11 3a): the writer cancels the choice. */
@@ -734,10 +742,11 @@ export class Session {
       return [{ target, to: target.slice(0, target.lastIndexOf("/") + 1) + newName }];
     });
     this.pendingFiles = this.pendingFiles.map((f) => f === file ? { ...f, path: free.path } : f);
-    void this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+    // REQ-123: a draft that is not stored leaves the text only in the editor: M-20 instead of M-27.
+    const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
     return {
       ok: false,
-      notice: { message: "M-27", actions: [], name: newName },
+      notice: stored ? { message: "M-27", actions: [], name: newName } : DRAFT_LOST,
       renamed: [...new Map(renamed.map((r) => [r.target, r])).values()],
     };
   }
@@ -854,7 +863,7 @@ export class Session {
       // After a switch the draft was stored at once; the next document is not this one (BR-30).
       if (doc === null || this.draft !== null || doc.path !== path) return;
       if (this.isDirty) {
-        // REQ-112, F-05: a draft that was not stored is reported at once (M-20).
+        // REQ-112, REQ-123, F-05: a draft that was not stored is reported at once (M-20).
         void this.drafts.store(this.projectName, doc.path, this.unsaved(doc)).then((stored) => {
           if (!stored && this.current === doc) this.onDraftLost();
         });

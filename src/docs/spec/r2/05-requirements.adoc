@@ -185,7 +185,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |#42; REQ-070
 
 |REQ-123
-|If storing a draft fails after typing or after a merge, then the editor shall show M-20 with "Keep a copy of my text".
+|If storing a draft fails after typing, after a merge or after a picture was renamed on save (M-27), then the editor shall show M-20 with "Keep a copy of my text"; M-20 takes the place of M-14 or M-27.
 |#43; BR-30
 
 |REQ-132

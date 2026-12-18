@@ -284,3 +284,19 @@ Deno.test("REQ-112, REQ-113: a draft after a save keeps only the files no save s
   const stored = [...fileDrafts.files.values()];
   assertEquals(stored.map((files) => files.map((f) => f.path)), [["docs/images/second.png"]]);
 });
+
+Deno.test("REQ-123, BR-30: a draft that cannot be stored after a rename is reported (M-20)", async () => {
+  const textDrafts = new MemoryDrafts();
+  const { store, session } = await opened({ textDrafts });
+  const upload = ok(await session.upload({ name: "new.png", bytes: PNG }, new Set()));
+  insert(session, upload.target);
+  store.saveOutcome = { ok: false, reason: "name-taken", path: "docs/images/new.png" };
+  textDrafts.refusing = true;
+  const outcome = await session.save() as Extract<Outcome, { ok: false }>;
+  // The text lives only in the editor: M-20 instead of M-27; the targets are renamed all the same.
+  assertEquals(outcome, {
+    ok: false,
+    notice: { message: "M-20", actions: ["keep-copy"] },
+    renamed: [{ target: "new.png", to: "new-2.png" }],
+  });
+});

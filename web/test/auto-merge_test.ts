@@ -180,3 +180,14 @@ Deno.test("SUC-08, Fagan C-10: a merge that throws ends as a conflict, never stu
   });
   assertEquals(session.copy()!.content, "Alpha changed.\n\nBeta.\n\nGamma.\n");
 });
+
+Deno.test("REQ-123, BR-30: a merged text that cannot be stored as a draft is reported (M-20)", async () => {
+  const { session, drafts } = await opened("Alpha.\n\nBeta.\n\nGamma changed.\n");
+  drafts.refusing = true;
+  session.edit(textEdits([[0, "Alpha changed."]]));
+  const outcome = await session.save();
+  // The merged text lives only in the editor: M-20 instead of M-14.
+  assert(outcome!.ok);
+  assertEquals(outcome!.notice, { message: "M-20", actions: ["keep-copy"] });
+  assert(session.isDirty);
+});

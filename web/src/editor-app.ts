@@ -730,7 +730,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     choose.open(conflicts, {
       show: (place, blocks, idPrefix) => showBlocks(place, blocks, idPrefix, documentPictures()),
       onCopy: keepCopy,
-      onChoose: (choices) => chosen(session.chooseVersions(choices)),
+      onChoose: async (choices) => chosen(await session.chooseVersions(choices)),
       onCancel: () => chosen(session.cancelChoice()),
     });
   }
