@@ -55,6 +55,8 @@ export function writeTable(source: string, b: TableSource, item: TableItem): str
     if (rowEdits === null) return null;
     edits.push(...rowEdits);
   }
+  const blanks = blanksUnderFirstRow(at, b, item, cols, edits);
+  if (blanks !== null) edits.push(blanks);
   const width = b.rows[0].length;
   if (cols.length !== width || cols.some((c, i) => c !== i)) {
     const attribute = colsEdit(source, b, cols);
@@ -194,6 +196,30 @@ function keptRow(
     i = j;
   }
   return edits;
+}
+
+/**
+ * #86, BR-36: Asciidoctor reads a first line followed by a blank line as a header row. When deleted
+ * columns leave the first row of a table without one on a single line, that line loses the blank
+ * lines below it.
+ */
+function blanksUnderFirstRow(
+  at: Lines,
+  b: TableSource,
+  item: TableItem,
+  cols: readonly (number | null)[],
+  edits: readonly Edit[],
+): Edit | null {
+  if (b.header || item.rows[0].row !== 0 || cols.includes(null)) return null;
+  const first = b.rows[0];
+  const kept = cols.map((c) => first[c!]);
+  if (kept.length === first.length || !rowOnOneLine(at, kept)) return null;
+  // The line after the row once the deleted cells' lines are gone.
+  let pos = at.next(cellEnd(first[first.length - 1]));
+  const start = pos;
+  while (pos < b.range.end && at.blank(pos)) pos = at.next(pos);
+  if (pos === start || edits.some((e) => e.start < pos && e.end > start)) return null;
+  return { start, end: pos, text: "" };
 }
 
 /** The new cells `texts` on lines of their own. */
