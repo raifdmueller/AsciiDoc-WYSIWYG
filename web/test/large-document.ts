@@ -6,6 +6,9 @@ import { corpusFiles, corpusRoots } from "./corpus.ts";
 
 export const MIB = 1024 * 1024;
 
+/** A picture macro that names a file, not a web address: the editor would load it (REQ-103). */
+export const PICTURE_FILE = /image::?(?![a-z][a-z0-9+.-]*:)[^\s[]+\[/i;
+
 export async function largeDocument(bytes = MIB): Promise<string> {
   const { roots } = await corpusRoots();
   const files: { name: string; source: string }[] = [];
@@ -17,6 +20,8 @@ export async function largeDocument(bytes = MIB): Promise<string> {
     for (const b of classify(text)) {
       const part = text.slice(b.range.start, b.range.end).trimEnd();
       const isList = b.kind === "unsupported" && P.LIST.test(part);
+      // The measured project has no pictures; a missing one answers 404 (REQ-108).
+      if (PICTURE_FILE.test(part)) continue;
       if (b.kind === "paragraph" || (b.kind === "heading" && b.level >= 1) || isList) {
         blocks.push(part);
       }
