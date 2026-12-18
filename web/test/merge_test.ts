@@ -16,7 +16,8 @@ const BASE = "Alpha.\n\nBeta.\n\nGamma.\n";
 /** Merges without the revision check, as the Session does after checking it. */
 const merged = (base: string, ours: string, theirs: string) => {
   const outcome = mergeSources(base, ours, theirs, classifier);
-  return outcome.ok ? ok(outcome.merged) : outcome;
+  // SUC-08 in R2: the conflicts themselves are checked in merge-conflicts_test.ts.
+  return outcome.ok ? ok(outcome.merged) : { ok: false, reason: outcome.reason };
 };
 
 Deno.test("auto-merge.feature: Changes in different blocks are merged and shown before saving (model)", () => {
@@ -29,7 +30,7 @@ Deno.test("auto-merge.feature: Changes in different blocks are merged and shown 
 Deno.test("auto-merge.feature: Changes to the same block are a conflict (model)", () => {
   assertEquals(
     merged(BASE, "Alpha.\n\nBeta from writer.\n\nGamma.\n", "Alpha.\n\nBeta from dev.\n\nGamma.\n"),
-    { ok: false, reason: "overlap" },
+    { ok: false, reason: "conflicts" },
   );
 });
 
@@ -43,14 +44,14 @@ Deno.test("auto-merge.feature: Identical changes are taken once (model)", () => 
 Deno.test("auto-merge.feature: An insertion next to a changed block is a conflict (model)", () => {
   assertEquals(
     merged(BASE, "Alpha.\n\nBeta.\n\nNew.\n\nGamma.\n", "Alpha.\n\nBeta from dev.\n\nGamma.\n"),
-    { ok: false, reason: "overlap" },
+    { ok: false, reason: "conflicts" },
   );
 });
 
 Deno.test("auto-merge.feature: Deleting a block next to a changed block is a conflict (model)", () => {
   assertEquals(
     merged(BASE, "Alpha.\n\nGamma.\n", "Alpha.\n\nBeta.\n\nGamma from dev.\n"),
-    { ok: false, reason: "overlap" },
+    { ok: false, reason: "conflicts" },
   );
 });
 
@@ -80,7 +81,7 @@ Deno.test("auto-merge.feature: A merge that would lose or duplicate a block fail
   // Both sides insert at the same place: the order would be a guess.
   assertEquals(
     merged("A.\n\nB.\n", "A.\n\nX.\n\nB.\n", "A.\n\nY.\n\nB.\n"),
-    { ok: false, reason: "overlap" },
+    { ok: false, reason: "conflicts" },
   );
 });
 
@@ -228,11 +229,11 @@ Deno.test("BR-26: changes to different lines of one block are a conflict", () =>
   const base = "L1\nL2\nL3\n\nNext.\n";
   assertEquals(merged(base, "L1 changed\nL2\nL3\n\nNext.\n", "L1\nL2\nL3 changed\n\nNext.\n"), {
     ok: false,
-    reason: "overlap",
+    reason: "conflicts",
   });
   assertEquals(merged(base, "L1\nNew\nL2\nL3\n\nNext.\n", "L1\nL2\nL3 changed\n\nNext.\n"), {
     ok: false,
-    reason: "overlap",
+    reason: "conflicts",
   });
 });
 
@@ -240,29 +241,29 @@ Deno.test("BR-26: changing a block's lines next to a change of the neighbour is 
   const base = "A1\nA2\n\nB.\n\nC.\n";
   const theirs = "A1\nA2\n\nB changed.\n\nC.\n";
   await t.step("a deleted last line", () => {
-    assertEquals(merged(base, "A1\n\nB.\n\nC.\n", theirs), { ok: false, reason: "overlap" });
+    assertEquals(merged(base, "A1\n\nB.\n\nC.\n", theirs), { ok: false, reason: "conflicts" });
   });
   await t.step("an added last line", () => {
     assertEquals(merged(base, "A1\nA2\nA3\n\nB.\n\nC.\n", theirs), {
       ok: false,
-      reason: "overlap",
+      reason: "conflicts",
     });
   });
   await t.step("a split", () => {
-    assertEquals(merged(base, "A1\n\nA2\n\nB.\n\nC.\n", theirs), { ok: false, reason: "overlap" });
+    assertEquals(merged(base, "A1\n\nA2\n\nB.\n\nC.\n", theirs), { ok: false, reason: "conflicts" });
   });
   await t.step("a split by replacing a line", () => {
     // Nothing follows the last line, so the difference is one replacement with a blank line in it.
     assertEquals(merged("B.\n\nA1\nA2", "B.\n\nA1\nA2b\n\nX.", "B changed.\n\nA1\nA2"), {
       ok: false,
-      reason: "overlap",
+      reason: "conflicts",
     });
   });
   await t.step("a blank line replaced by text", () => {
     const wide = "A1\nA2\n\n\nB.\n\nC.\n";
     assertEquals(merged(wide, "A1\nA2\nX.\n\nB.\n\nC.\n", "A1\nA2\n\n\nB changed.\n\nC.\n"), {
       ok: false,
-      reason: "overlap",
+      reason: "conflicts",
     });
   });
 });
@@ -271,12 +272,12 @@ Deno.test("BR-26: a change next to one that both sides made alike is a conflict"
   // The identical change counts once, but the latest version also inserts right after it.
   assertEquals(
     merged(BASE, "Alpha.\n\nBeta!\n\nGamma.\n", "Alpha.\n\nBeta!\n\nNew.\n\nGamma.\n"),
-    { ok: false, reason: "overlap" },
+    { ok: false, reason: "conflicts" },
   );
   // Alike means the same lines replaced by the same lines.
   assertEquals(
     merged(BASE, "Alpha.\n\nBeta!\n\nGamma.\n", "Alpha.\n\nBeta!\nGamma.\n"),
-    { ok: false, reason: "overlap" },
+    { ok: false, reason: "conflicts" },
   );
 });
 
