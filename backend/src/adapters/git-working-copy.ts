@@ -437,11 +437,14 @@ export class GitWorkingCopy implements SavingWorkingCopy {
         `${found[1]},${found[2]},${doc.relative}`,
       ]);
       if (index.code !== 0) throw failure("update-index", index);
+      // OWASP S-01: HEAD holds the new files now, so the working tree and the index must too, also
+      // when the document is not adopted; otherwise the user's next commit would delete them.
+      const filesWritten = await this.writeNewFiles(doc.root, commit, files);
       if (!untouched) {
         this.log("adopt: the document changed while the branch moved; kept it");
         return false;
       }
-      return await this.writeNewFiles(doc.root, commit, files);
+      return filesWritten;
     } catch (e) {
       // ADR-012: the only restore left, for an adoption that failed halfway; only the bytes this
       // adoption wrote are taken back, never an edit made since.
@@ -463,8 +466,8 @@ export class GitWorkingCopy implements SavingWorkingCopy {
 
   /**
    * SUC-11 adopt: each new file from its blob with exclusive creation, never through a link and
-   * never over a file, and into the index. False at the first file that cannot be created; what is
-   * there stays, and the next fetch or save brings the working copy up.
+   * never over a file, and into the index. False at the first file that cannot be created: what is
+   * there stays, and `git status` shows a missing file as a staged deletion.
    */
   private async writeNewFiles(
     root: string,
