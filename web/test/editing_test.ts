@@ -20,7 +20,7 @@ import {
 import { selectionEditable } from "../src/editor-nodes.ts";
 import { schema, toProseMirror } from "../src/editor-view.ts";
 import type { ViewBlock } from "../src/view-model.ts";
-import { para } from "./runs.ts";
+import { para, textRuns } from "./runs.ts";
 
 const DOC: ViewBlock[] = [
   { type: "title", id: 0, text: "Guide", attached: true },
@@ -178,6 +178,69 @@ Deno.test("REQ-048: Enter at the start of a paragraph inserts an empty paragraph
   assertEquals(e.texts(), ["First paragraph.", "", "Second paragraph."]);
   assertEquals(e.keys(), [0, 1, 2, 4, 3]);
   assertEquals(e.state.selection.$from.parent.textContent, "Second paragraph.");
+});
+
+/** An admonition paragraph between a title and a paragraph (C-15). */
+const NOTE: ViewBlock[] = [
+  { type: "title", id: 0, text: "Guide", attached: true },
+  { type: "admonition", id: 1, label: "NOTE", runs: textRuns("Remember this.") },
+  para(2, "After."),
+];
+const kinds = (state: EditorState) => {
+  const k: string[] = [];
+  state.doc.forEach((n) => k.push(`${n.type.name}:${n.textContent}`));
+  return k;
+};
+
+Deno.test("REQ-095: Enter at the end of an admonition paragraph starts a normal paragraph", () => {
+  const e = setup(NOTE);
+  e.at(e.pos("Remember this.", 14));
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), [
+    "title:",
+    "admonition:Remember this.",
+    "paragraph:",
+    "paragraph:After.",
+  ]);
+  assertEquals(e.state.selection.$from.parent.type.name, "paragraph");
+});
+
+Deno.test("REQ-095: Enter inside an admonition paragraph keeps the note and moves the rest out", () => {
+  const e = setup(NOTE);
+  e.at(e.pos("Remember", 8));
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), [
+    "title:",
+    "admonition:Remember",
+    "paragraph:this.",
+    "paragraph:After.",
+  ]);
+  assertEquals(e.state.doc.child(1).attrs.label, "NOTE");
+});
+
+Deno.test("REQ-095: Enter in an empty admonition paragraph turns it into a normal paragraph", () => {
+  const e = setup([
+    { type: "title", id: 0, text: "Guide", attached: true },
+    { type: "admonition", id: 1, label: "TIP", runs: [] },
+    para(2, "After."),
+  ]);
+  e.at(e.start(1) + 1);
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), ["title:", "paragraph:", "paragraph:After."]);
+  assertEquals(e.keys(), [0, 1, 2]);
+  assertEquals(e.state.selection.$from.parent.type.name, "paragraph");
+});
+
+Deno.test("REQ-048, REQ-095: Enter at the start of an admonition paragraph inserts a paragraph before it", () => {
+  const e = setup(NOTE);
+  e.at(e.pos("Remember"));
+  assert(e.key("Enter"));
+  assertEquals(kinds(e.state), [
+    "title:",
+    "paragraph:",
+    "admonition:Remember this.",
+    "paragraph:After.",
+  ]);
 });
 
 Deno.test("REQ-050: Enter on a selection across a read-only block changes nothing", () => {

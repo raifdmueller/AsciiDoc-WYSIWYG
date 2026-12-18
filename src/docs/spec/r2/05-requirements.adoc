@@ -30,7 +30,7 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |UC-07 3, 3a, 3b, 4a; BR-32, BR-33
 
 |REQ-095
-|When the writer chooses a kind in a box's menu, the editor shall change the box's kind (BR-34). When the cursor is in a paragraph outside a list and the writer chooses an admonition kind in the style menu, the editor shall turn the paragraph into an admonition paragraph of that kind; *Normal text* turns it back.
+|When the writer chooses a kind in a box's menu, the editor shall change the box's kind (BR-34). When the cursor is in a paragraph outside a list and the writer chooses an admonition kind in the style menu, the editor shall turn the paragraph into an admonition paragraph of that kind; *Normal text* turns it back. When the writer presses kbd:[Enter] in an admonition paragraph, the part after the cursor shall become a normal paragraph; in an empty admonition paragraph, kbd:[Enter] shall turn it into a normal paragraph.
 |UC-07 5, 3c, 5a; BR-34
 
 |REQ-096

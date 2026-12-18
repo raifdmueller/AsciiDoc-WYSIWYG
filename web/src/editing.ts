@@ -80,6 +80,7 @@ export function editingPlugins(opts: EditingOptions): Plugin[] {
     refuseOutside(opts.onHint),
     enterInEmptyItem,
     leaveBox,
+    leaveAdmonition,
     splitParagraph,
   );
   const backward = chainCommands(
@@ -393,10 +394,28 @@ export function refuseOutside(onHint: HintSink): Command {
 }
 
 /**
- * REQ-048, REQ-064, BR-16: Enter splits the paragraph, heading or list item at the cursor and drops
- * the whitespace at the cut; at its end the new part is an empty block. The part after the cut of a
- * heading is a paragraph; that of an item an item at the same level. At the start of a non-empty
- * block, an empty paragraph, or an empty item for an item, goes before it instead.
+ * REQ-095: Enter in an empty admonition paragraph turns it into a paragraph with the same key, as
+ * Enter in an empty item leaves the list (REQ-064).
+ */
+export const leaveAdmonition: Command = (state, dispatch) => {
+  const sel = state.selection;
+  if (!(sel instanceof TextSelection) || !sel.empty) return false;
+  const node = sel.$from.parent;
+  if (node.type.name !== "admonition" || node.content.size > 0) return false;
+  dispatch?.(
+    state.tr.setNodeMarkup(sel.$from.before(), state.schema.nodes.paragraph, {
+      blockId: node.attrs.blockId,
+    }),
+  );
+  return true;
+};
+
+/**
+ * REQ-048, REQ-064, REQ-095, BR-16: Enter splits the paragraph, heading, admonition paragraph or
+ * list item at the cursor and drops the whitespace at the cut; at its end the new part is an empty
+ * block. The part after the cut of a heading or an admonition paragraph is a paragraph; that of an
+ * item an item at the same level. At the start of a non-empty block, an empty paragraph, or an
+ * empty item for an item, goes before it instead.
  */
 export const splitParagraph: Command = (state, dispatch) => {
   const sel = state.selection;
@@ -421,11 +440,11 @@ export const splitParagraph: Command = (state, dispatch) => {
   let to = from;
   while (from > 0 && /\s/.test(text[from - 1])) from--;
   while (to < text.length && /\s/.test(text[to])) to++;
-  const heading = $cut.parent.type.name === "heading";
+  const toParagraph = ["heading", "admonition"].includes($cut.parent.type.name);
   tr.delete(start + from, start + to).split(
     start + from,
     1,
-    heading ? [{ type: state.schema.nodes.paragraph }] : undefined,
+    toParagraph ? [{ type: state.schema.nodes.paragraph }] : undefined,
   );
   dispatch(tr.setSelection(TextSelection.create(tr.doc, start + from + 2)).scrollIntoView());
   return true;

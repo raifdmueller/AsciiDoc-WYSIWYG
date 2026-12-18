@@ -87,6 +87,30 @@ e2eTest(
     }),
 );
 
+e2eTest(
+  `edit-box.feature: Enter after an admonition paragraph starts a normal paragraph (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page, f) => {
+      await select(page, ["Short note.", 11]);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Next.");
+      assertEquals(await page.locator("p.admonition").count(), 1);
+      await save(page);
+      assertEquals(saved(f), INDEX + "\nNext.\n");
+    }),
+);
+
+e2eTest(
+  `edit-box.feature: Enter inside an admonition paragraph keeps the first part a note (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page, f) => {
+      await select(page, ["Short note.", 5]);
+      await page.keyboard.press("Enter");
+      await save(page);
+      assertEquals(saved(f), "Intro.\n\nNOTE: Short\n\nnote.\n");
+    }),
+);
+
 // C-11: sidebars, examples and admonition blocks (#69).
 const BOXES = "Intro.\n\n[WARNING]\n.Careful\n====\nBack up first.\n\n* one\n* two\n====\n\n" +
   "****\nSide note.\n****\n\nNOTE: Short note.\n";
