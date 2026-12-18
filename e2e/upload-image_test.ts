@@ -427,7 +427,9 @@ e2eTest(
       const context = page.context();
       await page.close();
       const again = await context.newPage();
-      await again.goto(b.url);
+      // Firefox loads the page, but Playwright's goto in a tab opened after a close often never
+      // sees the navigation commit (5 of 10 runs timed out); the page's own state is waited for.
+      await again.evaluate((url) => location.href = url, b.url);
       await again.waitForSelector("#message[data-message=M-13]");
       await again.click("[data-action=restore]");
       await again.waitForFunction(() =>
