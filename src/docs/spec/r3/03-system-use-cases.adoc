@@ -1,0 +1,244 @@
+= System use cases define the interfaces of Git mode
+
+R3 changes the start checks (<<SUC-01-R3>>), extends the status (<<SUC-02-R3>>) and the document request (<<SUC-03-R3>>), gives the save a Git-mode meaning (<<SUC-13>>), and adds requests for drafts (<<SUC-14>>, <<SUC-15>>), the publish (<<SUC-16>>) and the hand-over (<<SUC-17>>).
+All other system use cases stay as in R0 to R2; in Wiki mode they behave exactly as before.
+Every request keeps the access checks of R0 (token, `Host`, `Origin`), the save queue of ARCH-12 and the body budget of REQ-128.
+The OpenAPI contract of R2 grows by these requests; the story that adds a request adds it to the contract (ADR-014).
+
+Every Git call of R3 goes through the Git adapter of R0 with hooks switched off (`-c core.hooksPath=/dev/null`) and without a terminal prompt, as BR-83 says.
+
+[[SUC-01-R3]]
+== SUC-01 in R3: start checks per mode
+
+[cols="2,2,2"]
+|===
+|Check |Wiki mode |Git mode
+
+|Another backend serves this clone (BR-84)
+|Stop, exit code 2
+|Stop, exit code 2
+
+|Not the top level of a working copy; unsafe settings (REQ-047)
+|Stop, exit code 2 (R0)
+|Stop, exit code 2 (R0)
+
+|Detached `HEAD` or no upstream
+|Stop, exit code 2 (R0)
+|Start; `publish: no-branch` or `no-upstream` (D-R3-9)
+
+|Commits not on the remote
+|Stop, exit code 2 (R0)
+|Start; `workingCopy: diverged` (SM-05)
+
+|Uncommitted changes
+|Start as in R0; a changed file is refused at save (BR-11, M-10)
+|Start; the draft records decide which changes are drafts (BR-45)
+|===
+
+The lock of BR-84 is a file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, created with exclusive creation and holding the process ID; a lock whose process no longer runs is taken over. At start in either mode the backend logs how many draft entries it found (D-R3-12).
+
+[[SUC-02-R3]]
+== SUC-02 in R3: GET /api/v1/status
+
+The answer of SUC-02 gains:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`mode`
+|`wiki` or `git` (BR-43)
+
+|`git` (Git mode only)
+|`{ "branch", "upstream", "publish", "workingCopy" }`: the current branch or `null` (detached HEAD); its upstream as `<remote>/<branch>` or `null`; `publish` is `possible`, `no-branch` or `no-upstream` (D-R3-9); `workingCopy` is the state of SM-05: `ready`, `behind`, `diverged` or `not-ready`
+|===
+
+The backend computes `git` at every status request from a few local Git calls (branch, upstream, ahead and behind counts against the last fetched upstream); it never fetches.
+
+[[SUC-03-R3]]
+== SUC-03 in R3: GET /api/v1/document
+
+In Git mode the answer of SUC-03 gains `draft`: `none`, `saved` (the file has exactly the bytes the editor last wrote, BR-45) or `changed-outside` (a draft entry exists, but the file has other bytes). The content is always the file as it is in the working tree, as in R0.
+
+[[SUC-13]]
+== SUC-13: PUT /api/v1/document in Git mode (save a draft)
+
+[horizontal]
+Purpose:: Write the document and its new pictures into the working tree as draft entries; no commit, no push.
+Used by:: <<UC-13>> steps 3 to 5, <<UC-14>> extension 3b
+Decision:: OQ-R3-2, D-R3-10, D-R3-14, spike S-11
+
+=== Input
+
+As SUC-11 (`baseRevision`, `content`, `files`), with one optional field:
+
+[cols="1,3"]
+|===
+|Field |Validation
+
+|`mergedWith` (optional)
+|A full commit ID (40 or 64 hex digits) that the editor merged the draft with (UC-14 extension 3b). It must be the upstream tip of the last fetch; otherwise `400 INVALID_REQUEST`.
+|===
+
+=== Processing
+
+. Access checks, `Content-Length`, budget and validation as SUC-11 step 1.
+. *Clean check (D-R3-10, BR-54):* if the document has no draft entry yet, the file must be tracked, and its working-tree bytes and its index entry must equal `HEAD`; else `409 DOCUMENT_NOT_CLEAN` and nothing is written.
+. *Disk check:* if the file's revision differs from `baseRevision`, answer `409 CHANGED_ON_DISK` with `latest` (the file as it is now), as SUC-04.
+. *Unchanged:* if `content` equals the file and `files` is empty, the save writes nothing. If the entry was `changed-outside`, it is recorded again for the file as it is now, with `HEAD` as its base commit (SM-04). Answer `200` with `unchanged: true`.
+. *Check new paths* as SUC-11, against `HEAD`, the index and the working tree, without a fetch: no taken name by the comparison key of VR-24, no link among the folders, not ignored, no Git LFS, no attributes that would convert the bytes (#87). A path that holds a picture entry of the editor with exactly the same bytes counts as stored, not as taken.
+. *Record first:* write the new entries to the record file (VR-27) through a temporary file and a rename, marked `pending` with the SHA-256 of the bytes about to be written. Each document entry holds path, SHA-256, the base commit (`mergedWith` if given; else the base of an existing entry; else `HEAD`), the branch and upstream at the time, and the time; each picture entry holds path, SHA-256, branch and time.
+. *Write:* each new picture with exclusive creation, never through a link; then the document to a temporary file in its folder, renamed over the old file only if the file still has the bytes of `baseRevision`. If the rename finds other bytes, the pictures written by this request are removed again, the pending entries are dropped, and the answer is `409 CHANGED_ON_DISK`.
+. *Confirm* the entries (drop `pending`) and answer `200` with the new revision and `draft: "saved"`.
+
+The index, `HEAD` and the remote never change. A failure before the rename leaves the document unchanged; pictures of this request are removed.
+A pending entry found later is reconciled: it becomes a normal entry if the file has its bytes, and is dropped otherwise (BR-55).
+
+=== Errors
+
+As SUC-11, except `REMOTE_*`, which cannot occur. `NAME_TAKEN` compares with the working tree, the index and `HEAD` only.
+
+[cols="1,1,3,2"]
+|===
+|Status |Code |When |Editor
+
+|409 |`DOCUMENT_NOT_CLEAN` |First draft of a file that is untracked or differs from `HEAD` in the working tree or the index |M-47, text kept
+|409 |`WORKING_COPY_NOT_READY` |The draft record is a symbolic link (BR-100) |M-10, text kept
+|===
+
+[[SUC-14]]
+== SUC-14: GET /api/v1/drafts
+
+[horizontal]
+Purpose:: List the draft entries of the project.
+Used by:: <<UC-13>> step 5, <<UC-14>> step 1
+
+Answer `200` with `{ "drafts": [ { "kind", "path", "state", "revision", "branch", "savedAt", "pictures", "unused" } ] }`, sorted by path.
+
+* `kind` is `document` or `picture`.
+* `state` is `saved`, `changed-outside` or `missing` (the file is gone).
+* `revision` is the revision of the bytes the editor wrote.
+* `branch` is the branch the entry was saved on.
+* `pictures` (documents only) lists the picture entries the document refers to (VR-23), read from the file as it is.
+* `unused` (pictures only) is `true` if no document entry refers to the picture.
+
+The backend reconciles the entries first (BR-55). An entry whose path fails VR-01 to VR-03 or VR-24 is left out and logged (T-028). In Wiki mode the answer is `404 NOT_FOUND`.
+
+[[SUC-15]]
+== SUC-15: DELETE /api/v1/draft?path=<path>&revision=<revision>
+
+[horizontal]
+Purpose:: Discard a document's draft or an unused picture.
+Used by:: <<UC-13>> extensions 6a and 6c
+
+. Access checks; `path` as VR-01 to VR-03. Without an entry for `path`: `404 NO_DRAFT`. A picture entry that a document entry still refers to: `409 PICTURE_IN_USE`.
+. If `revision` names neither the recorded bytes nor the file's current bytes: `409 DRAFT_CHANGED`, nothing changes (the list the writer saw is stale).
+. *Document,* if the file still has the recorded bytes: write the blob of `HEAD` with the checkout filters to a temporary file in the folder, check again that the file has the recorded bytes, then rename it over the file. The index is never touched. If the bytes changed meanwhile, the temporary file is removed and the file stays.
+. *Picture,* if the file is untracked and still has the recorded bytes: remove it.
+. If the file has other bytes, or is gone: leave it as it is.
+. Remove the entry. Answer `200` with `{ "restored": true }` or `{ "restored": false }`.
+
+A window remains between the last check and the rename, in which another program could write the file; R-46 records it.
+
+[[SUC-16]]
+== SUC-16: POST /api/v1/publish
+
+[horizontal]
+Purpose:: Commit chosen drafts with the writer's message and push them to the current branch, or to a new branch.
+Used by:: <<UC-14>>
+Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
+
+=== Input
+
+[cols="1,3"]
+|===
+|Field |Validation
+
+|`message`
+|VR-25
+|`paths`
+|1 to 100 document paths, each with a document entry (else `422 NOT_A_DRAFT` with `path`), no path twice by the comparison key of VR-24
+|`branch` (optional)
+|A new branch to push to instead of the upstream (UC-14 extension 5a); VR-26
+|===
+
+=== Processing
+
+. Access checks and validation. In Wiki mode: `404 NOT_FOUND`. Without a current branch and upstream: `409 NO_BRANCH`.
+. *Target check:* every chosen entry must have been saved on the current branch with the current upstream; else `409 TARGET_CHANGED` with `paths` and `branch` (M-48).
+. *Change set:* read each chosen file once into memory; its SHA-256 must equal its entry, else `409 DRAFT_CHANGED` with `paths`. Add the picture entries the chosen documents refer to (VR-23); each is read once and checked the same way. The commit is built from these buffers only (hash, blob and check from the same bytes). At most 100 paths and 64 MiB in all; else `413 TOO_LARGE`.
+. *Fetch* the upstream branch (`503 REMOTE_UNREACHABLE` if it fails); like `git fetch`, this moves the remote-tracking branch of the clone. The remote must not be `.` (the clone itself); else `409 NO_BRANCH`.
+. *Remote change check:* each chosen entry's base commit must be an ancestor of the fetched tip (`merge-base --is-ancestor`); then compare the document's blob in the base commit with its blob at the tip, each found as an exact `ls-tree` entry of mode `100644` or `100755`. If any differ or the base is no ancestor, answer `409 CHANGED_BY_OTHERS` with `documents: [ { "path", "base": { "content", "revision" }, "latest": { "content", "revision", "commit" } } ]` for at most 10 documents and `more: true` if there are more; `latest` is omitted for a document that is no longer there or is too large (the editor then shows M-07 for it).
+. *Check new paths* as SUC-11 against the fetched tip (a picture added by someone else meanwhile answers `409 NAME_TAKEN`).
+. *Prepare* as SUC-11: a temporary index read from the fetched tip, each chosen document stored with the attributes of its path and read back (#87), each picture without filters, one commit with the writer's message and the parent tip, signed as REQ-130 says (BR-68). Templates and hooks are skipped, as in R2.
+. *Push* the commit by its ID with `--porcelain --no-follow-tags --no-recurse-submodules --no-signed --no-verify` and `-c push.pushOption=`, so that no setting widens the push (BR-131):
+.. to the upstream branch; on `[rejected]` (the branch moved) repeat once from step 4, then answer `409 CHANGED_BY_OTHERS` if step 5 finds changes, else `503 BUSY` (BR-69);
+.. with `branch`: to `refs/heads/<branch>` with `--force-with-lease=refs/heads/<branch>:` (the lease on its absence; the trailing colon is required). `[rejected] (stale info)` or `[remote rejected] (failed to update ref)` answer `409 BRANCH_TAKEN`;
+.. `[remote rejected]` otherwise: `502 REMOTE_REJECTED` with `reason`: the text in parentheses of the push's own ref line, at most 500 characters, with characters of the Unicode categories Cc, Cf, Zl and Zp removed;
+.. no answer within the push timeout: fetch once; if the fetched tip contains the commit, continue as accepted; else `503 REMOTE_UNREACHABLE`.
+. *Adopt,* only for a push to the upstream branch, only if `HEAD` is an ancestor of the new commit, and only if no draft entry outside the change set is dirty in a path the commit changes. In the order of ADR-012:
+.. check that every path the commit changes, between `HEAD` and the new commit, is a regular file or absent in the working tree, not behind a link, and either unchanged against `HEAD` or holding exactly the bytes of the change set;
+.. move the branch by compare and swap (`update-ref <branch> <new> <HEAD>`);
+.. stage the change set's paths and run the two-tree merge from the old `HEAD` to the new commit on index and working tree (`read-tree -m -u`);
+.. if the merge refuses, move the branch back by compare and swap and take the staging back.
++
+If the adoption is not possible or refused, each published file that still has its recorded bytes returns to the version of `HEAD`, as SUC-15 restores (D-R3-11); the clone is `behind` (SM-05). If `HEAD` is not an ancestor (the developer has local commits), adopt nothing, restore likewise; the clone is `diverged`.
+. *After a push to a new branch:* restore each published document from `HEAD`, as SUC-15 does, if it still has its recorded bytes (D-R3-5). Pictures stay in the working tree; they are untracked there and stay listed as unused picture entries.
+. Remove the entries of the published documents and of the published pictures (except after a push to a new branch). Answer `200` with `{ "commit", "branch", "adopted" }` and, if not adopted, `reason`: `behind` or `diverged`.
+
+A failure before the remote accepted leaves working tree, index, branch, entries and remote unchanged (BR-48).
+
+=== Errors
+
+[cols="1,1,3,2"]
+|===
+|Status |Code |When |Editor
+
+|400 |`INVALID_REQUEST` |Body, message (VR-25) or branch name (VR-26) invalid |Dialog says why
+|404 |`NOT_FOUND` |Wiki mode |--
+|409 |`NO_BRANCH` |Detached `HEAD`, no upstream, or the remote is the clone itself |M-44
+|409 |`TARGET_CHANGED` |Drafts were saved on another branch or upstream; body `paths`, `branch` |M-48
+|409 |`DRAFT_CHANGED` |A chosen file or picture differs from its entry; body `paths` |M-37 for each
+|409 |`CHANGED_BY_OTHERS` |The remote changed chosen documents; body `documents`, `more` |Merge each (UC-14 3b), M-24 for conflicts
+|409 |`NAME_TAKEN` |A new picture's name was taken meanwhile |M-27 (renames as in R2, then saves the draft)
+|409 |`BRANCH_TAKEN` |The new branch exists |Next free name, M-41 again
+|409 |`WORKING_COPY_NOT_READY` |As in R0, when attributes would change a document's bytes (#87), or signing fails (BR-68) |M-10
+|413 |`TOO_LARGE` |More than 100 paths or 64 MiB in the change set |M-09
+|422 |`NOT_A_DRAFT` |A path without a document entry |M-09, draft list reloaded
+|502 |`REMOTE_REJECTED` |The remote refused the push; body `reason` (code as in R0) |M-41 with the reason and *Publish to a new branch*
+|503 |`REMOTE_UNREACHABLE` |Fetch or push cannot reach the remote |M-08
+|503 |`BUSY` |Queue full, or the branch moved twice |M-09
+|===
+
+[[SUC-17]]
+== SUC-17: POST /api/v1/handover
+
+[horizontal]
+Purpose:: Put the writer's version of one document on a new branch for a developer.
+Used by:: <<UC-15>>, in both modes
+Decision:: OQ-R3-3, D-R3-7, D-R3-13
+
+=== Input
+
+`path` (VR-01 to VR-03), `baseRevision` (the revision the writer's text started from), `content`, and optional `files` as SUC-11.
+
+=== Processing
+
+. Access checks, `Content-Length`, budget and validation as SUC-11. Without a current branch and upstream, or with the clone itself as remote: `409 NO_BRANCH`.
+. Fetch the upstream branch.
+. *Find the parent (D-R3-7):*
+.. in Git mode, if the document has a draft entry whose base commit is an ancestor of the fetched tip: that base commit;
+.. otherwise walk the commits of the upstream branch that touched `path`, newest first, at most 200 and for at most 5 seconds. A commit is the parent if its blob for `path` has the blob ID that the bytes of `baseRevision` get without filters (`hash-object --no-filters`), when no attribute applies to `path`; else if the blob, read as a checkout would write it (`cat-file --filters`), has the revision `baseRevision`;
+.. if none is found, the parent is the tip and `parentFound` is `false`.
+. *Check new paths* as SUC-11 against the parent and against the tip.
+. *Name* the branch `asciidoc-editor/handover/<yyyy-mm-dd>-<slug>` (VR-26, D-R3-4).
+. *Prepare* one commit on the parent as SUC-16 step 7, with the message `Writer's version of <path>`.
+. *Push* to the new branch with the flags and the lease of SUC-16 step 8; if the name was taken, try `-2`, `-3`; after three taken names `503 BUSY`.
+. In Git mode, discard the document's draft as SUC-15 does, if the file has the bytes of `content` (BR-51).
+. Answer `200` with `{ "branch", "commit", "parentFound", "remote" }`. `remote` is the push URL as configured, read raw with `git config remote.<name>.pushurl` or `remote.<name>.url` (never `git remote get-url`, which expands `insteadOf` rules that may carry credentials), and shown by an allow-list: for `https` and `ssh` URLs host and path only; for `user@host:path` the part `host:path`; for a local path the words "a local folder" (T-029).
+
+Nothing in the working tree, the index or the local branches changes, apart from step 8.
+
+=== Errors
+
+As SUC-16 for `INVALID_REQUEST`, `NO_BRANCH`, `REMOTE_REJECTED`, `REMOTE_UNREACHABLE`, `BUSY`, `WORKING_COPY_NOT_READY`, plus SUC-11's `TOO_LARGE`, `INVALID_FILE`, `LFS`, `NAME_TAKEN`. The editor keeps the text in every case (UC-15 extension 2a).

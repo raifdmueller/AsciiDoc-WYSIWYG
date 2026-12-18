@@ -41,7 +41,10 @@ The same terms appear in specification, code and tests.
 |The port through which the Session loads and saves documents (`DocumentStore`). The API Client implements it with the local backend; in R6 a Git host adapter implements it in the browser (ADR-006).
 
 |Draft
-|Unsaved text the editor keeps in the browser's local storage, keyed by project and path and stored with its base revision, until a save succeeds (REQ-021 to REQ-024). Not to be confused with a saved but unpublished change in Git mode (R3).
+|In Git mode (R3): a saved, unpublished document; its bytes in the working tree plus a document entry in the draft record under the Git directory (BR-45). New pictures are entries of their own (D-R3-14). Up to R2 the word also named the browser's copy of unsaved text, which R3 calls *unsaved changes* (ADR-014).
+
+|Draft record
+|The file under the Git directory that holds the draft entries: for each document or new picture its path, the SHA-256 of the bytes the editor wrote, the branch it was saved on, and for documents the base commit (VR-27). A file is the editor's draft only while its bytes equal its entry.
 
 |Escape form
 |The source text the serializer writes for typed markup characters: `pass:[++…++]` around a word, `+{plus}+` for `pass:[+]`, `+{empty}+` at a line start (ADR-003).
@@ -51,6 +54,12 @@ The same terms appear in specification, code and tests.
 
 |Final sequence
 |The blocks of the editor document in order, read-only and hidden blocks by id, editable blocks with their origin id and content; the input of the write-back (SUC-07).
+
+|Git mode
+|The mode in which *Save* keeps a draft and *Publish* commits the chosen drafts with the writer's message to the current branch (R3, BR-43).
+
+|Hand-over
+|Putting the writer's version of a document on a new branch, with a note for a developer, when the writer cannot decide a conflict (UC-15, BR-51).
 
 |Hidden block
 |A block that produces no visible output, such as a comment; not shown, never changed.
@@ -78,6 +87,9 @@ The same terms appear in specification, code and tests.
 
 |Plain paragraph
 |A paragraph without inline markup and without block attributes; the only block type editable in R0.
+
+|Publish
+|In Git mode: one commit of the chosen drafts on the fetched tip of the current branch, pushed, then taken over into the clone where that touches no change of the developer (SUC-16, BR-47, BR-48).
 
 |Read-only block
 |A block the editor shows as its unchanged source text in a box but cannot edit yet, marked "not editable yet" (REQ-002).
@@ -124,11 +136,14 @@ The same terms appear in specification, code and tests.
 |Unit
 |The source between two whitespace characters outside formatted spans, with its runs; a unit without changed runs keeps its bytes (ADR-008).
 
+|Unsaved changes
+|Text the editor keeps in the browser until a save succeeds, with its base revision and, from R3, its base text and new pictures in IndexedDB (REQ-021 to REQ-024, BR-79). Called *draft* up to R2.
+
 |Walking skeleton
 |The first release: a thin slice through all layers that does almost nothing else (R0).
 
 |Wiki mode
-|The mode in which *Save* commits and pushes silently and no Git term appears. Its counterpart, Git mode with drafts and *Publish*, follows in R3.
+|The mode in which *Save* commits and pushes silently and no Git term appears, except inside the note for a developer (BR-44). Its counterpart is Git mode.
 
 |Working copy
 |The clone of the documentation repository on the writer's computer.

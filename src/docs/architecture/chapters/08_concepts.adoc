@@ -146,7 +146,54 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T
 |Adopting a save overwrites a file that appeared in the working tree after the checks (R2).
 |Local Backend (from R2)
+
+|T-028
+|T, E
+|A crafted draft record (VR-27) makes the backend restore, publish or delete a file it did not write, or follow a link out of the project (R3).
+|Local Backend (from R3)
+
+|T-029
+|I
+|The remote's address with user name, password or token reaches the note for a developer, a log line or an answer (R3).
+|Local Backend, Browser Editor (from R3)
+
+|T-030
+|T, E
+|A branch name or commit message from the browser is read by Git as an option or a revision expression, or a push overwrites an existing branch (R3).
+|Local Backend (from R3)
+
+|T-031
+|T, R
+|The developer stages, commits, stashes or checks out in the clone while drafts exist, so a draft is published with foreign bytes, lost, or a developer's change is published under the writer's message (R3).
+|Local Backend (from R3)
+
+|T-032
+|T
+|The branch or upstream changes between saving drafts and publishing, so drafts go to a branch the writer did not mean (R3).
+|Local Backend (from R3)
+
+|T-033
+|T, E
+|Settings of the clone widen a push (`push.followTags`, `push.recurseSubmodules`, push options) or run code (hooks), so a publish sends more than the chosen drafts or executes a program (R3).
+|Local Backend (from R3)
+
+|T-034
+|E
+|A branch the writer names starts a release or deployment pipeline on the remote (`release/*`, `deploy/*`) (R3).
+|Remote (from R3)
+
+|T-035
+|T
+|Two backends on the same clone write the same draft record or file, so one overwrites the other's draft (R3).
+|Local Backend (from R3)
+
+|T-036
+|S, T
+|Text from the remote (the reason of a refused push) spoofs a message in the editor through control, format or bidirectional characters or markup (R3).
+|Browser Editor (from R3)
 |===
+
+Repudiation (R): a publish carries the identity of the clone's Git configuration, as every save since R0 does; the editor adds no identity of its own. The log of BR-82 records which paths and branch each publish and hand-over touched.
 
 T-015 and T-016 do not apply to R0 and R1. They are listed so that R2 and R6 start from a known threat.
 R1 adds two data paths, the document list and the `latest` version in a conflict answer. Both pass the same three access checks and path rules as every other request.
@@ -250,6 +297,42 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-012, T-019
 |BR-27, SUC-06
 
+|Keep draft records only under the Git directory, never through a link; validate every entry (VR-27) and act on a file only while its bytes equal its entry; restore through a temporary file and a rename after a second check, never touching the index; remove only untracked pictures with recorded bytes.
+|T-028
+|BR-63, BR-46, SUC-15, VR-27
+
+|Read the remote's address raw from `git config` (never `git remote get-url`, which expands `insteadOf` rules), and show it by an allow-list: host and path only, "a local folder" for a path; never log commit messages, content or credentials.
+|T-029
+|SUC-17, BR-82
+
+|Pass commit messages on standard input; check branch names by VR-26 and `check-ref-format --branch` and push them only as `<commit>:refs/heads/<name>`; push new branches with `--force-with-lease=refs/heads/<name>:`, whose trailing colon makes it a lease on absence; never force.
+|T-030
+|VR-25, VR-26, BR-50, SUC-16, SUC-17
+
+|A document becomes a draft only from a clean, tracked file; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation never writes a file.
+|T-031
+|BR-54, BR-55, SUC-13, SUC-16, D-R3-11
+
+|Record branch and upstream with each entry; refuse a publish whose entries were saved on another branch (`TARGET_CHANGED`).
+|T-032
+|SUC-16, M-48
+
+|Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings.
+|T-033
+|BR-83, BR-131, #44
+
+|Every branch the editor creates starts with `asciidoc-editor/`; teams can exclude the prefix from their pipelines.
+|T-034
+|VR-26, D-R3-4
+
+|A lock file under the Git directory lets one backend serve a clone.
+|T-035
+|BR-84
+
+|Take the reason only from the push's own ref line, cut it to 500 characters, remove characters of the categories Cc, Cf, Zl and Zp; the editor shows it as text, never as markup.
+|T-036
+|SUC-16, BR-85, BR-121, BR-130
+
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014
 |ADR-005
@@ -345,7 +428,7 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |The save workflow records the branch head and the file before writing. Every failure after writing restores both, then reports the error (BR-08, REQ-035).
 
 |Retry
-|Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034). No other automatic retries: a second rejection or a network error goes back to the writer.
+|Exactly one retry from the fetch step when the push is rejected as non-fast-forward (REQ-034; from R3 also for a publish, BR-69). A taken new branch name is tried with the next number, at most three times (SUC-16, SUC-17). A push whose answer does not arrive in time is followed by one fetch that checks whether the remote holds the commit (SUC-16). No other automatic retries: a second rejection or a network error goes back to the writer.
 
 |Merge (R1)
 |On a conflict with `latest`, the editor merges block by block (SUC-08). A successful merge is shown to the writer, who saves it; it is not an automatic retry. A failed merge falls back to the R0 conflict (M-07, REQ-073).

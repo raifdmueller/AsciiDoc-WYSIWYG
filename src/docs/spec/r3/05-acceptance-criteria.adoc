@@ -1,0 +1,41 @@
+= Acceptance criteria are executable Gherkin features
+
+As in R0 to R2, the features live as separate `.feature` files, and tags link each scenario to the IDs it verifies.
+From R3 on, each scenario cites in its own tags the rule it proves (`@BR-…`), every rule of chapter 4 has at least one scenario, and every use-case extension has at least one scenario tagged `@UC-<n>-<extension>` (for example `@UC-14-5a`). `deno task traceability` checks all three.
+The earlier features stay in force, except scenarios for rules that chapter 1 lists as replaced; the story that changes a rule rewrites its old scenarios in the same commit.
+Git-mode scenarios run against a bare remote and two clones on the real `git` command line, as spike S-11 did; a pre-receive hook plays the protected branch.
+
+== Choose the editing mode
+
+[source,gherkin]
+----
+include::features/git-mode.feature[]
+----
+
+== Save drafts in Git mode
+
+[source,gherkin]
+----
+include::features/git-mode-drafts.feature[]
+----
+
+== Publish drafts
+
+[source,gherkin]
+----
+include::features/publish.feature[]
+----
+
+== Hand a version over to a developer
+
+[source,gherkin]
+----
+include::features/hand-over.feature[]
+----
+
+== Unsaved changes of an older version, a clone behind the remote
+
+[source,gherkin]
+----
+include::features/fixes-r3.feature[]
+----

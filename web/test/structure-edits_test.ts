@@ -43,6 +43,13 @@ function random(seed: number): () => number {
   return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
 }
 
+/** A seed per corpus file: a new file changes only its own edits, never those of the others. */
+function seedFor(name: string, base: number): number {
+  let h = base;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 2147483648;
+  return h;
+}
+
 /** The editor's runs for these units: units separated by one space. */
 function display(units: Run[][]): Run[] {
   return units.flatMap((u, i) => i === 0 ? u : [{ text: " ", marks: {} }, ...u]);
@@ -134,6 +141,21 @@ function changedLines(
   };
 }
 
+/**
+ * The same hunk with the common suffix taken first. When the lines around a hunk repeat (two boxes
+ * that start alike), the hunk may sit anywhere between this alignment and that of `changedLines`.
+ */
+function changedLinesFromEnd(before: string[], after: string[]): { from: number; to: number } {
+  let q = 0;
+  while (
+    q < before.length && q < after.length &&
+    before[before.length - 1 - q] === after[after.length - 1 - q]
+  ) q++;
+  let p = 0;
+  while (p < before.length - q && p < after.length - q && before[p] === after[p]) p++;
+  return { from: p, to: before.length - q - 1 };
+}
+
 /** Base lines of the regions of `plan` that hold paragraphs or lost blocks. */
 function regionLines(blocks: Block[], plan: Plan, lines: number): [number, number] {
   let from = lines;
@@ -169,7 +191,6 @@ function droppedLines(blocks: Block[], plan: Plan): number {
 }
 
 Deno.test("round-trip-r1.feature: Random structural edits stay local and correct", async (t) => {
-  const next = random(2916);
   const failures: string[] = [];
   const overBudget: string[] = [];
   const counts: Record<string, number> = { written: 0, refused: 0, oracle: 0 };
@@ -181,6 +202,7 @@ Deno.test("round-trip-r1.feature: Random structural edits stay local and correct
     const base = writer.sequenceFor(new Map());
     const basePlan = writer.plan(base)!;
     const lines = source.split("\n");
+    const next = random(seedFor(name, 2916));
     KINDS.forEach((kind, k) => {
       const sequence = edit(base, blocks, kind, next);
       if (sequence === null) return;
@@ -204,7 +226,11 @@ Deno.test("round-trip-r1.feature: Random structural edits stay local and correct
       counts.written++;
       const diff = changedLines(lines, written.split("\n"));
       const [from, to] = regionLines(blocks, plan, lines.length);
-      if (diff.changed > 0 && (diff.from < from || diff.to > to)) {
+      const outside = (h: { from: number; to: number }) => h.from < from || h.to > to;
+      if (
+        diff.changed > 0 && outside(diff) &&
+        outside(changedLinesFromEnd(lines, written.split("\n")))
+      ) {
         failures.push(
           `${name} ${kind}: lines ${diff.from + 1}-${diff.to + 1} outside ${from + 1}-${to + 1}`,
         );

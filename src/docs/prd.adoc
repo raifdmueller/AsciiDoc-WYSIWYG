@@ -221,11 +221,11 @@ Each release is a thin vertical slice through all layers.
 |Side-by-side choice for overlapping changes
 
 |*R3 Git mode*
-|Mode switch per project
+|Mode switch per project (`--mode`)
 |--
 |--
-|Drafts and Publish with message
-|Fallback branch and developer notification
+|Save keeps a draft in the clone; Publish commits chosen drafts with a message to the current branch, or to a new branch if refused
+|Hand-over: the writer's version on a new branch, with a note for a developer; unsaved changes of an older version are merged
 
 |*R4 Multi-file documents*
 |Open included file
@@ -327,10 +327,14 @@ Note:: The Asciidoctor project lead has argued that full WYSIWYG goes against As
 |Run tiptap-asciidoc against the S-1 corpus and the R0 rules (done, ADR-002).
 |===
 
+== Decided questions
+
+* Git mode: *Publish* commits the chosen drafts and pushes them to the current branch; if the remote refuses, the editor offers a new branch. Pull requests come with the Git host APIs of R6. Product owner, 2026-12-18 (OQ-R3-1).
+* Git-mode drafts live in the working tree of the local clone, without a commit (OQ-R3-2).
+* A writer who cannot decide a conflict hands their version over: the editor pushes it to a new branch and shows a note to pass on to a developer, in both modes (OQ-R3-3).
+
 == Open questions
 
-* Git mode: does "Publish" push to the current branch or open a pull request?
-* Where do drafts live: browser storage or the local clone's working tree?
 * Which languages does the UI need (English, German)?
 * Which browsers must be supported?
 * License of the project?

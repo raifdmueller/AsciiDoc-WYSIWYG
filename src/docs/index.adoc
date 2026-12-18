@@ -14,6 +14,7 @@ The link:../[demo] runs the editor in the browser with a sample project. New wri
 * link:specification-r0.html[R0: Walking Skeleton]
 * link:specification-r1.html[R1: Core Writing]
 * link:specification-r2.html[R2: Rich Structure]
+* link:specification-r3.html[R3: Git Mode] (reviewed)
 
 == Architecture
 
@@ -30,7 +31,8 @@ link:ADR-008-inline-model-and-reader-contract.html[ADR-008],
 link:ADR-009-merge-in-the-editor.html[ADR-009],
 link:ADR-010-boxes-in-the-flat-edit-model.html[ADR-010],
 link:ADR-011-tables-as-table-nodes.html[ADR-011],
-link:ADR-012-images-and-saves-off-the-working-tree.html[ADR-012]
+link:ADR-012-images-and-saves-off-the-working-tree.html[ADR-012],
+link:ADR-014-storage-port-for-git-mode.html[ADR-014] (proposed)
 * Spikes:
 link:S-1-source-preserving-asciidoc.html[S-1],
 link:S-2-editor-engine.html[S-2],
@@ -40,7 +42,8 @@ link:S-6-edit-model.html[S-6],
 link:S-7-inline-formatting.html[S-7],
 link:S-8-container-blocks.html[S-8],
 link:S-9-tables.html[S-9],
-link:S-10-images-and-saves-with-files.html[S-10]
+link:S-10-images-and-saves-with-files.html[S-10],
+link:S-11-git-mode-drafts-and-publish.html[S-11]
 * link:asciidoc-limits.html[Report: goals that AsciiDoc puts out of reach]
 
 == Testing

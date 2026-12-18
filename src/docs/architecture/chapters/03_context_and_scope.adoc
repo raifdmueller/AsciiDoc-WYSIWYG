@@ -10,24 +10,24 @@ plantuml::generated/context.puml[target=bs-context,format=svg]
 |Neighbour |Input to the editor |Output of the editor
 
 |Writer
-|Text edits, *Save*, choices after a conflict.
-|The document as formatted text; status and messages M-01 to M-13.
+|Text edits, *Save*, choices after a conflict; in Git mode (R3) also *Publish* with a message, and *Hand over to a developer* in both modes.
+|The document as formatted text; status and messages; from R3 a note for a developer to pass on by mail or chat.
 
 |Integrator
-|`serve` command with project directory, optional port and document.
+|`serve` command with project directory, optional port, document and, from R3, `--mode wiki` or `--mode git`.
 |Editor URL with access token; log lines on standard error.
 
 |Developer
-|Indirectly: commits on the remote branch that change the same files.
-|Commits `Update <path>` with minimal diffs (BR-02, BR-07).
+|Indirectly: commits on the remote branch that change the same files. In Git mode also their own changes in the same clone (R3).
+|Commits `Update <path>` with minimal diffs (BR-02, BR-07); from R3 Git-mode drafts as uncommitted files, publish commits with the writer's message, and branches under `asciidoc-editor/` to merge.
 
 |Git working copy
 |The document's bytes, Git status and configuration.
-|The changed document file and one commit per save.
+|The changed document file and one commit per save; in Git mode drafts in the working tree, a draft record and a lock under the Git directory (R3).
 
 |Git host (GitHub, GitLab, Forgejo)
-|New commits of others (fetch).
-|The writer's commit (push).
+|New commits of others (fetch); the reason when it refuses a push (R3).
+|The writer's commit (push); from R3 also new branches for a refused publish or a hand-over.
 
 |docToolchain (planned, separate contribution)
 |Starts the backend from a task.
