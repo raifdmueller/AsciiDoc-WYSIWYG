@@ -225,3 +225,43 @@ Deno.test("SUC-08: conflicts that do not fit the versions fail the resolution", 
     reason: "shape",
   });
 });
+
+// Review F-01: the post-check took every R2 block kind for read-only, so keeping mine failed.
+const R2_CONFLICTS: [string, string, string, string][] = [
+  [
+    "a picture",
+    "image::a.png[Alt]\n\nP.\n",
+    "image::a.png[Mine]\n\nP.\n",
+    "image::a.png[Dev]\n\nP.\n",
+  ],
+  [
+    "a table",
+    "|===\n|a |b\n|===\n\nP.\n",
+    "|===\n|a |b mine\n|===\n\nP.\n",
+    "|===\n|a |b dev\n|===\n\nP.\n",
+  ],
+  ["code", "----\nx\n----\n\nP.\n", "----\nmine\n----\n\nP.\n", "----\ndev\n----\n\nP.\n"],
+  [
+    "a box",
+    "[NOTE]\n====\nIn.\n====\n",
+    "[TIP]\n====\nIn.\n====\n",
+    "[WARNING]\n====\nIn.\n====\n",
+  ],
+  ["an admonition paragraph", "NOTE: In.\n", "TIP: In.\n", "WARNING: In.\n"],
+];
+for (const [what, base, ours, theirs] of R2_CONFLICTS) {
+  Deno.test(`REQ-117, BR-41: keeping mine works for ${what}`, () => {
+    assertEquals(resolved(base, ours, theirs, ["ours"]), { ok: true, merged: ours });
+    assertEquals(resolved(base, ours, theirs, ["theirs"]), { ok: true, merged: theirs });
+  });
+}
+
+Deno.test("REQ-072, BR-26: my changed code, table and picture merge with their paragraph", () => {
+  const base = "----\nx\n----\n\n|===\n|a\n|===\n\nimage::a.png[Alt]\n\nP.\n";
+  const ours = "----\nmine\n----\n\n|===\n|a mine\n|===\n\nimage::a.png[Mine]\n\nP.\n";
+  const theirs = base.replace("P.", "P dev.");
+  assertEquals(mergeSources(base, ours, theirs, classifier), {
+    ok: true,
+    merged: ours.replace("P.", "P dev."),
+  });
+});

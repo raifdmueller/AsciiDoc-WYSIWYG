@@ -205,8 +205,13 @@ Deno.test("BR-26: a side whose change makes an untouched block read differently 
 Deno.test("BR-26: read-only blocks of the result come from the base or the latest version", () => {
   // The editor never writes a new read-only block; one in the writer's version fails the merge.
   assertEquals(
-    merged(FIVE, FIVE.replace("P1.", "----\ncode\n----"), FIVE.replace("P4.", "P4 changed.")),
+    merged(FIVE, FIVE.replace("P1.", "++++\nraw\n++++"), FIVE.replace("P4.", "P4 changed.")),
     { ok: false, reason: "shape" },
+  );
+  // Since R2 the editor writes code blocks (C-14): a new one merges (review F-01).
+  assertEquals(
+    merged(FIVE, FIVE.replace("P1.", "----\ncode\n----"), FIVE.replace("P4.", "P4 changed.")),
+    ok(FIVE.replace("P1.", "----\ncode\n----").replace("P4.", "P4 changed.")),
   );
   const reader = readerWith((text) => text.startsWith("RO") ? "read-only" : null);
   assertEquals(

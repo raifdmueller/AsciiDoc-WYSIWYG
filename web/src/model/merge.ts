@@ -493,13 +493,21 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((k, i) => k === b[i]);
 }
 
-/** A block the writer cannot edit (C-02 to C-10). */
+/**
+ * A block the writer cannot edit: the kinds the writer keeps as fixed blocks (C-02 to C-10). The
+ * R2 kinds (C-11 to C-15) are editable, as `SourceWriter` treats them.
+ */
 function isReadOnly(b: Block): boolean {
   switch (b.kind) {
     case "paragraph":
     case "heading":
       return b.content === null;
     case "item":
+    case "admonition":
+    case "fence":
+    case "code":
+    case "table":
+    case "image":
       return false;
     default:
       return true;
