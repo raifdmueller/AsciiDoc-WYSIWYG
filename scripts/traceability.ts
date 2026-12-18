@@ -119,6 +119,12 @@ const PENDING: Record<string, string> = {
   "publish.feature: Save, Publish and Discard wait while a publish runs": "#132",
   "publish.feature: One publish takes at most 100 drafts": "#132",
   "publish.feature: A publish is logged without message, content or credentials": "#132",
+  "git-mode.feature: A lock left by a stopped backend is taken over": "#129",
+  "git-mode-drafts.feature: A draft record write that stops halfway leaves the old record": "#130",
+  "publish.feature: Unsaved changes are saved as a draft before the dialog opens": "#132",
+  "publish.feature: More than 10 changed documents are merged in rounds": "#133",
+  "hand-over.feature: Without a clipboard, Copy selects the note": "#135",
+  "fixes-r3.feature: A browser that refuses to store unsaved changes says so": "#83",
 };
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */
@@ -137,8 +143,8 @@ const REPLACED: Record<string, string> = {
 
 /**
  * Releases whose specification keeps rules and requirements in one EARS list (from R3 on): every
- * scenario cites a rule in its own tags, every rule has a scenario, and every use-case extension
- * has a scenario tagged `@UC-<n>-<extension>`.
+ * rule has a name and exactly one "shall", every scenario cites a rule in its own tags, every rule
+ * has a scenario, and every use-case extension has a scenario tagged `@UC-<n>-<extension>`.
  */
 const RULE_CITING = ["r3/"];
 
@@ -162,8 +168,16 @@ function citationProblems(
       }
     });
   }
-  for (const [, id] of rules.matchAll(/\[\[(BR-\d+)\]\]/g)) {
+  // A rule row: ID, name, one EARS statement with exactly one "shall", source.
+  for (
+    const [, id, name, rule] of rules.matchAll(/^\|\[\[(BR-\d+)\]\]BR-\d+\n\|(.*)\n\|(.*)\n/gm)
+  ) {
     if (!tags.has(`@${id}`)) problems.push(`rule has no scenario: ${id}`);
+    if (name.trim() === "") problems.push(`rule has no name: ${id}`);
+    const shalls = rule.match(/\bshall\b/g)?.length ?? 0;
+    if (shalls !== 1 || rule.includes(";")) {
+      problems.push(`rule is not one obligation (${shalls} "shall"): ${id}`);
+    }
   }
   const parts = useCases.split(/\n\[\[(UC-[0-9A-Z-]+)\]\]\n/);
   for (let k = 1; k < parts.length; k += 2) {

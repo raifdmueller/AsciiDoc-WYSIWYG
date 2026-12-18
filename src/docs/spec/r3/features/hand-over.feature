@@ -19,7 +19,7 @@ Feature: Hand a version over to a developer
     And the editor shows M-45 and the note for a developer in its variant for a hand-over, in a read-only box with "Copy"
     And no text outside the note contains a word of BR-06
 
-  @BR-78
+  @BR-78 @BR-125
   Scenario: After the hand-over the editor shows the latest version
     Given the backend runs in Wiki mode
     And the writer handed the version over
@@ -27,14 +27,14 @@ Feature: Hand a version over to a developer
     Then the editor shows "Alpha dev."
     And there are no unsaved changes
 
-  @BR-51
+  @BR-122
   Scenario: The current branch and the working copy stay unchanged
     Given the backend runs in Wiki mode
     When the writer hands the version over
     Then the remote branch "main" is unchanged
     And the working tree and the index are unchanged
 
-  @BR-51 @BR-78
+  @BR-51 @BR-78 @BR-123
   Scenario: In Git mode the hand-over starts from the draft's base and discards the draft
     Given the backend runs in Git mode
     And the writer saved a draft of "index.adoc" with "Alpha mine."
@@ -56,9 +56,16 @@ Feature: Hand a version over to a developer
     When the writer hands the version over
     Then the note contains M-46
 
-  @BR-91 @UC-15-2a
+  @BR-91 @BR-126 @UC-15-2a
   Scenario: A failed hand-over keeps the text
     Given the remote cannot be reached
     When the writer chooses "Hand over to a developer" in M-24
     Then the editor shows M-08 and "Keep a copy of my text"
     And the writer's text is still in the editor
+
+  @BR-124
+  Scenario: Without a clipboard, Copy selects the note
+    Given the browser offers no clipboard to the page
+    And the writer handed the version over
+    When the writer chooses "Copy"
+    Then the note's text is selected

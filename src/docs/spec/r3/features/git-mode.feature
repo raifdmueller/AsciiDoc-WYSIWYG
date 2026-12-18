@@ -11,7 +11,7 @@ Feature: Choose the editing mode for a project
     Then the status reports mode "git" and publish "possible"
     And the editor shows "Save" and "Publish"
 
-  @BR-43 @BR-56
+  @BR-43 @BR-92
   Scenario: Wiki mode stays as it was
     Given the backend runs without a mode option
     When the writer opens the editor link
@@ -24,7 +24,7 @@ Feature: Choose the editing mode for a project
     Then the backend exits with code 2
     And the message names "wiki" and "git"
 
-  @BR-74 @UC-12-2a @SUC-01-R3 @SUC-02-R3
+  @BR-74 @BR-93 @UC-12-2a @SUC-01-R3 @SUC-02-R3
   Scenario Outline: Without a branch to publish to, drafts save but Publish explains why
     Given the backend runs in Git mode on <checkout>
     When the writer opens the editor link
@@ -66,3 +66,9 @@ Feature: Choose the editing mode for a project
     Then every text on the rendered Wiki-mode pages comes from the Wiki catalogue
     And no text of the Wiki catalogue contains a word of BR-06 outside the note for a developer
     And no rendered Wiki-mode page contains a word of BR-06 outside the note for a developer
+
+  @BR-94 @SUC-01-R3
+  Scenario: A lock left by a stopped backend is taken over
+    Given the lock of the clone names a process that no longer runs
+    When the integrator starts the backend
+    Then the backend starts and holds the lock

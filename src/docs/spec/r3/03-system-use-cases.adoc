@@ -103,7 +103,7 @@ As SUC-11, except `REMOTE_*`, which cannot occur. `NAME_TAKEN` compares with the
 |Status |Code |When |Editor
 
 |409 |`DOCUMENT_NOT_CLEAN` |First draft of a file that is untracked or differs from `HEAD` in the working tree or the index |M-47, text kept
-|409 |`WORKING_COPY_NOT_READY` |The draft record is a symbolic link (BR-63) |M-10, text kept
+|409 |`WORKING_COPY_NOT_READY` |The draft record is a symbolic link (BR-100) |M-10, text kept
 |===
 
 [[SUC-14]]
@@ -171,7 +171,7 @@ Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
 . *Remote change check:* each chosen entry's base commit must be an ancestor of the fetched tip (`merge-base --is-ancestor`); then compare the document's blob in the base commit with its blob at the tip, each found as an exact `ls-tree` entry of mode `100644` or `100755`. If any differ or the base is no ancestor, answer `409 CHANGED_BY_OTHERS` with `documents: [ { "path", "base": { "content", "revision" }, "latest": { "content", "revision", "commit" } } ]` for at most 10 documents and `more: true` if there are more; `latest` is omitted for a document that is no longer there or is too large (the editor then shows M-07 for it).
 . *Check new paths* as SUC-11 against the fetched tip (a picture added by someone else meanwhile answers `409 NAME_TAKEN`).
 . *Prepare* as SUC-11: a temporary index read from the fetched tip, each chosen document stored with the attributes of its path and read back (#87), each picture without filters, one commit with the writer's message and the parent tip, signed as REQ-130 says (BR-68). Templates and hooks are skipped, as in R2.
-. *Push* the commit by its ID with `--porcelain --no-follow-tags --no-recurse-submodules --no-signed --no-verify` and `-c push.pushOption=`, so that no setting widens the push (BR-83):
+. *Push* the commit by its ID with `--porcelain --no-follow-tags --no-recurse-submodules --no-signed --no-verify` and `-c push.pushOption=`, so that no setting widens the push (BR-131):
 .. to the upstream branch; on `[rejected]` (the branch moved) repeat once from step 4, then answer `409 CHANGED_BY_OTHERS` if step 5 finds changes, else `503 BUSY` (BR-69);
 .. with `branch`: to `refs/heads/<branch>` with `--force-with-lease=refs/heads/<branch>:` (the lease on its absence; the trailing colon is required). `[rejected] (stale info)` or `[remote rejected] (failed to update ref)` answer `409 BRANCH_TAKEN`;
 .. `[remote rejected]` otherwise: `502 REMOTE_REJECTED` with `reason`: the text in parentheses of the push's own ref line, at most 500 characters, with characters of the Unicode categories Cc, Cf, Zl and Zp removed;

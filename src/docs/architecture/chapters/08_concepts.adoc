@@ -319,7 +319,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 
 |Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings.
 |T-033
-|BR-83, #44
+|BR-83, BR-131, #44
 
 |Every branch the editor creates starts with `asciidoc-editor/`; teams can exclude the prefix from their pipelines.
 |T-034
@@ -331,7 +331,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 
 |Take the reason only from the push's own ref line, cut it to 500 characters, remove characters of the categories Cc, Cf, Zl and Zp; the editor shows it as text, never as markup.
 |T-036
-|SUC-16, BR-85
+|SUC-16, BR-85, BR-121, BR-130
 
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014

@@ -13,7 +13,7 @@ Status:: Reviewed 2026-12-18 (link:../../reviews/R3-spec-review-2026-12-18.md[re
 Release:: R3 (Git mode) as defined in the link:../../prd.adoc[PRD]
 Builds on:: link:../r2/specification-r2.adoc[Specification R2], link:../r1/specification-r1.adoc[R1] and link:../r0/specification-r0.adoc[R0]. Every earlier rule stays valid unless chapter 1 lists it as replaced.
 Decisions:: Product owner 2026-12-18 (OQ-R3-1 to OQ-R3-3); spike S-11; ADR-014 (storage port for Git mode, #16)
-Traceability:: IDs continue the R2 numbering: UC-12 to UC-15, SUC-13 to SUC-17, BR-43 to BR-91 (rules and requirements in one EARS list, chapter 4), M-36 to M-48, VR-25 to VR-27, SM-04 and SM-05, EM-04.
+Traceability:: IDs continue the R2 numbering: UC-12 to UC-15, SUC-13 to SUC-17, BR-43 to BR-131 (rules and requirements in one EARS list, chapter 4), M-36 to M-48, VR-25 to VR-27, SM-04 and SM-05, EM-04.
 Gherkin scenarios carry tags with the IDs they verify.
 ====
 

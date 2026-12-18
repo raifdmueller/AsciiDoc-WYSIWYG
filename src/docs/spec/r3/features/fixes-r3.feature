@@ -17,7 +17,7 @@ Feature: Unsaved changes of an older version and a clone behind the remote
     When the writer opens "index.adoc" and restores the unsaved changes
     Then the editor shows the new picture
 
-  @BR-53
+  @BR-127
   Scenario: Unsaved changes kept before R3 are refused as before
     Given the browser keeps unsaved changes of another version without a base text
     When the writer opens the document and restores them
@@ -29,3 +29,9 @@ Feature: Unsaved changes of an older version and a clone behind the remote
     And the clone's branch is behind its upstream after a refused adoption
     When the writer opens the editor link
     Then the editor shows the banner M-43
+
+  @BR-128 @UC-13-6b
+  Scenario: A browser that refuses to store unsaved changes says so
+    Given the browser refuses to store more data for the editor
+    When the writer changes a paragraph
+    Then the editor shows M-20

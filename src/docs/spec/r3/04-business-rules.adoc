@@ -1,245 +1,494 @@
-= Rules state what the editor and the backend shall do, one EARS statement each
+= Rules state what the editor and the backend shall do, one obligation each
 
-From R3 on, business rules and requirements are one numbered list: each rule is one statement in an EARS pattern (ubiquitous "shall", event-driven "When", state-driven "While", unwanted behaviour "If … then", optional feature "Where") with its source. There is no separate requirements register. The Gherkin scenarios in chapter 5 cite the rule they prove; the rule is the contract, the scenario is the proof.
+From R3 on, business rules and requirements are one numbered list. Each rule is one statement in an EARS pattern (ubiquitous "shall", event-driven "When", state-driven "While", unwanted behaviour "If … then", optional feature "Where") with exactly one "shall", a short name and its source. There is no separate requirements register. The Gherkin scenarios in chapter 5 cite the rule they prove; the rule is the contract, the scenario is the proof. `deno task traceability` checks the single "shall" and the citations.
 The rules BR-01 to BR-42 and the requirements of R0 to R2 stay in force, with the changes listed in chapter 1. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcut.
 "Draft" means a Git-mode draft (BR-45); the browser's copy of unsaved text is "unsaved changes".
 
-The reviewed draft of this specification still had a requirements list, REQ-140 to REQ-172; the review report cites those numbers. They map as follows: REQ-140 to REQ-163 became BR-56 to BR-79 in order (REQ-150 also BR-88 and BR-89), REQ-164 became part of BR-53, and REQ-165 to REQ-172 became BR-80 to BR-87.
+The reviewed draft of this specification still had a requirements list, REQ-140 to REQ-172; the review report cites those numbers. They map as follows: REQ-140 to REQ-163 became BR-56 to BR-79 in order (REQ-150 also BR-88 and BR-89), REQ-164 became part of BR-53, and REQ-165 to REQ-172 became BR-80 to BR-87. Rules that held more than one obligation were then split; the added parts carry BR-92 to BR-131 and name the rule they came from in their source.
 
 == Mode
 
-[cols="1,6,2"]
+[cols="1,2,6,2"]
 |===
-|ID |Rule |Source
+|ID |Name |Rule |Source
 
 |[[BR-43]]BR-43
+|One mode per run
 |The backend shall serve a project in exactly one mode, `wiki` or `git`, chosen at start with `--mode` (default `wiki`), until it stops.
 |D-R3-1; UC-12
 
 |[[BR-44]]BR-44
-|While the backend runs in Wiki mode, the editor shall show no word of BR-06, except inside the box labelled *Note for a developer*.
+|No Git words in Wiki mode
+|While the backend runs in Wiki mode, the editor shall show no word of BR-06 outside the box labelled *Note for a developer*.
 |BR-06; D-R3-6
 
 |[[BR-56]]BR-56
-|While the backend runs in Git mode, the editor shall show *Save* and *Publish*, with the number of drafts on *Publish*; in Wiki mode only *Save*, as in R2.
+|Git-mode buttons
+|While the backend runs in Git mode, the editor shall show *Save* and *Publish*, with the number of drafts on *Publish*.
 |UC-12 4
 
+|[[BR-92]]BR-92
+|Wiki-mode buttons
+|While the backend runs in Wiki mode, the editor shall show *Save* and no *Publish*, as in R2.
+|UC-12 4; from BR-56
+
 |[[BR-57]]BR-57
+|Unknown mode
 |If `--mode` names anything but `wiki` or `git`, then the backend shall stop with exit code 2 and a message that names both values.
 |UC-12 1a
 
 |[[BR-62]]BR-62
+|Texts per mode
 |The editor shall take every text from the message catalogue of the current mode.
 |BR-44; #16
 
 |[[BR-74]]BR-74
-|While the status reports `publish` other than `possible`, the editor shall disable *Publish*, show M-44 as its explanation, and keep *Save* available.
+|Publish needs a branch
+|While the status reports `publish` other than `possible`, the editor shall disable *Publish* with M-44 as its explanation.
 |UC-12 2a; D-R3-9
 
+|[[BR-93]]BR-93
+|Save without a branch
+|While the status reports `publish` other than `possible`, the editor shall keep *Save* available.
+|UC-12 2a; D-R3-9; from BR-74
+
 |[[BR-84]]BR-84
-|If another running backend holds the lock of the clone, then the backend shall refuse to start, with exit code 2 and a message naming the other process; it shall take over a lock whose process no longer runs.
+|One backend per clone
+|If another running backend holds the lock of the clone, then the backend shall refuse to start with exit code 2 and a message naming the other process.
 |UC-12 2c; SUC-01-R3; R-01; T-035
+
+|[[BR-94]]BR-94
+|Stale lock
+|When the backend starts and the process named in the lock of the clone no longer runs, the backend shall take the lock over.
+|SUC-01-R3; from BR-84
 |===
 
 == Drafts
 
-[cols="1,6,2"]
+[cols="1,2,6,2"]
 |===
-|ID |Rule |Source
+|ID |Name |Rule |Source
 
 |[[BR-45]]BR-45
-|While the backend runs in Git mode, the backend shall count a file as the editor's draft only while its bytes match its entry in the draft record, and shall record new pictures as entries of their own.
-|OQ-R3-2; D-R3-8; D-R3-14; VR-27
+|A draft is a file plus an entry
+|While the backend runs in Git mode, the backend shall count a file as the editor's draft only while its bytes match its entry in the draft record.
+|OQ-R3-2; D-R3-8; VR-27
+
+|[[BR-95]]BR-95
+|Pictures are entries of their own
+|When a draft save writes a new picture, the backend shall record it as a picture entry of its own, not as part of the document's entry.
+|D-R3-14; from BR-45
 
 |[[BR-46]]BR-46
+|Foreign changes win
 |If a file's bytes differ from what the editor loaded or recorded, then the backend shall not overwrite, restore, remove or publish that file.
 |OQ-R3-2; SUC-13, SUC-15, SUC-16; T-031
 
 |[[BR-54]]BR-54
-|When the writer saves a document that has no draft entry yet, the backend shall make it a draft only if Git tracks it and its file and index entry equal `HEAD`, and otherwise answer `409 DOCUMENT_NOT_CLEAN` without writing.
+|A draft starts from a clean file
+|If the writer saves a document that has no draft entry yet, and Git does not track it or its file or index entry differs from `HEAD`, then the backend shall answer `409 DOCUMENT_NOT_CLEAN` without writing anything.
 |D-R3-10; UC-13 3b; SUC-13 step 2
 
 |[[BR-55]]BR-55
-|Before it lists, publishes or discards drafts, the backend shall reconcile the draft record without writing a file: a pending entry becomes an entry if its file has the recorded bytes and is dropped otherwise, and an entry whose bytes the current branch already holds is dropped as published.
+|Reconcile before acting
+|Before it lists, publishes or discards drafts, the backend shall reconcile the draft record with the files without writing a file.
 |UC-14 5c; SUC-13, SUC-14; Fagan F-12, F-13
 
+|[[BR-96]]BR-96
+|Pending entries
+|When it reconciles a pending entry, the backend shall keep it as an entry if its file has the recorded bytes, and drop it otherwise.
+|SUC-13; from BR-55
+
+|[[BR-97]]BR-97
+|Published entries
+|When it reconciles an entry whose bytes the current branch already holds, the backend shall drop the entry as published.
+|UC-14 5c; from BR-55
+
 |[[BR-58]]BR-58
+|Draft label
 |When the writer opens a document whose draft is `saved`, the editor shall show the label *Draft* next to its name.
 |UC-13 1; SUC-03-R3
 
 |[[BR-59]]BR-59
-|While the backend runs in Git mode, the editor shall offer a *Drafts* list, from the toolbar and the folder tree, with each draft's path and state and the actions *Open* and *Discard*, and mark documents with a draft by a dot in the folder tree.
+|Drafts list
+|While the backend runs in Git mode, the editor shall offer a *Drafts* list, from the toolbar and the folder tree, with each draft's path and state and the actions *Open* and *Discard*.
 |UC-13 5; SUC-14
 
+|[[BR-98]]BR-98
+|Draft dot
+|While the backend runs in Git mode, the folder tree shall mark each document that has a draft with a dot.
+|UC-13 5; from BR-59
+
 |[[BR-60]]BR-60
-|When the writer opens a document whose draft is `changed-outside`, the editor shall show the file as it is and M-37, and shall not let the writer choose that draft for a publish.
+|Changed outside
+|When the writer opens a document whose draft is `changed-outside`, the editor shall show the file as it is, with M-37.
 |UC-13 1a; BR-46
 
 |[[BR-61]]BR-61
-|When the writer chooses *Save* in Git mode, the editor shall send SUC-13 and, on success, show M-36 and the status *Draft saved*, and clear the unsaved-changes marker and the browser's copy of unsaved text as after a Wiki-mode save.
+|Draft saved
+|When a save in Git mode succeeds, the editor shall show M-36 and the status *Draft saved*.
 |UC-13 3 to 5; SUC-13
 
+|[[BR-99]]BR-99
+|Saved means not unsaved
+|When a save in Git mode succeeds, the editor shall clear the unsaved-changes marker and the browser's copy of unsaved text, as after a Wiki-mode save.
+|UC-13 5; from BR-61
+
 |[[BR-63]]BR-63
-|The backend shall keep the draft record only in `asciidoc-wysiwyg/drafts.json` under the path that `git rev-parse --git-path` names, never read or write it through a symbolic link, and write it through a temporary file and a rename.
+|Where the record lives
+|The backend shall keep the draft record only in `asciidoc-wysiwyg/drafts.json` under the path that `git rev-parse --git-path` names.
 |VR-27; T-028
 
+|[[BR-100]]BR-100
+|Record behind a link
+|If the draft record is a symbolic link, then the backend shall neither read nor write it and answer a save with `409 WORKING_COPY_NOT_READY`.
+|T-028; from BR-63
+
+|[[BR-101]]BR-101
+|Record written whole
+|The backend shall write the draft record through a temporary file and a rename.
+|VR-27; from BR-63
+
 |[[BR-64]]BR-64
-|When it writes a draft, the backend shall write the document through a temporary file in the same folder and a rename, and each new picture with exclusive creation.
+|Document written whole
+|When it writes a draft, the backend shall replace the document through a temporary file in the same folder and a rename.
 |SUC-13; BR-46
 
-|[[BR-65]]BR-65
-|When the writer confirms a discard (M-39), the editor shall send SUC-15 with the revision it listed, reload the document if it is open and has no unsaved changes, and on `404 NO_DRAFT`, `409 DRAFT_CHANGED` or `409 PICTURE_IN_USE` reload only the draft list.
-|UC-13 6a, 6c; SUC-15; Fagan F-17
-
-|[[BR-86]]BR-86
-|When a save answers `409 DOCUMENT_NOT_CLEAN`, the editor shall keep the text as unsaved changes and show M-47.
-|UC-13 3b; BR-54
+|[[BR-102]]BR-102
+|Pictures created exclusively
+|When it writes a draft's new picture, the backend shall create the file exclusively, so that an existing file is never replaced.
+|SUC-13; BR-46; from BR-64
 
 |[[BR-90]]BR-90
-|If a draft save fails (a picture name taken, a picture that cannot be stored, a full disk, a folder that is not writable), then the backend shall leave the document as it was and remove the pictures that save wrote, and the editor shall keep the text and its pictures as unsaved changes.
+|Failed save keeps the document
+|If a draft save fails (a picture name taken, a picture that cannot be stored, a full disk, a folder that is not writable), then the backend shall leave the document as it was.
 |UC-13 4a, 4b; SUC-13; BR-08
 
+|[[BR-103]]BR-103
+|Failed save removes its pictures
+|If a draft save fails, then the backend shall remove the pictures that this save wrote.
+|UC-13 4a, 4b; SUC-13; from BR-90
+
+|[[BR-104]]BR-104
+|Failed save keeps the text
+|If a save in Git mode fails, then the editor shall keep the text and its pictures as unsaved changes.
+|UC-13 3b, 4a, 4b; from BR-90 and BR-86
+
+|[[BR-86]]BR-86
+|Not clean
+|When a save answers `409 DOCUMENT_NOT_CLEAN`, the editor shall show M-47.
+|UC-13 3b; BR-54
+
+|[[BR-65]]BR-65
+|Discard sends the listed revision
+|When the writer confirms a discard (M-39), the editor shall send SUC-15 with the revision it listed.
+|UC-13 6a, 6c; SUC-15
+
+|[[BR-105]]BR-105
+|Reload after discard
+|When a discard succeeds, the editor shall reload the open document if it has no unsaved changes.
+|UC-13 6a; Fagan F-17; from BR-65
+
+|[[BR-106]]BR-106
+|Stale discard
+|If a discard answers `404 NO_DRAFT`, `409 DRAFT_CHANGED` or `409 PICTURE_IN_USE`, then the editor shall reload only the draft list.
+|SUC-15; from BR-65
+
 |[[BR-87]]BR-87
-|The *Drafts* list shall show picture entries that no document refers to under *Unused pictures*, each with *Discard*, and a document discard shall never remove a picture.
+|Unused pictures
+|The *Drafts* list shall show picture entries that no document refers to under *Unused pictures*, each with *Discard*.
 |UC-13 6a, 6c; D-R3-14
+
+|[[BR-107]]BR-107
+|Discard keeps pictures
+|When the writer discards a document's draft, the backend shall keep the picture entries and files that draft referred to.
+|UC-13 6a; D-R3-14; from BR-87
 |===
 
 == Publish
 
-[cols="1,6,2"]
+[cols="1,2,6,2"]
 |===
-|ID |Rule |Source
+|ID |Name |Rule |Source
 
 |[[BR-47]]BR-47
+|What a publish commits
 |When it publishes, the backend shall commit, on the fetched tip of the target branch and with the writer's message, exactly the chosen drafts and the picture entries they refer to, as read once at the start of the publish, and nothing else of the clone.
 |OQ-R3-1; D-R3-14; SUC-16 step 3
 
 |[[BR-48]]BR-48
+|All or nothing before the remote accepts
 |If a publish fails before the remote accepted the push, then the backend shall leave the working tree, the index, the branch, the draft record and the remote unchanged.
 |UC-14 minimal guarantee; SUC-16
 
 |[[BR-49]]BR-49
+|Merge before publishing
 |If the remote changed a chosen document since the base commit of its draft, then the backend shall refuse the whole publish with `409 CHANGED_BY_OTHERS`, giving base and latest version of each such document.
 |OQ-R3-1; UC-14 3b
 
 |[[BR-50]]BR-50
-|If the remote refuses a publish's push (`[remote rejected]`), then the backend shall push the same change, when the writer confirms it, only to a new branch under `asciidoc-editor/` that does not exist yet, and afterwards return the published documents to `HEAD` where they still have the recorded bytes.
-|OQ-R3-1; D-R3-4; D-R3-5; UC-14 5a
+|A refused push goes to a new branch
+|If the remote refuses a publish's push (`[remote rejected]`) and the writer confirms a new branch, then the backend shall push the same change only to a branch under `asciidoc-editor/` that does not exist yet.
+|OQ-R3-1; D-R3-4; UC-14 5a
+
+|[[BR-108]]BR-108
+|After a new branch
+|When a publish to a new branch succeeds, the backend shall return the published documents to `HEAD` where they still have the recorded bytes.
+|D-R3-5; UC-14 5a; from BR-50
+
+|[[BR-109]]BR-109
+|Save before publishing
+|When the writer chooses *Publish* with unsaved changes, the editor shall save them as a draft after asking with M-38.
+|UC-14 1; from BR-66
 
 |[[BR-66]]BR-66
-|When the writer chooses *Publish*, the editor shall save unsaved changes as a draft after asking with M-38, then show the publish dialog with the target branch, every document draft (those in state `saved` chosen, the others shown with their state and not choosable) and under each chosen document the pictures it brings along.
+|Publish dialog
+|When the writer chooses *Publish*, the editor shall show the publish dialog with the target branch, every document draft, and under each chosen document the pictures it brings along.
 |UC-14 1, 2; D-R3-2; D-R3-14
 
+|[[BR-110]]BR-110
+|What can be chosen
+|The publish dialog shall offer only drafts in state `saved` for choice, chosen by default, and show the others with their state.
+|UC-14 1; UC-13 1a; from BR-60 and BR-66
+
 |[[BR-67]]BR-67
-|While the message fails VR-25, the publish dialog shall keep *Publish* disabled and say which rule fails; it shall prefill the message as D-R3-3 says.
-|UC-14 2, 2a; VR-25
+|Message must be valid
+|While the message fails VR-25, the publish dialog shall keep *Publish* disabled and say which rule fails.
+|UC-14 2a; VR-25
+
+|[[BR-111]]BR-111
+|Prefilled message
+|When the publish dialog opens, the editor shall prefill the message as D-R3-3 says.
+|UC-14 1; D-R3-3; from BR-67
+
+|[[BR-88]]BR-88
+|At most 100 drafts
+|If more than 100 drafts exist, then the publish dialog shall choose the first 100 by path, with the note that one publish takes at most 100.
+|UC-14 1; SUC-16 input; Fagan F-22
+
+|[[BR-89]]BR-89
+|Drafts of another branch
+|If a draft was saved on another branch or upstream than the current one, then the publish dialog shall show M-48 in place of *Publish*.
+|UC-14 2b; SUC-16 step 2; T-032
 
 |[[BR-68]]BR-68
-|The backend shall build a publish's and a hand-over's commit with the identity, encoding and signing settings of REQ-130, and if signing fails or times out, then answer `409 WORKING_COPY_NOT_READY` and change nothing.
+|Commit identity and signature
+|The backend shall build a publish's and a hand-over's commit with the identity, encoding and signing settings of REQ-130.
 |SUC-16, SUC-17; REQ-130
 
+|[[BR-112]]BR-112
+|Signing fails
+|If signing a publish's or a hand-over's commit fails or times out, then the backend shall answer `409 WORKING_COPY_NOT_READY` without changing anything.
+|REQ-130; from BR-68
+
 |[[BR-69]]BR-69
+|One retry when the branch moved
 |If the push finds that the branch moved (`[rejected]`), then the backend shall fetch and try once more before it answers.
 |UC-14 4a; SUC-16 step 8
 
 |[[BR-70]]BR-70
-|When a publish answers `409 CHANGED_BY_OTHERS`, the editor shall merge each listed draft with its latest version on the base text of the answer (SUC-08 in R2), let the writer choose for conflicts or hand over (UC-11, UC-15), save each result as a draft with `mergedWith` (SUC-13), and show the publish dialog again with the same message and choice; if the answer says `more`, it shall handle the next documents the same way at the next publish.
+|Merge at publish
+|When a publish answers `409 CHANGED_BY_OTHERS`, the editor shall merge each listed draft with its latest version on the base text of the answer (SUC-08 in R2), offering the choice of UC-11 and the hand-over of UC-15 for conflicts.
 |UC-14 3b; BR-49
 
+|[[BR-113]]BR-113
+|Merged drafts are saved
+|When the writer has decided every conflict of a publish, the editor shall save each merged draft with `mergedWith` (SUC-13).
+|UC-14 3b; from BR-70
+
+|[[BR-114]]BR-114
+|Publish again
+|When the merged drafts of a publish are saved, the editor shall show the publish dialog again with the same message and choice.
+|UC-14 3b; from BR-70
+
+|[[BR-115]]BR-115
+|Merge in rounds
+|If a `409 CHANGED_BY_OTHERS` answer says `more`, then the editor shall merge the next documents the same way after the next publish answers.
+|SUC-16 step 5; from BR-70
+
 |[[BR-71]]BR-71
-|When a publish answers `502 REMOTE_REJECTED`, the editor shall show M-41 with the remote's reason and offer *Publish to a new branch* with a name as D-R3-4 says, editable and checked by VR-26.
+|Refused push
+|When a publish answers `502 REMOTE_REJECTED`, the editor shall show M-41 with the remote's reason and the action *Publish to a new branch*.
 |UC-14 5a; BR-50
 
+|[[BR-116]]BR-116
+|New branch name
+|When the writer chooses *Publish to a new branch*, the editor shall propose a name as D-R3-4 says, editable and checked by VR-26.
+|UC-14 5a; D-R3-4; from BR-71
+
 |[[BR-72]]BR-72
-|When a publish to a new branch succeeded, the editor shall show the note for a developer in its variant for a refused publish and reload the draft list, and the open document if it has no unsaved changes.
-|UC-14 5a; D-R3-5; BR-52
+|Note after a new branch
+|When a publish to a new branch succeeds, the editor shall show the note for a developer in its variant for a refused publish.
+|UC-14 5a; D-R3-13; BR-52
+
+|[[BR-117]]BR-117
+|Reload after publish
+|When a publish succeeds, the editor shall reload the draft list, and the open document if it has no unsaved changes.
+|UC-14 6; Fagan F-17; from BR-72
 
 |[[BR-73]]BR-73
-|When a publish answers `adopted: false`, the editor shall show M-42 and the banner M-43 until the status reports `ready`.
+|Not adopted
+|When a publish answers `adopted: false`, the editor shall show M-42.
 |UC-14 5b; SM-05
 
 |[[BR-75]]BR-75
-|While a publish runs, the editor shall disable *Save*, *Publish* and *Discard*, show *Publishing…*, and keep editing possible.
+|Publishing locks the actions
+|While a publish runs, the editor shall disable *Save*, *Publish* and *Discard*, with the label *Publishing…* on *Publish*.
 |UC-14
 
+|[[BR-118]]BR-118
+|Editing during a publish
+|While a publish runs, the editor shall keep the open document editable.
+|UC-14; from BR-75
+
 |[[BR-81]]BR-81
-|When the remote accepted a publish to the upstream branch, the backend shall count it as done, remove the entries of the published drafts, and take the commit over into the clone where that touches no change of the developer; otherwise it shall return the published files to `HEAD` where they still have the recorded bytes and leave the clone `behind` or `diverged`.
-|UC-14 5, 5b; D-R3-11; SM-05
+|A publish counts when the remote accepted
+|When the remote accepted a publish, the backend shall remove the entries of the published drafts.
+|UC-14 5; BR-48
 
-|[[BR-88]]BR-88
-|If more than 100 drafts exist, then the publish dialog shall choose the first 100 by path and say that one publish takes at most 100.
-|UC-14 1; SUC-16 input; Fagan F-22
+|[[BR-119]]BR-119
+|Adopt where safe
+|When the remote accepted a publish to the upstream branch, the backend shall take the commit over into the clone where that touches no change of the developer.
+|UC-14 5; SUC-16 step 9; from BR-81
 
-|[[BR-89]]BR-89
-|If a draft was saved on another branch or upstream than the current one, then the publish dialog shall show M-48 and offer no *Publish*.
-|UC-14 2b; SUC-16 step 2; T-032
+|[[BR-120]]BR-120
+|Not adopted, files return
+|If the clone cannot take an accepted publish over, then the backend shall return the published files to `HEAD` where they still have the recorded bytes.
+|UC-14 5b; D-R3-11; from BR-81
 
 |[[BR-85]]BR-85
-|The editor shall show every text that comes from the remote or the clone (the remote's reason, branch and path names, the remote in the note) as text, never as markup, after the backend removed characters of the Unicode categories Cc, Cf, Zl and Zp.
-|SUC-16 step 8; M-41; T-036
+|Remote text is text
+|The editor shall show every text that comes from the remote or the clone (the remote's reason, branch and path names, the remote in the note) as text, never as markup.
+|M-41; T-036
+
+|[[BR-121]]BR-121
+|Remote text is cleaned
+|The backend shall remove characters of the Unicode categories Cc, Cf, Zl and Zp from every text it takes from the remote before it answers.
+|SUC-16 step 8; T-036; from BR-85
 |===
 
 == Hand-over
 
-[cols="1,6,2"]
+[cols="1,2,6,2"]
 |===
-|ID |Rule |Source
+|ID |Name |Rule |Source
 
 |[[BR-51]]BR-51
-|When the writer hands a version over, the backend shall push one commit with that version of one document, on the commit the writer's text started from (D-R3-7), to a new branch under `asciidoc-editor/handover/`, and change no existing branch and, in Wiki mode, not the working tree; in Git mode it shall then discard the document's draft as BR-46 allows.
+|Hand-over commit
+|When the writer hands a version over, the backend shall push one commit with that version of one document, on the commit the writer's text started from (D-R3-7), to a new branch under `asciidoc-editor/handover/`.
 |OQ-R3-3; D-R3-7; UC-15
 
+|[[BR-122]]BR-122
+|Hand-over changes nothing else
+|When it hands a version over, the backend shall leave every existing branch, and in Wiki mode the working tree, unchanged.
+|OQ-R3-3; UC-15; from BR-51
+
+|[[BR-123]]BR-123
+|Hand-over ends the draft
+|When a hand-over in Git mode succeeds, the backend shall discard the document's draft as BR-46 allows.
+|UC-15 5; from BR-51
+
 |[[BR-52]]BR-52
-|When a hand-over or a publish to a new branch succeeded, the editor shall show a note for a developer in the variant of D-R3-13, naming the remote without credentials, the branch, the documents, the short commit ID and the next step, which the writer can copy as plain text.
+|Note for a developer
+|When a hand-over or a publish to a new branch succeeds, the editor shall show a note for a developer in the variant of D-R3-13, naming the remote without credentials, the branch, the documents, the short commit ID and the next step.
 |OQ-R3-3; D-R3-13; T-029
 
 |[[BR-76]]BR-76
+|Hand over from a conflict
 |Unless the status reports `publish: no-branch` or `no-upstream`, the choice of UC-11 (M-24) and the conflict message M-07 shall offer *Hand over to a developer* in both modes.
 |UC-15 1; UC-11
 
 |[[BR-77]]BR-77
-|When a hand-over succeeded, the editor shall show M-45 and the note in a read-only box with *Copy*; where the clipboard is not available, *Copy* shall select the note's text.
+|Note box
+|When a hand-over succeeds, the editor shall show M-45 and the note in a read-only box with *Copy*.
 |UC-15 3, 4; BR-52
 
+|[[BR-124]]BR-124
+|Copy without a clipboard
+|Where the clipboard is not available, *Copy* shall select the note's text.
+|UC-15 4; from BR-77
+
 |[[BR-78]]BR-78
-|When the writer closes the note, the editor shall load the latest version of the document (in Wiki mode the branch's, in Git mode the clone's file and the draft list) and clear the unsaved changes of that document.
+|Latest version after the note
+|When the writer closes the note, the editor shall load the latest version of the document (in Wiki mode the branch's, in Git mode the clone's file and the draft list).
 |UC-15 5; BR-51
 
+|[[BR-125]]BR-125
+|Unsaved changes end with the hand-over
+|When the writer closes the note, the editor shall clear the unsaved changes of that document, which the new branch holds now.
+|UC-15 5; from BR-78
+
 |[[BR-91]]BR-91
-|If a hand-over fails, then the editor shall keep the writer's text, show M-08 or M-09, and offer *Keep a copy of my text*; it shall offer no new branch.
+|Failed hand-over keeps the text
+|If a hand-over fails, then the editor shall keep the writer's text.
 |UC-15 2a
+
+|[[BR-126]]BR-126
+|Failed hand-over message
+|If a hand-over fails, then the editor shall show M-08 or M-09 with the action *Keep a copy of my text* and no offer of a new branch.
+|UC-15 2a; from BR-91
 |===
 
 == Unsaved changes in the browser
 
-[cols="1,6,2"]
+[cols="1,2,6,2"]
 |===
-|ID |Rule |Source
+|ID |Name |Rule |Source
 
 |[[BR-53]]BR-53
-|When the writer restores unsaved changes of another revision, the editor shall merge them with the loaded version on their base text, as a save conflict is merged (SUC-08 in R2, UC-11), and if they carry no base text (kept before R3), then show M-07 as in R0.
+|Unsaved changes merge
+|When the writer restores unsaved changes of another revision that carry their base text, the editor shall merge them with the loaded version on that base text, as a save conflict is merged (SUC-08 in R2, UC-11).
 |UC-01-R3 1b; OQ-R1-3; #83
 
+|[[BR-127]]BR-127
+|Old unsaved changes
+|If restored unsaved changes of another revision carry no base text (kept before R3), then the editor shall show M-07 as in R0.
+|UC-01-R3 1b; from BR-53
+
 |[[BR-79]]BR-79
-|The editor shall keep unsaved changes in IndexedDB together with their new pictures and the text of the revision they started from, at most 25 MiB per project, and if the browser refuses, then show M-20 as in R1.
+|Unsaved changes in IndexedDB
+|The editor shall keep unsaved changes in IndexedDB together with their new pictures and the text of the revision they started from, at most 25 MiB per project.
 |UC-13 6b; #83; #108
+
+|[[BR-128]]BR-128
+|Browser refuses to store
+|If the browser refuses to store unsaved changes, then the editor shall show M-20 as in R1.
+|UC-13 6b; from BR-79
 |===
 
 == Working copy, logging and safety
 
-[cols="1,6,2"]
+[cols="1,2,6,2"]
 |===
-|ID |Rule |Source
+|ID |Name |Rule |Source
 
 |[[BR-80]]BR-80
-|While the status reports `workingCopy` `behind` or `diverged` in Git mode, the editor shall show the banner M-43; in Wiki mode it shows nothing, as in R2.
+|Clone behind or diverged
+|While the backend runs in Git mode and the status reports `workingCopy` `behind` or `diverged`, the editor shall show the banner M-43.
 |SM-05; #110
 
 |[[BR-82]]BR-82
-|The backend shall log each draft save, discard, publish and hand-over with paths, branch, commit ID and outcome, with control characters escaped, and never with the commit message, document content or the remote's credentials.
-|8.4 Observability; T-029
+|What the log says
+|The backend shall log each draft save, discard, publish and hand-over with paths, branch, commit ID and outcome.
+|8.4 Observability
+
+|[[BR-129]]BR-129
+|What the log never says
+|The backend shall never log a commit message, document content or the remote's credentials.
+|T-029; from BR-82
+
+|[[BR-130]]BR-130
+|Escaped log lines
+|The backend shall escape control characters in every name and reason it logs.
+|T-036; from BR-82
 
 |[[BR-83]]BR-83
-|The backend shall run every Git call with hooks switched off (`core.hooksPath=/dev/null`) and without a terminal prompt, and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`.
+|No hooks, no prompts
+|The backend shall run every Git call with hooks switched off (`core.hooksPath=/dev/null`) and without a terminal prompt.
 |T-033; extends REQ-047; #44
+
+|[[BR-131]]BR-131
+|Push exactly the commit
+|The backend shall run every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`.
+|T-033; #44; from BR-83
 |===
