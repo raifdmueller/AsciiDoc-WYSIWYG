@@ -153,6 +153,22 @@
         <button id="chooser-cancel" type="button">Cancel</button>
       </div>
     </dialog>
+    <dialog id="choose-dialog" class="choose-dialog" aria-labelledby="choose-heading"
+      aria-describedby="choose-text">
+      <h2 id="choose-heading">Choose versions</h2>
+      <p id="choose-text" class="message" data-message="M-24">You and someone else changed the same
+        parts of this document. Please choose which version to keep for each part.</p>
+      <div class="dialog-buttons">
+        <button id="choose-all-mine" type="button">Keep mine for all</button>
+        <button id="choose-all-theirs" type="button">Take theirs for all</button>
+        <button id="choose-copy" type="button">Keep a copy of my text</button>
+      </div>
+      <ol id="choose-list" class="choose-list"></ol>
+      <div class="dialog-buttons">
+        <button id="choose-use" type="button" disabled>Use these versions</button>
+        <button id="choose-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
     <div id="table-menu" class="context-menu" role="menu" aria-label="Table" hidden></div>
     <dialog id="confirm-dialog" class="confirm-dialog" aria-describedby="confirm-text">
       <form method="dialog">

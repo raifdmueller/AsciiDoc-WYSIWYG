@@ -88,12 +88,13 @@ Deno.test("auto-merge.feature: The text is read-only while the editor merges (RE
   assertEquals(session.openDocument!.written, "Alpha changed.\n\nBeta.\n\nGamma changed.\n");
 });
 
-Deno.test("auto-merge.feature: Changes to the same block are a conflict", async () => {
+Deno.test("REQ-117, SM-03: changes to the same block lead to a choice, read-only until made", async () => {
   const { session } = await opened("Alpha.\n\nBeta from dev.\n\nGamma.\n");
   session.edit(textEdits([[1, "Beta from writer."]]));
   assertEquals(await session.save(), {
     ok: false,
-    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+    notice: { message: "M-24", actions: ["keep-copy"] },
+    conflicts: [{ ours: [para(1, "Beta from writer.")], theirs: [para(1, "Beta from dev.")] }],
   });
   assert(session.isReadOnly);
   assert(!session.canOpen);

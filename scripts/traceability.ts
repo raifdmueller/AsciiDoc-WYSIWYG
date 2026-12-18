@@ -62,6 +62,13 @@ const PENDING: Record<string, string> = {
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */
 const REPLACED: Record<string, string> = {
+  // R2 SUC-08 and UC-11: blocks both sides changed lead to a choice (M-24) instead of M-07.
+  "auto-merge.feature: Changes to the same block are a conflict":
+    "choose-version.feature: Both versions of an overlapping block show side by side",
+  "auto-merge.feature: An insertion next to a changed block is a conflict":
+    "choose-version.feature: Both versions of an overlapping block show side by side",
+  "auto-merge.feature: Deleting a block next to a changed block is a conflict":
+    "choose-version.feature: Both versions of an overlapping block show side by side",
   // R1 01-scope.adoc narrows REQ-006: every document body offers a place to type (REQ-051).
   "open-document.feature: A document without plain paragraphs is read-only":
     "structure-text.feature: Only a document that shows nothing but its title shows the hint M-04",

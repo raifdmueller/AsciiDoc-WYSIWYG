@@ -66,7 +66,7 @@ Steps 1 to 4 and 6 to 7 stay as in R1.
 Step 5 changes:
 
 [start=5]
-. If a block is touched by differences from both sides, or no unchanged `base` line lies between the covered ranges of two differences from different sides, the merge collects *conflicts* instead of failing. A conflict is a maximal range of whole `base` blocks that differences from both sides touch or meet, widened so that it never splits a box: a conflict that touches a fence or a block inside a box covers the whole box, from its opening to its closing fence, and a table is always one block (D-R2-13). For each conflict, the merge keeps the lines that `ours` and `theirs` have in place of that range. If there are more than 50 conflicts, the merge fails.
+. If a block is touched by differences from both sides, or no unchanged `base` line lies between the covered ranges of two differences from different sides, the merge collects *conflicts* instead of failing. A conflict is a maximal range of whole `base` blocks that differences from both sides touch or meet, widened so that it never splits a box: a conflict that touches a fence or a block inside a box covers the whole box, from its opening to its closing fence (for nested boxes, the outermost one), and a table is always one block (D-R2-13). For each conflict, the merge keeps the lines that `ours` and `theirs` have in place of that range. If there are more than 50 conflicts, the merge fails.
 . *Resolution (new):* given a choice per conflict, the merge applies the chosen side's differences inside the conflict and both sides' differences elsewhere, then runs step 7. If step 7 fails, the merge fails.
 
 === Output

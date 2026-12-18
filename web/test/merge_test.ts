@@ -27,7 +27,7 @@ Deno.test("auto-merge.feature: Changes in different blocks are merged and shown 
   );
 });
 
-Deno.test("auto-merge.feature: Changes to the same block are a conflict (model)", () => {
+Deno.test("SUC-08, BR-26: changes to the same block are a conflict", () => {
   assertEquals(
     merged(BASE, "Alpha.\n\nBeta from writer.\n\nGamma.\n", "Alpha.\n\nBeta from dev.\n\nGamma.\n"),
     { ok: false, reason: "conflicts" },
@@ -41,14 +41,14 @@ Deno.test("auto-merge.feature: Identical changes are taken once (model)", () => 
   );
 });
 
-Deno.test("auto-merge.feature: An insertion next to a changed block is a conflict (model)", () => {
+Deno.test("SUC-08, BR-26: an insertion next to a changed block is a conflict", () => {
   assertEquals(
     merged(BASE, "Alpha.\n\nBeta.\n\nNew.\n\nGamma.\n", "Alpha.\n\nBeta from dev.\n\nGamma.\n"),
     { ok: false, reason: "conflicts" },
   );
 });
 
-Deno.test("auto-merge.feature: Deleting a block next to a changed block is a conflict (model)", () => {
+Deno.test("SUC-08, BR-26: deleting a block next to a changed block is a conflict", () => {
   assertEquals(
     merged(BASE, "Alpha.\n\nGamma.\n", "Alpha.\n\nBeta.\n\nGamma from dev.\n"),
     { ok: false, reason: "conflicts" },

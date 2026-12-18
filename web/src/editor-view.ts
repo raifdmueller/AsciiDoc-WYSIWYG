@@ -13,7 +13,9 @@
 import { type DOMOutputSpec, type Mark, type Node as PMNode, Schema } from "prosemirror-model";
 import { EditorState, NodeSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
+import { boxSemantics } from "./boxes.ts";
 import { editingPlugins } from "./editing.ts";
+import { listSemantics } from "./lists.ts";
 import { isCode, isImage, isPicture, isText, textItem } from "./editor-nodes.ts";
 import { type PictureSource, pictureViews } from "./pictures.ts";
 import type { MessageId } from "./messages.ts";
@@ -670,4 +672,25 @@ export function headingStyles(
     if (node.attrs.style !== style) tr.setNodeAttribute(pos, "style", style);
   });
   return tr.docChanged ? tr.setMeta("addToHistory", false) : null;
+}
+
+/**
+ * REQ-117: blocks shown as the editor shows them, read-only and without editing commands, such as
+ * one version of a conflict. `idPrefix` keeps the element ids of lists and boxes apart from those
+ * of the editor and of other views (REQ-089, REQ-090).
+ */
+export function showBlocks(
+  place: HTMLElement,
+  blocks: ViewBlock[],
+  idPrefix: string,
+  pictures?: PictureSource,
+): EditorView {
+  return new EditorView(place, {
+    state: EditorState.create({
+      doc: toProseMirror(blocks),
+      plugins: [listSemantics(idPrefix), boxSemantics(idPrefix)],
+    }),
+    nodeViews: pictures === undefined ? {} : pictureViews(pictures),
+    editable: () => false,
+  });
 }

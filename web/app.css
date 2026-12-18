@@ -491,6 +491,48 @@ main {
   object-fit: contain;
   background: #f6f8fa;
 }
+/* REQ-117: both versions of each conflict side by side */
+.choose-dialog {
+  width: min(60rem, 95vw);
+}
+.choose-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.choose-conflict fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 0 0 0.75rem;
+}
+.choose-conflict legend {
+  font-weight: 600;
+}
+.choose-side h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+.choose-text {
+  border: 1px solid #d0d7de;
+  padding: 0 0.5rem;
+  min-height: 2rem;
+  background: #fff;
+}
+.choose-text .ProseMirror {
+  outline: none;
+}
+.choose-choice {
+  display: block;
+  margin-top: 0.25rem;
+}
+@media (max-width: 40rem) {
+  .choose-conflict fieldset {
+    grid-template-columns: 1fr;
+  }
+}
 .chooser-more[hidden],
 .picture-file[hidden] {
   display: none;

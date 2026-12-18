@@ -20,7 +20,7 @@ import { Drafts } from "./drafts.ts";
 import type { MessageId } from "./messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
-import { merge } from "./model/merge.ts";
+import { type Choice, type Conflict, merge, resolveConflicts } from "./model/merge.ts";
 import { type Run, toUnits } from "./model/inline.ts";
 import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-check.ts";
 import { type Plan, SourceWriter, unwrittenFences } from "./model/serializer.ts";
@@ -64,8 +64,25 @@ export type ViewState =
  */
 export type Outcome =
   | { ok: true; blocks: ViewBlock[]; kept?: true; notice?: Notice }
-  /** `renamed`: image targets the editor changes, because their new file got another name (SM-03). */
-  | { ok: false; notice: Notice; renamed?: Renamed[] };
+  /**
+   * `renamed`: image targets the editor changes, because their new file got another name (SM-03).
+   * `conflicts`: SM-03 Choosing, the versions to choose from (M-24, REQ-117).
+   */
+  | { ok: false; notice: Notice; renamed?: Renamed[]; conflicts?: ConflictView[] };
+
+/** UC-11, REQ-117: one conflict as the writer sees it, both versions read as in the editor. */
+export interface ConflictView {
+  ours: ViewBlock[];
+  theirs: ViewBlock[];
+}
+
+/** SM-03 Choosing: what the choice needs to build the merged text (BR-41). */
+interface Choosing {
+  doc: OpenDocument;
+  sent: string;
+  latest: StoredVersion;
+  conflicts: Conflict[];
+}
 
 /** SM-03, BR-38: a target that names a renamed new file, and its new form. */
 export interface Renamed {
@@ -103,14 +120,14 @@ const INVALID_FILE: Record<InvalidFile, MessageId> = {
   duplicate: "M-09",
 };
 
+/** REQ-119: a conflict that the writer resolves by hand, or that cannot be merged (M-07). */
+const CONFLICT: Notice = { message: "M-07", actions: ["keep-copy", "load-latest"] };
+
 type SaveFailure = Extract<SaveOutcome, { ok: false }>["reason"];
 
 /** SPEC-07: every failed save has a message, a state and, where the text cannot be saved here, a copy. */
 const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
-  conflict: {
-    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
-    phase: "conflict",
-  },
+  conflict: { notice: CONFLICT, phase: "conflict" },
   unreachable: { notice: { message: "M-08", actions: [] }, phase: "editing" },
   failed: { notice: { message: "M-09", actions: [] }, phase: "editing" },
   "not-ready": { notice: { message: "M-10", actions: [] }, phase: "editing" },
@@ -125,7 +142,7 @@ const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
 };
 
 /** SM-01 states beyond Clean and Dirty; all but "editing" keep the text read-only. */
-type Phase = "editing" | "draft-offered" | "draft-outdated" | "conflict" | "blocked";
+type Phase = "editing" | "draft-offered" | "draft-outdated" | "conflict" | "blocked" | "choosing";
 
 export interface OpenDocument {
   path: string;
@@ -224,6 +241,8 @@ export class Session {
   /** SM-02: the latest document chosen during a save; earlier choices are forgotten. */
   private choice: string | null = null;
   private phase: Phase = "editing";
+  /** SM-03 Choosing: the conflicts the writer chooses between; set exactly in phase "choosing". */
+  private choosing: Choosing | null = null;
   private draft: Draft | null = null;
   /** The document a draft write is scheduled for, or null. */
   private draftScheduledFor: string | null = null;
@@ -267,10 +286,10 @@ export class Session {
     return this.saving || this.switching || this.phase !== "editing";
   }
 
-  /** SM-02, UC-06 5e: Open is disabled in Conflict, DraftOutdated and Switching. */
+  /** SM-02, SM-03, UC-06 5e: Open is disabled in Conflict, DraftOutdated, Choosing and Switching. */
   get canOpen(): boolean {
     return this.current !== null && !this.switching && this.phase !== "conflict" &&
-      this.phase !== "draft-outdated";
+      this.phase !== "draft-outdated" && this.phase !== "choosing";
   }
 
   /** UC-06 steps 2-3: the list of SUC-06, with the documents that have drafts (REQ-068). */
@@ -423,20 +442,102 @@ export class Session {
     };
     // A merge that throws, for example on a hostile latest version, fails like any other (REQ-073).
     const outcome = await merge(input, this.reader).catch(() => null);
+    if (outcome !== null && !outcome.ok && outcome.reason === "conflicts") {
+      // SM-03 Merging -> Choosing (REQ-117).
+      const views = this.conflictViews(sent, latest.content, outcome.conflicts);
+      if (views === null) return null;
+      this.choosing = { doc, sent, latest, conflicts: outcome.conflicts };
+      this.phase = "choosing";
+      return {
+        ok: false,
+        notice: { message: "M-24", actions: ["keep-copy"] },
+        conflicts: views,
+      };
+    }
     if (outcome === null || !outcome.ok) return null;
+    return this.adoptMerge(doc, latest, outcome.merged);
+  }
+
+  /** REQ-072, REQ-118: the merged text, unsaved on the latest version, with M-14. */
+  private adoptMerge(doc: OpenDocument, latest: StoredVersion, merged: string): Outcome {
     this.current = {
-      ...this.document(doc.path, latest.revision, outcome.merged),
+      ...this.document(doc.path, latest.revision, merged),
       source: latest.content,
     };
     if (this.isDirty) {
       void this.drafts.store(this.projectName, doc.path, {
         baseRevision: latest.revision,
-        content: outcome.merged,
+        content: merged,
         files: this.unsavedFiles,
       });
     } else this.drafts.delete(this.projectName, doc.path);
-    const blocks = toViewBlocks(outcome.merged, this.current.blocks);
+    const blocks = toViewBlocks(merged, this.current.blocks);
     return { ok: true, blocks, notice: { message: "M-14", actions: [] } };
+  }
+
+  /**
+   * REQ-117: each conflict's two versions, read in their own text. Null when a side cannot be read
+   * (the merge then fails as any other, REQ-119).
+   */
+  private conflictViews(
+    ours: string,
+    theirs: string,
+    conflicts: readonly Conflict[],
+  ): ConflictView[] | null {
+    try {
+      const read = (source: string) => {
+        const blocks = this.reader.read(source);
+        return { blocks, views: toViewBlocks(source, blocks) };
+      };
+      const sides = { ours: read(ours), theirs: read(theirs) };
+      const part = (side: "ours" | "theirs", c: Conflict) => {
+        const { from, lines } = c[side];
+        return sides[side].views.filter((_, i) => {
+          const { startLine, endLine } = sides[side].blocks[i].range;
+          return startLine >= from && endLine < from + lines.length;
+        });
+      };
+      return conflicts.map((c) => ({ ours: part("ours", c), theirs: part("theirs", c) }));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * SM-03 Choosing -> Dirty (REQ-118): the merge with one choice per conflict, unsaved on the latest
+   * version, with M-14 and an empty undo history. If the result fails the check: M-07 (REQ-119).
+   * Null: no choice is open.
+   */
+  chooseVersions(choices: readonly Choice[]): Outcome | null {
+    const choosing = this.choosing;
+    if (choosing === null) return null;
+    const { doc, sent, latest, conflicts } = choosing;
+    this.choosing = null;
+    let outcome;
+    try {
+      outcome = resolveConflicts(
+        { base: doc.source, ours: sent, theirs: latest.content },
+        conflicts,
+        choices,
+        this.reader,
+      );
+    } catch {
+      outcome = null;
+    }
+    if (outcome === null || !outcome.ok) {
+      this.phase = "conflict";
+      return { ok: false, notice: CONFLICT };
+    }
+    this.phase = "editing";
+    return this.adoptMerge(doc, latest, outcome.merged);
+  }
+
+  /** SM-03 Choosing -> Conflict (REQ-119, UC-11 3a): the writer cancels the choice. */
+  cancelChoice(): Outcome | null {
+    if (this.choosing === null) return null;
+    this.choosing = null;
+    this.phase = "conflict";
+    return { ok: false, notice: CONFLICT };
   }
 
   /**

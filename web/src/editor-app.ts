@@ -4,7 +4,8 @@ import type { EditorView } from "prosemirror-view";
 import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import type { DocumentStore } from "./document-store.ts";
-import { mountEditor, syncHeadingStyles } from "./editor-view.ts";
+import { ChooseDialog } from "./choose-dialog.ts";
+import { mountEditor, showBlocks, syncHeadingStyles } from "./editor-view.ts";
 import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
 import { applyPicture, pictureFields } from "./picture-dialog.ts";
@@ -12,7 +13,14 @@ import { DocumentPictures } from "./picture-loader.ts";
 import { MESSAGES, messageText } from "./messages.ts";
 import { insertPicture, renamePictures } from "./picture-commands.ts";
 import { showBlob } from "./pictures.ts";
-import { type Action, type Notice, Session, type ViewState } from "./session.ts";
+import {
+  type Action,
+  type ConflictView,
+  type Notice,
+  type Outcome,
+  Session,
+  type ViewState,
+} from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
 import { type BoxChoice, boxMenu, changeBoxKind, insertBox, removeBox } from "./box-commands.ts";
 import {
@@ -657,6 +665,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
     notify(view.notice);
     refreshEditable();
+    // SM-03 Choosing: the writer chooses per conflict (UC-11).
+    if (view.conflicts !== undefined) chooseVersions(view.conflicts);
     // SM-03: a new file renamed after NAME_TAKEN; its pictures take the new name (M-27).
     if (view.renamed !== undefined && editor !== null) {
       const tr = renamePictures(editor.state, view.renamed);
@@ -664,6 +674,35 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
     showDirty(session.isDirty);
     if (focused) editor?.focus();
+  }
+
+  /** UC-11: the choose dialog; its outcome is the merged text (M-14) or M-07 (REQ-118, REQ-119). */
+  const choose = new ChooseDialog({
+    dialog: document.getElementById("choose-dialog") as HTMLDialogElement,
+    list: document.getElementById("choose-list")!,
+    allMine: document.getElementById("choose-all-mine") as HTMLButtonElement,
+    allTheirs: document.getElementById("choose-all-theirs") as HTMLButtonElement,
+    copy: document.getElementById("choose-copy") as HTMLButtonElement,
+    use: document.getElementById("choose-use") as HTMLButtonElement,
+    cancel: document.getElementById("choose-cancel") as HTMLButtonElement,
+  });
+
+  function chooseVersions(conflicts: ConflictView[]) {
+    choose.open(conflicts, {
+      show: (place, blocks, idPrefix) => showBlocks(place, blocks, idPrefix, documentPictures()),
+      onCopy: keepCopy,
+      onChoose: (choices) => chosen(session.chooseVersions(choices)),
+      onCancel: () => chosen(session.cancelChoice()),
+    });
+  }
+
+  function chosen(outcome: Outcome | null) {
+    if (outcome === null) return;
+    if (outcome.ok) mountBlocks(outcome.blocks);
+    notify(outcome.notice);
+    refreshEditable();
+    showDirty(session.isDirty);
+    if (outcome.ok) editor?.focus();
   }
 
   function mountBlocks(blocks: ViewBlock[]) {

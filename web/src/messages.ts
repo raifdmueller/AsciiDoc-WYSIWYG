@@ -32,6 +32,8 @@ export const MESSAGES = {
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
   "M-23": "This line would end the code box. Please change it, for example by adding a space.",
+  "M-24":
+    "You and someone else changed the same parts of this document. Please choose which version to keep for each part.",
   "M-25":
     "This file cannot be added. Pictures must be PNG, JPEG, GIF, WebP or SVG files of at most 10 MiB, and all new pictures together at most 20 MiB.",
   "M-26":

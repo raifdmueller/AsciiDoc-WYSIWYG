@@ -82,23 +82,6 @@ e2eTest(
 );
 
 e2eTest(
-  `auto-merge.feature: Changes to the same block are a conflict (${BROWSER})`,
-  () =>
-    withDoc(async (page, f) => {
-      await developerPushes(f, "Alpha.\n\nBeta from dev.\n\nGamma.\n");
-      await typeAtEnd(page, 1, " From writer.");
-      await page.click("#save");
-      await page.waitForSelector("#message[data-message=M-07]");
-      assertEquals(await paragraphs(page), ["Alpha.", "Beta. From writer.", "Gamma."]);
-      assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "false");
-      assertEquals(
-        f.git(f.remote, "show", "main:guide.adoc"),
-        "Alpha.\n\nBeta from dev.\n\nGamma.",
-      );
-    }),
-);
-
-e2eTest(
   `auto-merge.feature: Identical changes are taken once (${BROWSER})`,
   () =>
     withDoc(async (page, f) => {
