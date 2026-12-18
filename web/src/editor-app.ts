@@ -9,7 +9,9 @@ import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
 import { applyPicture, pictureFields } from "./picture-dialog.ts";
 import { DocumentPictures } from "./picture-loader.ts";
-import { MESSAGES } from "./messages.ts";
+import { MESSAGES, messageText } from "./messages.ts";
+import { insertPicture, renamePictures } from "./picture-commands.ts";
+import { showBlob } from "./pictures.ts";
 import { type Action, type Notice, Session, type ViewState } from "./session.ts";
 import { applyStyle, type StyleChoice, styleMenu } from "./styles.ts";
 import { type BoxChoice, boxMenu, changeBoxKind, insertBox, removeBox } from "./box-commands.ts";
@@ -122,6 +124,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     const choice = insertSelect.value;
     insertSelect.value = "";
     if (editor === null) return;
+    if (choice === "picture") return void openChooser();
     if (choice === "code") insertCode(editor.state, editor.dispatch);
     else if (choice === "table") insertTable(editor.state, editor.dispatch);
     else insertBox(choice as BoxChoice)(editor.state, editor.dispatch);
@@ -362,13 +365,25 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     title: document.getElementById("picture-title") as HTMLInputElement,
     error: document.getElementById("picture-error")!,
     cancel: document.getElementById("picture-cancel") as HTMLButtonElement,
+    file: document.getElementById("picture-file")!,
   };
 
-  /** UC-09 2 to 4: description and, for a block image, title of the selected picture. */
-  function openPictureDialog() {
+  /**
+   * UC-09 2 to 4: description and, for a block image, title of the selected picture. After an
+   * upload, `stored` names where the new file goes (REQ-110).
+   */
+  function openPictureDialog(stored?: { path: string; renamed: boolean }) {
     if (editor === null || session.isReadOnly) return;
     const fields = pictureFields(editor.state);
     if (fields === null) return;
+    picture.file.hidden = stored === undefined;
+    if (stored !== undefined) {
+      const at = stored.path.lastIndexOf("/");
+      const folder = at < 0 ? "the project's top folder" : `the folder ${stored.path.slice(0, at)}`;
+      const name = stored.path.slice(at + 1);
+      picture.file.textContent = `The picture is stored as ${name} in ${folder}.` +
+        (stored.renamed ? " Its name has a number, because the name was taken." : "");
+    }
     picture.description.value = fields.description;
     picture.titleRow.hidden = fields.kind === "inline";
     picture.title.value = fields.title ?? "";
@@ -396,9 +411,117 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   function documentPictures(): DocumentPictures | undefined {
     const doc = session.openDocument;
     if (doc === null) return undefined;
-    if (pictures?.path !== doc.path) pictures = new DocumentPictures(store, doc.path, doc.base);
+    if (pictures?.path !== doc.path) {
+      pictures = new DocumentPictures(store, doc.path, doc.base, () => session.files);
+    }
     return pictures;
   }
+
+  /** UC-09 5 to 8: the pictures of the project to insert, and the upload (REQ-105, REQ-106). */
+  const chooser = {
+    dialog: document.getElementById("chooser-dialog") as HTMLDialogElement,
+    search: document.getElementById("chooser-search") as HTMLInputElement,
+    message: document.getElementById("chooser-message")!,
+    list: document.getElementById("chooser-list")!,
+    more: document.getElementById("chooser-more")!,
+    file: document.getElementById("chooser-file") as HTMLInputElement,
+    upload: document.getElementById("chooser-upload") as HTMLButtonElement,
+    cancel: document.getElementById("chooser-cancel") as HTMLButtonElement,
+  };
+  /** REQ-105: at most this many pictures are listed; the search narrows the rest. */
+  const CHOOSER_ROWS = 50;
+  let chooserImages: string[] = [];
+
+  async function openChooser() {
+    const source = documentPictures();
+    if (editor === null || session.isReadOnly || source === undefined) return;
+    chooser.search.value = "";
+    chooser.file.value = "";
+    show(chooser.message, undefined);
+    chooserImages = [...await source.projectImages()].sort();
+    drawChooser();
+    chooser.dialog.showModal();
+    chooser.search.focus();
+  }
+
+  /** REQ-105: the pictures whose path holds the search text, each with a preview. */
+  function drawChooser() {
+    const source = documentPictures();
+    if (source === undefined) return;
+    const text = chooser.search.value.trim().toLowerCase();
+    const found = chooserImages.filter((p) => p.toLowerCase().includes(text));
+    chooser.more.hidden = found.length <= CHOOSER_ROWS;
+    chooser.list.replaceChildren(
+      ...found.slice(0, CHOOSER_ROWS).map((path) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.path = path;
+        const preview = document.createElement("img");
+        preview.className = "preview";
+        preview.alt = "";
+        const label = document.createElement("span");
+        label.textContent = path;
+        button.append(preview, label);
+        button.addEventListener("click", () => void insertExisting(path));
+        item.append(button);
+        void source.load(path).then((loaded) => {
+          if (loaded.ok && preview.isConnected) void showBlob(preview, loaded.blob);
+        });
+        return item;
+      }),
+    );
+  }
+
+  chooser.search.addEventListener("input", drawChooser);
+  chooser.cancel.addEventListener("click", () => chooser.dialog.close());
+  chooser.upload.addEventListener("click", () => chooser.file.click());
+  chooser.dialog.addEventListener("close", () => {
+    chooser.list.replaceChildren();
+    if (!picture.dialog.open) editor?.focus();
+  });
+
+  /** REQ-105, UC-09 6a: a picture of the project, written as the document names it (VR-23). */
+  async function insertExisting(path: string) {
+    const source = documentPictures();
+    if (editor === null || source === undefined) return;
+    const target = session.targetFor(path, await source.projectImages());
+    chooser.dialog.close();
+    const tr = target === null || editor === null ? null : insertPicture(editor.state, target);
+    if (tr === null || editor === null) return;
+    editor.dispatch(tr);
+    openPictureDialog();
+  }
+
+  /** REQ-106, REQ-109 to REQ-111, REQ-129: an uploaded file becomes a new picture. */
+  chooser.file.addEventListener("change", async () => {
+    const picked = chooser.file.files?.[0];
+    const source = documentPictures();
+    if (picked === undefined || editor === null || source === undefined) return;
+    chooser.upload.disabled = true;
+    try {
+      const bytes = new Uint8Array(await picked.arrayBuffer());
+      const images = await source.projectImages();
+      const upload = await session.upload({ name: picked.name, bytes }, images);
+      if (!upload.ok) {
+        chooser.file.value = "";
+        return show(chooser.message, upload.message);
+      }
+      chooser.dialog.close();
+      const tr = editor === null ? null : insertPicture(editor.state, upload.target);
+      if (tr === null || editor === null) return;
+      editor.dispatch(tr);
+      if (upload.hint !== undefined) show(el.hint, upload.hint);
+      // REQ-112, BR-30: the writer learns at once that the draft does not hold the picture.
+      if (upload.draftLost === true) notify({ message: "M-20", actions: ["keep-copy"] });
+      openPictureDialog({ path: upload.path, renamed: upload.renamed });
+    } finally {
+      chooser.upload.disabled = false;
+    }
+  });
+
+  // REQ-112, F-05: a draft that could not be stored after an edit is reported at once.
+  session.onDraftLost = () => notify({ message: "M-20", actions: ["keep-copy"] });
   link.dialog.addEventListener("close", () => editor?.focus());
 
   // REQ-018: the writer keeps the written-back source as a file.
@@ -483,7 +606,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
   /** Shows a notice's message and its actions below it; undefined clears both. */
   function notify(notice: Notice | undefined) {
-    show(el.message, notice?.message);
+    show(el.message, notice?.message, notice?.name);
     el.actions.replaceChildren(...(notice?.actions ?? []).map((action) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -533,8 +656,13 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       return;
     }
     notify(view.notice);
-    showDirty(session.isDirty);
     refreshEditable();
+    // SM-03: a new file renamed after NAME_TAKEN; its pictures take the new name (M-27).
+    if (view.renamed !== undefined && editor !== null) {
+      const tr = renamePictures(editor.state, view.renamed);
+      if (tr !== null) editor.dispatch(tr);
+    }
+    showDirty(session.isDirty);
     if (focused) editor?.focus();
   }
 
@@ -592,12 +720,12 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
   }
 
-  /** REQ-094, REQ-115, REQ-101: Insert offers box kinds, code and tables only where they can go. */
+  /** REQ-094, REQ-115, REQ-101, REQ-105: Insert offers boxes, code, tables and pictures where they fit. */
   function drawInsertMenu(state: EditorState) {
-    const offers = insertOffers(state);
+    const offers: string[] = insertOffers(state);
     for (const option of insertSelect.options) {
       if (option.value === "") continue;
-      const kind = option.value === "code" || option.value === "table" ? option.value : "box";
+      const kind = ["code", "table", "picture"].includes(option.value) ? option.value : "box";
       const disabled = !offers.includes(kind);
       if (option.disabled !== disabled) option.disabled = disabled;
     }
@@ -664,10 +792,10 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     document.body.dataset.state = state.kind;
   }
 
-  function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined) {
+  function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined, name?: string) {
     if (message === undefined && target.hidden) return;
     target.hidden = message === undefined;
-    target.textContent = message === undefined ? "" : MESSAGES[message];
+    target.textContent = message === undefined ? "" : messageText(message, name);
     if (message !== undefined) target.dataset.message = message;
     else delete target.dataset.message;
   }

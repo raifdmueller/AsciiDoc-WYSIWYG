@@ -11,6 +11,7 @@ import { listActive, listEnabled, toggleList } from "./lists.ts";
 import { styleMenuEnabled } from "./styles.ts";
 import { boxMenu, insertRange } from "./box-commands.ts";
 import { codeInsertPos, codeMenu } from "./code-commands.ts";
+import { pictureInsertPos } from "./picture-commands.ts";
 import { tableInsertPos, tableMenu } from "./table-commands.ts";
 
 export type ControlId =
@@ -130,12 +131,13 @@ export function toolbarState(
   return result;
 }
 
-/** REQ-094, REQ-115, REQ-101: what *Insert* offers at the selection. */
-export function insertOffers(state: EditorState): ("box" | "code" | "table")[] {
-  const offers: ("box" | "code" | "table")[] = [];
+/** REQ-094, REQ-115, REQ-101, REQ-105: what *Insert* offers at the selection. */
+export function insertOffers(state: EditorState): ("box" | "code" | "table" | "picture")[] {
+  const offers: ("box" | "code" | "table" | "picture")[] = [];
   if (insertRange(state) !== null) offers.push("box");
   if (codeInsertPos(state) !== null) offers.push("code");
   if (tableInsertPos(state) !== null) offers.push("table");
+  if (pictureInsertPos(state) !== null) offers.push("picture");
   return offers;
 }
 

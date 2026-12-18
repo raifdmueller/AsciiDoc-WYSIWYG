@@ -86,18 +86,28 @@ async function draw(
   const img = document.createElement("img");
   img.alt = alt;
   img.draggable = false;
-  const url = URL.createObjectURL(loaded.blob);
+  if (!await showBlob(img, loaded.blob)) {
+    if (alive()) placeholder(place, PICTURE_CANNOT_BE_SHOWN, target);
+    return;
+  }
+  if (alive()) place.replaceChildren(img);
+}
+
+/**
+ * REQ-103, REQ-127: shows `blob` in `img`; its blob: address lives only until the picture is
+ * decoded and goes nowhere else. False if the picture cannot be decoded.
+ */
+export async function showBlob(img: HTMLImageElement, blob: Blob): Promise<boolean> {
+  const url = URL.createObjectURL(blob);
   img.src = url;
   try {
     await img.decode();
+    return true;
   } catch {
-    if (alive()) placeholder(place, PICTURE_CANNOT_BE_SHOWN, target);
-    return;
+    return false;
   } finally {
-    // REQ-103: the address lives only until the picture is decoded.
     URL.revokeObjectURL(url);
   }
-  if (alive()) place.replaceChildren(img);
 }
 
 function placeholder(place: HTMLElement, reason: string, target: string): void {

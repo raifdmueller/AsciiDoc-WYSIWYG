@@ -212,3 +212,8 @@ export function withParagraphRuns(
     return runs === undefined ? item : { paragraph: item.paragraph, runs };
   });
 }
+
+/** REQ-113, VR-23: the targets of the block images of a sequence, in order. */
+export function imageTargets(sequence: FinalSequence): string[] {
+  return sequence.flatMap((item) => "image" in item ? [item.target] : []);
+}

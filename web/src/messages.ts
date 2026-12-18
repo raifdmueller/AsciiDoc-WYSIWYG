@@ -32,14 +32,31 @@ export const MESSAGES = {
   "M-22":
     "Your text cannot be saved safely. Please keep a copy of your text and report the problem.",
   "M-23": "This line would end the code box. Please change it, for example by adding a space.",
+  "M-25":
+    "This file cannot be added. Pictures must be PNG, JPEG, GIF, WebP or SVG files of at most 10 MiB, and all new pictures together at most 20 MiB.",
   "M-26":
     "Pictures without a description are read out by their file name. Please describe what the picture shows.",
+  "M-27":
+    'A picture with the same name was added meanwhile. Your picture now has the name "{name}". Please save again.',
+  "M-28":
+    "New pictures cannot be added to this project from the editor. Please ask your administrator. You can still use pictures that are already in the project.",
+  "M-30":
+    "This photo contains the place where it was taken. Everyone who can read the documentation can see it. If that is not wanted, please remove the location from the photo and add it again.",
+  "M-31":
+    "A new picture cannot be stored in this folder of the project. Please ask your administrator. You can still use pictures that are already in the project.",
+  "M-32": "You can add at most 20 new pictures before saving. Please save first.",
   "M-33": "A description cannot contain { or } or line breaks. Please use plain words.",
   "M-34": "This table cannot grow any further in the editor. Please ask a developer to split it.",
   "M-35": "This box has a title or a link target that will be lost. Remove the box anyway?",
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;
+
+/** The text of a message; `{name}` stands for `name` (M-27). */
+export function messageText(id: MessageId, name?: string): string {
+  const text: string = MESSAGES[id];
+  return name === undefined ? text : text.replace("{name}", name);
+}
 
 /** C-15, REQ-090: the name of an admonition kind as the writer sees it. */
 export const ADMONITION_NAMES = {

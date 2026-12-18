@@ -59,6 +59,7 @@
         <option value="WARNING">Warning</option>
         <option value="code">Code</option>
         <option value="table">Table</option>
+        <option value="picture">Picture…</option>
       </select>
       <select data-control="box" aria-label="Box" disabled>
         <option value="" selected>Box</option>
@@ -122,6 +123,7 @@
     <dialog id="picture-dialog" class="link-dialog" aria-labelledby="picture-heading">
       <form id="picture-form">
         <h2 id="picture-heading">Picture</h2>
+        <p id="picture-file" class="picture-file" hidden></p>
         <label>Description
           <input id="picture-description" type="text" autocomplete="off">
         </label>
@@ -134,6 +136,20 @@
           <button id="picture-cancel" type="button">Cancel</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="chooser-dialog" class="link-dialog chooser-dialog" aria-labelledby="chooser-heading">
+      <h2 id="chooser-heading">Insert a picture</h2>
+      <label>Search
+        <input id="chooser-search" type="search" autocomplete="off">
+      </label>
+      <p id="chooser-message" class="message" role="alert" hidden></p>
+      <ul id="chooser-list" class="chooser-list" aria-label="Pictures of the project"></ul>
+      <p id="chooser-more" class="chooser-more" hidden>More pictures match. Please narrow the search.</p>
+      <input id="chooser-file" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg" hidden>
+      <div class="dialog-buttons">
+        <button id="chooser-upload" type="button">Upload from this computer</button>
+        <button id="chooser-cancel" type="button">Cancel</button>
+      </div>
     </dialog>
     <div id="table-menu" class="context-menu" role="menu" aria-label="Table" hidden></div>
     <dialog id="confirm-dialog" class="confirm-dialog" aria-describedby="confirm-text">

@@ -3,8 +3,10 @@
 import { assert, assertEquals } from "@std/assert";
 import type { ImageOutcome } from "../src/document-store.ts";
 import { DocumentPictures, PictureLoader } from "../src/picture-loader.ts";
+import { FakeStore } from "./fake-store.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 
 function store(answer: (path: string) => ImageOutcome) {
   const requests: string[] = [];
@@ -109,4 +111,18 @@ Deno.test("VR-23: the header's imagesdir decides; a failed list leaves the searc
   assertEquals(await withDir.locate("a.png"), { kind: "file", path: "docs/pics/a.png" });
   const without = new DocumentPictures(s, "docs/guide.adoc", "= Guide\n\n");
   assertEquals(await without.locate("a.png"), { kind: "file", path: "docs/a.png" });
+});
+
+Deno.test("REQ-113: a new file not saved yet counts as present and shows from its bytes", async () => {
+  const store = new FakeStore();
+  store.images.set("images/old.png", PNG_BYTES);
+  const pending = [{ path: "docs/images/new.png", bytes: PNG_BYTES }];
+  const pictures = new DocumentPictures(store, "docs/guide.adoc", "= Guide\n", () => pending);
+  assertEquals(await pictures.locate("new.png"), { kind: "file", path: "docs/images/new.png" });
+  assertEquals(await pictures.locate("old.png"), { kind: "file", path: "images/old.png" });
+  const loaded = await pictures.load("docs/images/new.png");
+  assert(loaded.ok);
+  assertEquals(loaded.blob.type, "image/png");
+  assertEquals(new Uint8Array(await loaded.blob.arrayBuffer()), PNG_BYTES);
+  assertEquals([...await pictures.projectImages()], ["images/old.png"]);
 });

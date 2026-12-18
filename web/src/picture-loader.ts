@@ -3,7 +3,8 @@
  * most four at a time. Each picture is fetched once per opened document; a failed one too, so it
  * is not requested again. A new loader goes with each opened document.
  */
-import type { DocumentStore } from "./document-store.ts";
+import type { DocumentStore, NewFile } from "./document-store.ts";
+import { sniffImageType } from "../../shared/image-type.ts";
 import { headerImagesdir, locatePicture, type PictureTarget } from "./picture-location.ts";
 
 /** `not-found`: "Picture not found"; `cannot-show`: "Picture cannot be shown" (REQ-108). */
@@ -62,7 +63,8 @@ const NO_IMAGES: ReadonlySet<string> = new Set();
 /**
  * The pictures of one opened document (REQ-103, VR-23): where each target lies and its bytes.
  * The project's image list is fetched once, when the first file reference needs it; without a
- * list the search falls back to the document's folder and the backend decides.
+ * list the search falls back to the document's folder and the backend decides. New files that
+ * are not saved yet (`pending`, REQ-113) count as present and show from their bytes.
  */
 export class DocumentPictures {
   private readonly loader: PictureLoader;
@@ -73,6 +75,7 @@ export class DocumentPictures {
     private readonly store: Pick<DocumentStore, "readImage" | "listImages">,
     readonly path: string,
     source: string,
+    private readonly pending: () => readonly NewFile[] = () => [],
   ) {
     this.loader = new PictureLoader(store);
     this.imagesdir = headerImagesdir(source);
@@ -81,14 +84,23 @@ export class DocumentPictures {
   async locate(target: string): Promise<PictureTarget> {
     const first = locatePicture(target, this.path, this.imagesdir, NO_IMAGES);
     if (first.kind !== "file" || this.imagesdir !== null) return first;
+    const present = new Set([...await this.projectImages(), ...this.pending().map((f) => f.path)]);
+    return locatePicture(target, this.path, this.imagesdir, present);
+  }
+
+  /** SUC-10: the project's image files, fetched once; none if the list cannot be had. */
+  projectImages(): Promise<ReadonlySet<string>> {
     this.images ??= this.store.listImages().then(
       (list) => list.ok ? new Set(list.paths) : NO_IMAGES,
       () => NO_IMAGES,
     );
-    return locatePicture(target, this.path, this.imagesdir, await this.images);
+    return this.images;
   }
 
   load(path: string): Promise<PictureLoad> {
-    return this.loader.load(path);
+    const file = this.pending().find((f) => f.path === path);
+    if (file === undefined) return this.loader.load(path);
+    const type = sniffImageType(file.bytes) ?? "application/octet-stream";
+    return Promise.resolve({ ok: true, blob: new Blob([file.bytes as BlobPart], { type }) });
   }
 }

@@ -1,10 +1,11 @@
-// UC-09, add-image.feature (#76): pictures in the editor behind the Session, with the editor's own
+// UC-09, add-image.feature (#76, #77): pictures in the editor behind the Session, with the editor's own
 // ProseMirror state and plugins (service level, no DOM). The browser tests show the pictures.
 import { assert, assertEquals } from "@std/assert";
 import { NodeSelection } from "prosemirror-state";
 import { toViewBlocks } from "../src/view-model.ts";
 import { classify } from "../src/model/classifier.ts";
 import { openedInEditor } from "./editor-harness.ts";
+import { insertPicture, renamePictures } from "../src/picture-commands.ts";
 
 const DOC = "= Guide\n\nIntro.\n\n.Our logo\nimage::logo.png[Logo,200]\n\n" +
   "Text with image:logo.png[small logo] inside.\n";
@@ -141,4 +142,57 @@ Deno.test("REQ-104: Enter elsewhere opens no picture dialog", async () => {
   w.at("Intro.", 6);
   w.openPicture();
   assertEquals(w.picture, null);
+});
+
+Deno.test("REQ-105, REQ-106: Insert > Picture adds a selected block image after the cursor's block", async () => {
+  const w = await openedInEditor("= Guide\n\nIntro.\n\nMore.\n");
+  w.at("Intro.");
+  const tr = insertPicture(w.state, "images/new.png");
+  assert(tr !== null);
+  w.dispatch(tr);
+  assertEquals(w.blocks(), [
+    "title:Guide",
+    "paragraph:Intro.",
+    "image:images/new.png",
+    "paragraph:More.",
+  ]);
+  // The picture is selected, so that the dialog opens on it.
+  assertEquals(w.picture, null);
+  w.press("Enter");
+  assertEquals(w.picture, { kind: "block", description: "", title: null });
+  assertEquals(w.confirmPicture("A new picture", ""), null);
+  assertEquals(
+    await w.save(),
+    "= Guide\n\nIntro.\n\nimage::images/new.png[A new picture]\n\nMore.\n",
+  );
+  // One undo step removes the picture again.
+  w.undo();
+  w.undo();
+  assertEquals(w.blocks(), ["title:Guide", "paragraph:Intro.", "paragraph:More."]);
+});
+
+Deno.test("REQ-105: no picture goes into a picture, a table cell or a read-only block", async () => {
+  const w = await openedInEditor(DOC);
+  selectPicture(w);
+  assertEquals(insertPicture(w.state, "a.png"), null);
+});
+
+Deno.test("SM-03: a renamed new file changes the targets that name it, nothing else", async () => {
+  const w = await openedInEditor("= Guide\n\nIntro.\n");
+  w.at("Intro.");
+  w.dispatch(insertPicture(w.state, "new.png")!);
+  w.at("Intro.");
+  w.dispatch(insertPicture(w.state, "other.png")!);
+  assertEquals(renamePictures(w.state, [{ target: "unused.png", to: "x.png" }]), null);
+  w.dispatch(renamePictures(w.state, [{ target: "new.png", to: "new-2.png" }])!);
+  assertEquals(w.blocks(), [
+    "title:Guide",
+    "paragraph:Intro.",
+    "image:other.png",
+    "image:new-2.png",
+  ]);
+  assertEquals(
+    w.session.openDocument?.written,
+    "= Guide\n\nIntro.\n\nimage::other.png[]\n\nimage::new-2.png[]\n",
+  );
 });

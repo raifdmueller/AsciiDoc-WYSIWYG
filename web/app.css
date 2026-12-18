@@ -460,6 +460,46 @@ main {
   padding: 0.35rem 0.5rem;
   font: inherit;
 }
+/* REQ-105: the pictures of the project to insert, with a preview */
+.chooser-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.chooser-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chooser-list button:hover,
+.chooser-list button:focus {
+  background: #eef3fb;
+}
+.chooser-list .preview {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+  background: #f6f8fa;
+}
+.chooser-more[hidden],
+.picture-file[hidden] {
+  display: none;
+}
+.picture-file {
+  margin: 0 0 0.75rem;
+  color: #57606a;
+  overflow-wrap: anywhere;
+}
 /* REQ-100: the context menu of a cell */
 .context-menu {
   position: fixed;

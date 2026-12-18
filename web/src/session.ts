@@ -4,11 +4,16 @@
  */
 import type {
   DocumentStore,
+  InvalidFile,
   LoadOutcome,
   NewFile,
   SaveOutcome,
   StoredVersion,
 } from "./document-store.ts";
+import { comparisonKey, newFileName, numbered } from "../../shared/new-file-path.ts";
+import { newPictureFolder, pictureTarget } from "./new-picture.ts";
+import { headerImagesdir, locatePicture } from "./picture-location.ts";
+import { checkUpload, hasLocation } from "./picture-upload.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
@@ -21,6 +26,7 @@ import { changedRegions, readsBackAround, readsBackWhole } from "./model/self-ch
 import { type Plan, SourceWriter, unwrittenFences } from "./model/serializer.ts";
 import {
   baseTablesOrigins,
+  imageTargets,
   inBlockIds,
   keyOf,
   savedTablesOrigins,
@@ -35,6 +41,8 @@ export type Action = "keep-copy" | "load-latest" | "restore" | "discard";
 export interface Notice {
   message: MessageId;
   actions: Action[];
+  /** The `{name}` of the message (M-27). */
+  name?: string;
 }
 
 export type ViewState =
@@ -56,7 +64,44 @@ export type ViewState =
  */
 export type Outcome =
   | { ok: true; blocks: ViewBlock[]; kept?: true; notice?: Notice }
-  | { ok: false; notice: Notice };
+  /** `renamed`: image targets the editor changes, because their new file got another name (SM-03). */
+  | { ok: false; notice: Notice; renamed?: Renamed[] };
+
+/** SM-03, BR-38: a target that names a renamed new file, and its new form. */
+export interface Renamed {
+  target: string;
+  to: string;
+}
+
+/** UC-09 7 and 8: a new picture, named and kept, or why it was refused. */
+export type Upload =
+  | {
+    ok: true;
+    /** The project path of the new file. */
+    path: string;
+    /** How the document names it (VR-23). */
+    target: string;
+    /** REQ-110: the name got a number, because the first one was taken. */
+    renamed: boolean;
+    /** REQ-129: the photo carries a location. */
+    hint?: "M-30";
+    /** REQ-112: the file draft could not be stored (M-20). */
+    draftLost?: true;
+  }
+  | { ok: false; message: MessageId };
+
+/** REQ-110: the names an upload tries, the first one and then `-2` … `-10`. */
+const NAME_TRIES = 10;
+
+/** SUC-11: the message for a new file the backend refused. */
+const INVALID_FILE: Record<InvalidFile, MessageId> = {
+  content: "M-25",
+  folder: "M-31",
+  ignored: "M-31",
+  attributes: "M-31",
+  name: "M-09",
+  duplicate: "M-09",
+};
 
 type SaveFailure = Extract<SaveOutcome, { ok: false }>["reason"];
 
@@ -72,10 +117,11 @@ const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
   "too-large": { notice: { message: "M-12", actions: [] }, phase: "editing" },
   rejected: { notice: { message: "M-03", actions: ["keep-copy"] }, phase: "blocked" },
   "not-found": { notice: { message: "M-02", actions: ["keep-copy"] }, phase: "blocked" },
-  // The Session sends no new files before #77, which shows M-27, M-28, M-25 and M-31 for these.
-  "name-taken": { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  // SM-03: the Session renames the file first (renameTaken); the message names the new name.
+  "name-taken": { notice: { message: "M-27", actions: [] }, phase: "editing" },
+  // The reason picks the message (INVALID_FILE).
   "invalid-file": { notice: { message: "M-09", actions: [] }, phase: "editing" },
-  lfs: { notice: { message: "M-09", actions: [] }, phase: "editing" },
+  lfs: { notice: { message: "M-28", actions: [] }, phase: "editing" },
 };
 
 /** SM-01 states beyond Clean and Dirty; all but "editing" keep the text read-only. */
@@ -185,6 +231,10 @@ export class Session {
   private readonly drafts: Drafts;
   /** REQ-113: the new files of the open document, kept until another document opens. */
   private pendingFiles: NewFile[] = [];
+  /** REQ-113: the paths of pending files a save stored; they are not sent again. */
+  private storedFiles = new Set<string>();
+  /** REQ-112, F-05: called when a draft written after an edit was not stored (M-20). */
+  onDraftLost: () => void = () => {};
 
   constructor(
     private readonly store: DocumentStore,
@@ -320,8 +370,10 @@ export class Session {
     this.running = new Promise<void>((resolve) => settled = resolve);
     let outcome: SaveOutcome;
     let merged: Outcome | null = null;
+    // REQ-113: the new files the document refers to and no save stored yet.
+    const files = this.filesToSend(doc);
     try {
-      outcome = await this.store.save(doc.path, doc.revision, sent);
+      outcome = await this.store.save(doc.path, doc.revision, sent, files);
       // SM-02 Merging: still read-only and "Saving…" (REQ-074).
       if (!outcome.ok && outcome.reason === "conflict" && outcome.latest !== undefined) {
         merged = await this.mergeWith(doc, sent, outcome.latest);
@@ -334,8 +386,13 @@ export class Session {
     if (!outcome.ok) {
       const failure = SAVE_FAILURE[outcome.reason];
       this.phase = failure.phase;
+      if (outcome.reason === "name-taken") return await this.renameTaken(doc, outcome.path);
+      if (outcome.reason === "invalid-file") {
+        return { ok: false, notice: { message: INVALID_FILE[outcome.file], actions: [] } };
+      }
       return { ok: false, notice: failure.notice };
     }
+    for (const f of files) this.storedFiles.add(f.path);
     // REQ-016: the saved source becomes the loaded one, with its revision as the new base. BR-28:
     // the editor keeps its blocks and their keys.
     const unwritten = unwrittenFences(doc.plan, doc.sequence);
@@ -375,7 +432,7 @@ export class Session {
       void this.drafts.store(this.projectName, doc.path, {
         baseRevision: latest.revision,
         content: outcome.merged,
-        files: this.pendingFiles,
+        files: this.unsavedFiles,
       });
     } else this.drafts.delete(this.projectName, doc.path);
     const blocks = toViewBlocks(outcome.merged, this.current.blocks);
@@ -398,6 +455,7 @@ export class Session {
     // The writer may have decided otherwise while the files were read.
     if (this.current !== doc || this.draft !== draft) return null;
     this.pendingFiles = files;
+    this.storedFiles = new Set();
     this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     this.draft = null;
     this.phase = "editing";
@@ -450,9 +508,137 @@ export class Session {
     return await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
   }
 
-  /** The draft of `doc` as it stands: the written-back text and the new files. */
+  /** The draft of `doc` as it stands: the written-back text and the new files not stored yet. */
   private unsaved(doc: OpenDocument) {
-    return { baseRevision: doc.revision, content: doc.written, files: this.pendingFiles };
+    return { baseRevision: doc.revision, content: doc.written, files: this.unsavedFiles };
+  }
+
+  /** REQ-113: the pending files no save stored. */
+  private get unsavedFiles(): NewFile[] {
+    return this.pendingFiles.filter((f) => !this.storedFiles.has(f.path));
+  }
+
+  /**
+   * REQ-113: the unsaved files an image of `doc` names; a file added and removed again is not
+   * sent. A target names a pending file if the search of VR-23 finds it among them.
+   */
+  private filesToSend(doc: OpenDocument): NewFile[] {
+    const unsaved = this.unsavedFiles;
+    if (unsaved.length === 0) return [];
+    const paths = new Set(unsaved.map((f) => f.path));
+    const imagesdir = headerImagesdir(doc.written);
+    const named = new Set<string>();
+    for (const target of imageTargets(doc.shown)) {
+      const at = locatePicture(target, doc.path, imagesdir, paths);
+      if (at.kind === "file" && paths.has(at.path)) named.add(at.path);
+    }
+    return unsaved.filter((f) => named.has(f.path));
+  }
+
+  /**
+   * UC-09 7 and 8, REQ-109 to REQ-111, REQ-129: checks a picked file, names it by VR-18 in the
+   * folder of VR-23, asks the backend whether the name is free (SUC-12) and keeps it with the
+   * draft. `images`: the project's image files (SUC-10). The editor then inserts `target`.
+   */
+  async upload(
+    picked: { name: string; bytes: Uint8Array },
+    images: ReadonlySet<string>,
+  ): Promise<Upload> {
+    const doc = this.current;
+    if (doc === null || this.isReadOnly) return { ok: false, message: "M-19" };
+    const check = checkUpload(picked.name, picked.bytes, this.unsavedFiles);
+    if (!check.ok) return check;
+    const targets = imageTargets(doc.shown);
+    const imagesdir = headerImagesdir(doc.written);
+    const folder = newPictureFolder(doc.path, imagesdir, targets, images);
+    const name = newFileName(picked.name, check.type);
+    const named = await this.freePath(folder, name, 1, images);
+    // The writer may have switched documents or started a save meanwhile.
+    if (this.current !== doc || this.isReadOnly) return { ok: false, message: "M-19" };
+    if (!named.ok) return named;
+    const target = pictureTarget(named.path, doc.path, imagesdir, targets, images);
+    const kept = await this.addFile({ path: named.path, bytes: picked.bytes });
+    const upload: Upload = {
+      ok: true,
+      path: named.path,
+      target,
+      renamed: named.path.split("/").pop() !== name,
+    };
+    if (hasLocation(check.type, picked.bytes)) upload.hint = "M-30";
+    if (!kept) upload.draftLost = true;
+    return upload;
+  }
+
+  /** REQ-105, VR-23: how the open document names the project file `path`. */
+  targetFor(path: string, images: ReadonlySet<string>): string | null {
+    const doc = this.current;
+    if (doc === null) return null;
+    return pictureTarget(
+      path,
+      doc.path,
+      headerImagesdir(doc.written),
+      imageTargets(doc.shown),
+      images,
+    );
+  }
+
+  /**
+   * REQ-110, BR-38: the first free path in `folder` for `name`, numbered from `first` (1: the
+   * name itself), skipping names of `images` and of pending files by the comparison key (VR-24).
+   */
+  private async freePath(
+    folder: string,
+    name: string,
+    first: number,
+    images: ReadonlySet<string>,
+  ): Promise<{ ok: true; path: string } | { ok: false; message: MessageId }> {
+    const known = new Set([...images, ...this.pendingFiles.map((f) => f.path)].map(comparisonKey));
+    for (let n = first; n < first + NAME_TRIES; n++) {
+      const file = n === 1 ? name : numbered(name, n);
+      const path = folder === "" ? file : `${folder}/${file}`;
+      if (known.has(comparisonKey(path))) continue;
+      const answer = await this.store.checkNewFile(path);
+      if (answer === "free") return { ok: true, path };
+      if (answer === "lfs") return { ok: false, message: "M-28" };
+      if (answer !== "taken") return { ok: false, message: "M-31" };
+    }
+    return { ok: false, message: "M-31" };
+  }
+
+  /**
+   * SM-03 Saving -> Dirty on `409 NAME_TAKEN`: the pending file gets the next free number, its
+   * targets the new name, and the writer M-27 with that name (BR-38: the backend never renames).
+   */
+  private async renameTaken(doc: OpenDocument, path: string): Promise<Outcome> {
+    const failed: Outcome = { ok: false, notice: { message: "M-09", actions: [] } };
+    const file = this.pendingFiles.find((f) => f.path === path);
+    if (file === undefined) return failed;
+    const slash = path.lastIndexOf("/");
+    const folder = path.slice(0, Math.max(slash, 0));
+    const name = path.slice(slash + 1);
+    // `new-2.png` taken: go on with `new-3.png`, not `new-2-2.png`.
+    const numberedName = name.match(/^(.+)-(\d{1,3})(\.[a-z]+)$/);
+    const [base, first] = numberedName === null
+      ? [name, 2]
+      : [`${numberedName[1]}${numberedName[3]}`, Number(numberedName[2]) + 1];
+    const free = await this.freePath(folder, base, first, new Set([path]));
+    if (!free.ok) return { ok: false, notice: { message: free.message, actions: [] } };
+    if (this.current !== doc) return failed;
+    const paths = new Set(this.unsavedFiles.map((f) => f.path));
+    const imagesdir = headerImagesdir(doc.written);
+    const newName = free.path.slice(slash + 1);
+    const renamed = imageTargets(doc.shown).flatMap((target) => {
+      const at = locatePicture(target, doc.path, imagesdir, paths);
+      if (at.kind !== "file" || at.path !== path) return [];
+      return [{ target, to: target.slice(0, target.lastIndexOf("/") + 1) + newName }];
+    });
+    this.pendingFiles = this.pendingFiles.map((f) => f === file ? { ...f, path: free.path } : f);
+    void this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+    return {
+      ok: false,
+      notice: { message: "M-27", actions: [], name: newName },
+      renamed: [...new Map(renamed.map((r) => [r.target, r])).values()],
+    };
   }
 
   /** UC-01 steps 1-2: connect, then open the document of the link or ask for a path (REQ-025). */
@@ -478,7 +664,10 @@ export class Session {
 
   private present(path: string, outcome: LoadOutcome): ViewState {
     // REQ-113: new files belong to their document; another document starts without any.
-    if (this.current?.path !== path) this.pendingFiles = [];
+    if (this.current?.path !== path) {
+      this.pendingFiles = [];
+      this.storedFiles = new Set();
+    }
     this.current = null;
     this.phase = "editing";
     this.draft = null;
@@ -563,8 +752,12 @@ export class Session {
       // An offered draft waits for the writer's decision; a failed save keeps the newest text.
       // After a switch the draft was stored at once; the next document is not this one (BR-30).
       if (doc === null || this.draft !== null || doc.path !== path) return;
-      if (this.isDirty) void this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
-      else this.drafts.delete(this.projectName, doc.path);
+      if (this.isDirty) {
+        // REQ-112, F-05: a draft that was not stored is reported at once (M-20).
+        void this.drafts.store(this.projectName, doc.path, this.unsaved(doc)).then((stored) => {
+          if (!stored && this.current === doc) this.onDraftLost();
+        });
+      } else this.drafts.delete(this.projectName, doc.path);
     });
   }
 }
