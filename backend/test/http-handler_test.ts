@@ -5,6 +5,7 @@ import {
   createHandler,
   type HandlerConfig,
   MAX_BODY_BYTES,
+  MAX_BODY_WITH_FILES_BYTES,
 } from "../src/http/handler.ts";
 import { DocumentService } from "../src/domain/document-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
@@ -38,6 +39,7 @@ function setup(overrides: Partial<HandlerConfig> = {}) {
     images: {
       list: () => Promise.resolve({ ok: true, paths: [], truncated: false }),
       read: () => Promise.resolve({ ok: false, error: "NOT_FOUND" }),
+      checkNewFile: () => Promise.resolve({ ok: true, free: true }),
     },
     log: (line) => log.push(line),
     ...overrides,
@@ -325,15 +327,46 @@ Deno.test("SUC-04: save errors map to status codes", async (t) => {
     ["bad JSON", "index.adoc", "not json", 400, "INVALID_REQUEST"],
     ["missing field", "index.adoc", JSON.stringify({ content: "x" }), 400, "INVALID_REQUEST"],
     [
-      // Fagan F-03: new files are not written before #77, so a save with them is refused, not
-      // reported as saved without them.
-      "new files",
+      // SUC-11: a new file whose bytes are no image is refused, not saved without it.
+      "new file that is no image",
       "index.adoc",
       JSON.stringify({
         baseRevision: base,
         content: "x",
         files: [{ path: "a.png", data: "AA==" }],
       }),
+      422,
+      "INVALID_FILE",
+    ],
+    [
+      "new file data no base64",
+      "index.adoc",
+      JSON.stringify({ baseRevision: base, content: "x", files: [{ path: "a.png", data: "A" }] }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "new file with an unknown field",
+      "index.adoc",
+      JSON.stringify({
+        baseRevision: base,
+        content: "x",
+        files: [{ path: "a.png", data: "AA==", mode: "755" }],
+      }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "new file path no string",
+      "index.adoc",
+      JSON.stringify({ baseRevision: base, content: "x", files: [{ path: 1, data: "AA==" }] }),
+      400,
+      "INVALID_REQUEST",
+    ],
+    [
+      "files no list",
+      "index.adoc",
+      JSON.stringify({ baseRevision: base, content: "x", files: {} }),
       400,
       "INVALID_REQUEST",
     ],
@@ -378,9 +411,144 @@ Deno.test("SUC-04: save errors map to status codes", async (t) => {
 
 Deno.test("SEC-11: a body above the cap is refused before it is read", async () => {
   const { handler } = setup();
-  const res = await handler(put("index.adoc", "{}", { length: String(MAX_BODY_BYTES + 1) }));
+  const length = String(MAX_BODY_WITH_FILES_BYTES + 1);
+  const res = await handler(put("index.adoc", "{}", { length }));
   assertEquals(res.status, 413);
   assertEquals(await errorCode(res), "TOO_LARGE");
+});
+
+Deno.test("SEC-11, SUC-11: only a save with new files may use the larger body limit", async () => {
+  const { handler } = setup();
+  const base = await INDEX_REVISION();
+  const length = String(MAX_BODY_BYTES + 1);
+  for (const files of [undefined, []]) {
+    const body = JSON.stringify({ baseRevision: base, content: "x", files });
+    const res = await handler(put("index.adoc", body, { length }));
+    assertEquals(res.status, 413);
+    assertEquals(await errorCode(res), "TOO_LARGE");
+  }
+  // With a file the body is read and judged: here the file is no image.
+  const body = JSON.stringify({
+    baseRevision: base,
+    content: "x",
+    files: [{ path: "a.png", data: "AA==" }],
+  });
+  const res = await handler(put("index.adoc", body, { length }));
+  assertEquals(res.status, 422);
+});
+
+Deno.test("SUC-11, BR-42: a save with a new picture writes its decoded bytes", async () => {
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  const { handler } = setup({ documents: new DocumentService(fake) });
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
+  const data = btoa(String.fromCharCode(...png));
+  const res = await handler(put(
+    "index.adoc",
+    JSON.stringify({
+      baseRevision: await INDEX_REVISION(),
+      content: "= Title\n\nimage::a.png[]\n",
+      files: [{ path: "images/a.png", data }],
+    }),
+  ));
+  assertEquals(res.status, 200);
+  assertEquals(fake.history.at(-1)?.files.get("images/a.png"), png);
+});
+
+Deno.test("SUC-11: a taken name answers 409 NAME_TAKEN with the path, never the content", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")], ["images/A.png", png]]),
+  );
+  const { handler, log } = setup({ documents: new DocumentService(fake) });
+  const res = await handler(put(
+    "index.adoc",
+    JSON.stringify({
+      baseRevision: await INDEX_REVISION(),
+      content: "= Title\n\nimage::a.png[]\n",
+      files: [{ path: "images/a.png", data: btoa(String.fromCharCode(...png, 1)) }],
+    }),
+  ));
+  assertEquals(res.status, 409);
+  const body = await res.json();
+  assertEquals([body.code, body.path], ["NAME_TAKEN", "images/a.png"]);
+  assertEquals(log.some((l) => l.includes("images/a.png")), false);
+});
+
+Deno.test("add-image.feature: The backend refuses unsafe new paths", async (t) => {
+  const cases: [string, number, string][] = [
+    ["docs./a.png", 422, "INVALID_FILE"],
+    ["docs/con/a.png", 422, "INVALID_FILE"],
+    ["docs/IMAGES~1/a.png", 422, "INVALID_FILE"],
+    ["docs/images/a.png:x", 400, "INVALID_REQUEST"],
+    ["Docs/images/logo.png", 409, "NAME_TAKEN"],
+  ];
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
+  for (const [path, status, code] of cases) {
+    await t.step(path, async () => {
+      const fake = new FakeWorkingCopy(
+        new Map([
+          ["index.adoc", new TextEncoder().encode("= Title\n")],
+          ["docs/images/logo.png", new Uint8Array([...png, 1])],
+        ]),
+      );
+      const { handler } = setup({ documents: new DocumentService(fake) });
+      const res = await handler(put(
+        "index.adoc",
+        JSON.stringify({
+          baseRevision: await INDEX_REVISION(),
+          content: "= Title\n\nimage::a.png[]\n",
+          files: [{ path, data: btoa(String.fromCharCode(...png)) }],
+        }),
+      ));
+      assertEquals(res.status, status);
+      const body = await res.json();
+      assertEquals(body.code, code);
+      if (status !== 400) assertEquals(body.path, path);
+      if (status === 422) assertEquals(body.reason, "folder");
+      assertEquals(fake.pushed, []);
+    });
+  }
+});
+
+Deno.test("SUC-12: GET /api/v1/new-file answers the check", async (t) => {
+  const answers = {
+    free: { ok: true, free: true },
+    taken: { ok: true, free: false, reason: "taken" },
+    invalid: { ok: false, error: "INVALID_PATH" },
+    busy: { ok: false, error: "BUSY" },
+    broken: { ok: false, error: "INTERNAL", detail: "boom" },
+  } as const;
+  const cases: [keyof typeof answers, number, unknown][] = [
+    ["free", 200, { free: true }],
+    ["taken", 200, { free: false, reason: "taken" }],
+    ["invalid", 400, "INVALID_PATH"],
+    ["busy", 503, "BUSY"],
+    ["broken", 500, "INTERNAL"],
+  ];
+  for (const [name, status, want] of cases) {
+    await t.step(name, async () => {
+      const asked: string[] = [];
+      const { handler, log } = setup({
+        images: {
+          list: () => Promise.reject(new Error("unused")),
+          read: () => Promise.reject(new Error("unused")),
+          checkNewFile: (path) => {
+            asked.push(path);
+            return Promise.resolve(answers[name]);
+          },
+        },
+      });
+      const res = await handler(request("/api/v1/new-file?path=images%2Fneu.png"));
+      assertEquals(res.status, status);
+      assertEquals(asked, ["images/neu.png"]);
+      const body = await res.json();
+      assertEquals(typeof want === "string" ? body.code : body, want);
+      assertEquals(res.headers.get("retry-after"), name === "busy" ? "5" : null);
+      assertEquals(log.some((l) => l.includes("neu.png")), false);
+    });
+  }
 });
 
 Deno.test("OWASP review F-5: a full save queue answers 503 BUSY before reading the body", async () => {

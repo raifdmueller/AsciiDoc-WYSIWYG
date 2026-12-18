@@ -55,7 +55,6 @@ const PENDING: Record<string, string> = {
   "add-image.feature: A save whose working copy cannot take it over still counts as saved": "#77",
   "add-image.feature: Git attributes that would change a picture refuse the upload": "#77",
   "add-image.feature: New file names are made safe": "#77",
-  "add-image.feature: The backend refuses unsafe new paths": "#77",
   "add-image.feature: A picture with too many pixels is refused": "#77",
   "add-image.feature: The upload asks the backend whether the name is free": "#77",
   "choose-version.feature: Both versions of an overlapping block show side by side": "#78",

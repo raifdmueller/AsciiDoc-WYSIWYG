@@ -119,6 +119,16 @@ paths:
         "400": { $ref: "#/components/responses/InvalidPath" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: INTERNAL, Git could not answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: BUSY, the queue of image requests is full; Retry-After 5.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /document:
     parameters:
       - $ref: "#/components/parameters/DocumentPath"

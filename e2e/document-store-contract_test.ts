@@ -4,7 +4,7 @@ import { documentStoreContract } from "../web/test/document-store-contract.ts";
 import { createFixture } from "../backend/test/git-fixture.ts";
 import { startBackend } from "./backend-process.ts";
 
-Deno.test("SUC-04, SUC-10: the API Client and the backend keep the DocumentStore contract", (t) =>
+Deno.test("SUC-04, SUC-10 to SUC-12: the API Client and the backend keep the DocumentStore contract", (t) =>
   documentStoreContract(t, async (documents, images) => {
     const f = await createFixture();
     for (const [path, content] of Object.entries(documents)) {
@@ -27,5 +27,4 @@ Deno.test("SUC-04, SUC-10: the API Client and the backend keep the DocumentStore
         await f.cleanup();
       },
     };
-    // SUC-11 and SUC-12 join once the backend takes new files (#77).
-  }, { newFiles: false }));
+  }, { newFiles: true }));

@@ -125,7 +125,8 @@ export async function documentStoreContract(
     const base = await revision(store);
     const outcome = await store.save("guide.adoc", base, `${TEXT}\nimage::logo.png[]\n`, [
       { path: "images/fresh.png", bytes: PNG },
-      { path: "images/logo.png", bytes: new Uint8Array([1, 2, 3]) },
+      // Another picture: the name is taken, whatever the bytes.
+      { path: "images/logo.png", bytes: new Uint8Array([...PNG, 1]) },
     ]);
     assertEquals(outcome, { ok: false, reason: "name-taken", path: "images/logo.png" });
     assertEquals(await revision(store), base);

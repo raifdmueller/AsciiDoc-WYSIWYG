@@ -141,11 +141,14 @@ function call(
   });
 }
 
-Deno.test("SUC-02 to SUC-06, SUC-10: every JSON answer of the backend fits its schema", async (t) => {
+Deno.test("SUC-02 to SUC-06, SUC-10 to SUC-12: every JSON answer of the backend fits its schema", async (t) => {
   const handler = backend();
   const base = await revisionOf(new TextEncoder().encode("= Title\n"));
   const save = (body: unknown, length = true) =>
     call("/document?path=index.adoc", { method: "PUT", body: JSON.stringify(body), length });
+  const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1));
+  const withFile = (path: string, data: string) =>
+    save({ baseRevision: base, content: "= Title\n", files: [{ path, data }] });
   const cases: [string, string, string, Request, number][] = [
     ["status", "/status", "get", call("/status"), 200],
     ["no token", "/status", "get", call("/status", { auth: false }), 401],
@@ -158,6 +161,12 @@ Deno.test("SUC-02 to SUC-06, SUC-10: every JSON answer of the backend fits its s
     ["invalid image path", "/image", "get", call("/image?path=../x.png"), 400],
     ["missing image", "/image", "get", call("/image?path=none.png"), 404],
     ["mismatched image", "/image", "get", call("/image?path=trick.png"), 415],
+    ["new-file free", "/new-file", "get", call("/new-file?path=images%2Fneu.png"), 200],
+    ["new-file taken", "/new-file", "get", call("/new-file?path=logo.png"), 200],
+    ["new-file invalid", "/new-file", "get", call("/new-file?path=CON.png"), 400],
+    ["name taken", "/document", "put", withFile("logo.png", PNG), 409],
+    ["no image", "/document", "put", withFile("a.png", "AA=="), 422],
+    ["new file", "/document", "put", withFile("images/new.png", PNG), 200],
     ["unchanged save", "/document", "put", save({ baseRevision: base, content: "= Title\n" }), 200],
     ["save", "/document", "put", save({ baseRevision: base, content: "= Title\n\nText.\n" }), 200],
     ["stale save", "/document", "put", save({ baseRevision: base, content: "= Other\n" }), 409],

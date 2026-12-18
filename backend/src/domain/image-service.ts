@@ -10,6 +10,7 @@ import {
   compareCodePoints,
   isListableImage,
 } from "../../../shared/document-path.ts";
+import { newFilePathProblem } from "../../../shared/new-file-path.ts";
 import type { WorkingCopy } from "./working-copy.ts";
 
 /** REQ-126, VR-19: the largest image the backend serves. */
@@ -64,6 +65,12 @@ export class RequestQueue {
   }
 }
 
+/** SUC-12: the answer to the new-file check. */
+export type NewFileResult =
+  | { ok: true; free: true }
+  | { ok: true; free: false; reason: "taken" | "lfs" | "unavailable" }
+  | { ok: false; error: "INVALID_PATH" | "BUSY" | "INTERNAL"; detail?: string };
+
 export class ImageService {
   private listing = false;
 
@@ -110,6 +117,25 @@ export class ImageService {
     if (!checkImagePath(path).ok) return { ok: false, error: "INVALID_PATH" };
     const result = await this.queue.run(() => this.readNow(path));
     return result === BUSY ? { ok: false, error: "BUSY" } : result;
+  }
+
+  /**
+   * SUC-12: whether a new image file may be created at `path`. Advice only; the save checks again.
+   * `unavailable` covers ignored paths, folders behind links and Git attributes alike (T-010).
+   */
+  async checkNewFile(path: string): Promise<NewFileResult> {
+    if (!checkImagePath(path).ok || newFilePathProblem(path, () => true) !== null) {
+      return { ok: false, error: "INVALID_PATH" };
+    }
+    try {
+      const state = await this.queue.run(() => this.workingCopy.checkNewPath(path));
+      if (state === BUSY) return { ok: false, error: "BUSY" };
+      if (state.kind === "free") return { ok: true, free: true };
+      const reason = state.kind === "refused" ? "unavailable" : state.kind;
+      return { ok: true, free: false, reason };
+    } catch (e) {
+      return { ok: false, error: "INTERNAL", detail: e instanceof Error ? e.message : String(e) };
+    }
   }
 
   private async readNow(path: string): Promise<ImageResult> {

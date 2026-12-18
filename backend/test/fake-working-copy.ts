@@ -4,6 +4,8 @@ import type {
   DocumentStatus,
   FetchResult,
   Incoming,
+  NewFile,
+  NewPathState,
   PrepareResult,
   PushResult,
   Readiness,
@@ -11,6 +13,7 @@ import type {
   Snapshot,
 } from "../src/domain/working-copy.ts";
 import { WorkingCopyFailure } from "../src/domain/working-copy.ts";
+import { comparisonKey } from "../../shared/new-file-path.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -49,6 +52,12 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   readonly ignored = new Set<string>();
   /** Lets a test act while an image is read. */
   beforeRead: () => Promise<void> = () => Promise.resolve();
+  /** SUC-11: paths Git LFS handles, paths whose attributes change files, folders behind links. */
+  readonly lfs = new Set<string>();
+  readonly attributes = new Set<string>();
+  readonly linkedFolders = new Set<string>();
+  /** REQ-047: an unsafe local setting that appeared after the start. */
+  unsafeSetting: string | null = null;
 
   constructor(readonly files: Map<string, Bytes> = new Map()) {
     this.history = [{ message: "init", files: new Map(files) }];
@@ -63,7 +72,37 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   }
 
   readiness(): Promise<Readiness> {
+    if (this.unsafeSetting !== null) {
+      return Promise.resolve({
+        ready: false,
+        reason: "unsafe-configuration",
+        detail: this.unsafeSetting,
+      });
+    }
     return Promise.resolve({ ready: true, root: "/project", name: "project" });
+  }
+
+  /** SUC-11 "check new paths": files and folders compared by their comparison key (VR-24). */
+  checkNewPath(path: string): Promise<NewPathState> {
+    const key = comparisonKey(path);
+    for (const existing of this.files.keys()) {
+      if (comparisonKey(existing) === key) return Promise.resolve({ kind: "taken", existing });
+      // A folder of the new path that exists as a file, or the new path as a folder.
+      const k = comparisonKey(existing);
+      if (key.startsWith(`${k}/`) || k.startsWith(`${key}/`)) {
+        return Promise.resolve({ kind: "taken", existing });
+      }
+    }
+    const folder = path.slice(0, path.lastIndexOf("/"));
+    if ([...this.linkedFolders].some((f) => folder === f || folder.startsWith(`${f}/`))) {
+      return Promise.resolve({ kind: "refused", reason: "folder" });
+    }
+    if (this.ignored.has(path)) return Promise.resolve({ kind: "refused", reason: "ignored" });
+    if (this.lfs.has(path)) return Promise.resolve({ kind: "lfs" });
+    if (this.attributes.has(path)) {
+      return Promise.resolve({ kind: "refused", reason: "attributes" });
+    }
+    return Promise.resolve({ kind: "free" });
   }
 
   async listDocuments(): Promise<Uint8Array[]> {
@@ -150,7 +189,12 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   }
 
   /** Builds a commit off the branch: neither the files nor the history change. */
-  prepareCommit(path: string, bytes: Uint8Array, message: string): Promise<PrepareResult> {
+  prepareCommit(
+    path: string,
+    bytes: Uint8Array,
+    message: string,
+    newFiles: readonly NewFile[] = [],
+  ): Promise<PrepareResult> {
     this.beforeCommit();
     this.check("commit");
     if (!this.files.has(path)) return Promise.resolve({ kind: "not-found" });
@@ -158,6 +202,10 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     if (!this.signing) return Promise.resolve({ kind: "signing-failed" });
     const files = new Map(this.head);
     files.set(path, new Uint8Array(bytes));
+    for (const f of newFiles) {
+      if (files.has(f.path)) return Promise.resolve({ kind: "taken", path: f.path });
+      files.set(f.path, new Uint8Array(f.bytes));
+    }
     const commit = `c${this.prepared.size + 1}`;
     this.prepared.set(commit, { message, files });
     return Promise.resolve({ kind: "prepared", commit, parent: String(this.history.length) });
@@ -181,6 +229,7 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     parent: string,
     before: Uint8Array,
     after: Uint8Array,
+    newFiles: readonly NewFile[] = [],
   ): Promise<boolean> {
     this.beforeAdopt();
     this.check("adopt");
@@ -188,6 +237,11 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     if (String(this.history.length) !== parent) return Promise.resolve(false);
     this.history.push(this.prepared.get(commit)!);
     this.files.set(path, new Uint8Array(after));
+    // Exclusive creation: a file that appeared meanwhile is kept, and adoption stops there.
+    for (const f of newFiles) {
+      if (this.files.has(f.path)) return Promise.resolve(false);
+      this.files.set(f.path, new Uint8Array(f.bytes));
+    }
     return Promise.resolve(true);
   }
 }
