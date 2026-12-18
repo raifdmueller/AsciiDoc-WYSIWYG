@@ -56,5 +56,18 @@ export function mountToolbarMore(toolbar: HTMLElement): void {
     const target = event.target as Node;
     if (!panel.hidden && !panel.contains(target) && !more.contains(target)) setOpen(false);
   });
-  new ResizeObserver(layout).observe(toolbar);
+  // Laying out inside the observer's callback can change the toolbar's size in the same frame;
+  // WebKit then reports "ResizeObserver loop completed with undelivered notifications". So the
+  // layout runs in the next frame, and only when the width changed.
+  let width = -1;
+  let pending = false;
+  new ResizeObserver(() => {
+    if (toolbar.clientWidth === width || pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      width = toolbar.clientWidth;
+      layout();
+    });
+  }).observe(toolbar);
 }

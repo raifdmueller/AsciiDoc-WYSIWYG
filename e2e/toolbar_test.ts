@@ -125,9 +125,12 @@ function toolbarLayout(page: Page) {
 /** Resizes the window and waits until the toolbar has laid itself out for the new width. */
 async function resize(page: Page, width: number) {
   await page.setViewportSize({ width, height: 720 });
-  // The toolbar lays itself out in the frame after the resize (ResizeObserver).
+  // The ResizeObserver sees the new width in the frame of the resize; the toolbar lays itself
+  // out in the frame after.
   await page.evaluate(() =>
-    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))
+    )
   );
 }
 
