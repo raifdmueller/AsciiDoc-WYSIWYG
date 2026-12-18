@@ -49,6 +49,15 @@ export async function withEditorPage(
   }
 }
 
+/**
+ * Opens `url` in `page`. Firefox loads the page, but Playwright's goto there often never sees the
+ * navigation commit or the load event (CI timeouts at random tests, 5 of 10 local runs in one
+ * test); callers wait for the page's own state instead.
+ */
+export async function openPage(page: Page, url: string): Promise<void> {
+  await page.evaluate((to) => location.href = to, url);
+}
+
 export const e2eTest = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, sanitizeResources: false, sanitizeOps: false, fn });
 

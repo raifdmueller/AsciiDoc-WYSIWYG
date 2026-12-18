@@ -3,7 +3,7 @@
 import type { Page, Request, Response } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import type { Backend } from "./backend-process.ts";
-import { withEditorPage } from "./editor-page.ts";
+import { openPage, withEditorPage } from "./editor-page.ts";
 
 /** A 2 by 1 pixel PNG. */
 export const PNG = Uint8Array.from(
@@ -64,7 +64,7 @@ export function withPictures(
       page.on("response", (r) => responses.push(r));
       await page.addInitScript(RECORD_BLOBS);
       await prepare(page);
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn({ page, f, b, requests, responses, problems });
     },

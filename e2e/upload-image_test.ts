@@ -5,7 +5,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Buffer } from "node:buffer";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select } from "./editor-page.ts";
 import { PNG, save, saved, withPictures } from "./pictures-page.ts";
 
 const DOC = "= Guide\n:imagesdir: images\n\nIntro.\n\n.Our logo\nimage::logo.png[Logo,200]\n";
@@ -427,9 +427,7 @@ e2eTest(
       const context = page.context();
       await page.close();
       const again = await context.newPage();
-      // Firefox loads the page, but Playwright's goto in a tab opened after a close often never
-      // sees the navigation commit (5 of 10 runs timed out); the page's own state is waited for.
-      await again.evaluate((url) => location.href = url, b.url);
+      await openPage(again, b.url);
       await again.waitForSelector("#message[data-message=M-13]");
       await again.click("[data-action=restore]");
       await again.waitForFunction(() =>

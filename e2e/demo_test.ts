@@ -10,7 +10,7 @@ import {
   webkit,
 } from "playwright-core";
 import { buildDemo } from "../scripts/build-demo.ts";
-import { BROWSER, e2eTest, select } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select } from "./editor-page.ts";
 
 const TYPES: Record<string, BrowserType> = { chromium, firefox, webkit };
 
@@ -29,7 +29,7 @@ async function withDemo(fn: (page: Page, problems: string[]) => Promise<void>) {
     const problems: string[] = [];
     page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
     page.on("pageerror", (e) => problems.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.addr.port}/AsciiDoc-WYSIWYG/`);
+    await openPage(page, `http://127.0.0.1:${server.addr.port}/AsciiDoc-WYSIWYG/`);
     await page.waitForSelector(".ProseMirror");
     await fn(page, problems);
   } finally {

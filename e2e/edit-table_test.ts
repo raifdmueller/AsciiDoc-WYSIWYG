@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, paste, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, paste, select, withEditorPage } from "./editor-page.ts";
 
 const DOC = 'Intro.\n\n.Prices\n[cols="2,1"]\n|===\n|Item |Price\n\n|Apple |1\n|Pear |2\n|===\n';
 
@@ -16,7 +16,7 @@ function withDoc(
     files,
     ["--doc", doc],
     async ({ f, b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       assertEquals(problems, []);

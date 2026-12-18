@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 
 const GUIDE = "= Guide\n\nFirst paragraph.\n";
 
@@ -16,7 +16,7 @@ function withGuide(
     ["--doc", "guide.adoc"],
     async ({ f, b, page, problems }) => {
       await before?.(f);
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       // A failed save answers with an error status, which the browser reports on the console.

@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 import { SHORTCUTS } from "../web/src/shortcuts.ts";
 
 const DOC = "Intro.\n\nMore.\n";
@@ -17,7 +17,7 @@ function withDoc(fn: (page: Page, f: Fixture) => Promise<void>, mac = false) {
           Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" })
         );
       }
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       assertEquals(problems.filter((p) => !/status of 409/.test(p)), []);

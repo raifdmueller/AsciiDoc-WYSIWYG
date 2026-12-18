@@ -1,6 +1,6 @@
 // UC-01 steps 1-3, SUC-01 to SUC-03, SEC-06, REQ-001 to REQ-003, REQ-025, REQ-040: the editor in Chromium.
 import { assert, assertEquals } from "@std/assert";
-import { BROWSER, e2eTest, type EditorPage, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, type EditorPage, openPage, withEditorPage } from "./editor-page.ts";
 
 const DOC = [
   "= User Guide",
@@ -29,7 +29,7 @@ const test = (name: string, fn: () => Promise<void>) =>
 
 test("open-document.feature: Title, headings and plain paragraphs are shown formatted (browser)", () =>
   withEditor(["--doc", "index.adoc"], async ({ b, page, problems }) => {
-    await page.goto(b.url);
+    await openPage(page, b.url);
     await page.waitForSelector("body[data-state=document]");
     assertEquals(await page.textContent("#project"), "docs");
     assertEquals(await page.textContent("h1.doc-title"), "User Guide");
@@ -46,7 +46,7 @@ test("open-document.feature: Title, headings and plain paragraphs are shown form
 
 test("open-document.feature: Unsupported blocks are shown read-only (browser)", () =>
   withEditor(["--doc", "index.adoc"], async ({ b, page }) => {
-    await page.goto(b.url);
+    await openPage(page, b.url);
     await page.waitForSelector("body[data-state=document]");
     const boxes = await page.$$eval(".readonly", (els) =>
       els.map((e) => ({
@@ -64,7 +64,7 @@ test("open-document.feature: Unsupported blocks are shown read-only (browser)", 
 
 test("open-document.feature: Without a document in the URL the editor asks for a path (browser)", () =>
   withEditor([], async ({ b, page }) => {
-    await page.goto(b.url);
+    await openPage(page, b.url);
     await page.waitForSelector("body[data-state=ask-path]");
     assertEquals(
       await page.textContent("label[for=open-path]"),
@@ -78,7 +78,7 @@ test("open-document.feature: Without a document in the URL the editor asks for a
 
 test("open-document.feature: An unknown path in the path field is reported (browser)", () =>
   withEditor([], async ({ b, page }) => {
-    await page.goto(b.url);
+    await openPage(page, b.url);
     await page.waitForSelector("body[data-state=ask-path]");
     await page.fill("#open-path", "missing.adoc");
     await page.click("button[type=submit]");
@@ -89,7 +89,7 @@ test("open-document.feature: An unknown path in the path field is reported (brow
 
 test("open-document.feature: The backend stops while the editor is open (browser)", () =>
   withEditor([], async ({ b, page }) => {
-    await page.goto(b.url);
+    await openPage(page, b.url);
     await page.waitForSelector("body[data-state=ask-path]");
     await b.stop();
     await page.fill("#open-path", "index.adoc");
@@ -99,7 +99,7 @@ test("open-document.feature: The backend stops while the editor is open (browser
 
 test("open-document.feature: The access token is wrong (browser)", () =>
   withEditor([], async ({ b, page }) => {
-    await page.goto(`http://127.0.0.1:${b.port}/#token=wrong&doc=index.adoc`);
+    await openPage(page, `http://127.0.0.1:${b.port}/#token=wrong&doc=index.adoc`);
     await page.waitForSelector("#message[data-message=M-03]");
     assertEquals(
       await page.textContent("#message"),

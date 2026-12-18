@@ -4,7 +4,7 @@ import Asciidoctor from "@asciidoctor/core";
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 
 const DOC = "Some *bold* words, see <<intro>> and\nhttps://example.com[the site].\n";
 
@@ -14,7 +14,7 @@ function withDoc(content: string, fn: (page: Page, f: Fixture) => Promise<void>)
     { "index.adoc": content },
     ["--doc", "index.adoc"],
     async ({ f, b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       assertEquals(problems, []);

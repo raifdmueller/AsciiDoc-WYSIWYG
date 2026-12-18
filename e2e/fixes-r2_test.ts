@@ -2,7 +2,7 @@
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { BROWSER, e2eTest, select, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
 
 /** Opens `name` with `content`, committed and pushed. */
 function withDoc(
@@ -15,7 +15,7 @@ function withDoc(
     { [name]: content },
     ["--doc", name],
     async ({ f, b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page, f);
       assertEquals(problems.filter((p) => !/status of 409/.test(p)), []);
@@ -94,7 +94,7 @@ function withTwoDocs(fn: (page: Page) => Promise<void>) {
     { "a.adoc": "Text a.\n", "b.adoc": "Text b.\n" },
     ["--doc", "a.adoc"],
     async ({ b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page);
       assertEquals(problems.filter((p) => !/status of 409/.test(p)), []);

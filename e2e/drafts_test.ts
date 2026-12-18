@@ -3,7 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import { type BrowserType, chromium, firefox, type Page, webkit } from "playwright-core";
 import { createFixture, type Fixture } from "../backend/test/git-fixture.ts";
 import { startBackend } from "./backend-process.ts";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 
 const INDEX = "First paragraph.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
@@ -20,7 +20,7 @@ function withIndex(fn: (page: Page) => Promise<void>) {
     { "index.adoc": INDEX },
     ["--doc", "index.adoc"],
     async ({ b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await fn(page);
       assertEquals(problems, []);
@@ -130,7 +130,7 @@ e2eTest(
     const browser = await TYPES[BROWSER].launch();
     try {
       const page = await (await browser.newContext()).newPage();
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]");
       await typeMore(page);
       const first = b;
@@ -140,7 +140,7 @@ e2eTest(
       assert(b.token !== first.token);
       // The new URL differs only in its fragment: the page must start again by itself.
       await page.evaluate(() => (document.body.dataset.stale = "true"));
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]:not([data-stale])");
       await assertDraftOffered(page);
     } finally {

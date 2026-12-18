@@ -6,7 +6,7 @@ import { assert } from "@std/assert";
 import type { Page } from "playwright-core";
 import { classify } from "../web/src/model/classifier.ts";
 import { largeDocument } from "../web/test/large-document.ts";
-import { BROWSER, e2eTest, withEditorPage } from "./editor-page.ts";
+import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 
 /** Browsers whose measurement must meet the CI limits. */
 const ASSERTED = ["chromium", "firefox"];
@@ -147,7 +147,7 @@ async function measureKeystrokes(content: string, blocks: string, title: string,
     { "index.adoc": content },
     ["--doc", "index.adoc"],
     async ({ b, page, problems }) => {
-      await page.goto(b.url);
+      await openPage(page, b.url);
       await page.waitForSelector("body[data-state=document]", { timeout: 60_000 });
       await page.evaluate(() =>
         document.addEventListener("keydown", () => {
