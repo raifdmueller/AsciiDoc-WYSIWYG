@@ -45,6 +45,10 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   resolveCalls = 0;
   /** Lets a test act while a listing runs. */
   beforeList: () => Promise<void> = () => Promise.resolve();
+  /** Files Git ignores (D-R2-9). */
+  readonly ignored = new Set<string>();
+  /** Lets a test act while an image is read. */
+  beforeRead: () => Promise<void> = () => Promise.resolve();
 
   constructor(readonly files: Map<string, Bytes> = new Map()) {
     this.history = [{ message: "init", files: new Map(files) }];
@@ -79,6 +83,23 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     if (bytes === undefined) return Promise.resolve({ kind: "not-found" });
     if (bytes.length > maxBytes) return Promise.resolve({ kind: "too-large" });
     return Promise.resolve({ kind: "found", bytes });
+  }
+
+  async readImage(path: string, maxBytes: number): Promise<DocumentFile> {
+    await this.beforeRead();
+    const bytes = this.files.get(path);
+    if (bytes === undefined) return { kind: "not-found" };
+    if (bytes.length > maxBytes) return { kind: "too-large" };
+    return { kind: "found", bytes };
+  }
+
+  resolveImage(path: string): Promise<"found" | "not-found"> {
+    this.resolveCalls++;
+    return Promise.resolve(this.files.has(path) ? "found" : "not-found");
+  }
+
+  isVisible(path: string): Promise<boolean> {
+    return Promise.resolve(this.files.has(path) && !this.ignored.has(path));
   }
 
   documentStatus(path: string): Promise<DocumentStatus> {

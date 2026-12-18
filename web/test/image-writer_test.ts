@@ -50,14 +50,14 @@ Deno.test("C-13: the base shows a block image with its target, description and t
   assertEquals(write(DOC, base(DOC)), DOC);
 });
 
-Deno.test("add-image.feature: Changing the description keeps the other attributes", () => {
+Deno.test("BR-39, REQ-104: a new description rewrites only the attribute list of the macro", () => {
   assertEquals(
     write(DOC, withImage(DOC, 0, { description: "Company logo, blue" })),
     DOC.replace("image::logo.png[Logo,200]", 'image::logo.png["Company logo, blue",200]'),
   );
 });
 
-Deno.test("add-image.feature: Changing the title rewrites only the title line", () => {
+Deno.test("BR-39, REQ-104: a new title rewrites only the title line", () => {
   assertEquals(
     write(DOC, withImage(DOC, 0, { title: "The logo" })),
     DOC.replace(".Our logo", ".The logo"),

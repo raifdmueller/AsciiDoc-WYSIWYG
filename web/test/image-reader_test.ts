@@ -16,7 +16,7 @@ const images = (source: string) =>
 
 const kinds = (source: string) => classify(source).map((b) => b.kind);
 
-Deno.test("add-image.feature: Images show as pictures", () => {
+Deno.test("C-13, REQ-103: the model reads block images with target, description and title", () => {
   const source =
     "= Guide\n:imagesdir: images\n\nIntro.\n\n.Our logo\nimage::logo.png[Logo,200]\n\n" +
     "Text with image:logo.png[small logo] inside.\n";

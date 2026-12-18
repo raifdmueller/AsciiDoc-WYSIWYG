@@ -2,6 +2,7 @@
  * Syntax rules for document paths (BR-15, VR-01 to VR-03).
  * VR-04 (real path inside the project) needs the file system and lives in the adapter.
  */
+import { extensionType } from "../../../shared/image-type.ts";
 
 export type DocumentPathCheck =
   | { ok: true; path: string }
@@ -17,6 +18,20 @@ export function hasDocumentExtension(name: string): boolean {
 // characters, which HFS+ ignores in names (`.g\u200cit` names `.git` there).
 // deno-lint-ignore no-control-regex
 const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f\\:\p{Cf}]/u;
+
+/** SUC-10: VR-01 to VR-03 with the image extensions of VR-19 instead of `.adoc`. */
+export function checkImagePath(path: string): DocumentPathCheck {
+  if (!hasValidSyntax(path)) return { ok: false, reason: "syntax" };
+  if (extensionType(path) === null) return { ok: false, reason: "extension" };
+  if (path.split("/").some(isGitSegment)) return { ok: false, reason: "git-internals" };
+  return { ok: true, path };
+}
+
+/** SUC-10, BR-27: a tracked image path the image list shows. */
+export function isListableImage(path: string): boolean {
+  return checkImagePath(path).ok && !UNLISTED_CHARACTERS.test(path) &&
+    !path.split("/").some((segment) => segment.startsWith("."));
+}
 
 export function checkDocumentPath(path: string): DocumentPathCheck {
   if (!hasValidSyntax(path)) return { ok: false, reason: "syntax" };

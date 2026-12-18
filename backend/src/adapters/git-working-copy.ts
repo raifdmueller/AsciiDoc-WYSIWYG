@@ -1,5 +1,6 @@
 /** Working Copy Adapter: anti-corruption layer around the file system and `git` (arc42 chapter 5). */
 import { hasDocumentExtension, isGitSegment } from "../domain/document-path.ts";
+import { extensionType } from "../../../shared/image-type.ts";
 import {
   type DocumentFile,
   type DocumentStatus,
@@ -90,6 +91,31 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     } catch {
       return { kind: "not-found" };
     }
+  }
+
+  async readImage(path: string, maxBytes: number): Promise<DocumentFile> {
+    const resolved = await this.resolve(path, isImageName);
+    if (resolved === null) return { kind: "not-found" };
+    return await readRegularFile(resolved.real, maxBytes);
+  }
+
+  async resolveImage(path: string): Promise<"found" | "not-found"> {
+    return (await this.resolve(path, isImageName)) === null ? "not-found" : "found";
+  }
+
+  async isVisible(path: string): Promise<boolean> {
+    // D-R2-9: tracked, or untracked and not ignored. `--literal-pathspecs` keeps `*` literal.
+    const r = await this.git.run(await this.root(), [
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      path,
+    ]);
+    if (r.code !== 0) throw failure("ls-files", { ...r, stdout: "" });
+    return r.stdout.split("\0").includes(path);
   }
 
   async documentStatus(path: string): Promise<DocumentStatus> {
@@ -343,13 +369,19 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     return doc;
   }
 
-  /** VR-04: the real path is a regular file inside the project; VR-02 and VR-03 hold for it too (SEC-02). */
-  private async resolve(path: string): Promise<Resolved | null> {
+  /**
+   * VR-04: the real path is a regular file inside the project with a document (or, for images, an
+   * image) extension; VR-02 and VR-03 hold for it too (SEC-02).
+   */
+  private async resolve(
+    path: string,
+    named: (name: string) => boolean = hasDocumentExtension,
+  ): Promise<Resolved | null> {
     const root = await realPathOrNull(this.project);
     const real = await realPathOrNull(`${this.project}/${path}`);
     if (root === null || real === null) return null;
     const relative = relativeInside(root, real);
-    if (relative === null || !hasDocumentExtension(relative)) return null;
+    if (relative === null || !named(relative)) return null;
     if (relative.split(/[\\/]/).some(isGitSegment)) return null;
     const info = await Deno.stat(real);
     return info.isFile
@@ -434,4 +466,45 @@ function relativeInside(root: string, real: string): string | null {
 
 function baseName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+}
+
+/** SUC-10: a real path that keeps an image extension (VR-19). */
+function isImageName(name: string): boolean {
+  return extensionType(name) !== null;
+}
+
+/** SUC-10: at most `maxBytes + 1` bytes of a regular file; a device or pipe is not found. */
+export async function readRegularFile(real: string, maxBytes: number): Promise<DocumentFile> {
+  let file: Deno.FsFile;
+  try {
+    file = await Deno.open(real, { read: true });
+  } catch {
+    return { kind: "not-found" };
+  }
+  try {
+    // SUC-10: the opened file, not only the path checked before, must be a regular file.
+    const info = await file.stat();
+    if (!info.isFile) return { kind: "not-found" };
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const buffer = new Uint8Array(64 * 1024);
+    while (size <= maxBytes) {
+      const n = await file.read(buffer);
+      if (n === null) break;
+      chunks.push(buffer.slice(0, n));
+      size += n;
+    }
+    if (size > maxBytes) return { kind: "too-large" };
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const c of chunks) {
+      bytes.set(c, offset);
+      offset += c.length;
+    }
+    return { kind: "found", bytes };
+  } catch {
+    return { kind: "not-found" };
+  } finally {
+    file.close();
+  }
 }

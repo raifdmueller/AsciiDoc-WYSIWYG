@@ -26,6 +26,15 @@ export interface WorkingCopy {
   resolveDocument(path: string): Promise<"found" | "not-found">;
   /** Reads the resolved real file (VR-04); files above `maxBytes` are not read (VR-05). */
   readDocument(path: string, maxBytes: number): Promise<DocumentFile>;
+  /**
+   * SUC-10: reads an image file as `readDocument` reads a document: its real path keeps an image
+   * extension, and the opened file must be a regular file; at most `maxBytes` and one byte are read.
+   */
+  readImage(path: string, maxBytes: number): Promise<DocumentFile>;
+  /** VR-04 for an image: its real path is a regular file inside the project with an image extension. */
+  resolveImage(path: string): Promise<"found" | "not-found">;
+  /** D-R2-9: the file is tracked by Git, or untracked and not ignored. */
+  isVisible(path: string): Promise<boolean>;
 }
 
 /** Save workflow (SUC-04): the operations the Document Service needs; paths are request paths. */

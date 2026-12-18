@@ -35,6 +35,10 @@ function setup(overrides: Partial<HandlerConfig> = {}) {
         ]),
       ),
     ),
+    images: {
+      list: () => Promise.resolve({ ok: true, paths: [], truncated: false }),
+      read: () => Promise.resolve({ ok: false, error: "NOT_FOUND" }),
+    },
     log: (line) => log.push(line),
     ...overrides,
   });
@@ -157,9 +161,13 @@ Deno.test("api-security.feature: Every response carries the security headers", a
     for (const opts of [{}, { auth: null }, { host: "evil.example" }]) {
       await t.step(`${path} ${JSON.stringify(opts)}`, async () => {
         const res = await handler(request(path, opts));
+        // REQ-127 replaces REQ-040 for the editor page itself; errors keep REQ-040.
+        const page = path === "/" && res.status === 200;
         assertEquals(
           res.headers.get("content-security-policy"),
-          "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+          page
+            ? "default-src 'self'; script-src 'self'; img-src 'self' blob:; object-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            : "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
         );
         assertEquals(res.headers.get("referrer-policy"), "no-referrer");
         assertEquals(res.headers.get("x-content-type-options"), "nosniff");

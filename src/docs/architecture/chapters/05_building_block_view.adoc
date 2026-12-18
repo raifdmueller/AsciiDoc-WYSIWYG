@@ -86,7 +86,7 @@ plantuml::generated/backend-components.puml[target=bs-backend-components,format=
 
 Dependencies point inward: CLI and HTTP API depend on the Document Service; the CLI also creates the adapter it injects; the Working Copy Adapter implements an interface owned by the Document Service.
 Tests replace the adapter with an in-memory fake (chapter 8.3).
-Browser and backend share TypeScript code only through `shared/`: DTO types written by hand after the OpenAPI contract (`src/docs/spec/r2/api/openapi.yaml`). Since #75 a contract test keeps them in step (ATAM A-08, #50): every DTO has exactly the properties of its schema, the error codes are the same set, and every JSON answer of the backend fits its schema. One contract suite runs against every `DocumentStore` adapter, the API Client against the real backend process included (#17). The backend does not classify documents in R0, so the Document Model stays in the browser.
+Browser and backend share TypeScript code only through `shared/`. Shared code is pure and depends on nothing outside `shared/`; the Document Service may use it, but not the DTOs (#76: the image type check runs in both). The DTO types are written by hand after the OpenAPI contract (`src/docs/spec/r2/api/openapi.yaml`). Since #75 a contract test keeps them in step (ATAM A-08, #50): every DTO has exactly the properties of its schema, the error codes are the same set, and every JSON answer of the backend fits its schema. One contract suite runs against every `DocumentStore` adapter, the API Client against the real backend process included (#17). The backend does not classify documents in R0, so the Document Model stays in the browser.
 
 == R1 adds building blocks inside the browser and one endpoint
 

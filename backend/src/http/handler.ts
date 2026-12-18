@@ -1,6 +1,7 @@
 /**
  * HTTP API (arc42 chapter 5): serves the editor page and /api/v1.
- * Access checks run before routing (REQ-032); every response carries the security headers (REQ-040).
+ * Access checks run before routing (REQ-032); every response carries the security headers (REQ-040);
+ * the editor page carries the stricter page policy of REQ-127.
  * DTOs are created here and never leave this module.
  */
 import type {
@@ -9,6 +10,7 @@ import type {
   DocumentListDto,
   ErrorCode,
   ErrorDto,
+  ImageListDto,
   SaveResultDto,
   StatusDto,
 } from "../../../shared/api.ts";
@@ -20,6 +22,7 @@ import {
   type SaveError,
   type SaveResult,
 } from "../domain/document-service.ts";
+import type { ImageListResult, ImageResult } from "../domain/image-service.ts";
 import { checkAccess } from "./access.ts";
 
 export interface Asset {
@@ -45,6 +48,12 @@ export interface Documents {
   list(): Promise<ListResult>;
   /** No further save fits into the queue (ARCH-12). */
   readonly isBusy: boolean;
+}
+
+/** The part of the Image Service the HTTP API uses (SUC-10). */
+export interface Images {
+  list(): Promise<ImageListResult>;
+  read(path: string): Promise<ImageResult>;
 }
 
 /** SEC-11: JSON escaping can make the body up to six times the content (`\u0000`). */
@@ -77,6 +86,7 @@ export interface HandlerConfig {
   status: BackendStatus;
   assets: AssetSource;
   documents: Documents;
+  images: Images;
   log: (line: string) => void;
   /** REQ-128; defaults to a budget of BODY_BUDGET_BYTES and the timeouts above. */
   body?: { budget?: BodyBudget; idleMs?: number; totalMs?: number };
@@ -86,6 +96,32 @@ const SECURITY_HEADERS: Record<string, string> = {
   "content-security-policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
   "referrer-policy": "no-referrer",
   "x-content-type-options": "nosniff",
+};
+
+/**
+ * REQ-127, T-020: the editor page shows pictures only from `blob:` addresses it made itself, and
+ * runs no script but its own; COOP keeps other windows away from it.
+ */
+const PAGE_HEADERS: Record<string, string> = {
+  "content-security-policy": "default-src 'self'; script-src 'self'; img-src 'self' blob:; " +
+    "object-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; " +
+    "frame-ancestors 'none'",
+  "cross-origin-opener-policy": "same-origin",
+};
+
+/** SUC-10: headers of an image answer; an SVG also gets a policy of its own (T-020). */
+const IMAGE_HEADERS: Record<string, string> = {
+  "cross-origin-resource-policy": "same-origin",
+  "cache-control": "no-store",
+};
+const SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+
+const IMAGE_STATUS: Record<Exclude<ImageResult, { ok: true }>["error"], number> = {
+  INVALID_PATH: 400,
+  NOT_FOUND: 404,
+  TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  BUSY: 503,
 };
 
 const STATIC_ROUTES: Record<string, string> = {
@@ -290,6 +326,8 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
     return json(200, dto);
   }
   if (url.pathname === "/api/v1/documents") return await list(cfg);
+  if (url.pathname === "/api/v1/images") return await listImages(cfg);
+  if (url.pathname === "/api/v1/image") return await image(url, cfg);
   if (url.pathname === "/api/v1/status") {
     const dto: StatusDto = {
       version: cfg.status.version,
@@ -321,13 +359,46 @@ async function list(cfg: HandlerConfig): Promise<Response> {
   return json(200, dto);
 }
 
+/** SUC-10; logs the number of paths, never the paths themselves. */
+async function listImages(cfg: HandlerConfig): Promise<Response> {
+  const result = await cfg.images.list();
+  if (!result.ok) {
+    const status = result.error === "BUSY" ? 503 : 500;
+    cfg.log(`images ${status} ${result.error}`);
+    if (result.detail) cfg.log(`images detail: ${result.detail}`);
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(status, result.error, "images not listed", extra);
+  }
+  cfg.log(`images 200 ${result.paths.length} paths`);
+  const dto: ImageListDto = {
+    images: result.paths.map((path) => ({ path })),
+    truncated: result.truncated,
+  };
+  return json(200, dto);
+}
+
+/** SUC-10: one image for display; the path is never logged. */
+async function image(url: URL, cfg: HandlerConfig): Promise<Response> {
+  const result = await cfg.images.read(url.searchParams.get("path") ?? "");
+  if (!result.ok) {
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(IMAGE_STATUS[result.error], result.error, "image not served", extra);
+  }
+  const svg: Record<string, string> = result.type === "image/svg+xml"
+    ? { "content-security-policy": SVG_POLICY }
+    : {};
+  return respond(200, result.bytes, { ...IMAGE_HEADERS, "content-type": result.type, ...svg });
+}
+
 async function staticFile(url: URL, assets: AssetSource): Promise<Response> {
   const name = Object.hasOwn(STATIC_ROUTES, url.pathname) ? STATIC_ROUTES[url.pathname] : null;
   const asset = name === null ? null : await assets.get(name);
   if (asset === null) return error(404, "NOT_FOUND", "no such route");
+  const page = name === "index.html" ? PAGE_HEADERS : {};
   return respond(200, asset.body, {
     "content-type": asset.contentType,
     "cache-control": "no-cache",
+    ...page,
   });
 }
 
