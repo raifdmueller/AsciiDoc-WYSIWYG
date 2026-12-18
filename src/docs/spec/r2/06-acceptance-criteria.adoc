@@ -53,6 +53,13 @@ include::features/keyboard-shortcuts.feature[]
 include::features/toolbar-r2.feature[]
 ----
 
+== A context menu for blocks
+
+[source,gherkin]
+----
+include::features/context-menu.feature[]
+----
+
 == Fixes from the R1 backlog
 
 [source,gherkin]

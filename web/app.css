@@ -654,6 +654,28 @@ main {
 .context-menu button[hidden] {
   display: none;
 }
+/* REQ-139: the current kind, style or language, and one headed group per block. */
+.context-menu button[role="menuitemradio"] {
+  padding-left: 1.75rem;
+}
+.context-menu button[aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  margin-left: -1.25rem;
+}
+.context-menu [role="group"] {
+  display: flex;
+  flex-direction: column;
+}
+.context-menu [role="group"] + [role="group"] {
+  margin-top: 0.25rem;
+  border-top: 1px solid #d0d7de;
+}
+.context-menu-heading {
+  padding: 0.3rem 1rem 0.1rem;
+  font-size: 0.8rem;
+  color: #57606a;
+}
 /* REQ-096, M-35: the question before a named box is removed */
 .confirm-dialog {
   border: 1px solid #c8c8c8;

@@ -297,9 +297,9 @@ e2eTest(
     withDoc({ "index.adoc": DOC }, async (page, f) => {
       // The context menu of a cell offers what the Table menu offers.
       await page.click(".table-block th >> text=Item", { button: "right" });
-      assert(await page.isVisible("#table-menu"));
-      await page.click('#table-menu button[data-action="columnRight"]');
-      assert(await page.isHidden("#table-menu"));
+      assert(await page.isVisible("#block-menu"));
+      await page.click('#block-menu button[data-action="columnRight"]');
+      assert(await page.isHidden("#block-menu"));
       await save(page);
       assertEquals(
         saved(f),
@@ -356,7 +356,7 @@ e2eTest(
       ]);
       await page.click(".table-block th >> text=Item", { button: "right" });
       const items = await page.$$eval(
-        "#table-menu button",
+        "#block-menu button",
         (bs) => bs.filter((b) => !(b as HTMLButtonElement).hidden).map((b) => b.textContent),
       );
       assertEquals(items, [
@@ -367,7 +367,7 @@ e2eTest(
         "Delete table",
       ]);
       await page.keyboard.press("Escape");
-      assert(await page.isHidden("#table-menu"));
+      assert(await page.isHidden("#block-menu"));
     }),
 );
 

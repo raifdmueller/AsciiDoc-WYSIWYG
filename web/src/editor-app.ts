@@ -1,5 +1,5 @@
 /** The editor page: wires Session, Editor View and the page controls to a DocumentStore (arc42 chapter 5). */
-import { type EditorState, TextSelection } from "prosemirror-state";
+import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
@@ -33,7 +33,6 @@ import {
   setCodeLanguage,
 } from "./code-commands.ts";
 import { insertTable, type TableAction, tableAction, tableMenu } from "./table-commands.ts";
-import { cellAt } from "./tables.ts";
 import {
   type ControlId,
   CONTROLS,
@@ -43,6 +42,8 @@ import {
   tooltip,
 } from "./toolbar.ts";
 import { mountToolbarMore } from "./toolbar-more.ts";
+import { mountContextMenu } from "./context-menu.ts";
+import { blockMenuCommand } from "./block-menu.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -195,61 +196,17 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     editor.focus();
   });
 
-  /** REQ-100: the context menu of a cell offers what the Table menu offers there. */
-  const contextMenu = document.getElementById("table-menu")!;
-  const contextItems: HTMLButtonElement[] = [];
-  for (const option of tableSelect.options) {
-    if (option.value === "") continue;
-    const item = document.createElement("button");
-    item.type = "button";
-    item.setAttribute("role", "menuitem");
-    item.dataset.action = option.value;
-    item.textContent = option.textContent;
-    // The editor keeps the focus and the selection.
-    item.addEventListener("mousedown", (event) => event.preventDefault());
-    item.addEventListener("click", () => {
-      closeContextMenu();
+  /** REQ-139: the context menu of the block at the cursor (REQ-100 for a table cell). */
+  mountContextMenu(document.getElementById("block-menu")!, el.editor, {
+    view: () => editor,
+    readOnly: () => session.isReadOnly,
+    run: (id) => {
       if (editor === null) return;
-      tableAction(item.dataset.action as TableAction)(editor.state, editor.dispatch);
+      if (id === "editPicture") return openPictureDialog();
+      if (id === "removeBox") return removeBoxAsking(editor);
+      blockMenuCommand(id)?.(editor.state, editor.dispatch);
       editor.focus();
-    });
-    contextItems.push(item);
-  }
-  contextMenu.append(...contextItems);
-  const closeContextMenu = () => {
-    contextMenu.hidden = true;
-  };
-  el.editor.addEventListener("contextmenu", (event) => {
-    closeContextMenu();
-    if (editor === null || session.isReadOnly) return;
-    if ((event.target as Element).closest(".table-block .cell") === null) return;
-    const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
-    if (at === null) return;
-    // The cell clicked becomes the cursor's cell, unless it is part of the selection already.
-    const clicked = editor.state.doc.resolve(at.pos);
-    const { from, to } = editor.state.selection;
-    if (at.pos < from || at.pos > to) {
-      editor.dispatch(editor.state.tr.setSelection(TextSelection.near(clicked)));
-    }
-    const menu = cellAt(editor.state) === null ? null : tableMenu(editor.state);
-    if (menu === null) return;
-    event.preventDefault();
-    for (const item of contextItems) {
-      item.hidden = !menu[item.dataset.action as TableAction];
-    }
-    contextMenu.style.left = `${event.clientX}px`;
-    contextMenu.style.top = `${event.clientY}px`;
-    contextMenu.hidden = false;
-    contextItems.find((item) => !item.hidden)?.focus();
-  });
-  document.addEventListener("mousedown", (event) => {
-    if (!contextMenu.contains(event.target as Node)) closeContextMenu();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !contextMenu.hidden) {
-      closeContextMenu();
-      editor?.focus();
-    }
+    },
   });
 
   /**
@@ -270,6 +227,11 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       changeBoxKind(value as BoxChoice)(view.state, view.dispatch);
       return view.focus();
     }
+    removeBoxAsking(view);
+  });
+
+  /** REQ-096: removes the box at the cursor; asks first if it has a title or an ID (M-35). */
+  function removeBoxAsking(view: EditorView) {
     if (boxMenu(view.state)?.named !== true) {
       removeBox(view.state, view.dispatch);
       return view.focus();
@@ -283,7 +245,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       view.focus();
     }, { once: true });
     confirmBox.dialog.showModal();
-  });
+  }
 
   /** Fixed labels of the notice actions (BR-06). */
   const ACTION_LABEL: Record<Action, string> = {

@@ -55,6 +55,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   {
     group: "Structure",
+    keys: ["Shift+F10", "Menu"],
+    effect: "Open the context menu of the block",
+  },
+  {
+    group: "Structure",
     keys: ["Esc"],
     effect: "Leave the text, so that the next Tab moves on to the next control",
   },
