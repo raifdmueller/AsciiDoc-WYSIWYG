@@ -23,7 +23,7 @@ export async function browserTestFiles(folder: URL): Promise<string[]> {
 /** The commands of the steps of one job in the CI workflow. */
 function jobText(workflow: string, job: string): string {
   const start = workflow.indexOf(`\n  ${job}:\n`);
-  const end = workflow.slice(start + 1).search(/\n  [a-z]+:\n/);
+  const end = workflow.slice(start + 1).search(/\n {2}[a-z]+:\n/);
   return workflow.slice(start, end < 0 ? undefined : start + 1 + end);
 }
 
