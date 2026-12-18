@@ -307,7 +307,7 @@ The R1 keyboard map stays; R2 adds:
 |===
 
 .Fixed labels added in R2
-`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Empty box`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Picture cannot be shown`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`, `Keyboard shortcuts`, `Text`, `Structure`, `Document`, `Close`.
+`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Empty box`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Picture cannot be shown`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`, `Keyboard shortcuts`, `More`, `Text`, `Structure`, `Document`, `Close`.
 
 [[openapi]]
 == Interface contract: OpenAPI

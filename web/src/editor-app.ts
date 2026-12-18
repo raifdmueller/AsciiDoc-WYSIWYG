@@ -42,6 +42,7 @@ import {
   toolbarState,
   tooltip,
 } from "./toolbar.ts";
+import { mountToolbarMore } from "./toolbar-more.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
@@ -125,6 +126,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       editor.focus();
     });
   }
+
+  mountToolbarMore(el.toolbar);
 
   /** REQ-055: the style menu turns the block at the cursor into a paragraph or a heading. */
   const styleSelect = controls.get("style") as HTMLSelectElement;

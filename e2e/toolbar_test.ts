@@ -67,7 +67,7 @@ e2eTest(
   `toolbar-r2.feature: Toolbar buttons show icons with names (${BROWSER})`,
   () =>
     withDoc(INDEX, async (page) => {
-      const buttons = await page.$$eval("#toolbar button", (els) =>
+      const buttons = await page.$$eval("#toolbar button:not([hidden])", (els) =>
         els.map((e) => ({
           name: e.getAttribute("aria-label")!,
           text: e.textContent!.trim(),
@@ -94,6 +94,102 @@ e2eTest(
       }
       assertEquals(await control(page, "bold").getAttribute("title"), "Bold (Ctrl+B)");
       assertEquals(await page.getByRole("button", { name: "Bold", exact: true }).count(), 1);
+    }),
+);
+
+/** REQ-138: where each control is: in the row, in the More menu, or cut off. */
+function toolbarLayout(page: Page) {
+  return page.evaluate(() => {
+    const toolbar = document.getElementById("toolbar")!;
+    const panel = document.getElementById("toolbar-more-panel")!;
+    const box = toolbar.getBoundingClientRect();
+    const inRow = [
+      ...toolbar.querySelectorAll<HTMLElement>("[data-control], #shortcuts, #toolbar-more"),
+    ]
+      .filter((e) => !panel.contains(e) && !e.hidden);
+    const centers = inRow.map((e) => {
+      const r = e.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+    return {
+      spread: Math.max(...centers) - Math.min(...centers),
+      cutOff: inRow.filter((e) => e.getBoundingClientRect().right > box.right)
+        .map((e) => e.getAttribute("aria-label") ?? e.dataset.control),
+      moved: [...panel.querySelectorAll<HTMLElement>("[data-control], #shortcuts")]
+        .map((e) => e.dataset.control ?? e.id),
+      more: !document.getElementById("toolbar-more")!.hidden,
+    };
+  });
+}
+
+/** Resizes the window and waits until the toolbar has laid itself out for the new width. */
+async function resize(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 720 });
+  // The toolbar lays itself out in the frame after the resize (ResizeObserver).
+  await page.evaluate(() =>
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
+}
+
+e2eTest(
+  `toolbar-r2.feature: A narrow window keeps the toolbar in one row (${BROWSER})`,
+  () =>
+    withDoc(INDEX, async (page) => {
+      // Every 20 pixels, so that each group meets the edge of the row at least once.
+      for (let width = 1280; width >= 360; width -= 20) {
+        await resize(page, width);
+        const layout = await toolbarLayout(page);
+        assert(layout.spread <= 2, `${width}px: rows spread ${layout.spread}px`);
+        assertEquals(layout.cutOff, [], `${width}px: cut off`);
+        assertEquals(layout.more, layout.moved.length > 0, `${width}px: More`);
+        if (width === 1280) assertEquals(layout.moved, []);
+      }
+      await resize(page, 480);
+      const { moved } = await toolbarLayout(page);
+      assert(moved.includes("bold") && moved.includes("insert"), moved.join());
+      const more = page.locator("#toolbar-more");
+      const panel = page.locator("#toolbar-more-panel");
+
+      // A moved button works from the menu and keeps its state.
+      await select(page, ["words", 0], ["words", 5]);
+      await more.click();
+      assertEquals(await more.getAttribute("aria-expanded"), "true");
+      for (const id of moved) {
+        assert(await control(page, id).or(page.locator(`#${id}`)).isVisible(), id);
+      }
+      await control(page, "bold").click();
+      assert(await panel.isHidden(), "Bold closes the menu");
+      assertEquals(await control(page, "bold").getAttribute("aria-pressed"), "true");
+      assertEquals(await page.locator(".ProseMirror strong").last().textContent(), "words");
+
+      // A moved menu works from the menu.
+      await select(page, ["Some", 2]);
+      await more.click();
+      await page.selectOption('[data-control="insert"]', "TIP");
+      assert(await panel.isHidden(), "Insert closes the menu");
+      assertEquals(await page.locator(".fence-open .fence-label").first().textContent(), "Tip");
+
+      // From the keyboard: Enter opens, Tab goes into the menu, Escape goes back to More.
+      await more.focus();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      assert(
+        await page.evaluate(() =>
+          document.getElementById("toolbar-more-panel")!.contains(document.activeElement)
+        ),
+        "Tab reaches the menu",
+      );
+      await page.keyboard.press("Escape");
+      assert(await panel.isHidden(), "Escape closes the menu");
+      assertEquals(
+        await page.evaluate(() => document.activeElement?.id),
+        "toolbar-more",
+      );
+      assertEquals(await more.getAttribute("aria-expanded"), "false");
+
+      // Wide again: everything is back in the row.
+      await resize(page, 1280);
+      assertEquals((await toolbarLayout(page)).moved, []);
     }),
 );
 

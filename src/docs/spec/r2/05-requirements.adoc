@@ -259,4 +259,8 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |REQ-137
 |Every toolbar button shall show an icon instead of its text. Its fixed label (chapter 7) shall stay its accessible name and the start of its tooltip (REQ-076). The icons shall be part of the editor page: no icon font and no other host (REQ-040). The menus *Style*, *Insert*, *Box*, *Code* and *Table* keep their text.
 |REQ-076; issue #96
+
+|REQ-138
+|The toolbar shall stay one row at every window width from 360 to 1280 pixels. When its groups do not fit, the editor shall move them, last group first, into the menu of a *More* button at the end of the row; when they fit again, they shall move back. A moved control shall keep its state, its tooltip and its action. The menus *Insert*, *Box*, *Code* and *Table* shall have a fixed width, so that their longest choice does not widen the row. Escape, a click outside and a used control shall close the *More* menu.
+|REQ-076, REQ-137; issue #97
 |===

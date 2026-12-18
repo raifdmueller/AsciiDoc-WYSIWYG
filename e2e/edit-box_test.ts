@@ -120,7 +120,7 @@ e2eTest(
   () =>
     withDoc(BOXES, async (page) => {
       const groups = await page.evaluate(() =>
-        [...document.querySelectorAll('[role="group"]')].map((g) => ({
+        [...document.querySelectorAll('#editor [role="group"]')].map((g) => ({
           name: g.getAttribute("aria-label"),
           owned: g.getAttribute("aria-owns")!.split(" ").map((id) =>
             document.getElementById(id)?.textContent ?? null

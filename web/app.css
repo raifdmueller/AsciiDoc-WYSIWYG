@@ -398,7 +398,7 @@ main {
 /* REQ-076: the toolbar. */
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.25rem;
   padding: 0.4rem 1.5rem;
@@ -413,6 +413,10 @@ main {
 }
 .toolbar button,
 .toolbar select {
+  /* REQ-138: one height for buttons and menus in every browser, so that the row keeps its height
+     whichever groups it holds. */
+  box-sizing: border-box;
+  height: 2rem;
   font: inherit;
   padding: 0.2rem 0.6rem;
   border: 1px solid transparent;
@@ -423,7 +427,8 @@ main {
   border-color: #d0d7de;
   background: #fff;
 }
-.toolbar button[aria-pressed="true"] {
+.toolbar button[aria-pressed="true"],
+#toolbar-more[aria-expanded="true"] {
   border-color: #0969da;
   background: #ddf4ff;
 }
@@ -442,8 +447,41 @@ main {
   stroke-linejoin: round;
 }
 
-.toolbar-gap {
-  width: 0.75rem;
+/* REQ-138: groups keep their controls together; the row never wraps. */
+.toolbar-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+.toolbar > .toolbar-group:not(:first-child):not(.joined) {
+  margin-left: 0.75rem;
+}
+/* A menu is as wide as its longest choice; a fixed width keeps it to the size of its name. */
+.toolbar .joined select,
+.toolbar [data-control="insert"] {
+  width: 7rem;
+}
+#toolbar-more {
+  flex: none;
+  margin-left: auto;
+}
+.toolbar-more-panel {
+  position: absolute;
+  top: 100%;
+  right: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  max-width: calc(100vw - 3rem);
+  padding: 0.4rem;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #f6f8fa;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+.toolbar-more-panel[hidden] {
+  display: none;
 }
 
 /* Link dialog (REQ-059) */
