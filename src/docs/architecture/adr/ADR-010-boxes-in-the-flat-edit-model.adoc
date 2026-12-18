@@ -1,7 +1,7 @@
 = ADR-010: Boxes stay flat: fences enclose their blocks
 
 [horizontal]
-Status:: Proposed (R2 specification, 2026-12-17); amended after the R2 specification review (ATAM A-01, A-02, A-06)
+Status:: Accepted (product owner, 2026-12-18, after the R2 epic review); proposed with the R2 specification, 2026-12-17; amended after the R2 specification review (ATAM A-01, A-02, A-06)
 Date:: 2026-12-17
 Evidence:: Spike S-8; product owner decision OQ-R2-1 (text inside sidebars, examples and admonition blocks becomes editable)
 Risks:: R-13 (edit model), R-23 (screen readers)

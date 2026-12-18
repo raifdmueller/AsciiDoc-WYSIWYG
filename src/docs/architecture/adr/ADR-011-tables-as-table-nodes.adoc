@@ -1,7 +1,7 @@
 = ADR-011: A table is one top-level table node; a lexer maps its cells to source spans
 
 [horizontal]
-Status:: Proposed (R2 specification, 2026-12-17); amended after the R2 specification review (ATAM A-05, A-13, A-16, A-17)
+Status:: Accepted (product owner, 2026-12-18, after the R2 epic review); proposed with the R2 specification, 2026-12-17; amended after the R2 specification review (ATAM A-05, A-13, A-16, A-17)
 Date:: 2026-12-17
 Evidence:: Spike S-9; product owner decision OQ-R2-2 (cell text, rows and columns)
 Risks:: R-13 (edit model), R-28 (silent table rules)

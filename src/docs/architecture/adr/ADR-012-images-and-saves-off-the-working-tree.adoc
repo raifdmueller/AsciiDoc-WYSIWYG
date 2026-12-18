@@ -1,7 +1,7 @@
 = ADR-012: Saves build their commit off the working tree; pictures load with the token
 
 [horizontal]
-Status:: Proposed (R2 specification, 2026-12-17); amends ADR-006 and the save of SUC-04; amended after the R2 specification review (OWASP S-01, S-03, S-04, S-13; ATAM A-07, A-08)
+Status:: Accepted (product owner, 2026-12-18, after the R2 epic review); proposed with the R2 specification, 2026-12-17; amends ADR-006 and the save of SUC-04; amended after the R2 specification review (OWASP S-01, S-03, S-04, S-13; ATAM A-07, A-08)
 Date:: 2026-12-17
 Evidence:: Spike S-10; product owner decision OQ-R2-3 (upload new images; one commit with the document)
 Risks:: R-14 (R6 adapter), R-29 (SVG in the editor's origin), R-30 (upload folder)

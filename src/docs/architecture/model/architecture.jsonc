@@ -273,6 +273,48 @@
         { "index": 9, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (latest revision, merged text)", "type": "sync" },
         { "index": 10, "from": "editor.local-backend", "to": "editor.browser-editor", "label": "200 revision",                         "type": "return" }
       ]
+    },
+    {
+      "key": "choose-versions",
+      "title": "Choose between my version and theirs (UC-11, SUC-08 in R2)",
+      "description": "Happy path; more than 50 conflicts or a failed resolution end as the R0 conflict with M-07 (AD-16 in the R2 spec)",
+      "steps": [
+        { "index": 1, "from": "developer",             "to": "git-host",              "label": "push a change to the same block",      "type": "sync" },
+        { "index": 2, "from": "writer",                "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 3, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (baseRevision, content)", "type": "sync" },
+        { "index": 4, "from": "editor.local-backend",  "to": "git-host",              "label": "fetch, fast-forward",                  "type": "sync" },
+        { "index": 5, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "409 CHANGED_BY_OTHERS with latest",    "type": "return" },
+        { "index": 6, "from": "editor.browser-editor", "to": "editor.browser-editor", "label": "merge block by block: conflicts",      "type": "sync" },
+        { "index": 7, "from": "editor.browser-editor", "to": "writer",                "label": "both versions of each conflict",       "type": "return" },
+        { "index": 8, "from": "writer",                "to": "editor.browser-editor", "label": "mine or theirs, per conflict",         "type": "sync" },
+        { "index": 9, "from": "editor.browser-editor", "to": "editor.browser-editor", "label": "resolve, read again",                  "type": "sync" },
+        { "index": 10, "from": "editor.browser-editor", "to": "writer",               "label": "merged text, unsaved",                 "type": "return" },
+        { "index": 11, "from": "writer",               "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 12, "from": "editor.browser-editor", "to": "editor.local-backend", "label": "PUT /document (latest revision, merged text)", "type": "sync" },
+        { "index": 13, "from": "editor.local-backend", "to": "editor.browser-editor", "label": "200 revision",                         "type": "return" }
+      ]
+    },
+    {
+      "key": "upload-picture",
+      "title": "Upload a picture whose name was taken meanwhile (UC-09, SUC-11, SM-03)",
+      "description": "Happy path after one rename; other refusals of a new file see UC-01 8b in the R2 spec",
+      "steps": [
+        { "index": 1, "from": "writer",                "to": "editor.browser-editor", "label": "Insert > Picture, upload a file",      "type": "sync" },
+        { "index": 2, "from": "editor.browser-editor", "to": "editor.browser-editor", "label": "check type and size, keep as pending file", "type": "sync" },
+        { "index": 3, "from": "developer",             "to": "git-host",              "label": "push a picture with the same name",    "type": "sync" },
+        { "index": 4, "from": "writer",                "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 5, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (content, files)",       "type": "sync" },
+        { "index": 6, "from": "editor.local-backend",  "to": "git-host",              "label": "fetch, fast-forward",                  "type": "sync" },
+        { "index": 7, "from": "editor.local-backend",  "to": "working-copy",          "label": "check new paths: name taken",          "type": "sync" },
+        { "index": 8, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "409 NAME_TAKEN with path",             "type": "return" },
+        { "index": 9, "from": "editor.browser-editor", "to": "writer",                "label": "renamed file and reference, M-27",     "type": "return" },
+        { "index": 10, "from": "writer",               "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 11, "from": "editor.browser-editor", "to": "editor.local-backend", "label": "PUT /document (content, files)",       "type": "sync" },
+        { "index": 12, "from": "editor.local-backend", "to": "working-copy",          "label": "one commit: document and files",       "type": "sync" },
+        { "index": 13, "from": "editor.local-backend", "to": "git-host",              "label": "push the commit by id",                "type": "sync" },
+        { "index": 14, "from": "editor.local-backend", "to": "working-copy",          "label": "adopt: move branch, write files",      "type": "sync" },
+        { "index": 15, "from": "editor.local-backend", "to": "editor.browser-editor", "label": "200 revision",                         "type": "return" }
+      ]
     }
   ]
 }

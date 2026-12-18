@@ -54,16 +54,16 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-010-boxes-in-the-flat-edit-model.adoc[ADR-010]
 |Boxes stay flat: fences enclose their blocks.
-|Proposed
+|Accepted
 |Spike S-8, specification R2
 
 |link:adr/ADR-011-tables-as-table-nodes.adoc[ADR-011]
 |A table is one top-level table node; a lexer maps its cells to source spans.
-|Proposed
+|Accepted
 |Spike S-9, specification R2
 
 |link:adr/ADR-012-images-and-saves-off-the-working-tree.adoc[ADR-012]
 |Saves build their commit off the working tree; pictures load with the token.
-|Proposed
+|Accepted
 |Spike S-10, specification R2
 |===

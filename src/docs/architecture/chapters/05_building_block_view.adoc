@@ -113,7 +113,7 @@ The sections above describe the blocks R0 built; R1 extends them. The R1 specifi
 |`web/src/model/serializer.ts`, `region-writer.ts`, `list-region-writer.ts`, `unit-writers.ts`, `writer-base.ts`, `written-lines.ts`
 
 |Block-kind registry (built in #49)
-|One entry per block kind (ADR-010, QS-14). In the model, `sequence-kinds.ts` says for each sequence kind which field holds its key and what it becomes when keys turn into block ids (BR-25: a saved separator becomes a hidden block); the Session and the writers use it and name no kind, which a test checks. In the Editor View, `editor-nodes.ts` lists the text nodes and the sequence item each becomes. The registry closes the Session against new kinds, not the other modules: the R2 kinds (#68 to #73) still added cases to the classifier, the writers, the self-check, `editing.ts` and the Editor View (TD-07).
+|One entry per block kind (ADR-010, QS-14). In the model, `sequence-kinds.ts` says for each sequence kind which field holds its key and what it becomes when keys turn into block ids (BR-25: a saved separator becomes a hidden block); the Session and the writers use it and name no block kind, which a test checks; the Session also keeps the pending picture files of the document (SUC-11). In the Editor View, `editor-nodes.ts` lists the text nodes and the sequence item each becomes. The registry closes the Session against new kinds, not the other modules: the R2 kinds (#68 to #73) still added cases to the classifier, the writers, the self-check, `editing.ts` and the Editor View (TD-07).
 |`web/src/model/sequence-kinds.ts`, `web/src/editor-nodes.ts`
 
 |Merge (built in #18)
