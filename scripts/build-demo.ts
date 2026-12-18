@@ -12,6 +12,7 @@ const BANNER = `
       <span id="demo-note">Your changes stay in this browser tab and are stored nowhere else.</span>
       <button id="demo-colleague" type="button">Simulate a colleague</button>
       <button id="demo-source-button" type="button">Show the AsciiDoc file</button>
+      <a id="demo-docs" href="docs/">How it is built</a>
     </div>`;
 
 const SOURCE_DIALOG = `

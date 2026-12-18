@@ -1,7 +1,7 @@
 [[section-runtime-view]]
 = Runtime view
 
-The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/index.adoc[R0 specification], AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] and the activity diagrams of the R2 specification cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
+The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/specification-r0.adoc[R0 specification], AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] and the activity diagrams of the R2 specification cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
 
 == Start the backend and open a document
 

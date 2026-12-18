@@ -238,7 +238,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 
 |QS-21
 |Collaborator
-|Commits a document with `link:javascript:…[x]` or a file named `<b>x</b>.adoc`
+|Commits a document with `+link:javascript:…[x]+` or a file named `<b>x</b>.adoc`
 |Editor View, folder tree
 |Writer opens the project
 |Shown as text; nothing navigable or executable

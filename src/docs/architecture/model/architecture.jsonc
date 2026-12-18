@@ -57,7 +57,7 @@
           "description": "Displays and edits the document model; writes source back with minimal diffs (SUC-05)",
           "technology": "TypeScript, ProseMirror",
           "status": "design",
-          "docLinks": [{ "type": "spec", "href": "../../spec/r0/index.adoc#SUC-05", "title": "SUC-05" }],
+          "docLinks": [{ "type": "spec", "href": "../../spec/r0/specification-r0.adoc#SUC-05", "title": "SUC-05" }],
           "children": {
             "editor-view": {
               "kind": "component", "title": "Editor View", "technology": "ProseMirror",
@@ -111,7 +111,7 @@
           "description": "Serves the editor, lists, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04, SUC-06)",
           "technology": "TypeScript, Deno binary",
           "status": "design",
-          "docLinks": [{ "type": "spec", "href": "../../spec/r0/index.adoc#SUC-04", "title": "SUC-04" }],
+          "docLinks": [{ "type": "spec", "href": "../../spec/r0/specification-r0.adoc#SUC-04", "title": "SUC-04" }],
           "children": {
             "cli": {
               "kind": "component", "title": "CLI", "technology": "Deno",

@@ -8,7 +8,7 @@
 ====
 Status:: Draft for review
 Scope of this document:: Problem, goals, personas, success criteria, scope.
-Specification:: link:spec/r0/index.adoc[R0: Walking Skeleton], link:spec/r1/specification-r1.adoc[R1: Core Writing], link:spec/r2/specification-r2.adoc[R2: Rich Structure]
+Specification:: link:spec/r0/specification-r0.adoc[R0: Walking Skeleton], link:spec/r1/specification-r1.adoc[R1: Core Writing], link:spec/r2/specification-r2.adoc[R2: Rich Structure]
 Follow-ups:: arc42 architecture, ADRs.
 ====
 

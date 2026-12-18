@@ -313,12 +313,12 @@
             <mxPoint y="14" as="offset"/>
           </mxGeometry>
         </mxCell>
-        <object id="doclink-backend-components--editor.local-backend-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-04" tooltip="SUC-04">
+        <object id="doclink-backend-components--editor.local-backend-doc-0" label="📄" link="../../spec/r0/specification-r0.adoc#SUC-04" tooltip="SUC-04">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="backend-components--editor.local-backend">
             <mxGeometry x="760" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
         </object>
-        <object id="doclink-backend-components--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-05" tooltip="SUC-05">
+        <object id="doclink-backend-components--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/specification-r0.adoc#SUC-05" tooltip="SUC-05">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="backend-components--editor.browser-editor">
             <mxGeometry x="160" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
@@ -588,12 +588,12 @@
             <mxPoint y="14" as="offset"/>
           </mxGeometry>
         </mxCell>
-        <object id="doclink-browser-editor-components--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-05" tooltip="SUC-05">
+        <object id="doclink-browser-editor-components--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/specification-r0.adoc#SUC-05" tooltip="SUC-05">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="browser-editor-components--editor.browser-editor">
             <mxGeometry x="760" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
         </object>
-        <object id="doclink-browser-editor-components--editor.local-backend-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-04" tooltip="SUC-04">
+        <object id="doclink-browser-editor-components--editor.local-backend-doc-0" label="📄" link="../../spec/r0/specification-r0.adoc#SUC-04" tooltip="SUC-04">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="browser-editor-components--editor.local-backend">
             <mxGeometry x="160" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
@@ -755,12 +755,12 @@
             <mxGeometry x="520" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
         </object>
-        <object id="doclink-containers--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-05" tooltip="SUC-05">
+        <object id="doclink-containers--editor.browser-editor-doc-0" label="📄" link="../../spec/r0/specification-r0.adoc#SUC-05" tooltip="SUC-05">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="containers--editor.browser-editor">
             <mxGeometry x="160" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
         </object>
-        <object id="doclink-containers--editor.local-backend-doc-0" label="📄" link="../../spec/r0/index.adoc#SUC-04" tooltip="SUC-04">
+        <object id="doclink-containers--editor.local-backend-doc-0" label="📄" link="../../spec/r0/specification-r0.adoc#SUC-04" tooltip="SUC-04">
           <mxCell style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontColor=#000000;whiteSpace=wrap;overflow=hidden;connectable=0;align=center;verticalAlign=middle;html=1;" vertex="1" parent="containers--editor.local-backend">
             <mxGeometry x="160" y="2" width="18" height="18" as="geometry"/>
           </mxCell>
