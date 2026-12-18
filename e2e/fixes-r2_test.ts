@@ -87,3 +87,89 @@ e2eTest(
       await Deno.chmod(hook, 0o755);
     }),
 );
+
+/** a.adoc and b.adoc, with a.adoc open; the draft store fails once `fillDrafts` ran. */
+function withTwoDocs(fn: (page: Page) => Promise<void>) {
+  return withEditorPage(
+    { "a.adoc": "Text a.\n", "b.adoc": "Text b.\n" },
+    ["--doc", "a.adoc"],
+    async ({ b, page, problems }) => {
+      await page.goto(b.url);
+      await page.waitForSelector("body[data-state=document]");
+      await fn(page);
+      assertEquals(problems.filter((p) => !/status of 409/.test(p)), []);
+    },
+    (f) => {
+      f.git(f.clone, "add", "a.adoc", "b.adoc");
+      f.git(f.clone, "commit", "-q", "-m", "a and b");
+      f.git(f.clone, "push", "-q");
+      return Promise.resolve();
+    },
+  );
+}
+
+const fillDrafts = (page: Page) =>
+  page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+
+const pathIs = (page: Page, path: string) =>
+  page.waitForFunction((p) => document.getElementById("path")?.textContent === p, path);
+
+async function saveNow(page: Page) {
+  await page.click("#save");
+  await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
+}
+
+e2eTest(
+  `fixes-r2.feature: A refused Back keeps the browser history (${BROWSER})`,
+  () =>
+    withTwoDocs(async (page) => {
+      await page.keyboard.press("Control+O");
+      await page.locator("#tree [role=treeitem]", { hasText: "b.adoc" }).click();
+      await pathIs(page, "b.adoc");
+      // The draft store is full, and b.adoc has unsaved changes.
+      await fillDrafts(page);
+      await page.locator("p.editable").click();
+      await page.keyboard.type("x");
+      await page.goBack();
+      await page.waitForSelector("#message[data-message=M-20]");
+      assertEquals(await page.textContent("#path"), "b.adoc");
+      assertEquals(await page.evaluate(() => location.hash), "#doc=b.adoc");
+      // The entry of a.adoc is still there: once saved, Back opens it.
+      await saveNow(page);
+      await page.goBack();
+      await pathIs(page, "a.adoc");
+      assertEquals(await page.evaluate(() => location.hash), "#doc=a.adoc");
+      // A refused Forward keeps it too, now that the editor shows a.adoc.
+      await page.locator("p.editable").click();
+      await page.keyboard.type("y");
+      await page.goForward();
+      await page.waitForSelector("#message[data-message=M-20]");
+      assertEquals(await page.textContent("#path"), "a.adoc");
+      await saveNow(page);
+      await page.goForward();
+      await pathIs(page, "b.adoc");
+    }),
+);
+
+e2eTest(
+  `REQ-122: a refused typed address keeps the browser history (${BROWSER})`,
+  () =>
+    withTwoDocs(async (page) => {
+      await fillDrafts(page);
+      await page.locator("p.editable").click();
+      await page.keyboard.type("x");
+      // The writer types another document's address: a new entry without the editor's position.
+      await page.evaluate(() => location.hash = "#doc=b.adoc");
+      await page.waitForSelector("#message[data-message=M-20]");
+      await page.waitForFunction(() => location.hash === "#doc=a.adoc");
+      assertEquals(await page.textContent("#path"), "a.adoc");
+      // The typed entry is still ahead: once saved, Forward opens it.
+      await saveNow(page);
+      await page.goForward();
+      await pathIs(page, "b.adoc");
+    }),
+);

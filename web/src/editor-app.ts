@@ -53,9 +53,21 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     if (params.has("token")) return location.reload();
     const doc = params.get("doc");
     const current = session.openDocument?.path;
-    if (doc !== null && current !== undefined && doc !== current) void openDocument(doc, "history");
+    if (doc !== null && current !== undefined && doc !== current) {
+      void openDocument(doc, historyPosition());
+    }
   });
-  history.replaceState(null, "", location.pathname + launch.cleanFragment);
+  /** REQ-122: the position of the history entry the editor shows; each entry it makes holds its own. */
+  let position = 0;
+  history.replaceState({ position }, "", location.pathname + launch.cleanFragment);
+  /** The position of the entry Back or Forward went to; one after the current for a typed address. */
+  const historyPosition = (): number => {
+    const state: unknown = history.state;
+    const held = typeof state === "object" && state !== null && "position" in state
+      ? state.position
+      : null;
+    return typeof held === "number" ? held : position + 1;
+  };
 
   const session = new Session(
     store,
@@ -297,20 +309,24 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
   /**
    * UC-06 step 5, SM-02, REQ-069, REQ-070: switches to `path`. From the tree, the address gets a new
-   * history entry; from Back or Forward it already names the document and is restored if the editor
-   * stays.
+   * history entry; from Back or Forward (`from` is the entry's position) it already names the
+   * document, and if the editor stays, the browser goes back to the entry it came from (REQ-122).
    */
-  async function openDocument(path: string, from: "tree" | "history") {
+  async function openDocument(path: string, from: "tree" | number) {
     tree.close();
     if (path === session.openDocument?.path) return;
     const pending = session.switchTo(path);
     refreshEditable(); // SM-02 Switching: the current document is read-only while the chosen one loads
     const outcome = await pending;
     if (outcome.kind === "opened") {
+      if (from !== "tree") position = from;
       return render(outcome.state, from === "tree" ? "push" : "replace");
     }
     if (outcome.notice !== undefined) notify(outcome.notice);
-    if (from === "history") setFragment(session.openDocument?.path ?? null, "replace");
+    // Back to the entry the writer came from; its hashchange names the current document and opens
+    // nothing. history.go(0) would reload the page, so an unknown position keeps the entry instead.
+    if (from !== "tree" && from !== position) history.go(position - from);
+    else if (from !== "tree") setFragment(session.openDocument?.path ?? null, "replace");
     refreshEditable();
     showDirty(session.isDirty);
   }
@@ -320,8 +336,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     const url = path === null
       ? location.pathname
       : `${location.pathname}#doc=${encodeURIComponent(path)}`;
-    if (how === "push") history.pushState(null, "", url);
-    else history.replaceState(null, "", url);
+    if (how === "push") history.pushState({ position: ++position }, "", url);
+    else history.replaceState({ position }, "", url);
   }
 
   el.form.addEventListener("submit", async (event) => {
