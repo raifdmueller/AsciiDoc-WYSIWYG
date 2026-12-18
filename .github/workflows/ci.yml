@@ -139,13 +139,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            binary: windows_amd64.exe
-          - os: macos-latest
-            binary: darwin_arm64
-          - os: ubuntu-24.04-arm
-            binary: linux_arm64
+        # macOS runners are scarce, and the smoke test rarely depends on a single commit.
+        # ARCH-11: a pull request smokes Windows and Linux ARM; main and manual runs add macOS.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+            && '[{"os":"windows-latest","binary":"windows_amd64.exe"},{"os":"ubuntu-24.04-arm","binary":"linux_arm64"}]'
+            || '[{"os":"windows-latest","binary":"windows_amd64.exe"},{"os":"macos-latest","binary":"darwin_arm64"},{"os":"ubuntu-24.04-arm","binary":"linux_arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
