@@ -1,0 +1,63 @@
+= Business rules keep drafts, publishes and hand-overs safe
+
+The rules BR-01 to BR-42 stay in force, with the changes listed in chapter 1.
+
+[cols="1,2,4,1"]
+|===
+|ID |Name |Rule |Verified by
+
+|[[BR-43]]BR-43
+|One mode per run
+|The backend serves a project in exactly one mode, chosen at start (`--mode`, default `wiki`), until it stops. The editor never switches mode; the status names it (D-R3-1).
+|git-mode.feature
+
+|[[BR-44]]BR-44
+|Words per mode
+|In Wiki mode BR-06 holds for every text, except the note for a developer (BR-52), which is shown in a box labelled *Note for a developer*. In Git mode the messages may use Git words; each mode has its own message catalogue (#16).
+|git-mode.feature, hand-over.feature
+
+|[[BR-45]]BR-45
+|A draft is a file plus a record
+|In Git mode a saved document is a *draft*: its bytes in the working tree and a draft record under the Git directory (VR-27). A file is the editor's draft only while its bytes equal the record. The draft's new pictures are files in the working tree, recorded with it (D-R3-8). A *browser draft* is the unsaved text that the browser keeps (R0); the two are different things and the interface calls the first *draft* and the second *unsaved changes*.
+|git-mode-drafts.feature
+
+|[[BR-46]]BR-46
+|Foreign changes win
+|The editor never overwrites, removes or publishes a file that it did not write: a document whose bytes differ from what the editor loaded or recorded is a conflict (SUC-13 step 2, SUC-16 step 2), and a discard restores a file only if it still has the recorded bytes (SUC-15).
+|git-mode-drafts.feature, publish.feature
+
+|[[BR-47]]BR-47
+|What a publish commits
+|A publish is one commit whose parent is the fetched tip of the target branch and whose tree is that tip's tree with exactly the chosen drafts and their new pictures. Staged or unstaged changes of the clone that are not chosen drafts never enter it. The message is the writer's (VR-25). The push never rewrites the remote's history.
+|publish.feature
+
+|[[BR-48]]BR-48
+|Publish all or nothing
+|Until the remote accepts the push, a failed publish changes nothing: not the working tree, the index, the branch, the draft records or the remote. After the remote accepted, the publish counts as done; the clone takes the commit over only where that touches no change of the developer; otherwise it stays `behind` or `diverged` (SM-05) and the records of the published drafts are removed all the same.
+|publish.feature
+
+|[[BR-49]]BR-49
+|Merge before publishing
+|If the remote changed a chosen document since the base of its draft, the publish is refused for all chosen drafts, and the writer merges each such document as in UC-11 before publishing again. A merged draft is based on the commit it was merged with.
+|publish.feature
+
+|[[BR-50]]BR-50
+|A refused push offers a new branch
+|Only a push that the remote refuses (`[remote rejected]`) offers a new branch; a branch that moved is a change of others (BR-49). A push to a new branch never changes an existing branch. After it, the published drafts leave the working tree where their files still have the recorded bytes (D-R3-5).
+|publish.feature
+
+|[[BR-51]]BR-51
+|Hand-over
+|A hand-over is one commit with the writer's version of one document, on the newest commit in which the document had the bytes the writer started from (D-R3-7), pushed to a new branch. It never changes the current branch, an existing branch or, in Wiki mode, the working tree. In Git mode the document's draft is discarded after the push, as BR-46 allows.
+|hand-over.feature
+
+|[[BR-52]]BR-52
+|The note for a developer
+|After a hand-over or a publish to a new branch, the editor shows a note that names the project's remote without credentials, the branch, the document or documents, the short commit ID, whether the parent was found (BR-51), and the next step: "Please merge this branch or tell me which version to keep." The writer can copy it as plain text. The editor sends it nowhere itself.
+|hand-over.feature
+
+|[[BR-53]]BR-53
+|Browser drafts merge
+|Unsaved changes that the browser kept for another version of the document are merged with the loaded version, with the base text kept next to them, as a save conflict is (SUC-08 in R2, UC-11). Without a base text (kept before R3) they are refused with M-07 as in R0.
+|fixes-r3.feature
+|===

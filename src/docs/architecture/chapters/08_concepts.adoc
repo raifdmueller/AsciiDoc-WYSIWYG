@@ -146,6 +146,21 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |T
 |Adopting a save overwrites a file that appeared in the working tree after the checks (R2).
 |Local Backend (from R2)
+
+|T-028
+|T, E
+|A crafted draft record (VR-27) makes the backend restore, publish or delete a file it did not write, or follow a link out of the project (R3).
+|Local Backend (from R3)
+
+|T-029
+|I
+|The remote's address with user name, password or token reaches the note for a developer, a log line or an answer (R3).
+|Local Backend, Browser Editor (from R3)
+
+|T-030
+|T, E
+|A branch name or commit message from the browser is read by Git as an option or a revision expression, or a push overwrites an existing branch (R3).
+|Local Backend (from R3)
 |===
 
 T-015 and T-016 do not apply to R0 and R1. They are listed so that R2 and R6 start from a known threat.
@@ -249,6 +264,18 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |Drop listed paths that are not valid UTF-8 or carry C1 controls or line separators; check cheap rules before file access; one listing at a time.
 |T-012, T-019
 |BR-27, SUC-06
+
+|Keep draft records only under the Git directory, never through a link; validate every entry (VR-27) and act on a file only while its bytes equal the record; restore through `git restore --worktree`, remove only untracked files with recorded bytes.
+|T-028
+|REQ-147, BR-46, SUC-15, VR-27
+
+|Strip user name, password and query from the remote's address before it leaves the backend; never log commit messages, content or credentials.
+|T-029
+|SUC-17, REQ-167
+
+|Pass commit messages on standard input and branch names as `refs/heads/<name>` after `--`, checked by VR-26 and `check-ref-format`; push new branches with a lease on their absence; never force.
+|T-030
+|VR-25, VR-26, BR-50, SUC-16, SUC-17
 
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014

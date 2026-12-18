@@ -1,0 +1,158 @@
+= Requirements in EARS syntax make Git mode testable
+
+EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcut.
+"Draft" means a Git-mode draft (BR-45); the browser's copy of unsaved text is "unsaved changes".
+
+== Mode
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-140
+|While the backend runs in Git mode, the editor shall show *Save* and *Publish*, with the number of drafts on *Publish*; in Wiki mode it shall show *Save* only, as in R2.
+|UC-12 4; BR-43
+
+|REQ-141
+|If `--mode` names anything but `wiki` or `git`, then the backend shall stop with exit code 2 and a message that names both values.
+|UC-12 1a
+
+|REQ-146
+|The editor shall take every text from the catalogue of the current mode. In Wiki mode no text, except inside the note for a developer, shall contain a word of BR-06; a test scans the Wiki catalogue and the rendered Wiki-mode pages.
+|BR-44
+|===
+
+== Drafts
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-142
+|When the writer opens a document whose draft is `saved`, the editor shall show the label *Draft* next to its name.
+|UC-13 1; SUC-03-R3
+
+|REQ-143
+|While the backend runs in Git mode, the editor shall offer a *Drafts* list (from the toolbar and the folder tree) with each draft's path and state, and the actions *Open* and *Discard*. Documents with a draft carry a dot in the folder tree.
+|UC-13 5, 6a; SUC-14
+
+|REQ-144
+|When the writer opens a document whose draft is `changed-outside`, the editor shall show the file as it is and M-37. Such a draft cannot be chosen for a publish.
+|UC-13 1a; BR-46
+
+|REQ-145
+|When the writer chooses *Save* in Git mode, the editor shall send SUC-13 and, on success, show M-36 and the status *Draft saved*. The unsaved-changes marker and the browser's copy of unsaved text clear as after a Wiki-mode save.
+|UC-13 3 to 5; SUC-13
+
+|REQ-147
+|The backend shall keep draft records only in `asciidoc-wysiwyg/drafts.json` under the path that `git rev-parse --git-path` names, shall refuse to read or write it through a symbolic link, and shall write it through a temporary file and a rename (VR-27).
+|BR-45; T-028
+
+|REQ-148
+|When it writes a draft, the backend shall write the document through a temporary file in the same folder and a rename, and each new picture with exclusive creation, never following a link (SUC-13).
+|BR-46
+
+|REQ-149
+|When the writer chooses *Discard*, the editor shall ask with M-39 and then send SUC-15; afterwards it shall reload the document if it is open.
+|UC-13 6a; SUC-15
+|===
+
+== Publish
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-150
+|When the writer chooses *Publish*, the editor shall first save unsaved changes as a draft after asking with M-38, then show the publish dialog with every draft: drafts in state `saved` chosen, others shown with their state and not choosable.
+|UC-14 1, 2; D-R3-2
+
+|REQ-151
+|The publish dialog shall prefill the message as D-R3-3 says and keep *Publish* disabled while the message fails VR-25, saying which rule fails.
+|UC-14 2, 2a; VR-25
+
+|REQ-152
+|The backend shall build a publish's and a hand-over's commit with the identity, encoding and signing settings of REQ-130; a signing failure or timeout answers `409 WORKING_COPY_NOT_READY` and changes nothing.
+|SUC-16, SUC-17; REQ-130
+
+|REQ-153
+|If the push finds that the branch moved, then the backend shall fetch and try once more before it answers (SUC-16 step 7).
+|UC-14 4a
+
+|REQ-154
+|When a publish answers `409 CHANGED_BY_OTHERS`, the editor shall merge each listed document with its latest version (SUC-08 in R2), let the writer choose for conflicts (UC-11), save each result as a draft with `mergedWith` set to the latest version's commit (SUC-13), and then show the publish dialog again with the same message and choice.
+|UC-14 3b; BR-49
+
+|REQ-155
+|When a publish answers `409 REMOTE_REFUSED`, the editor shall show M-41 with the remote's reason and offer *Publish to a new branch* with a name as D-R3-4 says, editable and checked by VR-26.
+|UC-14 5a; BR-50
+
+|REQ-156
+|When a publish to a new branch succeeded, the editor shall show the note for a developer (BR-52) and reload the draft list and the open document.
+|UC-14 5a; D-R3-5
+
+|REQ-157
+|When a publish answers `adopted: false`, the editor shall show M-42 and the banner M-43 until the status reports `ready`.
+|UC-14 5b; SM-05
+
+|REQ-158
+|While the status reports `publish` other than `possible`, the editor shall disable *Publish* and show M-44 as its explanation; *Save* stays available.
+|UC-12 2a; D-R3-9
+
+|REQ-159
+|While a publish runs, the editor shall disable *Save*, *Publish* and *Discard* and show *Publishing…*; editing stays possible.
+|UC-14
+|===
+
+== Hand-over
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-160
+|The choice of UC-11 (M-24) and the conflict message M-07 shall offer *Hand over to a developer* in both modes, unless the status reports `publish: no-branch` or `no-upstream`.
+|UC-15 1; UC-11
+
+|REQ-161
+|When a hand-over succeeded, the editor shall show M-45 and the note for a developer (BR-52) in a read-only box with *Copy*; if the clipboard is not available, *Copy* selects the note's text.
+|UC-15 3, 4; BR-52
+
+|REQ-162
+|After the writer closes the note, the editor shall load the latest version of the document (and in Git mode the draft list), and clear the unsaved changes of that document.
+|UC-15 5; BR-51
+|===
+
+== Unsaved changes in the browser
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-163
+|The editor shall keep unsaved changes in IndexedDB together with their new pictures and the text of the revision they started from, at most 25 MiB per project; if the browser refuses, it shall show M-20 as in R1 (#83).
+|UC-13 6b; BR-53
+
+|REQ-164
+|When the writer restores unsaved changes of another revision that carry their base text, the editor shall merge them with the loaded version (SUC-08 in R2) and continue as UC-11; without a base text it shall show M-07 as in R0.
+|UC-01-R3 1b; BR-53
+|===
+
+== Working copy and logging
+
+[cols="1,5,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-165
+|While the status reports `workingCopy` `behind` or `diverged` in Git mode, the editor shall show the banner M-43; in Wiki mode it shows nothing, as in R2.
+|SM-05; #110
+
+|REQ-166
+|When a publish fetches and finds the clone behind, the backend shall take the remote's commits over in the adopt step (SUC-16 step 8) where that touches no change of the developer, and otherwise leave the clone as it is.
+|BR-48; SM-05
+
+|REQ-167
+|The backend shall log each draft save, discard, publish and hand-over with paths, branch, commit ID and outcome, never with the commit message, document content or the remote's credentials.
+|8.4 Observability; T-029
+|===

@@ -17,6 +17,7 @@
 ** Compatibility
 *** QS-04 developer edits survive
 *** QS-20 section IDs stay
+*** QS-29 developer's changes stay out of a publish
 ** Reliability
 *** QS-05 failed push
 *** QS-06 concurrent change
@@ -25,6 +26,8 @@
 *** QS-25 save with pictures is atomic
 *** QS-28 conflict in a table
 *** QS-23 switching keeps text
+*** QS-30 publish is atomic
+*** QS-31 undecided conflict handed over
 ** Usability
 *** QS-08 no Git words
 *** QS-09 first save without help
@@ -306,5 +309,32 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 |Normal operation
 |The writer chooses per conflict; the table is one conflict
 |0 silent losses; the chosen version's bytes exactly (BR-41)
+|QG-2
+
+|QS-29
+|Developer
+|Has staged one file and changed another in the served clone, and edits a drafted file, while the writer publishes in Git mode (R3)
+|Draft Service, Working Copy (SUC-16)
+|Normal operation
+|The publish commits only the chosen drafts; the edited draft is refused (M-37); the developer's staged and unstaged changes stay
+|0 files of the developer in publish commits and 0 overwritten files in the Git-mode tests (BR-46, BR-47; spike S-11)
+|QG-2
+
+|QS-30
+|Remote
+|Refuses the push, cannot be reached, or the backend is killed between push and adoption, during a publish of three drafts (R3)
+|Publish (SUC-16)
+|Failure
+|Before the push is accepted: working tree, index, branch, draft records and remote unchanged. Killed after the push: the commit is on the remote, the next status reports `behind` or `ready`, every draft is either published or still a draft
+|0 lost or half-published drafts in the failure tests (BR-48)
+|QG-2
+
+|QS-31
+|Writer
+|Cannot decide a conflict and hands the version over, in Wiki mode (R3)
+|Hand-over (SUC-17)
+|Normal operation
+|The writer's version is on a new branch with the commit it started from as parent; the note names branch and document without credentials; no other branch changes
+|0 overwritten branches and 0 credentials in notes and logs in the hand-over tests (BR-51, BR-52, T-029)
 |QG-2
 |===

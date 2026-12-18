@@ -1,0 +1,174 @@
+= R3 lets writers draft and publish, and lets developers review first
+
+Up to R2 every save is published at once: the editor commits and pushes silently (Wiki mode).
+That suits writers who own their pages, but not teams where a developer reviews documentation before it goes out, and not developers who want to change several documents and publish them together.
+R3 adds Git mode: *Save* keeps a draft in the project folder, *Publish* puts the chosen drafts into one commit with the writer's message.
+It also closes the gap R0 left for every conflict the writer cannot decide: the writer's version goes to a place of its own, and a developer gets a note.
+
+== Git mode separates saving from publishing
+
+[cols="1,2,2"]
+|===
+| |Wiki mode (R0 to R2, unchanged) |Git mode (R3)
+
+|*Save*
+|Commits and pushes the document
+|Writes the document into the project folder as a draft; no commit
+
+|*Publish*
+|--
+|Commits the chosen drafts with the writer's message and pushes them to the current branch
+
+|Remote refuses the push (protected branch)
+|M-09
+|Offers a new branch and pushes there
+
+|Writer cannot decide a conflict
+|Hands the version over (UC-15)
+|Hands the version over (UC-15)
+
+|Git words in the interface
+|None (BR-06)
+|Allowed
+|===
+
+== In scope
+
+* Mode per project: the integrator starts the backend with `--mode git` or `--mode wiki` (UC-12, decision of the product owner in the PRD).
+* Git mode drafts: *Save* writes the document and its new pictures into the working tree; drafts survive closing the browser and are visible to developers with `git status` (UC-13; OQ-R3-2).
+* A list of drafts, with *Discard* per draft (UC-13).
+* *Publish*: one commit of the chosen drafts with the writer's message, on the current branch (UC-14; OQ-R3-1).
+* Conflicts at publish: the remote changed a drafted document meanwhile; the writer merges it as in UC-11 before the publish.
+* A push that the remote refuses offers a new branch (UC-14; OQ-R3-1).
+* Hand-over in both modes: when the writer cannot decide a conflict, their version goes to a new branch and the editor shows a note to pass on to a developer (UC-15; OQ-R3-3).
+* Browser drafts of an older revision are merged instead of refused (UC-01-R3; replaces the R1 limit OQ-R1-3), and keep their pictures (#83).
+* A working copy that stays behind the remote after a save or publish is an explicit state (#110).
+* The storage port knows modes, change sets of several files, drafts, publish and branches (ADR-014, #16).
+
+== Out of scope (later releases)
+
+[cols="3,1"]
+|===
+|Feature |Release
+
+|Pull requests, issues or other notifications through a Git host's API
+|R6, with the host APIs
+
+|Choosing, switching or creating branches in the editor, apart from the new branch of UC-14 and UC-15
+|later
+
+|Commit history, blame, diffs of older versions, undoing a publish
+|later
+
+|Commit templates and hooks
+|later; commits are built with plumbing as in R2, which skips them (ADR-012); signing works as in R2 (REQ-130)
+
+|Several remotes, pushing elsewhere than the upstream of the current branch
+|later
+
+|Drafts of several writers in the same project folder at the same time
+|later; one backend serves one writer (R-01)
+
+|Creating, renaming or deleting documents; deleting pictures
+|later
+
+|Saving several existing documents in one Wiki-mode save
+|R4
+|===
+
+== Earlier rules this specification replaces
+
+[cols="1,4"]
+|===
+|Earlier rule |In R3
+
+|SUC-02 (`mode` is `wiki`)
+|Extended by SUC-02-R3: `mode` is `wiki` or `git`; in Git mode the status names the branch and whether a publish is possible.
+
+|SUC-04, SUC-11 (save)
+|Unchanged in Wiki mode. In Git mode a save writes a draft (SUC-13) and never commits.
+
+|BR-06 No Git words
+|Narrowed by BR-44: it holds in Wiki mode, except inside the note for a developer (UC-15).
+
+|REQ-023, M-07 for a restored browser draft of another revision; OQ-R1-3
+|Replaced by REQ-164: the editor merges the draft with the loaded version (SUC-08 in R2) and offers the choice of UC-11 for conflicts.
+
+|UC-11 extension "Keep a copy of my text" as the only way out
+|Extended by UC-15: *Hand over to a developer*.
+
+|REQ-112 (new pictures in an IndexedDB file draft)
+|Extended by REQ-163: the text draft moves next to it, and both carry the base text (#83).
+
+|BR-42 (after an accepted push the save counts as done)
+|Unchanged; a working copy that could not take the commit over is in the state *behind* (SM-05) until the next fetch takes it over.
+|===
+
+== Assumptions
+
+* All R0 to R2 assumptions hold.
+* In Git mode the backend serves a clone that a developer also uses. The developer may change, stage and commit files in it at any time; the editor never takes their changes into a publish and never overwrites them (BR-46).
+* The current branch has an upstream on the remote that the backend can push to; branch protection, if any, is configured on the remote.
+* The person who publishes in Git mode accepts Git words (PRD); writers who do not use Wiki mode.
+
+== Decided questions
+
+[cols="1,4,2"]
+|===
+|ID |Question |Decision
+
+|OQ-R3-1
+|Where does *Publish* go?
+|To the current branch: one commit, pushed to its upstream. If the remote refuses it, the editor offers a new branch. Pull requests need a Git host API and come with R6. Product owner, 2026-12-18.
+
+|OQ-R3-2
+|Where do Git-mode drafts live?
+|In the working tree of the clone, without a commit. Developers see them with `git status`; several drafts are published in one commit. Product owner, 2026-12-18.
+
+|OQ-R3-3
+|How does a developer learn about a version the writer could not decide on?
+|The editor pushes it to a new branch and shows a note with branch, document and next step, which the writer passes on by mail or chat. No token needed. Product owner, 2026-12-18.
+|===
+
+== Decisions taken by the author, open for the product owner's review
+
+[cols="1,4,2"]
+|===
+|ID |Decision |Carried by
+
+|D-R3-1
+|The mode is a start option (`--mode`), default `wiki`. A setting in the repository would let anyone who can push switch a writer to Git mode; the start option stays with whoever starts the editor (docToolchain or the integrator).
+|UC-12, BR-43
+
+|D-R3-2
+|The publish dialog lists all drafts, all chosen; the writer may leave some out. Developers expect to pick files; writers can just confirm.
+|UC-14, REQ-150
+
+|D-R3-3
+|The message is prefilled with `Update <path>` for one document and `Update <n> documents` for more; the writer may change it. It must not be empty (VR-25).
+|REQ-151, VR-25
+
+|D-R3-4
+|A new branch is named `docs/<yyyy-mm-dd>-<name of the first document>`, with `-2`, `-3` … if taken; the writer can change the name in the dialog. A hand-over branch uses the prefix `docs/handover/`.
+|BR-50, BR-51, VR-26
+
+|D-R3-5
+|After a publish to a new branch, the published drafts leave the working tree (their files return to the version of the current branch), because the new branch holds them now. A file that changed since the publish stays as it is.
+|BR-50, REQ-156
+
+|D-R3-6
+|Hand-over works in both modes. In Wiki mode the note to pass on is the only text with Git words, shown in a box labelled *Note for a developer* (BR-44).
+|UC-15, BR-44
+
+|D-R3-7
+|A hand-over commit has as its parent the newest commit of the branch in which the document had the bytes the writer started from. The developer then merges the branch with ordinary Git and sees a true three-way merge, not a revert of the other person's change. If no such commit is found within the last 200 commits that touched the document, the parent is the current tip and the note says so.
+|BR-51
+
+|D-R3-8
+|New pictures of a Git-mode draft are written into the working tree with the draft, next to where they would be committed, and published with it.
+|BR-45, SUC-13
+
+|D-R3-9
+|Without a current branch or upstream (detached HEAD, new local branch) drafts still save; *Publish* is unavailable and says why (M-44).
+|REQ-158, SUC-02-R3
+|===

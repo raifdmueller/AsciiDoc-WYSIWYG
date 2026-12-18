@@ -1,0 +1,55 @@
+= Spike S-11: Git mode keeps drafts in the working tree and publishes them as one commit
+:toc: left
+:icons: font
+
+[horizontal]
+Question:: Can Git mode keep the writer's drafts as plain files in the local clone, publish several of them as one commit on the current branch, tell a refused push from a moved branch, and fall back to a branch of its own, without touching the developer's own changes in the same clone?
+Timebox:: About 60 minutes. Harness thrown away; this report keeps the lessons.
+Feeds:: R3 specification, ADR-014 (storage port for Git mode, #16)
+Date:: 2026-12-18
+Decisions:: Product owner 2026-12-18: *Publish* goes to the current branch and offers a new branch when the remote refuses; drafts live in the working tree; a writer who cannot decide gets a branch and a note to pass on.
+
+== Setup
+
+* The real `git` command line (2.43) with a bare remote and two clones: the writer's clone that the backend serves, and a developer's clone that pushes meanwhile.
+* In the writer's clone the developer has changes of their own: a staged file and an unstaged one.
+* The commit is built as in ADR-012: a temporary index read from a base commit, the drafted files added from the working tree, `write-tree`, `commit-tree`, push by commit id with `--porcelain`.
+* 14 scenarios.
+
+== Numbers
+
+.Publish and push: 14 of 14 behave as expected
+* A change set of one or more drafted files becomes one commit with exactly those files. The developer's staged and unstaged changes in the same clone stay where they were, in index and working tree.
+* `git push --porcelain` tells the cases apart without parsing prose:
+** accepted: a line starting with a space, `old..new`;
+** branch moved: `!` and `[rejected] (fetch first)` or `(non-fast-forward)`;
+** refused by the server (protected branch, hook): `!` and `[remote rejected] (<reason>)`; the reason is the host's text, for example `pre-receive hook declined` or GitHub's `protected branch hook declined`;
+** new branch: `*` and `[new branch]`.
+* When the branch moved, rebuilding the change set on the fetched tip takes every other file from the remote; the push then succeeds. A drafted file that the remote changed since the draft's base shows up in `git diff --name-only <base> <tip> -- <drafted paths>`; that file needs a merge (ADR-009) before the publish.
+* A branch of its own for the writer's version is one more push of the same commit to a new ref; nothing local changes.
+* 20 publishes of one file, commit only: 350 ms, about 18 ms each.
+
+.Taking the published commit into the clone
+* `git read-tree -m -u HEAD <commit>` refuses a drafted file whose bytes equal the commit but differ from the index: Git compares the index entry, not the content (`Entry 'a.adoc' not uptodate`).
+* Staging each drafted path first, after checking that its bytes still equal the committed blob, lets the two-tree merge keep it; files the remote changed and nobody touched locally are updated; the developer's staged and unstaged changes stay.
+* If the remote also changed a file the developer has changed locally, the merge refuses and changes nothing in the working tree; the branch stays behind the remote. The next publish still builds on the fetched tip, so nothing is lost, but `git status` shows the drafted file as staged until the staging is taken back.
+
+== Findings
+
+. Drafts in the working tree need a record of their own: which paths the editor wrote, the bytes it wrote (a hash) and the commit they were based on. Without it, the editor cannot tell its draft from the developer's edit of the same file. The record belongs under the Git directory (`git rev-parse --git-path`), never in the working tree, so it is never committed and also works in a linked worktree.
+. A publish is the R2 save with a list of files instead of one document: temporary index on the remote tip, one commit, push by id, adopt after the remote accepted. The ports differ only in where the bytes come from (working tree, not request body) and in the message.
+. The commit message is the writer's text. `commit-tree -m` takes it as is; trailers and templates are skipped as in S-10.
+. A refused push (`[remote rejected]`) is not a conflict: fetching does not help. That is the moment to offer a new branch. A moved branch (`[rejected]`) is the conflict path of SUC-04.
+. Adoption must stage the drafted paths before the two-tree merge and take the staging back if the merge refuses. A clone that stays behind is the explicit lagging state of #110.
+. A detached HEAD or a branch without upstream has no current branch to publish to; the editor must say so before the writer drafts.
+
+== Recommendation
+
+Git mode as decided, built on the save path of ADR-012: drafts as files plus a draft record under the Git directory, *Publish* as one commit of the drafted files on the remote tip of the current branch, `[remote rejected]` offers a new branch, and a branch of its own with a note to pass on when the writer cannot decide. Design the port and API in ADR-014 (#16) before the stories.
+
+== Risks
+
+* A developer who edits a drafted file in the same clone: the draft record's hash detects it; the editor must not publish or overwrite that file.
+* Hosts that refuse a branch name or reject pushes to new branches: the note to pass on must still hold the writer's text, so the editor keeps the draft until a push succeeds.
+* A clone that lags behind after an adoption that refused: the next publish is safe, but the developer sees a staged file; #110 makes the state explicit.
+* Line-ending and filter settings: drafted files are written as the editor's bytes; the attribute check of #87 must run per file of the change set.

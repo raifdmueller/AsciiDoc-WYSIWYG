@@ -1,0 +1,55 @@
+@UC-15 @SUC-17 @BR-51 @BR-52
+Feature: Hand a version over to a developer
+  As a writer who cannot decide a conflict
+  I want my version kept safely for a developer
+  So that neither my work nor theirs is lost and someone qualified decides
+
+  Background:
+    Given the document "index.adoc" contains "Alpha."
+    And the writer has opened "index.adoc"
+    And a developer changed "Alpha." to "Alpha dev." and pushed it
+    And the writer changed "Alpha." to "Alpha mine."
+
+  @REQ-160 @REQ-161 @BR-44
+  Scenario: In Wiki mode the writer hands the version over
+    Given the backend runs in Wiki mode
+    When the writer saves and chooses "Hand over to a developer" in M-24
+    Then the remote has a new branch "docs/handover/<today>-index" whose commit changes "Alpha." to "Alpha mine."
+    And the commit's parent is the commit the writer started from
+    And the editor shows M-45 and the note for a developer
+    And no text outside the note contains a word of BR-06
+
+  @REQ-162
+  Scenario: After the hand-over the editor shows the latest version
+    Given the backend runs in Wiki mode
+    And the writer handed the version over
+    When the writer closes the note
+    Then the editor shows "Alpha dev."
+    And there are no unsaved changes
+
+  @BR-51
+  Scenario: The current branch and the working copy stay unchanged
+    Given the backend runs in Wiki mode
+    When the writer hands the version over
+    Then the remote branch "main" is unchanged
+    And the working tree and the index are unchanged
+
+  @BR-51 @REQ-162
+  Scenario: In Git mode the hand-over discards the draft
+    Given the backend runs in Git mode
+    And the writer saved a draft of "index.adoc" with "Alpha mine."
+    When the writer publishes and chooses "Hand over to a developer" in M-24
+    Then the remote has a new branch with the writer's version
+    And "index.adoc" has the bytes of the branch again
+
+  @BR-52 @SUC-17
+  Scenario: The note names everything a developer needs and no credentials
+    Given the remote's address contains a user name and a password
+    When the writer hands the version over
+    Then the note names the remote without user name and password, the branch, "index.adoc" and the short commit ID
+
+  @SUC-17
+  Scenario: Without the starting version the note says the whole document shows as changed
+    Given the commit the writer started from is older than 200 commits of "index.adoc"
+    When the writer hands the version over
+    Then the note contains M-46

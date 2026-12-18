@@ -272,6 +272,12 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |medium
 |#110: the storage port reports the state, decided with the port design for Git mode (#16).
+
+|R-45
+|Git-mode drafts are files in a clone that a developer also uses. A developer who edits, stages or checks out a drafted file can collide with the editor's draft; the editor learns of it only at the next open, save, discard or publish (spike S-11, ADR-014).
+|medium
+|medium
+|BR-46: the draft record's hash decides whether a file is still the editor's; a changed file is never overwritten, restored or published (M-37). A publish commits only chosen drafts on the fetched tip (BR-47), so the developer's staged and unstaged changes never enter it.
 |===
 
 == Technical debt
