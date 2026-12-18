@@ -38,12 +38,82 @@ const FEATURE_DIRS: Record<string, string[]> = {
     "fixes-r2.feature",
     "round-trip-r2.feature",
   ],
+  "r3/features/": [
+    "git-mode.feature",
+    "git-mode-drafts.feature",
+    "publish.feature",
+    "hand-over.feature",
+    "fixes-r3.feature",
+  ],
 };
 const FEATURES = Object.values(FEATURE_DIRS).flat();
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
 /** Scenarios that wait for a later story, with that story's issue. */
-const PENDING: Record<string, string> = {};
+const PENDING: Record<string, string> = {
+  // R3 (epic #137): each scenario waits for the story that builds it.
+  "git-mode.feature: Git mode shows Save and Publish": "#129",
+  "git-mode.feature: Wiki mode stays as it was": "#129",
+  "git-mode.feature: An unknown mode stops the backend": "#129",
+  "git-mode.feature: Without a branch to publish to, drafts save but Publish explains why": "#129",
+  "git-mode.feature: Local commits do not stop Git mode": "#129",
+  "git-mode.feature: A second backend on the same clone refuses to start": "#129",
+  "git-mode.feature: Drafts of a Git-mode run are uncommitted changes in Wiki mode": "#130",
+  "git-mode.feature: Wiki-mode texts contain no Git words": "#129",
+  "git-mode-drafts.feature: Save writes a draft and commits nothing": "#130",
+  "git-mode-drafts.feature: The developer's own changes stay untouched": "#130",
+  "git-mode-drafts.feature: A file with the developer's uncommitted change cannot become a draft":
+    "#130",
+  "git-mode-drafts.feature: A draft shows when the document is opened again": "#130",
+  "git-mode-drafts.feature: A draft changed outside the editor is never overwritten": "#130",
+  "git-mode-drafts.feature: Saving a draft changed outside the editor makes it a draft again":
+    "#130",
+  "git-mode-drafts.feature: A change on disk during editing leads to a merge": "#130",
+  "git-mode-drafts.feature: Discarding a draft restores the branch's version and keeps its pictures":
+    "#131",
+  "git-mode-drafts.feature: An unused picture can be discarded": "#131",
+  "git-mode-drafts.feature: A picture that a draft refers to cannot be discarded alone": "#131",
+  "git-mode-drafts.feature: Discarding keeps a file that changed outside the editor": "#131",
+  "git-mode-drafts.feature: A discard from a stale list changes nothing": "#131",
+  "git-mode-drafts.feature: A draft whose file is gone is missing and can be discarded": "#131",
+  "git-mode-drafts.feature: A save interrupted after the record leaves no false draft": "#130",
+  "publish.feature: The publish dialog lists the target, the drafts and a prefilled message":
+    "#132",
+  "publish.feature: The chosen drafts become one commit on the branch": "#132",
+  "publish.feature: A publish brings along the pictures the chosen documents refer to": "#132",
+  "publish.feature: An empty message keeps Publish disabled": "#132",
+  "publish.feature: Drafts saved on another branch are not published there": "#132",
+  "publish.feature: A document changed on the remote is merged before publishing": "#133",
+  "publish.feature: Overlapping changes at publish lead to the choice per conflict": "#133",
+  "publish.feature: A branch that moved for another file between fetch and push is no conflict":
+    "#132",
+  "publish.feature: A branch that keeps moving answers busy": "#132",
+  "publish.feature: An unreachable remote changes nothing": "#132",
+  "publish.feature: A failing signature changes nothing": "#132",
+  "publish.feature: A push whose answer is lost counts as done if the remote has the commit":
+    "#132",
+  "publish.feature: A protected branch offers a new branch": "#134",
+  "publish.feature: A new branch never replaces an existing one": "#134",
+  "publish.feature: Control and format characters in the remote's reason are removed": "#134",
+  "publish.feature: Settings of the clone do not widen the push": "#132",
+  "publish.feature: A clone that cannot take the commit over is behind": "#132",
+  "publish.feature: Local commits of the developer never go out with a publish": "#132",
+  "publish.feature: A draft changed outside the editor is not published": "#132",
+  "publish.feature: A path without a draft is refused": "#132",
+  "hand-over.feature: In Wiki mode the writer hands the version over": "#135",
+  "hand-over.feature: After the hand-over the editor shows the latest version": "#135",
+  "hand-over.feature: The current branch and the working copy stay unchanged": "#135",
+  "hand-over.feature: In Git mode the hand-over starts from the draft's base and discards the draft":
+    "#135",
+  "hand-over.feature: The note names everything a developer needs and no credentials": "#135",
+  "hand-over.feature: Without the starting version the note says the whole document shows as changed":
+    "#135",
+  "hand-over.feature: A failed hand-over keeps the text": "#135",
+  "fixes-r3.feature: Unsaved changes of an older version are merged": "#83",
+  "fixes-r3.feature: Unsaved changes keep their new pictures": "#83",
+  "fixes-r3.feature: Unsaved changes kept before R3 are refused as before": "#83",
+  "fixes-r3.feature: Git mode shows when the clone is behind": "#132",
+};
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */
 const REPLACED: Record<string, string> = {
