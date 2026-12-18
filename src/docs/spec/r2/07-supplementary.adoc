@@ -129,7 +129,7 @@ Choosing --> Dirty : writer confirms\n[resolved merge passes the self-check]\n/ 
 Choosing --> Conflict : writer cancels,\nor the resolved merge fails\n/ show M-07
 Dirty --> Dirty : upload a file [checks pass]\n/ add pending file, store text\nand file draft
 Saving --> Clean : 200\n/ mark sent files as stored
-Saving --> Dirty : 409 NAME_TAKEN\n/ rename the pending file\nand its reference, show M-27
+Saving --> Dirty : 409 NAME_TAKEN\n/ rename the pending file\nand its references in one step,\nshow M-27 (else neither, M-09)
 @enduml
 ----
 

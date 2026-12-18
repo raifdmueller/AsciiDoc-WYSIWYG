@@ -161,7 +161,7 @@ As SUC-04, plus the following. The editor's reaction is part of the table.
 |===
 |Status |Code |When |Editor
 
-|409 |`NAME_TAKEN` |A new file's name exists, by the comparison key of VR-24, with other bytes. Body: `{ "code", "message", "path" }`. The backend never renames (BR-38). |Renames the file and its reference, M-27 (SM-03)
+|409 |`NAME_TAKEN` |A new file's name exists, by the comparison key of VR-24, with other bytes. Body: `{ "code", "message", "path" }`. The backend never renames (BR-38). |Renames the file and its references in one step, M-27; if the text refuses the new references, neither changes and M-09 (SM-03, #100)
 |409 |`LFS` |Git LFS handles a new file's path. |M-28; the picture stays unsaved
 |411 |`LENGTH_REQUIRED` |No `Content-Length`. |M-09
 |413 |`TOO_LARGE` |The body, a file or all files exceed the limits. |M-25

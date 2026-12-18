@@ -31,6 +31,7 @@ import {
   keyOf,
   savedTablesOrigins,
   type TableOrigins,
+  withImageTargets,
   withParagraphRuns,
 } from "./model/sequence-kinds.ts";
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
@@ -717,6 +718,8 @@ export class Session {
   /**
    * SM-03 Saving -> Dirty on `409 NAME_TAKEN`: the pending file gets the next free number, its
    * targets the new name, and the writer M-27 with that name (BR-38: the backend never renames).
+   * File and targets change in one step (#100): if the text refuses the new targets, neither
+   * changes and the writer sees M-09.
    */
   private async renameTaken(doc: OpenDocument, path: string): Promise<Outcome> {
     const failed: Outcome = { ok: false, notice: { message: "M-09", actions: [] } };
@@ -741,6 +744,8 @@ export class Session {
       if (at.kind !== "file" || at.path !== path) return [];
       return [{ target, to: target.slice(0, target.lastIndexOf("/") + 1) + newName }];
     });
+    const to = new Map(renamed.map((r) => [r.target, r.to]));
+    if (!this.edit(withImageTargets(doc.shown, to)).accepted || this.current !== doc) return failed;
     this.pendingFiles = this.pendingFiles.map((f) => f === file ? { ...f, path: free.path } : f);
     // REQ-123: a draft that is not stored leaves the text only in the editor: M-20 instead of M-27.
     const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
