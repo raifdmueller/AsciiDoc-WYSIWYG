@@ -272,3 +272,23 @@ Deno.test("REQ-112: a draft whose text equals the document but keeps files is st
   const view = await session.start("tok", "guide.adoc");
   assertEquals(view.kind === "document" && view.notice?.message, "M-13");
 });
+
+Deno.test("Fagan F-04: a text draft that is refused keeps the files of the earlier draft", async () => {
+  const { text, files, drafts } = unit();
+  assert(
+    await drafts.store("p", "a.adoc", {
+      baseRevision: REVISION,
+      content: SOURCE,
+      files: [file("x")],
+    }),
+  );
+  text.refusing = true;
+  assertEquals(
+    await drafts.store("p", "a.adoc", { baseRevision: REVISION, content: EDITED, files: [] }),
+    false,
+  );
+  await drafts.settled();
+  // The earlier draft still lists its file, and the file is still there.
+  assertEquals(await drafts.filesOf("p", "a.adoc", text.load("p", "a.adoc")!), [file("x")]);
+  assertEquals(files.files.size, 1);
+});

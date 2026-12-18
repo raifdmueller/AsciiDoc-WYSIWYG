@@ -55,7 +55,14 @@ export class Drafts {
     if (draft.files.length === 0) {
       const replaced = this.withFiles.delete(id);
       const stored = this.inOrder(() => this.text.save(project, path, text));
-      if (replaced) this.enqueue(() => this.files.delete(project, path));
+      // Fagan F-04: the earlier draft's files go only once the text that replaces it is stored;
+      // a refused text leaves the earlier draft whole.
+      if (replaced) {
+        this.enqueue(async () => {
+          if (await stored) await this.files.delete(project, path);
+          else this.withFiles.add(id);
+        });
+      }
       return stored;
     }
     text.files = draft.files.map((f) => ({ path: f.path, size: f.bytes.length }));
