@@ -42,11 +42,7 @@ const FEATURES = Object.values(FEATURE_DIRS).flat();
 const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, import.meta.url));
 
 /** Scenarios that wait for a later story, with that story's issue. */
-const PENDING: Record<string, string> = {
-  "round-trip-r2.feature: Every corpus document reads and writes back unchanged with the R2 subset":
-    "#79",
-  "round-trip-r2.feature: Random command sequences keep the document readable": "#79",
-};
+const PENDING: Record<string, string> = {};
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */
 const REPLACED: Record<string, string> = {

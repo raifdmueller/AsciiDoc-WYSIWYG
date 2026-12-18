@@ -5,6 +5,7 @@ import { assert, assertEquals } from "@std/assert";
 import { GapCursor } from "prosemirror-gapcursor";
 import { TextSelection } from "prosemirror-state";
 import { fencesPair } from "../src/boxes.ts";
+import { STRUCTURE_COMMAND } from "../src/editor-nodes.ts";
 import { toProseMirror } from "../src/editor-view.ts";
 import type { ViewBlock } from "../src/view-model.ts";
 import { openedInEditor } from "./editor-harness.ts";
@@ -129,4 +130,18 @@ Deno.test("REQ-135: random commands keep the fences paired", async () => {
     }
   }
   assert(steps > 700, `${steps}`);
+});
+
+Deno.test("REQ-135: a structure command that leaves a fence alone is refused", async () => {
+  const w = await openedInEditor("Intro.\n\n====\nInner.\n====\n\nAfter.\n");
+  w.session.edit = () => ({ accepted: true, dirty: true });
+  const before = w.state.doc;
+  let open = -1;
+  before.forEach((node, pos) => {
+    if (node.type.name === "fence" && open < 0) open = pos;
+  });
+  // As a faulty command would do it: the opening fence goes, the closing one stays.
+  const node = before.nodeAt(open)!;
+  w.dispatch(w.state.tr.delete(open, open + node.nodeSize).setMeta(STRUCTURE_COMMAND, true));
+  assert(w.state.doc === before, w.blocks().join(" | "));
 });
