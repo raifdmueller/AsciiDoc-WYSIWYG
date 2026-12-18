@@ -303,10 +303,11 @@ The R1 keyboard map stays; R2 adds:
 |kbd:[Enter] in a table cell |Nothing (REQ-099).
 |kbd:[Enter] on a selected picture, double-click on a picture |Open the picture dialog (REQ-104).
 |kbd:[Esc] |Leave the editor's key handling, so the next kbd:[Tab] moves the focus on (as in R1, also in tables and code).
+|kbd:[Ctrl+/] |Show all keyboard shortcuts (REQ-136).
 |===
 
 .Fixed labels added in R2
-`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Empty box`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Picture cannot be shown`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`.
+`Insert`, `Note`, `Tip`, `Important`, `Caution`, `Warning`, `Sidebar`, `Example`, `Remove box`, `Empty boxes are not saved.`, `Empty box`, `Table`, `Insert row above`, `Insert row below`, `Insert column left`, `Insert column right`, `Delete row`, `Delete column`, `Delete table`, `Picture`, `Description`, `Title`, `Upload from this computer`, `Picture not found`, `Picture from the web`, `Picture cannot be shown`, `Code`, `No language`, `Delete code block`, `Keep mine`, `Take theirs`, `Keep mine for all`, `Take theirs for all`, `Use these versions`, `Keyboard shortcuts`, `Text`, `Structure`, `Document`, `Close`.
 
 [[openapi]]
 == Interface contract: OpenAPI

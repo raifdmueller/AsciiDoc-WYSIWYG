@@ -5,6 +5,7 @@ import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import type { DocumentStore } from "./document-store.ts";
 import { ChooseDialog } from "./choose-dialog.ts";
+import { drawShortcuts } from "./shortcuts-dialog.ts";
 import { mountEditor, showBlocks, syncHeadingStyles } from "./editor-view.ts";
 import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
@@ -592,8 +593,30 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     } else if (key === "o") {
       event.preventDefault();
       void openTree();
+    } else if (key === "/") {
+      event.preventDefault();
+      showShortcuts();
     }
   });
+
+  /**
+   * REQ-136: the keyboard shortcuts, also while the text is read-only. Closing a modal dialog gives
+   * the focus back to where it was, so the editor keeps its cursor.
+   */
+  const shortcuts = {
+    dialog: document.getElementById("shortcuts-dialog") as HTMLDialogElement,
+    list: document.getElementById("shortcuts-list")!,
+    close: document.getElementById("shortcuts-close") as HTMLButtonElement,
+    button: document.getElementById("shortcuts") as HTMLButtonElement,
+  };
+  drawShortcuts(shortcuts.list, MAC);
+  shortcuts.button.title = "Keyboard shortcuts (" + (MAC ? "Cmd" : "Ctrl") + "+/)";
+  shortcuts.button.addEventListener("click", showShortcuts);
+  shortcuts.close.addEventListener("click", () => shortcuts.dialog.close());
+
+  function showShortcuts() {
+    if (document.querySelector("dialog[open]") === null) shortcuts.dialog.showModal();
+  }
 
   // REQ-013: leaving the page with unsaved changes asks for confirmation.
   addEventListener("beforeunload", (event) => {

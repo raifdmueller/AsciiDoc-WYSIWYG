@@ -238,3 +238,14 @@ EARS patterns as in R0. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcu
 |The backend shall build a save's commit with the commit identity, the message encoding and the signing settings that `git commit` would use in the working copy (`commit.gpgSign`, `user.signingKey`, `i18n.commitEncoding`). Signing runs without a terminal; a signing failure or timeout answers `409 WORKING_COPY_NOT_READY`. The backend logs the JSON-escaped path, the size and the blob id of each new file after validation, never its content.
 |SUC-11; T-008; ADR-012
 |===
+
+== Editor: keyboard shortcuts
+
+[cols="1,6,2"]
+|===
+|ID |Requirement |Traces to
+
+|REQ-136
+|When the writer presses kbd:[Ctrl+/] (kbd:[Cmd+/] on macOS) or chooses *Keyboard shortcuts* in the toolbar, the editor shall show a dialog that lists every shortcut of the keyboard map, grouped as *Text*, *Structure* and *Document*, with kbd:[Cmd] instead of kbd:[Ctrl] on macOS; also while the text is read-only. kbd:[Esc] and *Close* shall close it and give the focus back where it was. The dialog and the toolbar tooltips shall take the shortcuts from one list, and a test shall compare that list with the keyboard map.
+|REQ-076, REQ-088; issue #94
+|===

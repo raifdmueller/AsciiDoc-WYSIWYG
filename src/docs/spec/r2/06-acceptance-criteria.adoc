@@ -39,6 +39,13 @@ include::features/edit-code.feature[]
 include::features/choose-version.feature[]
 ----
 
+== See all keyboard shortcuts
+
+[source,gherkin]
+----
+include::features/keyboard-shortcuts.feature[]
+----
+
 == Fixes from the R1 backlog
 
 [source,gherkin]

@@ -491,6 +491,39 @@ main {
   object-fit: contain;
   background: #f6f8fa;
 }
+/* REQ-136: the keyboard shortcuts, grouped */
+.shortcuts-dialog {
+  width: min(40rem, 95vw);
+}
+#shortcuts-list {
+  max-height: 65vh;
+  overflow-y: auto;
+}
+.shortcuts-dialog h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
+}
+.shortcuts-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.shortcuts-dialog th,
+.shortcuts-dialog td {
+  padding: 0.2rem 0.5rem 0.2rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.shortcuts-dialog th {
+  white-space: nowrap;
+  font-weight: normal;
+}
+.shortcuts-dialog kbd {
+  padding: 0 0.3rem;
+  border: 1px solid #d0d7de;
+  border-radius: 3px;
+  background: #f6f8fa;
+  font-family: inherit;
+}
 /* REQ-117: both versions of each conflict side by side */
 .choose-dialog {
   width: min(60rem, 95vw);

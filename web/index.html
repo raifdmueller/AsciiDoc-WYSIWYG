@@ -87,6 +87,8 @@
         <option value="deleteColumn">Delete column</option>
         <option value="deleteTable">Delete table</option>
       </select>
+      <span class="toolbar-gap"></span>
+      <button id="shortcuts" type="button" aria-haspopup="dialog">Keyboard shortcuts</button>
     </div>
     <main>
       <p id="message" class="message" role="alert" hidden></p>
@@ -167,6 +169,13 @@
       <div class="dialog-buttons">
         <button id="choose-use" type="button" disabled>Use these versions</button>
         <button id="choose-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-heading">
+      <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+      <div id="shortcuts-list"></div>
+      <div class="dialog-buttons">
+        <button id="shortcuts-close" type="button">Close</button>
       </div>
     </dialog>
     <div id="table-menu" class="context-menu" role="menu" aria-label="Table" hidden></div>

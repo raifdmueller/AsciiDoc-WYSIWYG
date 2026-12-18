@@ -111,11 +111,8 @@ e2eTest(
       await select(page, ["words", 2]);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Shift+Tab");
-      // The last enabled control before the editor: the box menu needs a box at the cursor.
-      assertEquals(
-        await page.evaluate(() => document.activeElement?.getAttribute("data-control")),
-        "insert",
-      );
+      // The last control before the editor: "Keyboard shortcuts" is always enabled (REQ-136).
+      assertEquals(await page.evaluate(() => document.activeElement?.id), "shortcuts");
     }),
 );
 
