@@ -1,5 +1,5 @@
 /** Document Service, the domain core (arc42 chapter 5): SUC-03 load and SUC-04 save. */
-import { checkDocumentPath, compareCodePoints, isListable } from "./document-path.ts";
+import { checkDocumentPath, compareCodePoints, isListable } from "../../../shared/document-path.ts";
 import type { SavingWorkingCopy, Snapshot } from "./working-copy.ts";
 import { WorkingCopyFailure } from "./working-copy.ts";
 

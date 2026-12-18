@@ -5,7 +5,11 @@
  * file checks of SUC-12: at most four run, at most 64 wait.
  */
 import { type ImageType, imageType } from "../../../shared/image-type.ts";
-import { checkImagePath, compareCodePoints, isListableImage } from "./document-path.ts";
+import {
+  checkImagePath,
+  compareCodePoints,
+  isListableImage,
+} from "../../../shared/document-path.ts";
 import type { WorkingCopy } from "./working-copy.ts";
 
 /** REQ-126, VR-19: the largest image the backend serves. */

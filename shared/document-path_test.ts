@@ -1,6 +1,6 @@
 // UC-01, SUC-01, BR-15: path rules VR-01 to VR-03 (syntax only; VR-04 needs the file system).
 import { assertEquals } from "@std/assert";
-import { checkDocumentPath } from "../src/domain/document-path.ts";
+import { checkDocumentPath } from "./document-path.ts";
 
 Deno.test("BR-15 VR-01..03: allowed relative document paths", () => {
   for (

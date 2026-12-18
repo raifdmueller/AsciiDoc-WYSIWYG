@@ -1,8 +1,8 @@
 /**
- * Syntax rules for document paths (BR-15, VR-01 to VR-03).
- * VR-04 (real path inside the project) needs the file system and lives in the adapter.
+ * Syntax rules for document and image paths (BR-15, VR-01 to VR-03), shared by backend and browser.
+ * VR-04 (real path inside the project) needs the file system and lives in the backend adapter.
  */
-import { extensionType } from "../../../shared/image-type.ts";
+import { extensionType } from "./image-type.ts";
 
 export type DocumentPathCheck =
   | { ok: true; path: string }

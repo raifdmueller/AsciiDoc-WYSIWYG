@@ -2,7 +2,7 @@
  * Composition root of `serve` (SUC-01): checks, wires the building blocks, listens, stops on signals.
  * Exit codes: 0 stopped, 1 invalid arguments or document, 2 project not ready, 3 port taken.
  */
-import { checkDocumentPath } from "../domain/document-path.ts";
+import { checkDocumentPath } from "../../../shared/document-path.ts";
 import { DocumentService } from "../domain/document-service.ts";
 import { ImageService, RequestQueue } from "../domain/image-service.ts";
 import { stablePort } from "../domain/stable-port.ts";

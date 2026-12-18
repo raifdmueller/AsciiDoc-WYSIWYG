@@ -1,5 +1,5 @@
 /** Working Copy Adapter: anti-corruption layer around the file system and `git` (arc42 chapter 5). */
-import { hasDocumentExtension, isGitSegment } from "../domain/document-path.ts";
+import { hasDocumentExtension, isGitSegment } from "../../../shared/document-path.ts";
 import { extensionType } from "../../../shared/image-type.ts";
 import {
   type DocumentFile,
