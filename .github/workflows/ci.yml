@@ -1,9 +1,16 @@
 name: CI
 
+# A branch runs through its pull request, main through its push; one run per commit, not two.
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# A newer commit of the same pull request cancels the run of the older one; main runs every commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
