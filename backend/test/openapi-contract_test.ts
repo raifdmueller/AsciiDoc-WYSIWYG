@@ -1,11 +1,13 @@
 // #50: the shared DTOs and the backend's answers against the OpenAPI contract of R2.
 import { assertEquals } from "@std/assert";
+import type { Mode } from "../../shared/mode.ts";
 import {
   type ConflictDto,
   type DocumentDto,
   type DocumentListDto,
   ERROR_CODES,
   type ErrorDto,
+  type GitStatusDto,
   type ImageListDto,
   type NewFileCheckDto,
   type NewFileDto,
@@ -29,11 +31,15 @@ function dto<T>(all: Record<keyof T, true>, required: Record<RequiredKeys<T>, tr
 }
 
 const DTOS: Record<string, { all: string[]; required: string[] }> = {
-  Status: dto<StatusDto>({ version: true, mode: true, project: true }, {
+  Status: dto<StatusDto>({ version: true, mode: true, project: true, git: true }, {
     version: true,
     mode: true,
     project: true,
   }),
+  GitStatus: dto<GitStatusDto>(
+    { branch: true, upstream: true, publish: true, workingCopy: true },
+    { branch: true, upstream: true, publish: true, workingCopy: true },
+  ),
   Document: dto<DocumentDto>({ path: true, content: true, revision: true }, {
     path: true,
     content: true,
@@ -102,7 +108,7 @@ Deno.test("SUC-02 to SUC-12: the validator finds a wrong answer", () => {
 const PORT = 50124;
 const TOKEN = "t".repeat(43);
 
-function backend() {
+function backend(mode: Mode = "wiki") {
   const working = new FakeWorkingCopy(
     new Map([
       ["index.adoc", new TextEncoder().encode("= Title\n")],
@@ -114,7 +120,8 @@ function backend() {
   return createHandler({
     port: PORT,
     token: TOKEN,
-    status: { version: "0.1.0", mode: "wiki", projectName: "my-docs" },
+    status: { version: "0.1.0", mode, projectName: "my-docs" },
+    gitState: () => working.gitState(),
     assets: { get: () => Promise.resolve(null) },
     documents: new DocumentService(working),
     images: new ImageService(working, new RequestQueue()),
@@ -219,4 +226,12 @@ Deno.test("SUC-02 to SUC-06, SUC-10 to SUC-12: every JSON answer of the backend 
       if (name === "stale save") assertEquals(typeof body.latest?.content, "string");
     });
   }
+});
+
+Deno.test("SUC-02-R3: the Git-mode status fits its schema", async () => {
+  const res = await backend("git")(call("/status"));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.git.publish, "possible");
+  assertEquals(validate(spec, responseSchema(spec, "/status", "get", 200)!, body), []);
 });

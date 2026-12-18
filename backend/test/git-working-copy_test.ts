@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { GitCli, locateGit } from "../src/adapters/git-cli.ts";
 import { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
+import type { GitState } from "../src/domain/working-copy.ts";
 import { createFixture } from "./git-fixture.ts";
 
 async function withFixture(
@@ -228,5 +229,73 @@ Deno.test("SEC-10: git is located on absolute PATH entries only", async () => {
     assertEquals(locateGit(["", ".", "relative/bin"].join(sep), Deno.build.os), null);
   } finally {
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("SUC-01-R3, SUC-02-R3: Git mode starts where Wiki mode stops, and reports why", async (t) => {
+  const situations: [
+    string,
+    (f: Awaited<ReturnType<typeof createFixture>>) => void,
+    { wiki: string; git: GitState },
+  ][] = [
+    ["a branch with its upstream", () => {}, {
+      wiki: "ready",
+      git: { branch: "main", upstream: "origin/main", publish: "possible", workingCopy: "ready" },
+    }],
+    ["a branch without upstream", (f) => {
+      f.git(f.clone, "switch", "-q", "-c", "local-only");
+    }, {
+      wiki: "no-upstream",
+      git: { branch: "local-only", upstream: null, publish: "no-upstream", workingCopy: "ready" },
+    }],
+    ["a detached HEAD", (f) => {
+      f.git(f.clone, "switch", "-q", "--detach");
+    }, {
+      wiki: "no-upstream",
+      git: { branch: null, upstream: null, publish: "no-branch", workingCopy: "ready" },
+    }],
+    ["a local commit not on the remote", (f) => {
+      f.git(f.clone, "commit", "-q", "--allow-empty", "-m", "local");
+    }, {
+      wiki: "unshared-commits",
+      git: {
+        branch: "main",
+        upstream: "origin/main",
+        publish: "possible",
+        workingCopy: "diverged",
+      },
+    }],
+    ["a fetched commit of others", (f) => {
+      f.git(f.dir, "clone", "-q", f.remote, "other");
+      f.git(
+        `${f.dir}/other`,
+        "-c",
+        "user.name=O",
+        "-c",
+        "user.email=o@example.invalid",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "theirs",
+      );
+      f.git(`${f.dir}/other`, "push", "-q");
+      f.git(f.clone, "fetch", "-q");
+    }, {
+      wiki: "ready",
+      git: { branch: "main", upstream: "origin/main", publish: "possible", workingCopy: "behind" },
+    }],
+  ];
+  for (const [name, arrange, expected] of situations) {
+    await t.step(name, () =>
+      withFixture(async (f, git) => {
+        arrange(f);
+        const wc = new GitWorkingCopy(git, f.clone);
+        const wiki = await wc.readiness("wiki");
+        assertEquals(wiki.ready ? "ready" : wiki.reason, expected.wiki);
+        const gitMode = await wc.readiness("git");
+        assert(gitMode.ready, gitMode.ready ? "" : gitMode.reason);
+        assertEquals(await wc.gitState(), expected.git);
+      }));
   }
 });

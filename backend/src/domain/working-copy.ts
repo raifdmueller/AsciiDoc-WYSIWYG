@@ -1,4 +1,5 @@
 /** Port owned by the domain (arc42 chapter 5); the Working Copy Adapter implements it. */
+import type { Mode } from "../../../shared/mode.ts";
 
 export type NotReadyReason =
   | "not-a-working-copy"
@@ -12,14 +13,35 @@ export type Readiness =
   /** `detail` names what is wrong, for example the first unsafe configuration key. */
   | { ready: false; reason: NotReadyReason; detail?: string };
 
+/** SUC-02-R3, D-R3-9: whether Git mode has a branch to publish to. */
+export type Publish = "possible" | "no-branch" | "no-upstream";
+
+/** SM-05: the served clone against the last fetched upstream. */
+export type WorkingCopyState = "ready" | "behind" | "diverged" | "not-ready";
+
+/** SUC-02-R3: what Git mode reports about the clone, from local Git calls only (never a fetch). */
+export interface GitState {
+  /** The current branch, or null for a detached HEAD. */
+  branch: string | null;
+  /** The branch's upstream as `<remote>/<branch>`, or null. */
+  upstream: string | null;
+  publish: Publish;
+  workingCopy: WorkingCopyState;
+}
+
 export type DocumentFile =
   | { kind: "found"; bytes: Uint8Array<ArrayBuffer> }
   | { kind: "not-found" }
   | { kind: "too-large" };
 
 export interface WorkingCopy {
-  /** SUC-01 steps 2 and 3, without network access. */
-  readiness(): Promise<Readiness>;
+  /**
+   * SUC-01 steps 2 and 3, without network access. In Git mode a missing upstream, a detached HEAD
+   * and local commits do not stop the start (SUC-01-R3); `gitState` reports them instead.
+   */
+  readiness(mode?: Mode): Promise<Readiness>;
+  /** SUC-02-R3: branch, upstream and SM-05 state, from local Git calls only. */
+  gitState(): Promise<GitState>;
   /** SUC-06: the paths of the files Git tracks, relative to the project, as raw bytes (`git ls-files -z`). */
   listDocuments(): Promise<Uint8Array[]>;
   /** VR-04: does a syntactically valid path name a regular file inside the project, outside `.git`? */

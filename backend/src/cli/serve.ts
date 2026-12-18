@@ -72,7 +72,7 @@ async function startWithGit(
   console: Console,
 ): Promise<number> {
   const workingCopy = new GitWorkingCopy(git, project, (line) => console.err(line));
-  const readiness = await workingCopy.readiness();
+  const readiness = await workingCopy.readiness(options.mode);
   if (!readiness.ready) {
     const detail = readiness.detail === undefined ? "" : ` ${readiness.detail}`;
     console.err(`error: ${project} ${NOT_READY[readiness.reason]}${detail}`);
@@ -113,6 +113,7 @@ function services(workingCopy: GitWorkingCopy) {
   return {
     documents: new DocumentService(workingCopy),
     images: new ImageService(workingCopy, new RequestQueue()),
+    gitState: () => workingCopy.gitState(),
   };
 }
 
@@ -121,7 +122,7 @@ function listen(
   token: string,
   mode: Mode,
   projectName: string,
-  { documents, images }: ReturnType<typeof services>,
+  { documents, images, gitState }: ReturnType<typeof services>,
   console: Console,
 ) {
   // The handler needs the real port for the Host check; with port 0 it is known only after binding.
@@ -132,6 +133,7 @@ function listen(
     },
     token,
     status: { version: VERSION, mode, projectName },
+    gitState,
     assets: new FileAssets(),
     documents,
     images,

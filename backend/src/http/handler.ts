@@ -10,6 +10,7 @@ import type {
   DocumentListDto,
   ErrorCode,
   ErrorDto,
+  GitStatusDto,
   ImageListDto,
   NewFileCheckDto,
   NewFileDto,
@@ -26,7 +27,7 @@ import {
   type SaveResult,
 } from "../domain/document-service.ts";
 import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
-import type { NewFile } from "../domain/working-copy.ts";
+import type { GitState, NewFile } from "../domain/working-copy.ts";
 import type { Mode } from "../../../shared/mode.ts";
 import { checkAccess } from "./access.ts";
 
@@ -97,6 +98,8 @@ export interface HandlerConfig {
   port: number;
   token: string;
   status: BackendStatus;
+  /** SUC-02-R3: read at every status request in Git mode; never fetches. */
+  gitState?: () => Promise<GitState>;
   assets: AssetSource;
   documents: Documents;
   images: Images;
@@ -389,6 +392,9 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
       mode: cfg.status.mode,
       project: { name: cfg.status.projectName },
     };
+    if (cfg.status.mode === "git" && cfg.gitState !== undefined) {
+      dto.git = gitStatusDto(await cfg.gitState());
+    }
     return json(200, dto);
   }
   return error(404, "NOT_FOUND", "no such route");
@@ -497,4 +503,14 @@ function error(
 
 function respond(status: number, body: BodyInit, headers: Record<string, string>): Response {
   return new Response(body, { status, headers: { ...SECURITY_HEADERS, ...headers } });
+}
+
+/** SUC-02-R3: explicit mapping at the seam between domain and HTTP. */
+function gitStatusDto(state: GitState): GitStatusDto {
+  return {
+    branch: state.branch,
+    upstream: state.upstream,
+    publish: state.publish,
+    workingCopy: state.workingCopy,
+  };
 }

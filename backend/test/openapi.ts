@@ -66,6 +66,15 @@ export function validate(
   if (schema.enum !== undefined && !schema.enum.includes(value)) {
     errors.push(`${at}: ${JSON.stringify(value)} is not one of ${schema.enum.join(", ")}`);
   }
+  // OpenAPI 3.1: `type: [string, "null"]` allows null or one other type.
+  if (Array.isArray(schema.type)) {
+    if (value === null && schema.type.includes("null")) return errors;
+    const others = schema.type.filter((t: string) => t !== "null");
+    if (others.length !== 1) throw new Error(`unsupported type ${schema.type}`);
+    // The enum was checked above.
+    const single: Schema = { ...schema, type: others[0], enum: undefined };
+    return [...errors, ...validate(spec, single, value, at, allowed)];
+  }
   switch (schema.type) {
     case undefined:
       break;

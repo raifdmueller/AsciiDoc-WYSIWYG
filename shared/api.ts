@@ -11,6 +11,15 @@ export interface StatusDto {
   version: string;
   mode: Mode;
   project: { name: string };
+  /** SUC-02-R3: Git mode only. */
+  git?: GitStatusDto;
+}
+
+export interface GitStatusDto {
+  branch: string | null;
+  upstream: string | null;
+  publish: "possible" | "no-branch" | "no-upstream";
+  workingCopy: "ready" | "behind" | "diverged" | "not-ready";
 }
 
 export interface DocumentDto {
