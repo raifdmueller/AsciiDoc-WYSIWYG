@@ -43,6 +43,12 @@ ____
 Quotes follow in a later release.
 ____
 
+== Boxes, tables and pictures
+
+Insert in the toolbar adds a note, a sidebar, code, a table or a picture.
+A right click on any block, or Shift+F10, shows the commands for that block.
+Ctrl+/ lists every keyboard shortcut.
+
 == Working with others
 
 Press "Simulate a colleague" at the top, change this paragraph, then save.
@@ -179,8 +185,8 @@ echo "{product}"
 == Tables
 
 Cells of simple tables are editable, with formatting and links.
-Tab and Shift+Tab move between cells; Shift and the arrow keys select several cells.
-Rows and columns follow in a later release.
+Tab and Shift+Tab move between cells; Tab in the last cell adds a row.
+The Table menu, or a right click on a cell, inserts and deletes rows and columns.
 
 .Release plan
 [cols="1,3",options="header"]
@@ -206,7 +212,8 @@ A table with merged cells stays read-only:
 
 == Images
 
-Images follow in a later release.
+Double-click a picture to change its description and title.
+Insert, then Picture… adds one: from the project, or uploaded from this computer.
 
 image::images/overview.png[Overview of the editor,400]
 

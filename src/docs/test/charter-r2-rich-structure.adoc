@@ -1,0 +1,107 @@
+= Test charter R2: Boxes, code, tables and pictures with IME and screen readers
+:toc: left
+:icons: font
+:experimental:
+
+[NOTE]
+====
+Mitigates:: Risk R-01 (IME and screen readers are not covered by automated tests), arc42 chapter 11.
+Covers:: UC-07 to UC-10, SUC-08; REQ-090, REQ-094 to REQ-101, REQ-104, REQ-110, REQ-114, REQ-115, REQ-136 to REQ-139.
+Extends:: `charter-r1-structure.adoc`. Run that charter first; its steps still hold.
+Automated already:: Every step below runs as a Playwright test in Chromium, Firefox and WebKit with synthetic key events. Real input methods and assistive technology need a person.
+Due:: Before R2 ends (#79).
+====
+
+== Mission: find out whether real input methods and screen readers can work inside boxes, code, tables and pictures
+
+Explore the editor for 60 minutes per session. Stay inside the mission; write down anything else under "Other findings".
+A session fails when the writer loses text, the document changes in a read-only part, or the screen reader gives no usable feedback.
+
+== Setup takes two minutes
+
+Open the https://raifdmueller.github.io/AsciiDoc-WYSIWYG/[demo on GitHub Pages], choose *Open* and open `features.adoc`.
+Nothing is installed and nothing leaves the browser tab; a reload starts again.
+
+== Each session checks the same twelve things
+
+[cols="1,4,4"]
+|===
+|# |Do |Expect
+
+|1
+|IME: in the paragraph inside the first note box, compose a word, commit it, then press kbd:[Enter].
+|The word appears once inside the box; kbd:[Enter] starts a new paragraph inside the same box (REQ-090).
+
+|2
+|Screen reader: move into the note box and out of it with the reading keys.
+|The reader names the box with its kind, such as "Note", on the way in, and says when you leave it. Write down what it says.
+
+|3
+|Put the caret in a paragraph outside any box. Choose *Insert* → *Tip*.
+|The paragraph is now inside a tip box; the caret stays in it (REQ-094). kbd:[Ctrl+Z] removes the box in one step.
+
+|4
+|Right-click the paragraph inside the new tip box, then choose *Warning* under the heading *Box*.
+|The menu shows the groups *Style* and *Box*, the current ones checked; the box turns into a warning (REQ-095, REQ-139).
+
+|5
+|IME: in a code block, compose `nihongo`, commit it, then press kbd:[Tab] and kbd:[Enter].
+|The committed text appears once; kbd:[Tab] inserts four spaces, kbd:[Enter] a line break inside the code (REQ-114).
+
+|6
+|In a table cell, compose and commit a word with the IME. Press kbd:[Tab] until the last cell, then once more.
+|The word appears once in the cell. kbd:[Tab] moves cell by cell; in the last cell it adds a row (REQ-097).
+
+|7
+|Screen reader: move through the table with the table navigation keys.
+|The reader announces the table, the header cells and each cell with its row and column. Write down what it says.
+
+|8
+|Put the caret in a cell and press kbd:[Shift+F10]. Move down with the arrow keys and choose *Insert column right* with kbd:[Enter].
+|The menu opens with the focus on its first item and the reader names it; the new column appears (REQ-100, REQ-139). kbd:[Esc] in the menu returns to the cell.
+
+|9
+|Double-click the picture. Change the description with the IME and confirm.
+|The picture dialog opens with the focus in *Description*; the reader announces the dialog. The new description is the picture's text alternative (REQ-104).
+
+|10
+|Choose *Insert* → *Picture…* → *Upload from this computer* and pick a photo taken with a phone.
+|The picture appears. If the photo holds its location, M-30 says so before you save (REQ-110, REQ-129).
+
+|11
+|Make the window narrow, about half a laptop screen. Open *More* at the end of the toolbar and use *Bold* from there.
+|The toolbar stays one row; *More* holds the rest and closes after use (REQ-138). The reader announces *More* as collapsed or expanded.
+
+|12
+|Press kbd:[Ctrl+/].
+|The shortcut list opens and names kbd:[Shift+F10] and kbd:[Menu]; kbd:[Esc] closes it and returns to the text (REQ-136).
+|===
+
+== Two sessions cover the risky combinations
+
+On Windows, link:windows-guide.adoc[the test guide for Windows] explains how to set up the Japanese IME and Narrator.
+
+[cols="2,2,2,1,1,3"]
+|===
+|Session |Platform and browser |Input method or reader |Tester |Date |Result
+
+|S1
+|Windows, Edge
+|Microsoft IME (Japanese) and Narrator
+|
+|
+|open
+
+|S2
+|macOS, Safari
+|Japanese IME (Kotoeri) and VoiceOver
+|
+|
+|open
+|===
+
+Result is `pass`, or `fail` with the step number and a link to the issue.
+
+== Other findings
+
+None yet.
