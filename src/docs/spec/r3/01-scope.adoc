@@ -70,7 +70,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 
 |#44 Git configuration allow-list
 |R3 adds `read-tree -m -u`, `restore`, `cat-file --filters`, `check-ref-format` and pushes to new branches; push settings widen a push (T-033).
-|with the first Git-mode story
+|done: BR-132, VR-28
 
 |#110 working copy behind the branch
 |Made explicit by SM-05 and BR-80.
@@ -122,13 +122,13 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |Earlier rule |In R3
 
 |SUC-01 start checks (R0): no upstream, commits not on the remote
-|Narrowed by SUC-01-R3: in Git mode they become status values (`publish: no-upstream`, `workingCopy: diverged`) instead of stopping the backend. Wiki mode stops as before. The checks for a working copy at the top level and for unsafe settings (REQ-047) stay in both modes.
+|Narrowed by SUC-01-R3: in Git mode they become status values (`publish: no-upstream`, `workingCopy: diverged`) instead of stopping the backend. Wiki mode stops as before. The checks for a working copy at the top level and for settings that VR-28 does not allow (BR-132) stay in both modes.
 
 |BR-10 No silent overwrite, BR-11 Clean document, BR-12 Repeatable save (R0)
 |Unchanged in Wiki mode. In Git mode BR-11 holds for the first save of a document only (D-R3-10); afterwards the draft is the file's uncommitted change. BR-10 holds at publish through BR-49; BR-12 holds for a draft save (`unchanged`) and through the reconciliation of BR-55.
 
 |REQ-047 refuse unsafe settings at start
-|Extended by BR-83: push settings that widen a push are neutralised on every push.
+|Replaced by BR-132: an allow-list (VR-28) instead of a deny-list; only known keys pass. Extended by BR-83: push settings that widen a push are neutralised on every push.
 
 |QS-08 no Git words, quality goal QG-3
 |Narrowed by BR-44: the note for a developer is the one exception in Wiki mode.

@@ -169,7 +169,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The deny-list of unsafe Git settings misses a key that runs a program. *Materialised* in the R1 epic review: `gpg.ssh.defaultKeyCommand` and `trailer.*.command` passed the check.
 |medium
 |high
-|Both keys added with tests (REQ-047). Before R3 adds Git commands, Git runs with an allow-list of configuration (#44).
+|Both keys added with tests (REQ-047). Closed by #44: an allow-list (VR-28, BR-132) replaces the deny-list, so a key nobody listed is refused instead of passed. The cost: a harmless key nobody listed stops the editor; the message names it.
 
 |R-28
 |Asciidoctor applies table rules silently: a specifier-like word before `\|` is eaten, comment lines vanish, the implicit header hangs on one blank line, a single number in `cols` is a count (spike S-9).

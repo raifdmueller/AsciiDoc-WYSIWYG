@@ -35,3 +35,15 @@ Feature: Unsaved changes of an older version and a clone behind the remote
     Given the browser refuses to store more data for the editor
     When the writer changes a paragraph
     Then the editor shows M-20
+
+  @BR-132 @T-013 @T-033
+  Scenario: A Git setting the editor does not know stops the start
+    Given the working copy's own configuration sets "core.editor" to "vi"
+    When the integrator starts the backend
+    Then the backend exits with code 2 and names "core.editor"
+
+  @BR-132 @T-013
+  Scenario: The settings of ordinary clones on Windows, macOS and Linux are allowed
+    Given the working copy's own configuration holds the settings that "git clone" writes on Windows, macOS and Linux, a local "core.hooksPath" and "branch.main.vscode-merge-base"
+    When the integrator starts the backend
+    Then the backend starts

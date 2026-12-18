@@ -102,6 +102,40 @@ Deno.test("start-backend.feature: The project is not ready", async (t) => {
       }),
   );
   await t.step(
+    "fixes-r3.feature: A Git setting the editor does not know stops the start",
+    () =>
+      withFixture(async (f, git) => {
+        f.git(f.clone, "config", "--local", "core.editor", "vi");
+        const r = await new GitWorkingCopy(git, f.clone).readiness();
+        assertEquals(r.ready ? "ready" : [r.reason, r.detail], [
+          "unsafe-configuration",
+          "core.editor",
+        ]);
+      }),
+  );
+  await t.step(
+    "fixes-r3.feature: The settings of ordinary clones on Windows, macOS and Linux are allowed",
+    () =>
+      withFixture(async (f, git) => {
+        for (
+          const [key, value] of [
+            ["core.symlinks", "false"],
+            ["core.ignorecase", "true"],
+            ["core.precomposeunicode", "true"],
+            ["core.autocrlf", "true"],
+            ["core.hooksPath", ".husky"],
+            ["core.sparseCheckout", "false"],
+            ["remote.origin.promisor", "true"],
+            ["remote.origin.partialclonefilter", "blob:none"],
+            ["branch.main.vscode-merge-base", "origin/main"],
+            ["gc.auto", "0"],
+          ]
+        ) f.git(f.clone, "config", "--local", key, value);
+        const r = await new GitWorkingCopy(git, f.clone).readiness();
+        assert(r.ready, r.ready ? "" : `${r.reason} ${r.detail}`);
+      }),
+  );
+  await t.step(
     "SEC-10: a subdirectory of a working copy is not a project",
     () =>
       withFixture(async (f, git) => {

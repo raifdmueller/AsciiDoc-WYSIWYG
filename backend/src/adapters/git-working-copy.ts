@@ -18,6 +18,7 @@ import {
   WorkingCopyFailure,
 } from "../domain/working-copy.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
+import { allowedLocalSetting } from "./git-config-allow-list.ts";
 
 interface Resolved {
   root: string;
@@ -53,9 +54,9 @@ export class GitWorkingCopy implements SavingWorkingCopy {
   }
 
   /**
-   * T-013, OWASP review F-1: the first setting of the working copy's own configuration (scopes
-   * local and worktree, includes followed) that makes `git` run a program or reach elsewhere.
-   * The machine's own system and global configuration is trusted.
+   * T-013, OWASP review F-1, BR-132: the first key of the working copy's own configuration (scopes
+   * local and worktree, includes followed) that VR-28 does not allow. The machine's own system and
+   * global configuration is trusted.
    */
   private async unsafeLocalSetting(root: string): Promise<string | null> {
     const r = await this.git.run(root, ["config", "--list", "--show-scope", "--name-only", "-z"]);
@@ -63,7 +64,7 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     const fields = r.stdout.split("\0");
     for (let i = 0; i + 1 < fields.length; i += 2) {
       const [scope, name] = [fields[i], fields[i + 1].toLowerCase()];
-      if ((scope === "local" || scope === "worktree") && UNSAFE_SETTING.test(name)) return name;
+      if ((scope === "local" || scope === "worktree") && !allowedLocalSetting(name)) return name;
     }
     return null;
   }
@@ -579,30 +580,6 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       : null;
   }
 }
-
-/**
- * T-013: settings that run programs (filters, diff and merge drivers, SSH and proxy commands,
- * credential helpers, signing programs, remote commands), redirect remotes, allow dangerous
- * transports, or pull in more configuration.
- */
-const UNSAFE_SETTING = new RegExp(
-  "^(" + [
-    String.raw`filter\..+\.(clean|smudge|process)`,
-    String.raw`diff\..+\.(textconv|command)`,
-    String.raw`diff\.external`,
-    String.raw`merge\..+\.driver`,
-    String.raw`core\.(sshcommand|gitproxy|askpass|alternaterefscommand)`,
-    String.raw`credential\.(.+\.)?helper`,
-    String.raw`gpg\.(.+\.)?program`,
-    String.raw`gpg\.ssh\.defaultkeycommand`,
-    String.raw`trailer\..+\.(command|cmd)`,
-    String.raw`url\..+\.(push)?insteadof`,
-    String.raw`remote\..+\.(uploadpack|receivepack)`,
-    String.raw`protocol\.(.+\.)?allow`,
-    String.raw`include\.path`,
-    String.raw`includeif\..+\.path`,
-  ].join("|") + ")$",
-);
 
 /**
  * SEC-07: credentials in URLs never reach the log; output is cut to a sane length. Everything up to

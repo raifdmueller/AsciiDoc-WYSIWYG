@@ -18,7 +18,7 @@ Every Git call of R3 goes through the Git adapter of R0 with hooks switched off 
 |Stop, exit code 2
 |Stop, exit code 2
 
-|Not the top level of a working copy; unsafe settings (REQ-047)
+|Not the top level of a working copy; a setting VR-28 does not allow (BR-132)
 |Stop, exit code 2 (R0)
 |Stop, exit code 2 (R0)
 
