@@ -424,7 +424,20 @@ e2eTest(
       await choosePublish(page);
       await choose(page, "intro.adoc", false);
       await page.fill("#publish-message", "Explain the setup");
+      // BR-75: *Publish* waits while the round merges and saves; the merged save is held here.
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      await page.route("**/api/v1/document?**", async (route) => {
+        if (route.request().method() === "PUT") await held;
+        await route.fallback();
+      });
+      const saving = page.waitForRequest((r) =>
+        r.method() === "PUT" && r.url().includes("/api/v1/document?")
+      );
       await page.click("#publish-ok");
+      await saving;
+      assert(await page.isDisabled("#publish"));
+      release();
       // BR-113, BR-114: merged, saved, and the dialog again with the same message and choice.
       await page.waitForSelector("#publish-dialog[open]");
       assertEquals(await page.getAttribute("#message", "data-message"), "M-14");

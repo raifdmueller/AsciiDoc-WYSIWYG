@@ -274,6 +274,10 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   /** UC-14 3b: the drafts still to merge before the writer publishes again, with the publish's choice. */
   let mergeRound: { queue: ChangedDocument[]; chosen: string[]; message: string } | null = null;
   let mergeNext: () => Promise<void> = () => Promise.resolve();
+  /** The round is over: *Publish* follows the draft list again. */
+  let endRound = () => {
+    mergeRound = null;
+  };
 
   /** UC-06: the Open dialog with the folder tree. */
   const tree = new TreeDialog({
@@ -716,7 +720,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       }
       const now = gitControls(git, drafts);
       publish.textContent = session.isPublishing ? gitText("publishing") : now.publishLabel;
-      publish.disabled = session.isPublishing || !now.publishEnabled;
+      // BR-75: a merge round belongs to the publish, so *Publish* waits for it too.
+      publish.disabled = session.isPublishing || mergeRound !== null || !now.publishEnabled;
     };
     const publishDialog = new PublishDialog({
       list: () => session.draftList(),
@@ -725,7 +730,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     });
     // UC-14 trigger; BR-109: unsaved changes become a draft first, after M-38.
     publish.addEventListener("click", async () => {
-      if (session.isPublishing) return;
+      if (session.isPublishing || mergeRound !== null) return;
       if (session.isDirty) {
         if (!(await publishDialog.askToSave())) return;
         if (!(await saveNow())) return;
@@ -753,6 +758,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       // UC-14 3b: the drafts others changed are merged first; then the writer publishes again.
       if (view.changed !== undefined) {
         mergeRound = { queue: [...view.changed], chosen: chosen.map((d) => d.path), message };
+        publish.disabled = true;
         await mergeNext();
       }
     }
@@ -762,12 +768,16 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
      * writer's choice. After the last one the dialog opens again with the same message and choice.
      * A draft that cannot be merged, or a cancelled choice, ends the round.
      */
+    endRound = () => {
+      mergeRound = null;
+      void refreshPublish();
+    };
     mergeNext = async () => {
       const round = mergeRound;
       if (round === null) return;
       const next = round.queue.shift();
       if (next === undefined) {
-        mergeRound = null;
+        endRound();
         await refreshPublish();
         await publishDialog.show({ message: round.message, chosen: round.chosen });
         return;
@@ -776,10 +786,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       const outcome = session.openDocument?.path === next.path
         ? await session.mergeForPublish(next)
         : null;
-      if (outcome === null) {
-        mergeRound = null;
-        return;
-      }
+      if (outcome === null) return endRound();
       notify(outcome.notice);
       if (outcome.ok) {
         mountBlocks(outcome.blocks);
@@ -789,7 +796,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       }
       refreshEditable();
       if (outcome.conflicts !== undefined) chooseVersions(outcome.conflicts);
-      else mergeRound = null;
+      else endRound();
     };
 
     /** BR-75: *Save*, *Publish* and *Discard* wait while a publish runs. */
@@ -949,7 +956,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     // UC-14 3b: a choice during a publish's merge round goes on with the next draft.
     if (mergeRound !== null) {
       if (outcome.ok) void mergeNext();
-      else mergeRound = null;
+      else endRound();
     }
   }
 
