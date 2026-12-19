@@ -252,6 +252,14 @@ export class Session {
     return this.current !== null && this.draftMark === "saved";
   }
 
+  /**
+   * Save is possible: there are unsaved changes, or a Git-mode draft changed outside the editor,
+   * which a save without changes makes the draft again (SM-04, M-37).
+   */
+  get canSave(): boolean {
+    return this.isDirty || (this.current !== null && this.draftMark === "changed-outside");
+  }
+
   /** The Git state the backend reported at connect; null in Wiki mode. */
   get git(): GitConnection | null {
     return this.gitConnection;
@@ -401,7 +409,7 @@ export class Session {
   /** SM-01 Dirty -> Saving -> Clean, Dirty, Conflict or blocked (REQ-015 to REQ-017). Null: nothing to save. */
   async save(): Promise<Outcome | null> {
     const doc = this.current;
-    if (doc === null || !this.isDirty || this.isReadOnly) return null;
+    if (doc === null || !this.canSave || this.isReadOnly) return null;
     // SUC-07: before a save the whole document must read back as shown.
     if (!readsBackWhole(this.reader, doc.base, doc.blocks, doc.writer, doc.plan)) {
       return { ok: false, notice: { message: "M-22", actions: ["keep-copy"] } };

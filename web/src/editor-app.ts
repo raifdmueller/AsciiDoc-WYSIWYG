@@ -681,7 +681,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   function showDirty(dirty: boolean) {
     const status = dirty ? "Unsaved changes" : "";
     if (el.status.textContent !== status) el.status.textContent = status;
-    el.save.disabled = !dirty || session.isReadOnly;
+    el.save.disabled = !(dirty || session.canSave) || session.isReadOnly;
     el.copy.hidden = !dirty || el.actions.querySelector('[data-action="keep-copy"]') !== null;
   }
 
@@ -704,7 +704,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
    * REQ-017), or the merged text (SM-02 Merging, REQ-072).
    */
   async function saveNow() {
-    if (!session.isDirty || session.isReadOnly) return;
+    if (!session.canSave || session.isReadOnly) return;
     notify(undefined);
     // The text is read-only while saving, which takes the focus away; the writer gets it back.
     const focused = editor?.hasFocus() ?? false;

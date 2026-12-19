@@ -35,6 +35,17 @@ Deno.test("BR-60: a draft changed outside shows the file as it is, with M-37", a
   assertEquals(session.isSavedDraft, false);
 });
 
+Deno.test("SM-04, M-37: a draft changed outside saves without changes and is a draft again", async () => {
+  const { store, session } = await opened("changed-outside");
+  assertEquals([session.isDirty, session.canSave], [false, true]);
+  store.saveOutcome = { ok: true, revision: "sha256:" + "1".repeat(64), draft: "saved" };
+  const outcome = await session.save();
+  assertEquals(outcome?.ok && outcome.notice, { message: "M-36", actions: [] });
+  assertEquals(store.saves.at(-1)?.content, SOURCE);
+  assertEquals([session.isSavedDraft, session.canSave], [true, false]);
+  assertEquals((await opened("saved")).session.canSave, false);
+});
+
 Deno.test("BR-61: a save that writes a draft shows M-36 and marks the document", async () => {
   const { store, session } = await opened("none");
   store.saveOutcome = { ok: true, revision: "sha256:" + "1".repeat(64), draft: "saved" };
