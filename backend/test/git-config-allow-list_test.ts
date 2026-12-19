@@ -1,5 +1,5 @@
 // #44, BR-132, VR-28: the working copy's own Git configuration passes only with known keys.
-// Reads: src/docs/spec/r3/06-supplementary.adoc
+// Reads: src/docs/spec/r3/_06-supplementary.adoc
 import { assert, assertEquals } from "@std/assert";
 import {
   allowedLocalSetting,
@@ -142,7 +142,7 @@ Deno.test("VR-28: no allowed section holds a key with a program-running name", (
 });
 
 Deno.test("VR-28 in the specification lists exactly the sections, names and keys of the code", async () => {
-  const spec = await Deno.readTextFile("src/docs/spec/r3/06-supplementary.adoc");
+  const spec = await Deno.readTextFile("src/docs/spec/r3/_06-supplementary.adoc");
   const row = spec.slice(spec.indexOf("[[VR-28]]"), spec.indexOf("Every other key is refused"));
   const ticks = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
   const between = (from: string, to: string) =>

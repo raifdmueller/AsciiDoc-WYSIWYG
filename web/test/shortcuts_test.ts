@@ -9,7 +9,7 @@ const SPEC = new URL("../../src/docs/spec/", import.meta.url);
 
 /** The key combinations of a keyboard map table, with Ctrl written as Mod. */
 async function keyboardMap(release: string): Promise<Set<string>> {
-  const text = await Deno.readTextFile(new URL(`${release}/07-supplementary.adoc`, SPEC));
+  const text = await Deno.readTextFile(new URL(`${release}/_07-supplementary.adoc`, SPEC));
   const start = text.indexOf("== Keyboard map");
   const table = text.slice(start, text.indexOf("|===", text.indexOf("|===", start) + 4));
   const keys = new Set<string>();

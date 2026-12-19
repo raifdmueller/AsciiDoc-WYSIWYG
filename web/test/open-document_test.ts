@@ -135,7 +135,7 @@ Deno.test("open-document.feature: Comments and attribute entries are hidden", as
   assertEquals(blocks(s), [para(2, "Visible text.")]);
 });
 
-// R1 narrows REQ-006 (01-scope.adoc): every document body offers a place to type (REQ-051).
+// R1 narrows REQ-006 (_01-scope.adoc): every document body offers a place to type (REQ-051).
 Deno.test("structure-text.feature: Only a document that shows nothing but its title shows the hint M-04", async () => {
   const hint = async (content: string) => {
     const s = await open(content);

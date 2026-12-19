@@ -7,7 +7,7 @@ const NAMES: Record<string, keyof typeof P> = { "ATTR-CONT": "ATTR_CONTINUES" };
 
 Deno.test("SUC-05: patterns in the specification equal the patterns in the code", async () => {
   const spec = await Deno.readTextFile(
-    new URL("../../src/docs/spec/r0/03-system-use-cases.adoc", import.meta.url),
+    new URL("../../src/docs/spec/r0/_03-system-use-cases.adoc", import.meta.url),
   );
   const block = spec.split(".Patterns (regular expressions, applied per normalised line)")[1]
     .split("----")[1];
@@ -25,7 +25,7 @@ Deno.test("SUC-05: patterns in the specification equal the patterns in the code"
 
 Deno.test("SUC-09: the R2 pattern P-IMAGE in the specification equals the code", async () => {
   const spec = await Deno.readTextFile(
-    new URL("../../src/docs/spec/r2/03-system-use-cases.adoc", import.meta.url),
+    new URL("../../src/docs/spec/r2/_03-system-use-cases.adoc", import.meta.url),
   );
   const line = spec.match(/^P-IMAGE\s+(.+)$/m);
   assertEquals(line?.[1], P.IMAGE.source);

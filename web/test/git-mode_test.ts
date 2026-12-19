@@ -1,5 +1,5 @@
 // UC-12, BR-56, BR-62, BR-74, BR-80, BR-93: the Git-mode controls and the catalogue per mode.
-// Reads: src/docs/spec/r3/06-supplementary.adoc
+// Reads: src/docs/spec/r3/_06-supplementary.adoc
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import type { GitConnection } from "../src/document-store.ts";
 import { GIT_MESSAGES, gitText } from "../src/git-messages.ts";
@@ -51,7 +51,7 @@ Deno.test("BR-80: M-43 tells behind from diverged and names the upstream", () =>
 
 Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification", async () => {
   const spec = await Deno.readTextFile(
-    new URL("../../src/docs/spec/r3/06-supplementary.adoc", import.meta.url),
+    new URL("../../src/docs/spec/r3/_06-supplementary.adoc", import.meta.url),
   );
   for (
     const id of [

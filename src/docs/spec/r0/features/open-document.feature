@@ -155,7 +155,7 @@ Feature: Open a document
     Then the editor shows only the paragraph "Visible text."
 
   # Replaced in R1 by structure-text.feature, "Only a document that shows nothing but its title
-  # shows the hint M-04" (R1 01-scope.adoc narrows REQ-006).
+  # shows the hint M-04" (R1 _01-scope.adoc narrows REQ-006).
   @REQ-006
   Scenario: A document without plain paragraphs is read-only
     Given the document "index.adoc" contains only a table

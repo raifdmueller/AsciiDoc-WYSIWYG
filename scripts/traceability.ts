@@ -106,7 +106,7 @@ const REPLACED: Record<string, string> = {
     "choose-version.feature: Both versions of an overlapping block show side by side",
   "auto-merge.feature: Deleting a block next to a changed block is a conflict":
     "choose-version.feature: Both versions of an overlapping block show side by side",
-  // R1 01-scope.adoc narrows REQ-006: every document body offers a place to type (REQ-051).
+  // R1 _01-scope.adoc narrows REQ-006: every document body offers a place to type (REQ-051).
   "open-document.feature: A document without plain paragraphs is read-only":
     "structure-text.feature: Only a document that shows nothing but its title shows the hint M-04",
 };
@@ -190,8 +190,8 @@ for (const dir of RULE_CITING) {
   );
   problems.push(
     ...citationProblems(
-      await read("04-business-rules.adoc"),
-      await read("02-persona-use-cases.adoc"),
+      await read("_04-business-rules.adoc"),
+      await read("_02-persona-use-cases.adoc"),
       features,
     ),
   );
