@@ -1,58 +1,64 @@
 = AsciiDoc WYSIWYG Editor: documentation
+:jbake-type: page_toc
+:jbake-status: published
+:jbake-menu: product
+:jbake-title: Documentation
+:jbake-order: 1
+:showtitle:
 :toc!:
 
 The editor lets writers change AsciiDoc documents as they see them, while developers keep clean diffs in Git.
-These pages are built from `src/docs` with docToolchain v4 on every change of `main`.
+These pages are built from `src/docs` with docToolchain v4 (`generateSite`) on every change of `main`.
 The link:../[demo] runs the editor in the browser with a sample project. New writers start with its tutorial, link:../#doc=getting-started.adoc[Getting started]: ten short steps from typing to saving.
 
 == Product
 
-* link:prd.html[Product requirements (PRD)]: problem, goals, personas, releases
+* link:prd.adoc[Product requirements (PRD)]: problem, goals, personas, releases
 
 == Specifications
 
-* link:specification-r0.html[R0: Walking Skeleton]
-* link:specification-r1.html[R1: Core Writing]
-* link:specification-r2.html[R2: Rich Structure]
-* link:specification-r3.html[R3: Git Mode] (reviewed)
+* link:spec/r0/specification-r0.adoc[R0: Walking Skeleton]
+* link:spec/r1/specification-r1.adoc[R1: Core Writing]
+* link:spec/r2/specification-r2.adoc[R2: Rich Structure]
+* link:spec/r3/specification-r3.adoc[R3: Git Mode] (reviewed)
 
 == Architecture
 
-* link:architecture.html[Architecture (arc42)]: context, building blocks, runtime, decisions, quality, risks
+* link:architecture/architecture.adoc[Architecture (arc42)]: context, building blocks, runtime, decisions, quality, risks
 * Decisions:
-link:ADR-001-c4-model-with-bausteinsicht.html[ADR-001],
-link:ADR-002-line-based-classifier.html[ADR-002],
-link:ADR-003-escape-forms.html[ADR-003],
-link:ADR-004-editor-engine.html[ADR-004],
-link:ADR-005-backend-single-binary.html[ADR-005],
-link:ADR-006-git-access-via-cli.html[ADR-006],
-link:ADR-007-edit-model.html[ADR-007],
-link:ADR-008-inline-model-and-reader-contract.html[ADR-008],
-link:ADR-009-merge-in-the-editor.html[ADR-009],
-link:ADR-010-boxes-in-the-flat-edit-model.html[ADR-010],
-link:ADR-011-tables-as-table-nodes.html[ADR-011],
-link:ADR-012-images-and-saves-off-the-working-tree.html[ADR-012],
-link:ADR-014-storage-port-for-git-mode.html[ADR-014] (proposed)
+link:architecture/adr/ADR-001-c4-model-with-bausteinsicht.adoc[ADR-001],
+link:architecture/adr/ADR-002-line-based-classifier.adoc[ADR-002],
+link:architecture/adr/ADR-003-escape-forms.adoc[ADR-003],
+link:architecture/adr/ADR-004-editor-engine.adoc[ADR-004],
+link:architecture/adr/ADR-005-backend-single-binary.adoc[ADR-005],
+link:architecture/adr/ADR-006-git-access-via-cli.adoc[ADR-006],
+link:architecture/adr/ADR-007-edit-model.adoc[ADR-007],
+link:architecture/adr/ADR-008-inline-model-and-reader-contract.adoc[ADR-008],
+link:architecture/adr/ADR-009-merge-in-the-editor.adoc[ADR-009],
+link:architecture/adr/ADR-010-boxes-in-the-flat-edit-model.adoc[ADR-010],
+link:architecture/adr/ADR-011-tables-as-table-nodes.adoc[ADR-011],
+link:architecture/adr/ADR-012-images-and-saves-off-the-working-tree.adoc[ADR-012],
+link:architecture/adr/ADR-014-storage-port-for-git-mode.adoc[ADR-014] (proposed)
 * Spikes:
-link:S-1-source-preserving-asciidoc.html[S-1],
-link:S-2-editor-engine.html[S-2],
-link:S-3-git-host-apis.html[S-3],
-link:S-4-backend-single-binary.html[S-4],
-link:S-5-tiptap-asciidoc.html[S-5],
-link:S-6-edit-model.html[S-6],
-link:S-7-inline-formatting.html[S-7],
-link:S-8-container-blocks.html[S-8],
-link:S-9-tables.html[S-9],
-link:S-10-images-and-saves-with-files.html[S-10],
-link:S-11-git-mode-drafts-and-publish.html[S-11]
-* link:asciidoc-limits.html[Report: goals that AsciiDoc puts out of reach]
+link:architecture/spikes/S-1-source-preserving-asciidoc.adoc[S-1],
+link:architecture/spikes/S-2-editor-engine.adoc[S-2],
+link:architecture/spikes/S-3-git-host-apis.adoc[S-3],
+link:architecture/spikes/S-4-backend-single-binary.adoc[S-4],
+link:architecture/spikes/S-5-tiptap-asciidoc.adoc[S-5],
+link:architecture/spikes/S-6-edit-model.adoc[S-6],
+link:architecture/spikes/S-7-inline-formatting.adoc[S-7],
+link:architecture/spikes/S-8-container-blocks.adoc[S-8],
+link:architecture/spikes/S-9-tables.adoc[S-9],
+link:architecture/spikes/S-10-images-and-saves-with-files.adoc[S-10],
+link:architecture/spikes/S-11-git-mode-drafts-and-publish.adoc[S-11]
+* link:reports/asciidoc-limits.adoc[Report: goals that AsciiDoc puts out of reach]
 
 == Testing
 
-* link:windows-guide.html[Trying the editor on Windows]
+* link:test/windows-guide.adoc[Trying the editor on Windows]
 * Test charters:
-link:charter-r0-editing.html[R0],
-link:charter-r1-structure.html[R1],
-link:charter-r2-rich-structure.html[R2]
-* link:usability-r1.html[Usability test R1]
-* Review reports: https://github.com/raifdmueller/AsciiDoc-WYSIWYG/tree/main/src/docs/reviews[on GitHub]
+link:test/charter-r0-editing.adoc[R0],
+link:test/charter-r1-structure.adoc[R1],
+link:test/charter-r2-rich-structure.adoc[R2]
+* link:test/usability-r1.adoc[Usability test R1]
+* Review reports: in the menu under *Reviews*

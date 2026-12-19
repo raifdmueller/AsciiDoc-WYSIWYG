@@ -1,4 +1,10 @@
 = PRD: AsciiDoc WYSIWYG Editor
+:jbake-type: page_toc
+:jbake-status: published
+:jbake-menu: product
+:jbake-title: Product requirements (PRD)
+:jbake-order: 2
+:showtitle:
 :toc: left
 :toclevels: 2
 :sectnums:

@@ -1,5 +1,5 @@
 /**
- * Builds src/docs with docToolchain v4 (`./dtcw4 local generateHTML`) and fails on every warning
+ * Builds src/docs as a microsite with docToolchain v4 (`./dtcw4 local generateSite`, #145) and fails on every warning
  * or error that Asciidoctor writes to the build log. docToolchain finishes successfully even when
  * a table drops cells or an include is missing; the page then shows the mistake to every reader.
  *
@@ -13,7 +13,7 @@ export function asciidoctorProblems(log: string): string[] {
 
 if (import.meta.main) {
   const run = await new Deno.Command("./dtcw4", {
-    args: ["local", "generateHTML"],
+    args: ["local", "generateSite"],
     stdout: "piped",
     stderr: "piped",
   }).output();

@@ -3,7 +3,7 @@
 
 == Risks
 
-Risks that come from AsciiDoc itself, and the goals they put out of reach, are collected in the link:../../reports/asciidoc-limits.adoc[report on AsciiDoc's limits].
+Risks that come from AsciiDoc itself, and the goals they put out of reach, are collected in the link:../reports/asciidoc-limits.adoc[report on AsciiDoc's limits].
 
 [cols="1,4,1,1,4"]
 |===
@@ -34,10 +34,10 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The browser `DocumentStore` port is the seam, not the HTTP API (ADR-006). The R6 adapter handles the four gaps of spike S-3 itself: GraphQL `updateRefs` on GitHub, a fresh read of the branch after every unclear answer, sizes checked before the request.
 
 |R-05
-|docToolchain v4 is not released; it is installed from a branch, and `generateHTML` flattens the output (docToolchain#1757).
+|docToolchain v4 is not released; it is installed from a branch. Since #145 the documentation is its microsite (`generateSite`), which keeps the folders of `src/docs`; `generateHTML` flattened the output (docToolchain#1757).
 |high
 |low
-|The integration task is a separate contribution to docToolchain after R1 (decision 2026-12-16); unique entry file names in this repository.
+|The integration task is a separate contribution to docToolchain after R1 (decision 2026-12-16). `deno task docs` fails on every Asciidoctor warning and `scripts/publish-docs.ts` on every link that leads nowhere, so a change of the branch shows in CI.
 
 |R-06
 |The display time for large documents is not specified. The timeout for `git fetch` and `git push` is 30 seconds (REQ-045, decided 2026-12-16), so a hanging remote blocks the save queue for at most a minute per save.
@@ -306,7 +306,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-04
 |Links between documents break in the HTML build, because docToolchain v4 puts all output files into one directory (docToolchain#1757). The earlier entry "fixed upstream" was wrong: in #111, 48 of 125 links led nowhere.
-|Repaid in #111: `scripts/publish-docs.ts` points each link to the built page or to the file on GitHub and fails on a link that leads nowhere; CI runs it for every pull request.
+|Repaid in #111: `scripts/publish-docs.ts` points each link to the built page or to the file on GitHub and fails on a link that leads nowhere; CI runs it for every pull request. Since #145 the microsite keeps the folders, so a link only changes its extension.
 
 |TD-05
 |The self-check (REQ-075) re-read the whole document on every edit, not only the changed region (REQ-082). The corpus suggested about 55 ms per 1 MiB on top of each keystroke (R-16).

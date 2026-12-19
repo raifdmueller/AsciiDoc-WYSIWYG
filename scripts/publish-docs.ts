@@ -7,12 +7,6 @@
  * Usage: deno run --allow-read --allow-write scripts/publish-docs.ts <site folder> <out folder>
  */
 
-/** The last segment of a path, without `ext`. */
-function basename(path: string, ext = ""): string {
-  const last = path.slice(path.lastIndexOf("/") + 1);
-  return ext !== "" && last.endsWith(ext) ? last.slice(0, -ext.length) : last;
-}
-
 function dirname(path: string): string {
   const i = path.lastIndexOf("/");
   return i < 0 ? "." : path.slice(0, i);

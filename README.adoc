@@ -39,18 +39,18 @@ Without `--port`, the backend uses a stable port per project, so unsaved drafts 
 ----
 ./dtcw4 local install java         # once, if Java 17, 21 or 25 is missing
 ./dtcw4 local install doctoolchain # once; builds docToolchain v4 from branch main-4.x
-deno task docs                     # ./dtcw4 local generateHTML, fails on any Asciidoctor warning
+deno task docs                     # ./dtcw4 local generateSite, fails on any Asciidoctor warning
 ----
 
-The HTML ends up in `build/html5/`.
+The site ends up in `build/microsite/output/`, with a page for every `.adoc` and `.md` file below `src/docs` in the same folders (#145).
+Files whose names start with `_` are partials that another document includes; the site leaves them out.
 docToolchain finishes even when Asciidoctor reports a broken table or a missing include; `deno task docs` fails on every `WARNING:` or `SEVERE:` line of the build log.
-docToolchain v4 writes all documents into this one directory, so entry documents need unique file names, and `src/docs/index.adoc` is the start page.
-The sources link to each other by their paths in the repository, so that they also read on GitHub.
-To publish, `scripts/publish-docs.ts` copies the pages and points each link to the built page or to the file on GitHub; a link that leads nowhere fails it:
+The sources link to each other by their paths in the repository, so that they also read on GitHub; a link is relative to the document that is built, also inside a partial.
+To publish, `scripts/publish-docs.ts` copies the site and points each link to the built page or to the file on GitHub; a link that leads nowhere fails it:
 
 [source,shell]
 ----
-deno run --allow-read --allow-write scripts/publish-docs.ts build/html5 build/demo/docs
+deno run --allow-read --allow-write scripts/publish-docs.ts build/microsite/output build/demo/docs
 ----
 
 CI builds the documentation for every pull request; GitHub Pages publishes it with the demo from `main`.
