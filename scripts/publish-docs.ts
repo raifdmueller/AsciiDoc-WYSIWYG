@@ -1,10 +1,10 @@
 /**
- * #111: publishes the docToolchain v4 output. v4 writes every page into one folder, while the
- * sources link to each other by their paths in the repository, so that they read on GitHub too.
- * Each link to a built document goes to its page; a link to another file of the repository goes
- * to that file on GitHub. A link that leads nowhere fails the publication.
+ * #111, #145: publishes the docToolchain v4 microsite. The site keeps the folders of src/docs, and
+ * the sources link to each other by their paths in the repository, so that they read on GitHub
+ * too. Each link to a built document goes to its page at the same place; a link to another file of
+ * the repository goes to that file on GitHub. A link that leads nowhere fails the publication.
  *
- * Usage: deno run --allow-read --allow-write scripts/publish-docs.ts <html5 folder> <out folder>
+ * Usage: deno run --allow-read --allow-write scripts/publish-docs.ts <site folder> <out folder>
  */
 
 /** The last segment of a path, without `ext`. */
@@ -47,24 +47,25 @@ async function copyFolder(from: string, to: string): Promise<void> {
 const BLOB = "https://github.com/raifdmueller/AsciiDoc-WYSIWYG/blob/main";
 const SOURCES = "src/docs";
 
-/** The entry files of `docToolchainConfig.groovy`, by the name of the page each becomes. */
-export function entryFiles(config: string): Map<string, string> {
-  const entries = new Map<string, string>();
-  for (const [, file] of config.matchAll(/\[file:\s*'([^']+\.adoc)'/g)) {
-    entries.set(basename(file, ".adoc"), file);
+/** The document of src/docs a page of the site is built from, or null for a page of the theme. */
+export function sourceOf(page: string, exists: (repoPath: string) => boolean): string | null {
+  if (!page.endsWith(".html")) return null;
+  const stem = `${SOURCES}/${page.slice(0, -".html".length)}`;
+  for (const ext of [".adoc", ".md"]) {
+    if (exists(stem + ext)) return stem + ext;
   }
-  return entries;
+  return null;
 }
 
 /**
- * Rewrites the `href`s of one page. `entry` is the page's entry file below `src/docs`; links in
- * the sources are relative to it. `built` holds the names of the built pages; `exists` says
- * whether a path of the repository exists.
+ * Rewrites the `href`s of one page. `page` is its path in the site, which is the path of its
+ * document below src/docs; links in the sources are relative to it. `built` says whether a path
+ * of the site exists, `exists` whether a path of the repository does.
  */
 export function rewriteLinks(
   html: string,
-  entry: string,
-  built: ReadonlySet<string>,
+  page: string,
+  built: (sitePath: string) => boolean,
   exists: (repoPath: string) => boolean,
   blob: string,
 ): { html: string; missing: string[] } {
@@ -77,9 +78,15 @@ export function rewriteLinks(
     const fragment = hash < 0 ? "" : href.slice(hash);
     // Folders stay too: the demo, also with the document it opens (#112).
     if (path.endsWith("/")) return whole;
-    const name = basename(path, ".adoc");
-    if (path.endsWith(".adoc") && built.has(name)) return `href="${name}.html${fragment}"`;
-    const repoPath = join(SOURCES, dirname(entry), path);
+    const target = join(dirname(page), path);
+    const document = /\.(adoc|md)$/.exec(path);
+    if (document !== null) {
+      const html = path.slice(0, -document[0].length) + ".html";
+      if (built(join(dirname(page), html))) return `href="${html}${fragment}"`;
+    } else if (built(target)) {
+      return whole;
+    }
+    const repoPath = join(SOURCES, target);
     if (exists(repoPath)) return `href="${blob}/${repoPath}${fragment}"`;
     missing.push(href);
     return whole;
@@ -87,10 +94,19 @@ export function rewriteLinks(
   return { html: out, missing };
 }
 
-/** Copies the built pages to `out` with their links rewritten; fails on a link to nothing. */
-export async function publishDocs(html5: string, out: string): Promise<void> {
-  const entries = entryFiles(await Deno.readTextFile("docToolchainConfig.groovy"));
-  const built = new Set(entries.keys());
+/** Every file below `folder`, relative to it. */
+async function filesOf(folder: string, prefix = ""): Promise<string[]> {
+  const files: string[] = [];
+  for await (const entry of Deno.readDir(`${folder}/${prefix}`)) {
+    const path = prefix + entry.name;
+    if (entry.isDirectory) files.push(...await filesOf(folder, `${path}/`));
+    else files.push(path);
+  }
+  return files;
+}
+
+/** Copies the site to `out` with the links of its pages rewritten; fails on a link to nothing. */
+export async function publishDocs(siteFolder: string, out: string): Promise<void> {
   const exists = (p: string) => {
     try {
       Deno.statSync(p);
@@ -99,15 +115,20 @@ export async function publishDocs(html5: string, out: string): Promise<void> {
       return false;
     }
   };
-  await copyFolder(html5, out);
+  await copyFolder(siteFolder, out);
+  const files = await filesOf(out);
+  const site = new Set(files);
   const problems: string[] = [];
-  for (const [name, entry] of entries) {
-    const page = `${out}/${name}.html`;
-    const r = rewriteLinks(await Deno.readTextFile(page), entry, built, exists, BLOB);
-    // Pictures and other files of the output are checked where they are.
-    const outside = r.missing.filter((m) => !exists(join(out, m.split("#")[0])));
-    problems.push(...outside.map((m) => `${name}.html: ${m}`));
-    await Deno.writeTextFile(page, r.html);
+  for (const page of files.filter((f) => sourceOf(f, exists) !== null)) {
+    const r = rewriteLinks(
+      await Deno.readTextFile(`${out}/${page}`),
+      page,
+      (p) => site.has(p),
+      exists,
+      BLOB,
+    );
+    problems.push(...r.missing.map((m) => `${page}: ${m}`));
+    await Deno.writeTextFile(`${out}/${page}`, r.html);
   }
   if (problems.length > 0) {
     throw new Error(`links that lead nowhere:\n${problems.join("\n")}`);
@@ -115,10 +136,10 @@ export async function publishDocs(html5: string, out: string): Promise<void> {
 }
 
 if (import.meta.main) {
-  const [html5, out] = Deno.args;
-  if (html5 === undefined || out === undefined) {
-    console.error("usage: publish-docs.ts <html5 folder> <out folder>");
+  const [siteFolder, out] = Deno.args;
+  if (siteFolder === undefined || out === undefined) {
+    console.error("usage: publish-docs.ts <site folder> <out folder>");
     Deno.exit(2);
   }
-  await publishDocs(html5, out);
+  await publishDocs(siteFolder, out);
 }
