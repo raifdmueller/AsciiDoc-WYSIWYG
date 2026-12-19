@@ -444,6 +444,12 @@ components:
             New image files written in the same commit (SUC-11, BR-42). Each path passes VR-24 and must not
             exist by the comparison key of VR-24. Decoded at most 10 MiB each, 20 MiB together.
           items: { $ref: "#/components/schemas/NewFile" }
+        mergedWith:
+          type: string
+          description: >
+            Git mode only (SUC-13, UC-14 3b): the commit of the latest version the editor merged the draft with,
+            as a publish's CHANGED_BY_OTHERS named it. It must be the upstream tip of the last fetch; it becomes
+            the draft's base commit. Otherwise, and in Wiki mode, 400 INVALID_REQUEST.
     SaveResult:
       type: object
       required: [revision, unchanged]

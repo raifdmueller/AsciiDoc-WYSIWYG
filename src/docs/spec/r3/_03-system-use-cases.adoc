@@ -80,14 +80,12 @@ As SUC-11 (`baseRevision`, `content`, `files`), with one optional field:
 |A full commit ID (40 or 64 hex digits) that the editor merged the draft with (UC-14 extension 3b). It must be the upstream tip of the last fetch; otherwise `400 INVALID_REQUEST`.
 |===
 
-#130 built SUC-13 without `mergedWith`, which arrives with the merge at publish (#133). Until then the backend refuses the field as any unknown field, with `400 INVALID_REQUEST`.
-
 === Processing
 
 . Access checks, `Content-Length`, budget and validation as SUC-11 step 1.
 . *Clean check (D-R3-10, BR-54):* if the document has no draft entry yet, the file must be tracked, and its working-tree bytes and its index entry must equal `HEAD`; else `409 DOCUMENT_NOT_CLEAN` and nothing is written.
 . *Disk check:* if the file's revision differs from `baseRevision`, answer `409 CHANGED_ON_DISK` with `latest` (the file as it is now), as SUC-04.
-. *Unchanged:* if `content` equals the file and `files` is empty, the save writes nothing. If the entry was `changed-outside`, it is recorded again for the file as it is now, with `HEAD` as its base commit (SM-04). Answer `200` with `unchanged: true`.
+. *Unchanged:* if `content` equals the file and `files` is empty, the save writes nothing. If the entry was `changed-outside`, it is recorded again for the file as it is now, with `HEAD` as its base commit (SM-04). With `mergedWith`, the entry's base commit becomes `mergedWith` all the same: the writer kept the draft's text in every conflict (BR-113). Answer `200` with `unchanged: true`.
 . *Check new paths* as SUC-11, against `HEAD`, the index and the working tree, without a fetch: no taken name by the comparison key of VR-24, no link among the folders, not ignored, no Git LFS, no attributes that would convert the bytes (#87). A path that holds a picture entry of the editor with exactly the same bytes counts as stored, not as taken.
 . *Record first:* write the new entries to the record file (VR-27) through a temporary file and a rename, marked `pending` with the SHA-256 of the bytes about to be written. Each document entry holds path, SHA-256, the base commit (`mergedWith` if given; else the base of an existing entry; else `HEAD`), the branch and upstream at the time, and the time; each picture entry holds path, SHA-256, branch and time.
 . *Write:* each new picture with exclusive creation, never through a link; then the document to a temporary file in its folder, renamed over the old file only if the file still has the bytes of `baseRevision`. If the rename finds other bytes, the pictures written by this request are removed again, the pending entries are dropped, and the answer is `409 CHANGED_ON_DISK`.

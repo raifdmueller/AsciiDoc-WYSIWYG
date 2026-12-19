@@ -97,7 +97,12 @@ const DTOS: Record<string, { all: string[]; required: string[] }> = {
     content: true,
     revision: true,
   }),
-  SaveRequest: dto<SaveRequestDto>({ baseRevision: true, content: true, files: true }, {
+  SaveRequest: dto<SaveRequestDto>({
+    baseRevision: true,
+    content: true,
+    files: true,
+    mergedWith: true,
+  }, {
     baseRevision: true,
     content: true,
   }),

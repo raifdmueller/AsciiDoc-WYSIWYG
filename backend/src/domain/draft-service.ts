@@ -109,18 +109,22 @@ export class DraftService {
     return this.waiting >= MAX_WAITING_SAVES;
   }
 
-  /** SUC-13: validates, then saves behind every earlier save (REQ-031). */
+  /**
+   * SUC-13: validates, then saves behind every earlier save (REQ-031). `mergedWith`: the latest
+   * version the editor merged the draft with (UC-14 3b); it becomes the draft's base commit.
+   */
   save(
     path: string,
     baseRevision: string,
     content: string,
     files: readonly NewFile[] = [],
+    mergedWith?: string,
   ): Promise<SaveResult> {
     const bytes = new TextEncoder().encode(content);
     const invalid = saveInputProblem(path, baseRevision, bytes, files);
     if (invalid !== null) return Promise.resolve(invalid);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
-    return this.enqueue(() => this.saveNow(path, baseRevision, bytes, files));
+    return this.enqueue(() => this.saveNow(path, baseRevision, bytes, files, mergedWith));
   }
 
   /** SUC-14: the drafts, reconciled first (BR-55), sorted by path; behind every earlier save. */
@@ -536,9 +540,14 @@ export class DraftService {
     base: string,
     bytes: Uint8Array,
     files: readonly NewFile[],
+    mergedWith: string | undefined,
   ): Promise<SaveResult> {
     const wc = this.workingCopy;
     try {
+      // SUC-13: only the upstream tip of the last fetch, which the publish's answer named.
+      if (mergedWith !== undefined && await wc.upstreamTip() !== mergedWith) {
+        return { ok: false, error: "INVALID_REQUEST" };
+      }
       const entries = await this.reconciled();
       if (entries === "linked") {
         return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
@@ -553,7 +562,7 @@ export class DraftService {
       if (disk.kind === "too-large") return { ok: false, error: "CHANGED_ON_DISK" };
       if (await revisionOf(disk.bytes) !== base) return this.changedOnDisk(path);
       if (equal(disk.bytes, bytes) && files.length === 0) {
-        return await this.unchanged(entries, entry, path, bytes);
+        return await this.unchanged(entries, entry, path, bytes, mergedWith);
       }
       const toWrite = await this.checkNewPaths(files, entries);
       if (!Array.isArray(toWrite)) return toWrite;
@@ -567,7 +576,7 @@ export class DraftService {
         sha256: await sha256(bytes),
         branch: git.branch,
         upstream: git.upstream,
-        baseCommit: entry?.baseCommit ?? head,
+        baseCommit: mergedWith ?? entry?.baseCommit ?? head,
         time,
         pending: true,
       }];
@@ -613,24 +622,27 @@ export class DraftService {
 
   /**
    * SUC-13 "Unchanged": nothing is written. A draft changed outside is recorded again for the file
-   * as it is now, with `HEAD` as its base (SM-04).
+   * as it is now, with `HEAD` as its base (SM-04). A merge that kept the draft's text still moves
+   * the base to `mergedWith` (BR-113).
    */
   private async unchanged(
     entries: DraftEntry[],
     entry: DocumentEntry | undefined,
     path: string,
     bytes: Uint8Array,
+    mergedWith: string | undefined,
   ): Promise<SaveResult> {
     const revision = await revisionOf(bytes as Uint8Array<ArrayBuffer>);
     if (entry === undefined) return { ok: true, revision, unchanged: true, draft: "none" };
     const hash = await sha256(bytes);
-    if (entry.sha256 !== hash) {
+    const base = mergedWith ?? entry.baseCommit;
+    if (entry.sha256 !== hash || entry.baseCommit !== base) {
       const head = (await this.workingCopy.snapshot()).head;
       const again: DocumentEntry = {
         ...entry,
         path,
         sha256: hash,
-        baseCommit: head,
+        baseCommit: mergedWith ?? (entry.sha256 !== hash ? head : entry.baseCommit),
         time: this.now().toISOString(),
         pending: false,
       };

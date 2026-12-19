@@ -43,6 +43,8 @@ export interface SaveRequestDto {
   content: string;
   /** New image files written in the same commit (BR-42); at most 20. */
   files?: NewFileDto[];
+  /** Git mode, UC-14 3b: the latest version's commit the draft was merged with (SUC-13). */
+  mergedWith?: string;
 }
 
 export interface SaveResultDto {
