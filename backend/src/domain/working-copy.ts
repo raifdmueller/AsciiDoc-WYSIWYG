@@ -174,4 +174,18 @@ export interface DraftingWorkingCopy extends WorkingCopy {
     after: Uint8Array,
     files: readonly NewFile[],
   ): Promise<"written" | "changed">;
+  /** SUC-15: the bytes `git checkout` would write for `path` from `HEAD`; null if `HEAD` has none. */
+  headBytes(path: string): Promise<Uint8Array | null>;
+  /**
+   * SUC-15: writes `bytes` to a temporary file in the document's folder, checks that the document
+   * still holds `expected`, then renames the temporary file over it. `changed`: it held other bytes,
+   * and the temporary file is gone. Never through a link; the index is never touched.
+   */
+  restoreDocument(
+    path: string,
+    expected: Uint8Array,
+    bytes: Uint8Array,
+  ): Promise<"written" | "changed">;
+  /** SUC-15: removes the picture at `path` if it still holds `expected`; never through a link. */
+  removePicture(path: string, expected: Uint8Array): Promise<"removed" | "changed">;
 }

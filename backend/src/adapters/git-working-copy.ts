@@ -261,6 +261,37 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     }
   }
 
+  async headBytes(path: string): Promise<Uint8Array | null> {
+    const doc = await this.resolveOrFail(path);
+    const exists = await this.git.run(doc.root, ["cat-file", "-e", `HEAD:${doc.relative}`]);
+    if (exists.code !== 0) return null;
+    const r = await this.git.runBytes(doc.root, ["cat-file", "--filters", `HEAD:${doc.relative}`]);
+    if (r.code !== 0) {
+      throw failure("cat-file", { ...r, stdout: "" });
+    }
+    return r.stdout;
+  }
+
+  async restoreDocument(
+    path: string,
+    expected: Uint8Array,
+    bytes: Uint8Array,
+  ): Promise<"written" | "changed"> {
+    const doc = await this.unlinked(path, hasDocumentExtension);
+    if (doc === null) return "changed";
+    const stillExpected = async () => equalBytes(await Deno.readFile(doc.real), expected);
+    return await writeAtomically(doc.real, bytes, stillExpected) ? "written" : "changed";
+  }
+
+  async removePicture(path: string, expected: Uint8Array): Promise<"removed" | "changed"> {
+    const picture = await this.unlinked(path, isImageName);
+    if (picture === null || !equalBytes(await Deno.readFile(picture.real), expected)) {
+      return "changed";
+    }
+    await Deno.remove(picture.real);
+    return "removed";
+  }
+
   async hasUnsharedCommits(): Promise<boolean> {
     return (await this.count("@{upstream}..HEAD")) > 0;
   }
@@ -661,6 +692,12 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     return root;
   }
 
+  /** As `resolve`, but null when a link stands anywhere in `path`: its real path must be `path`. */
+  private async unlinked(path: string, named: (name: string) => boolean): Promise<Resolved | null> {
+    const resolved = await this.resolve(path, named);
+    return resolved !== null && resolved.relative === path ? resolved : null;
+  }
+
   private async resolveOrFail(path: string): Promise<Resolved> {
     const doc = await this.resolve(path);
     if (doc === null) throw new WorkingCopyFailure("document is gone");
@@ -734,14 +771,28 @@ async function createNewFile(root: string, f: NewFile): Promise<string[] | null>
 }
 
 /** Fagan F-06: a reader never sees a half-written document; mode bits are kept. */
-async function writeAtomically(target: string, bytes: Uint8Array): Promise<void> {
+/**
+ * Writes `bytes` to a temporary file next to `target` and renames it over `target`. `proceed` runs
+ * after the temporary file is written; if it answers false, the temporary file is removed, `target`
+ * stays and the answer is false.
+ */
+async function writeAtomically(
+  target: string,
+  bytes: Uint8Array,
+  proceed: () => Promise<boolean> = () => Promise.resolve(true),
+): Promise<boolean> {
   const slash = Math.max(target.lastIndexOf("/"), target.lastIndexOf("\\"));
   const temp = `${target.slice(0, slash + 1)}.aw-${crypto.randomUUID()}.tmp`;
   try {
     const mode = (await Deno.stat(target)).mode;
     await Deno.writeFile(temp, bytes, { createNew: true });
     if (mode !== null && Deno.build.os !== "windows") await Deno.chmod(temp, mode & 0o7777);
+    if (!(await proceed())) {
+      await Deno.remove(temp);
+      return false;
+    }
     await Deno.rename(temp, target);
+    return true;
   } catch (e) {
     await Deno.remove(temp).catch(() => {});
     throw e;
