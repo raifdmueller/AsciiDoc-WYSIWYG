@@ -294,7 +294,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-01
 |The C4 export needs a Bausteinsicht build from unreleased `main` (technology and legend, BS-01). Chapter 5 pins that build; release v1.2.1 would rewrite every diagram without them.
-|Switch to the next Bausteinsicht release.
+|Switch to the next Bausteinsicht release (requested in https://github.com/docToolchain/Bausteinsicht/issues/879[Bausteinsicht #879]).
 
 |TD-02
 |Diagram export and draw.io sync are manual steps; generated files can drift from the model. It happened in R1: the component diagrams missed the descriptions of #32 to #34 until #35 regenerated them.
