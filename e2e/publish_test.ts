@@ -126,6 +126,26 @@ async function confirmPublish(page: Page, message: string) {
 const read = (f: Fixture, path: string) => Deno.readTextFile(`${f.clone}/${path}`);
 const remoteLog = (f: Fixture) => f.git(f.remote, "log", "--format=%s", "main");
 
+/** A developer clones the remote, changes `files` and pushes one commit. */
+async function developerPushes(f: Fixture, files: Record<string, string>) {
+  const dev = `${f.dir}/dev`;
+  f.git(f.dir, "clone", "-q", f.remote, dev);
+  for (const [path, text] of Object.entries(files)) {
+    await Deno.writeTextFile(`${dev}/${path}`, text);
+  }
+  f.git(
+    dev,
+    "-c",
+    "user.name=Dev",
+    "-c",
+    "user.email=dev@example.invalid",
+    "commit",
+    "-qam",
+    "dev",
+  );
+  f.git(dev, "push", "-q");
+}
+
 e2eTest(
   `publish.feature: The publish dialog lists the target, the drafts and a prefilled message (${BROWSER})`,
   () =>
@@ -273,20 +293,7 @@ e2eTest(
       assertEquals(await page.textContent("p.editable"), "First paragraph.");
     }, {
       prepare: async (f) => {
-        const dev = `${f.dir}/dev`;
-        f.git(f.dir, "clone", "-q", f.remote, dev);
-        await Deno.writeTextFile(`${dev}/other.adoc`, OTHER + "\nPushed by the developer.\n");
-        f.git(
-          dev,
-          "-c",
-          "user.name=Dev",
-          "-c",
-          "user.email=dev@example.invalid",
-          "commit",
-          "-qam",
-          "dev",
-        );
-        f.git(dev, "push", "-q");
+        await developerPushes(f, { "other.adoc": OTHER + "\nPushed by the developer.\n" });
         await Deno.writeTextFile(
           `${f.clone}/other.adoc`,
           OTHER + "\nThe developer's local change.\n",
@@ -397,44 +404,11 @@ e2eTest(
     }, {
       // A refused adoption leaves the clone's branch behind the remote one it fetched.
       prepare: async (f) => {
-        const dev = `${f.dir}/dev`;
-        f.git(f.dir, "clone", "-q", f.remote, dev);
-        await Deno.writeTextFile(`${dev}/other.adoc`, OTHER + "\nPushed by the developer.\n");
-        f.git(
-          dev,
-          "-c",
-          "user.name=Dev",
-          "-c",
-          "user.email=dev@example.invalid",
-          "commit",
-          "-qam",
-          "dev",
-        );
-        f.git(dev, "push", "-q");
+        await developerPushes(f, { "other.adoc": OTHER + "\nPushed by the developer.\n" });
         f.git(f.clone, "fetch", "-q");
       },
     }),
 );
-
-/** A developer clones the remote, changes `files` and pushes one commit. */
-async function developerPushes(f: Fixture, files: Record<string, string>) {
-  const dev = `${f.dir}/dev`;
-  f.git(f.dir, "clone", "-q", f.remote, dev);
-  for (const [path, text] of Object.entries(files)) {
-    await Deno.writeTextFile(`${dev}/${path}`, text);
-  }
-  f.git(
-    dev,
-    "-c",
-    "user.name=Dev",
-    "-c",
-    "user.email=dev@example.invalid",
-    "commit",
-    "-qam",
-    "dev",
-  );
-  f.git(dev, "push", "-q");
-}
 
 /** The 409 CHANGED_BY_OTHERS answer the browser reports. */
 const CHANGED = /status of 409 \(Conflict\)$/;
