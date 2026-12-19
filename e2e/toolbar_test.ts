@@ -197,6 +197,43 @@ e2eTest(
 );
 
 e2eTest(
+  `#141, REQ-138: the toolbar is observed only while it is shown, and lays itself out when it appears (${BROWSER})`,
+  () =>
+    withEditorPage(
+      { "index.adoc": INDEX },
+      ["--doc", "index.adoc"],
+      async ({ b, page, problems }) => {
+        // WebKit reports a ResizeObserver loop error now and then when an observed toolbar goes
+        // from hidden to shown. The error depends on timing; the rule that avoids it does not.
+        await page.addInitScript(() => {
+          const calls: boolean[] = [];
+          (globalThis as unknown as { toolbarObserved: boolean[] }).toolbarObserved = calls;
+          const observe = ResizeObserver.prototype.observe;
+          ResizeObserver.prototype.observe = function (target, options) {
+            if ((target as HTMLElement).id === "toolbar") {
+              calls.push((target as HTMLElement).hidden !== false);
+            }
+            return observe.call(this, target, options);
+          };
+        });
+        await page.setViewportSize({ width: 480, height: 720 });
+        await openPage(page, b.url);
+        await page.waitForSelector("body[data-state=document]");
+        await page.waitForFunction(() => !document.getElementById("toolbar-more")!.hidden);
+        const hiddenAtObserve = await page.evaluate(() =>
+          (globalThis as unknown as { toolbarObserved: boolean[] }).toolbarObserved
+        );
+        assert(hiddenAtObserve.length > 0, "the toolbar is observed");
+        assertEquals(hiddenAtObserve.filter((hidden) => hidden), []);
+        const { moved, spread } = await toolbarLayout(page);
+        assert(moved.includes("bold"), moved.join());
+        assert(spread <= 2, `rows spread ${spread}px`);
+        assertEquals(problems, []);
+      },
+    ),
+);
+
+e2eTest(
   `format-text.feature: Controls are disabled in read-only parts (${BROWSER})`,
   () =>
     withDoc("Intro.\n\n++++\ncode\n++++\n", async (page) => {
