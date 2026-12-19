@@ -81,6 +81,7 @@ export const ERROR_CODES = [
   "NO_BRANCH",
   "TARGET_CHANGED",
   "NOT_A_DRAFT",
+  "BRANCH_TAKEN",
   "REMOTE_REJECTED",
   "REMOTE_UNREACHABLE",
   "BUSY",
@@ -162,6 +163,8 @@ export interface DiscardResultDto {
 export interface PublishRequestDto {
   message: string;
   paths: string[];
+  /** UC-14 extension 5a: a new branch to push to instead of the upstream (VR-26). */
+  branch?: string;
 }
 
 /** SUC-16: the answer of a publish the remote accepted. */
@@ -169,8 +172,10 @@ export interface PublishResultDto {
   commit: string;
   branch: string;
   adopted: boolean;
-  /** Only if not adopted (SM-05). */
+  /** Only if not adopted on the upstream branch (SM-05); none after a push to a new branch. */
   reason?: "behind" | "diverged";
+  /** Only after a push to a new branch: the remote by the allow-list of T-029. */
+  remote?: string;
 }
 
 /** SUC-16 step 5: a document the remote changed; `latest` is omitted if it is gone or too large. */

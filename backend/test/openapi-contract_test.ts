@@ -58,12 +58,12 @@ function dto<T>(all: Record<keyof T, true>, required: Record<RequiredKeys<T>, tr
 }
 
 const DTOS: Record<string, { all: string[]; required: string[] }> = {
-  PublishRequest: dto<PublishRequestDto>({ message: true, paths: true }, {
+  PublishRequest: dto<PublishRequestDto>({ message: true, paths: true, branch: true }, {
     message: true,
     paths: true,
   }),
   PublishResult: dto<PublishResultDto>(
-    { commit: true, branch: true, adopted: true, reason: true },
+    { commit: true, branch: true, adopted: true, reason: true, remote: true },
     { commit: true, branch: true, adopted: true },
   ),
   ChangedDocument: dto<ChangedDocumentDto>({ path: true, base: true, latest: true }, {

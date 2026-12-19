@@ -574,7 +574,7 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
 
   async push(commit: string, target: PushTarget): Promise<PushResult> {
     const { remote, ref } = await this.upstream(
-      target.kind === "upstream" ? target.branch : undefined,
+      target.kind === "upstream" ? target.branch : target.from,
     );
     const refspec = target.kind === "upstream"
       ? `${commit}:${ref}`
@@ -736,6 +736,44 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     const tip = await this.git.run(root, ["rev-parse", "--verify", `${target.branch}@{upstream}`]);
     if (tip.code !== 0) throw failure("rev-parse", tip);
     return { kind: "fetched", tip: tip.stdout.trim() };
+  }
+
+  async branchNameValid(name: string): Promise<boolean> {
+    // VR-26 has checked the name first: it starts with `asciidoc-editor/`, never with `-`.
+    const r = await this.git.run(await this.root(), ["check-ref-format", "--branch", name]);
+    return r.code === 0 && r.stdout.trim() === name;
+  }
+
+  async remoteBranchTip(
+    target: PublishTarget,
+    branch: string,
+  ): Promise<{ kind: "found"; tip: string } | { kind: "absent" } | { kind: "unreachable" }> {
+    const { remote } = await this.upstream(target.branch);
+    const ref = `refs/heads/${branch}`;
+    const r = await this.git.run(
+      await this.root(),
+      [...this.stallLimit(), "ls-remote", "--", remote, ref],
+      this.networkTimeoutMs,
+    );
+    if (r.code !== 0 || r.timedOut) {
+      this.log(`ls-remote failed: ${describe(r)}`);
+      return { kind: "unreachable" };
+    }
+    // `ls-remote` matches patterns at their end; only the exact ref counts.
+    const line = r.stdout.split("\n").find((l) => l.split("\t")[1] === ref);
+    return line === undefined ? { kind: "absent" } : { kind: "found", tip: line.split("\t")[0] };
+  }
+
+  async remoteUrl(target: PublishTarget): Promise<string | null> {
+    const { remote } = await this.upstream(target.branch);
+    const root = await this.root();
+    for (const key of ["pushurl", "url"]) {
+      // Raw config, never `remote get-url`: that expands `insteadOf` rules (T-029).
+      const r = await this.git.run(root, ["config", "--get", `remote.${remote}.${key}`]);
+      if (r.code === 0 && r.stdout.trim() !== "") return r.stdout.replace(/\n$/, "");
+      if (r.code !== 1) throw failure("config", r);
+    }
+    return null;
   }
 
   async isAncestor(ancestor: string, descendant: string): Promise<boolean> {

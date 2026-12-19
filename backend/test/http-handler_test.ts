@@ -1064,6 +1064,19 @@ Deno.test("SUC-16: POST /api/v1/publish passes the body and maps every answer", 
   answer = { ok: true, commit: "c1", branch: "main", adopted: false, reason: "diverged" };
   res = await handler(post("/api/v1/publish", body));
   assertEquals((await res.json()).reason, "diverged");
+  // UC-14 extension 5a: the branch reaches the Draft Service; the answer names the remote.
+  const branch = "asciidoc-editor/2026-12-19-guide";
+  answer = { ok: true, commit: "c2", branch, adopted: false, remote: "a local folder" };
+  res = await handler(
+    post("/api/v1/publish", JSON.stringify({ message: "M", paths: ["guide.adoc"], branch })),
+  );
+  assertEquals([res.status, await res.json()], [200, {
+    commit: "c2",
+    branch,
+    adopted: false,
+    remote: "a local folder",
+  }]);
+  assertEquals(seen.at(-1), { message: "M", paths: ["guide.adoc"], branch });
   const cases: [PublishResult, number, Record<string, unknown>][] = [
     [{ ok: false, error: "INVALID_REQUEST" }, 400, {}],
     [{ ok: false, error: "NO_BRANCH" }, 409, {}],
@@ -1082,6 +1095,7 @@ Deno.test("SUC-16: POST /api/v1/publish passes the body and maps every answer", 
     [{ ok: false, error: "NOT_A_DRAFT", path: "notes.txt" }, 422, { path: "notes.txt" }],
     [{ ok: false, error: "INTERNAL" }, 500, {}],
     [{ ok: false, error: "REMOTE_REJECTED", reason: "protected" }, 502, { reason: "protected" }],
+    [{ ok: false, error: "BRANCH_TAKEN" }, 409, {}],
     [{ ok: false, error: "REMOTE_UNREACHABLE" }, 503, {}],
     [{ ok: false, error: "BUSY" }, 503, {}],
   ];
@@ -1117,7 +1131,7 @@ Deno.test("SUC-16: POST /api/v1/publish refuses a body before the Draft Service 
   assertEquals([res.status, await errorCode(res)], [413, "TOO_LARGE"]);
   res = await handler(post("/api/v1/publish", "{not json"));
   assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"]);
-  // The shape of the DTO, before the Draft Service sees a command (A-05); `branch` waits for #134.
+  // The shape of the DTO, before the Draft Service sees a command (A-05).
   for (
     const body of [
       null,
@@ -1127,7 +1141,8 @@ Deno.test("SUC-16: POST /api/v1/publish refuses a body before the Draft Service 
       { message: 1, paths: ["guide.adoc"] },
       { message: "M", paths: "guide.adoc" },
       { message: "M", paths: [1] },
-      { message: "M", paths: ["guide.adoc"], branch: "asciidoc-editor/x" },
+      { message: "M", paths: ["guide.adoc"], branch: 1 },
+      { message: "M", paths: ["guide.adoc"], branch: null },
     ]
   ) {
     res = await handler(post("/api/v1/publish", JSON.stringify(body)));

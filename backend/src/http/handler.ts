@@ -500,6 +500,7 @@ const PUBLISH_STATUS: Record<Exclude<PublishResult, { ok: true }>["error"], numb
   DRAFT_CHANGED: 409,
   CHANGED_BY_OTHERS: 409,
   NAME_TAKEN: 409,
+  BRANCH_TAKEN: 409,
   WORKING_COPY_NOT_READY: 409,
   TOO_LARGE: 413,
   NOT_A_DRAFT: 422,
@@ -510,17 +511,17 @@ const PUBLISH_STATUS: Record<Exclude<PublishResult, { ok: true }>["error"], numb
 };
 
 /**
- * SUC-16 input: the DTO mapped to the domain's command, or null if its shape is wrong. `branch`
- * (UC-14 extension 5a) is refused until #134 builds the push to a new branch.
+ * SUC-16 input: the DTO mapped to the domain's command, or null if its shape is wrong. The Draft
+ * Service checks the branch name (VR-26).
  */
 function publishCommand(body: unknown): PublishRequest | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
-  const dto = body as Partial<Record<keyof PublishRequestDto | "branch", unknown>>;
-  if (dto.branch !== undefined) return null;
-  const { message, paths } = dto;
+  const dto = body as Partial<Record<keyof PublishRequestDto, unknown>>;
+  const { message, paths, branch } = dto;
   if (typeof message !== "string" || !Array.isArray(paths)) return null;
   if (!paths.every((p): p is string => typeof p === "string")) return null;
-  return { message, paths: [...paths] };
+  if (branch === undefined) return { message, paths: [...paths] };
+  return typeof branch === "string" ? { message, paths: [...paths], branch } : null;
 }
 
 /**
@@ -565,6 +566,7 @@ async function publish(req: Request, cfg: HandlerConfig): Promise<Response> {
       adopted: result.adopted,
     };
     if (result.reason !== undefined) dto.reason = result.reason;
+    if (result.remote !== undefined) dto.remote = result.remote;
     return json(200, dto);
   }
   const dto: PublishErrorDto = { code: result.error, message: "drafts not published" };

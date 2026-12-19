@@ -156,10 +156,11 @@ paths:
   /publish:
     post:
       operationId: publishDrafts
-      summary: Commit chosen drafts and push them to the current branch, Git mode only (SUC-16)
+      summary: Commit chosen drafts and push them to the current branch or a new one, Git mode only (SUC-16)
       description: >
         One commit on the fetched tip of the upstream branch with the writer's message, holding exactly
-        the chosen drafts and the picture entries they refer to (BR-47). Nothing changes before the remote
+        the chosen drafts and the picture entries they refer to (BR-47), pushed to the upstream branch or,
+        with `branch`, to a new branch that must not exist yet (BR-50). Nothing changes before the remote
         accepted (BR-48). In Wiki mode 404 NOT_FOUND.
       requestBody:
         required: true
@@ -168,12 +169,14 @@ paths:
             schema: { $ref: "#/components/schemas/PublishRequest" }
       responses:
         "200":
-          description: The remote accepted the commit; the entries of the published drafts are gone.
+          description: >
+            The remote accepted the commit; the entries of the published drafts are gone. After a push to a
+            new branch the picture entries stay, and the published documents returned to HEAD (BR-108).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublishResult" }
         "400":
-          description: INVALID_REQUEST, the body or the message (VR-25) is invalid.
+          description: INVALID_REQUEST, the body, the message (VR-25) or the branch name (VR-26) is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublishError" }
@@ -184,7 +187,8 @@ paths:
           description: >
             NO_BRANCH (detached HEAD, no upstream, or the remote is the clone), TARGET_CHANGED (drafts of
             another branch or upstream; paths, branch), DRAFT_CHANGED (paths), CHANGED_BY_OTHERS (documents,
-            more), NAME_TAKEN (path), WORKING_COPY_NOT_READY (attributes, signing).
+            more), NAME_TAKEN (path), BRANCH_TAKEN (the new branch exists), WORKING_COPY_NOT_READY
+            (attributes, signing).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublishError" }
@@ -510,6 +514,10 @@ components:
           maxItems: 100
           items: { type: string }
           description: Document paths with a document entry, none twice by the comparison key of VR-24.
+        branch:
+          type: string
+          maxLength: 100
+          description: UC-14 extension 5a, a new branch to push to instead of the upstream (VR-26).
     PublishResult:
       type: object
       required: [commit, branch, adopted]
@@ -517,7 +525,13 @@ components:
         commit: { type: string }
         branch: { type: string }
         adopted: { type: boolean, description: False if the clone could not take the commit over (BR-120). }
-        reason: { type: string, enum: [behind, diverged], description: Only if not adopted (SM-05). }
+        reason:
+          type: string
+          enum: [behind, diverged]
+          description: Only if not adopted on the upstream branch (SM-05); none after a push to a new branch.
+        remote:
+          type: string
+          description: Only after a push to a new branch, the remote by the allow-list of T-029.
     ChangedDocument:
       type: object
       required: [path, base]
@@ -640,6 +654,7 @@ components:
             - NO_BRANCH
             - TARGET_CHANGED
             - NOT_A_DRAFT
+            - BRANCH_TAKEN
             - UNSUPPORTED_MEDIA_TYPE
             - LENGTH_REQUIRED
             - REMOTE_REJECTED
