@@ -17,6 +17,19 @@ export const GIT_MESSAGES = {
     "Your clone is behind {upstream}. The editor publishes on the latest version anyway; run `git pull` to update your files.",
   "M-43-diverged":
     "Your branch has commits that are not on {upstream}. The editor publishes on {upstream}; integrate your commits with `git pull --rebase`.",
+  "M-39":
+    "Discard your draft of {path}? The file returns to the version on {branch}. This cannot be undone.",
+  "M-49": "The editor cannot show or discard your drafts right now. Please try again later.",
+  "drafts": "Drafts",
+  "drafts-empty": "You have no drafts.",
+  "discard-draft": "Discard draft",
+  "discard": "Discard",
+  "open": "Open",
+  "cancel": "Cancel",
+  "unused-pictures": "Unused pictures",
+  "state-saved": "Draft saved",
+  "state-changed-outside": "Changed outside the editor",
+  "state-missing": "File missing",
   "M-44":
     "Publishing needs a branch that tracks a remote branch. Check one out, for example with `git switch main`, then reload this page.",
 } as const;

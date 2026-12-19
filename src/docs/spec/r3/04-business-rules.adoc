@@ -4,7 +4,7 @@ From R3 on, business rules and requirements are one numbered list. Each rule is 
 The rules BR-01 to BR-42 and the requirements of R0 to R2 stay in force, with the changes listed in chapter 1. On macOS, kbd:[Cmd] replaces kbd:[Ctrl] in every shortcut.
 "Draft" means a Git-mode draft (BR-45); the browser's copy of unsaved text is "unsaved changes".
 
-The reviewed draft of this specification still had a requirements list, REQ-140 to REQ-172; the review report cites those numbers. They map as follows: REQ-140 to REQ-163 became BR-56 to BR-79 in order (REQ-150 also BR-88 and BR-89), REQ-164 became part of BR-53, and REQ-165 to REQ-172 became BR-80 to BR-87. Rules that held more than one obligation were then split; the added parts carry BR-92 to BR-131 and name the rule they came from in their source.
+The reviewed draft of this specification still had a requirements list, REQ-140 to REQ-172; the review report cites those numbers. They map as follows: REQ-140 to REQ-163 became BR-56 to BR-79 in order (REQ-150 also BR-88 and BR-89), REQ-164 became part of BR-53, and REQ-165 to REQ-172 became BR-80 to BR-87. Rules that held more than one obligation were then split; the added parts carry BR-92 to BR-131 and name the rule they came from in their source. BR-132 and later came with the stories.
 
 == Mode
 
@@ -203,6 +203,11 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 |Discard keeps pictures
 |When the writer discards a document's draft, the backend shall keep the picture entries and files that draft referred to.
 |UC-13 6a; D-R3-14; from BR-87
+
+|[[BR-133]]BR-133
+|Drafts unavailable
+|If the draft list cannot be loaded, or a discard fails for a reason other than an unreachable server, a rejected link or a stale list, then the editor shall show M-49 and keep the list as it was.
+|UC-13 5, 6a; #131
 |===
 
 == Publish

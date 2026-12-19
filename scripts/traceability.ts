@@ -58,6 +58,7 @@ const PENDING: Record<string, string> = {
   "git-mode-drafts.feature: A picture that a draft refers to cannot be discarded alone": "#131",
   "git-mode-drafts.feature: Discarding keeps a file that changed outside the editor": "#131",
   "git-mode-drafts.feature: A discard from a stale list changes nothing": "#131",
+  "git-mode-drafts.feature: A discard that fails keeps the list and shows M-49": "#131",
   "git-mode-drafts.feature: A draft whose file is gone is missing and can be discarded": "#131",
   "publish.feature: The publish dialog lists the target, the drafts and a prefilled message":
     "#132",

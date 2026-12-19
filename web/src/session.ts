@@ -3,10 +3,13 @@
  * Owns the editor states of SM-01 and decides which message and actions the writer sees.
  */
 import type {
+  DiscardOutcome,
   DocumentStore,
   DraftMark,
+  DraftsOutcome,
   GitConnection,
   InvalidFile,
+  ListedDraft,
   LoadOutcome,
   NewFile,
   SaveOutcome,
@@ -186,10 +189,39 @@ export interface EditResult {
   dirty: boolean;
 }
 
-/** UC-06: the documents for the tree, or the message instead of it (M-17, M-01, M-03). */
+/**
+ * UC-06: the documents for the tree, or the message instead of it (M-17, M-01, M-03). `drafts`:
+ * unsaved changes kept in the browser; `gitDrafts`: Git-mode drafts in the working copy (BR-98).
+ */
 export type DocumentList =
-  | { ok: true; paths: string[]; drafts: Set<string>; message?: MessageId }
+  | { ok: true; paths: string[]; drafts: Set<string>; gitDrafts: Set<string>; message?: MessageId }
   | { ok: false; message: MessageId };
+
+/** UC-13 step 5: the *Drafts* list (BR-59), with *Unused pictures* apart (BR-87), or a message. */
+export type DraftListView =
+  | { ok: true; documents: ListedDraft[]; unusedPictures: ListedDraft[] }
+  | { ok: false; message: MessageId | GitMessageId };
+
+/**
+ * UC-13 6a, 6c: a discard that succeeded comes with the new list and, if the open document was
+ * reloaded, its view (BR-105); a stale list is reloaded (BR-106); a failure changes nothing.
+ */
+export type DiscardView =
+  | { kind: "discarded"; list: DraftListView; reloaded?: ViewState }
+  | { kind: "stale"; list: DraftListView }
+  | { kind: "failed"; message: MessageId | GitMessageId };
+
+/** The message for a draft list or discard that failed. */
+const DRAFTS_MESSAGE: Record<
+  Exclude<DraftsOutcome | DiscardOutcome, { ok: true }>["reason"],
+  MessageId | GitMessageId
+> = {
+  "unreachable": "M-01",
+  "rejected": "M-03",
+  "busy": "M-49",
+  "failed": "M-49",
+  "stale": "M-49",
+};
 
 /** SM-02: the chosen document is open, or the writer stays on the current one, with a notice. */
 export type SwitchOutcome =
@@ -333,9 +365,67 @@ export class Session {
       ok: true,
       paths: outcome.paths,
       drafts: this.drafts.drafted(this.projectName),
+      gitDrafts: await this.gitDraftPaths(),
     };
     if (outcome.truncated) list.message = "M-18"; // REQ-071
     return list;
+  }
+
+  /** BR-98: the documents with a Git-mode draft; none in Wiki mode or if the list fails. */
+  private async gitDraftPaths(): Promise<Set<string>> {
+    if (this.gitConnection === null) return new Set();
+    const outcome = await this.store.drafts();
+    if (!outcome.ok) return new Set();
+    return new Set(outcome.drafts.filter((d) => d.kind === "document").map((d) => d.path));
+  }
+
+  /** UC-13 step 5, BR-59, BR-87: the draft entries of a Git-mode backend, as the list shows them. */
+  async draftList(): Promise<DraftListView> {
+    if (this.gitConnection === null) return { ok: false, message: "M-49" };
+    const outcome = await this.store.drafts();
+    if (!outcome.ok) return { ok: false, message: DRAFTS_MESSAGE[outcome.reason] };
+    return {
+      ok: true,
+      documents: outcome.drafts.filter((d) => d.kind === "document"),
+      unusedPictures: outcome.drafts.filter((d) => d.kind === "picture" && d.unused),
+    };
+  }
+
+  /**
+   * UC-13 6a, 6c after the writer confirmed (M-39 for a document): sends the revision the list
+   * showed (BR-65). A success reloads the open document if it is the discarded one and has no
+   * unsaved changes (BR-105); a stale list is only reloaded (BR-106).
+   */
+  async discardEntry(entry: ListedDraft): Promise<DiscardView> {
+    if (this.gitConnection === null) return { kind: "failed", message: "M-49" };
+    const outcome = await this.store.discard(entry.path, entry.revision);
+    if (!outcome.ok) {
+      if (outcome.reason === "stale") return { kind: "stale", list: await this.draftList() };
+      return { kind: "failed", message: DRAFTS_MESSAGE[outcome.reason] };
+    }
+    const view: DiscardView = {
+      kind: "discarded",
+      list: { ok: true, documents: [], unusedPictures: [] },
+    };
+    const doc = this.current;
+    if (entry.kind === "document" && doc !== null && doc.path === entry.path) {
+      this.draftMark = "none";
+      if (this.canReload) {
+        const loaded = await this.store.load(doc.path);
+        // The writer may have edited or opened another document meanwhile.
+        if (loaded.ok && this.current === doc && this.canReload) {
+          view.reloaded = this.present(doc.path, loaded);
+        }
+      }
+    }
+    view.list = await this.draftList();
+    return view;
+  }
+
+  /** BR-105: the open document can be replaced without losing anything. */
+  private get canReload(): boolean {
+    return !this.isDirty && !this.saving && !this.switching && this.phase === "editing" &&
+      this.pendingFiles.length === 0;
   }
 
   /**
