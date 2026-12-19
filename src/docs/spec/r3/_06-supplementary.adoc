@@ -159,7 +159,7 @@ NotReady --> Ready : developer fixes the clone;\nbackend restarts
 
 |[[VR-25]]VR-25
 |Commit message
-|Line ends normalised to LF, trailing spaces of each line and trailing empty lines removed. Then: the first line is not empty and has at most 100 characters; the whole message has at most 10,000 characters; it contains no control character except LF and tab, and no unpaired surrogate. The backend passes it to Git through standard input, never as a command-line argument.
+|Line ends normalised to LF, trailing spaces of each line and trailing empty lines removed. Then: the first line is not empty, counting a line of only white space, format characters (Unicode category Cf) and blank letters (U+2800, U+115F, U+1160, U+3164, U+FFA0) as empty, and has at most 100 characters; the whole message has at most 10,000 characters; it contains no control character except LF and tab, and no unpaired surrogate. The backend passes it to Git through standard input, never as a command-line argument.
 
 |[[VR-26]]VR-26
 |Branch name
@@ -293,7 +293,7 @@ Please merge this branch or tell me what to change.
 |Choose at least one draft.
 
 |VR-25, first line empty
-|The first line of the message must not be empty.
+|The first line of the message must not be empty or show only blanks.
 
 |VR-25, first line too long
 |The first line of the message may have at most 100 characters.

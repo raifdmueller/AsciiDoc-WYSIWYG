@@ -47,7 +47,7 @@ export const GIT_MESSAGES = {
   "save-and-continue": "Save and continue",
   "at-most-100": "One publish takes at most 100 drafts. The others stay for the next publish.",
   "none-chosen": "Choose at least one draft.",
-  "first-line-empty": "The first line of the message must not be empty.",
+  "first-line-empty": "The first line of the message must not be empty or show only blanks.",
   "first-line-too-long": "The first line of the message may have at most 100 characters.",
   "too-long": "The message may have at most 10,000 characters.",
   "control-character": "The message must not contain control characters.",

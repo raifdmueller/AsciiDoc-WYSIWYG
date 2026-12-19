@@ -14,6 +14,9 @@ export type CheckedMessage = { ok: true; message: string } | { ok: false; proble
 export const MAX_FIRST_LINE = 100;
 export const MAX_MESSAGE = 10_000;
 
+/** White space, format characters and the blank letters that show as nothing (S-03). */
+const INVISIBLE = /[\p{White_Space}\p{Cf}\u2800\u3164\u115f\u1160\uffa0]/gu;
+
 /** Normalises line ends to LF, trims trailing spaces and empty lines, then checks VR-25. */
 export function commitMessage(input: string): CheckedMessage {
   const message = input.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/[ \t]+$/, ""))
@@ -25,7 +28,7 @@ export function commitMessage(input: string): CheckedMessage {
     return { ok: false, problem: "control-character" };
   }
   const first = message.split("\n")[0];
-  if (first.trim() === "") return { ok: false, problem: "first-line-empty" };
+  if (first.replace(INVISIBLE, "") === "") return { ok: false, problem: "first-line-empty" };
   if ([...first].length > MAX_FIRST_LINE) return { ok: false, problem: "first-line-too-long" };
   if ([...message].length > MAX_MESSAGE) return { ok: false, problem: "too-long" };
   return { ok: true, message };

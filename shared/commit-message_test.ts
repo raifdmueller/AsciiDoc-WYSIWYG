@@ -19,6 +19,31 @@ Deno.test("VR-25: the first line is not empty and has at most 100 characters", (
   assertEquals(commitMessage("😀".repeat(100)).ok, true);
 });
 
+Deno.test("VR-25: a first line of only invisible characters counts as empty", () => {
+  // Zero-width space, word joiner, no-break space, ideographic space, Braille blank,
+  // Hangul fillers, soft hyphen: a reader of the log sees nothing.
+  for (
+    const blank of [
+      "\u200b",
+      "\u2060",
+      "\u00a0",
+      "\u3000",
+      "\u2800",
+      "\u3164",
+      "\u115f\u1160",
+      "\u00ad",
+    ]
+  ) {
+    assertEquals(
+      commitMessage(`${blank}\n\nbody`),
+      { ok: false, problem: "first-line-empty" },
+      blank,
+    );
+  }
+  // A visible character next to them is enough.
+  assertEquals(commitMessage("\u200bFix\u2060").ok, true);
+});
+
 Deno.test("VR-25: the whole message has at most 10,000 characters", () => {
   assertEquals(commitMessage(`T\n\n${"x".repeat(9997)}`).ok, true);
   assertEquals(commitMessage(`T\n\n${"x".repeat(9998)}`), { ok: false, problem: "too-long" });
