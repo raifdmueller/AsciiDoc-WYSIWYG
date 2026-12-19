@@ -267,7 +267,7 @@ export class DraftService {
   /** T-029: the remote by its allow-list; a failure to read it never undoes the publish (BR-81). */
   private async remoteName(target: PublishTarget): Promise<string> {
     try {
-      const url = await this.workingCopy.remoteUrl(target);
+      const url = await this.workingCopy.remoteUrl(target.branch);
       return url === null ? UNNAMED_REMOTE : displayRemote(url);
     } catch (e) {
       this.log(`publish: remote not read: ${detailOf(e)}`);
@@ -401,7 +401,7 @@ export class DraftService {
   ): Promise<boolean> {
     const wc = this.workingCopy;
     if (branch !== undefined) {
-      const tip = await wc.remoteBranchTip(target, branch);
+      const tip = await wc.remoteBranchTip(branch, target.branch);
       return tip.kind === "found" && tip.tip === commit;
     }
     const again = await wc.fetchUpstream(target);

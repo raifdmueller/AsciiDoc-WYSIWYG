@@ -20,6 +20,7 @@ import {
   type PushResult,
   type PushTarget,
   type Readiness,
+  type RemoteBranchTip,
   type SavingWorkingCopy,
   type Snapshot,
   WorkingCopyFailure,
@@ -747,11 +748,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return r.code === 0 && r.stdout.trim() === name;
   }
 
-  async remoteBranchTip(
-    target: PublishTarget,
-    branch: string,
-  ): Promise<{ kind: "found"; tip: string } | { kind: "absent" } | { kind: "unreachable" }> {
-    const { remote } = await this.upstream(target.branch);
+  async remoteBranchTip(branch: string, from?: string): Promise<RemoteBranchTip> {
+    const { remote } = await this.upstream(from);
     const ref = `refs/heads/${branch}`;
     const r = await this.git.run(
       await this.root(),
@@ -767,8 +765,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return line === undefined ? { kind: "absent" } : { kind: "found", tip: line.split("\t")[0] };
   }
 
-  async remoteUrl(target: PublishTarget): Promise<string | null> {
-    const { remote } = await this.upstream(target.branch);
+  async remoteUrl(from?: string): Promise<string | null> {
+    const { remote } = await this.upstream(from);
     const root = await this.root();
     for (const key of ["pushurl", "url"]) {
       // Raw config, never `remote get-url`: that expands `insteadOf` rules (T-029).

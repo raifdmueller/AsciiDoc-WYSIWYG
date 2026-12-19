@@ -309,26 +309,26 @@ Deno.test("UC-14 5c: ls-remote gives the exact branch's tip, absent for another"
   withClone(async (f, wc) => {
     const head = f.git(f.clone, "rev-parse", "HEAD");
     f.git(f.clone, "push", "--quiet", "origin", "HEAD:refs/heads/asciidoc-editor/x/guide");
-    assertEquals(await wc.remoteBranchTip(MAIN, "asciidoc-editor/x/guide"), {
+    assertEquals(await wc.remoteBranchTip("asciidoc-editor/x/guide", "main"), {
       kind: "found",
       tip: head,
     });
     // `ls-remote` matches at the end of a ref: `guide` alone must not find `x/guide`.
-    assertEquals(await wc.remoteBranchTip(MAIN, "guide"), { kind: "absent" });
+    assertEquals(await wc.remoteBranchTip("guide", "main"), { kind: "absent" });
     f.git(f.clone, "push", "--quiet", "origin", "HEAD:refs/heads/a/refs/heads/b");
-    assertEquals(await wc.remoteBranchTip(MAIN, "b"), { kind: "absent" });
+    assertEquals(await wc.remoteBranchTip("b", "main"), { kind: "absent" });
     f.git(f.clone, "remote", "set-url", "origin", `${f.dir}/gone.git`);
-    assertEquals((await wc.remoteBranchTip(MAIN, "asciidoc-editor/x/guide")).kind, "unreachable");
+    assertEquals((await wc.remoteBranchTip("asciidoc-editor/x/guide", "main")).kind, "unreachable");
   }));
 
 Deno.test("T-029: the remote URL is read raw, push URL first, never expanded by insteadOf", () =>
   withClone(async (f, wc) => {
-    assertEquals(await wc.remoteUrl(MAIN), f.remote);
+    assertEquals(await wc.remoteUrl("main"), f.remote);
     f.git(f.clone, "config", "url.https://ann:hunter2@git.example.com/.insteadOf", "ex:");
     f.git(f.clone, "config", "remote.origin.url", "ex:team/docs.git");
-    assertEquals(await wc.remoteUrl(MAIN), "ex:team/docs.git");
+    assertEquals(await wc.remoteUrl("main"), "ex:team/docs.git");
     f.git(f.clone, "config", "remote.origin.pushurl", "git@push.example.com:team/docs.git");
-    assertEquals(await wc.remoteUrl(MAIN), "git@push.example.com:team/docs.git");
+    assertEquals(await wc.remoteUrl("main"), "git@push.example.com:team/docs.git");
   }));
 
 Deno.test("BR-89: a push to a new branch goes to the remote of the branch the publish checked", () =>

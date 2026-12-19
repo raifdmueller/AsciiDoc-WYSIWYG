@@ -154,6 +154,29 @@ export interface CommittingWorkingCopy {
   push(commit: string, target: PushTarget): Promise<PushResult>;
 }
 
+/** The tip of a branch on the remote, by `ls-remote`. */
+export type RemoteBranchTip =
+  | { kind: "found"; tip: string }
+  | { kind: "absent" }
+  | { kind: "unreachable" };
+
+/**
+ * SUC-16 with `branch`, SUC-17: new branches on the remote, in both modes. `from` names the local
+ * branch whose upstream's remote is meant, as a publish checked it (BR-89); without it, the
+ * checked-out branch.
+ */
+export interface BranchingWorkingCopy extends CommittingWorkingCopy {
+  /** VR-26: whether `git check-ref-format --branch` accepts the name. */
+  branchNameValid(name: string): Promise<boolean>;
+  /** UC-14 5c, lost answer of a push to a new branch: the branch's tip on the remote. */
+  remoteBranchTip(branch: string, from?: string): Promise<RemoteBranchTip>;
+  /**
+   * T-029: the push URL of the remote as configured, read raw (`remote.<name>.pushurl`, else
+   * `remote.<name>.url`), never expanded by `insteadOf`; null if neither is set.
+   */
+  remoteUrl(from?: string): Promise<string | null>;
+}
+
 export interface SavingWorkingCopy extends WorkingCopy, CommittingWorkingCopy {
   /** SPEC-21: untracked or changed documents block a save (BR-11); a missing one is untracked. */
   documentStatus(path: string): Promise<DocumentStatus>;
@@ -230,7 +253,7 @@ export type FetchedTip =
   | { kind: "target-changed" };
 
 /** SUC-16: the operations a publish needs besides those of a draft (ADR-014). */
-export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWorkingCopy {
+export interface PublishingWorkingCopy extends DraftingWorkingCopy, BranchingWorkingCopy {
   /** SUC-16 step 1: null on a detached `HEAD`, without upstream, or if the remote is the clone (`.`). */
   publishTarget(): Promise<PublishTarget | null>;
   /**
@@ -238,21 +261,6 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWo
    * upstream's tip. It goes by the target's branch, not by what is checked out now (BR-89).
    */
   fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
-  /** SUC-16 step 1, VR-26: whether `git check-ref-format --branch` accepts the name. */
-  branchNameValid(name: string): Promise<boolean>;
-  /**
-   * SUC-16 step 8, lost answer of a push to a new branch: the branch's tip on the remote of the
-   * target's upstream, by `ls-remote`; `absent` if the remote has no such branch.
-   */
-  remoteBranchTip(
-    target: PublishTarget,
-    branch: string,
-  ): Promise<{ kind: "found"; tip: string } | { kind: "absent" } | { kind: "unreachable" }>;
-  /**
-   * T-029: the push URL of the target's remote as configured, read raw (`remote.<name>.pushurl`,
-   * else `remote.<name>.url`), never expanded by `insteadOf`; null if neither is set.
-   */
-  remoteUrl(target: PublishTarget): Promise<string | null>;
   /** `merge-base --is-ancestor`. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
