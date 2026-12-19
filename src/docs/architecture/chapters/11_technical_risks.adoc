@@ -293,7 +293,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |ID |Debt |Repayment
 
 |TD-01
-|The C4 export needs a Bausteinsicht build from unreleased `main` (technology and legend, BS-01).
+|The C4 export needs a Bausteinsicht build from unreleased `main` (technology and legend, BS-01). Chapter 5 pins that build; release v1.2.1 would rewrite every diagram without them.
 |Switch to the next Bausteinsicht release.
 
 |TD-02
