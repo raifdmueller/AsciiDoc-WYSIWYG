@@ -80,6 +80,8 @@ As SUC-11 (`baseRevision`, `content`, `files`), with one optional field:
 |A full commit ID (40 or 64 hex digits) that the editor merged the draft with (UC-14 extension 3b). It must be the upstream tip of the last fetch; otherwise `400 INVALID_REQUEST`.
 |===
 
+#130 built SUC-13 without `mergedWith`, which arrives with the merge at publish (#133). Until then the backend refuses the field as any unknown field, with `400 INVALID_REQUEST`.
+
 === Processing
 
 . Access checks, `Content-Length`, budget and validation as SUC-11 step 1.

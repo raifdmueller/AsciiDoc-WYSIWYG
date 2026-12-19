@@ -172,12 +172,6 @@ export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Res
       return error(access.status, access.code, "access denied");
     }
     if (url.pathname === "/api/v1/document" && req.method === "PUT") {
-      // #129: Git mode saves drafts (SUC-13, #130); until then it never commits and pushes.
-      if (cfg.status.mode === "git") {
-        return error(405, "INVALID_REQUEST", "saving in Git mode arrives with drafts", {
-          allow: "GET",
-        });
-      }
       return await save(req, url, cfg);
     }
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -208,6 +202,7 @@ const SAVE_STATUS: Record<SaveError, number> = {
   NAME_TAKEN: 409,
   LFS: 409,
   INVALID_FILE: 422,
+  DOCUMENT_NOT_CLEAN: 409,
   INTERNAL: 500,
   REMOTE_REJECTED: 502,
   REMOTE_UNREACHABLE: 503,
@@ -244,6 +239,7 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   if (!result.ok) return error(status, result.error, "document not saved");
   const dto: SaveResultDto = { revision: result.revision, unchanged: result.unchanged };
   if (result.adopted === false) dto.adopted = false;
+  if (result.draft !== undefined) dto.draft = result.draft;
   return json(200, dto);
 }
 
@@ -380,6 +376,7 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
       content: result.content,
       revision: result.revision,
     };
+    if (result.draft !== undefined) dto.draft = result.draft;
     return json(200, dto);
   }
   if (url.pathname === "/api/v1/documents") return await list(cfg);

@@ -5,6 +5,7 @@ import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
 import type { DocumentStore, GitConnection } from "./document-store.ts";
 import { gitControls } from "./git-mode.ts";
+import { GIT_MESSAGES, type GitMessageId, gitText } from "./git-messages.ts";
 import { ChooseDialog } from "./choose-dialog.ts";
 import { drawShortcuts } from "./shortcuts-dialog.ts";
 import { mountEditor, showBlocks, syncHeadingStyles } from "./editor-view.ts";
@@ -13,7 +14,7 @@ import type { Launch } from "./launch.ts";
 import { applyLink, removeLink, startLink } from "./link.ts";
 import { applyPicture, pictureFields } from "./picture-dialog.ts";
 import { DocumentPictures } from "./picture-loader.ts";
-import { MESSAGES, messageText } from "./messages.ts";
+import { type MessageId, MESSAGES, messageText } from "./messages.ts";
 import { insertPicture, renamePictures } from "./picture-commands.ts";
 import { showBlob } from "./pictures.ts";
 import {
@@ -630,6 +631,14 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   render(await session.start(launch.token, launch.doc));
   showGitControls(session.git);
 
+  /** BR-58: the label *Draft* next to the name of a saved Git-mode draft; Wiki mode has no label. */
+  function showDraftLabel() {
+    const label = document.getElementById("draft-label");
+    if (label !== null && label.hidden === session.isSavedDraft) {
+      label.hidden = !session.isSavedDraft;
+    }
+  }
+
   /**
    * UC-12: *Publish* and the Git notes exist only in Git mode, so a Wiki-mode page stays as in R2
    * (BR-56, BR-92). *Save* is never touched (BR-93). Drafts arrive with #130; until then 0.
@@ -656,6 +665,12 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       notes.push(note);
     }
     document.querySelector("header")!.after(...notes);
+    const label = document.createElement("span");
+    label.id = "draft-label";
+    label.className = "draft-label";
+    label.textContent = gitText("draft-label");
+    label.hidden = !session.isSavedDraft;
+    el.path.after(label);
     if (controls.publishExplanation !== null) {
       publish.title = controls.publishExplanation;
       publish.setAttribute("aria-describedby", "git-M-44");
@@ -666,7 +681,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   function showDirty(dirty: boolean) {
     const status = dirty ? "Unsaved changes" : "";
     if (el.status.textContent !== status) el.status.textContent = status;
-    el.save.disabled = !dirty || session.isReadOnly;
+    el.save.disabled = !(dirty || session.canSave) || session.isReadOnly;
     el.copy.hidden = !dirty || el.actions.querySelector('[data-action="keep-copy"]') !== null;
   }
 
@@ -689,7 +704,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
    * REQ-017), or the merged text (SM-02 Merging, REQ-072).
    */
   async function saveNow() {
-    if (!session.isDirty || session.isReadOnly) return;
+    if (!session.canSave || session.isReadOnly) return;
     notify(undefined);
     // The text is read-only while saving, which takes the focus away; the writer gets it back.
     const focused = editor?.hasFocus() ?? false;
@@ -710,14 +725,18 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         mountBlocks(view.blocks);
         scrollTo(0, scroll);
       }
-      if (view.notice !== undefined) {
+      // BR-61: a Git-mode draft save shows M-36 and "Draft saved".
+      const draftSaved = view.notice?.message === "M-36";
+      if (view.notice !== undefined && !draftSaved) {
         // SM-02 Merging -> Dirty (or Clean): the merged text with M-14 (REQ-072).
         notify(view.notice);
         showDirty(session.isDirty);
       } else {
+        notify(view.notice);
         showDirty(false);
-        el.status.textContent = "Saved";
+        el.status.textContent = draftSaved ? gitText("draft-saved") : "Saved";
       }
+      showDraftLabel();
       if (focused) editor?.focus();
       return;
     }
@@ -886,15 +905,23 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
     el.toolbar.hidden = state.kind !== "document";
     showDirty(false);
+    showDraftLabel();
     if (state.kind === "ask-path") el.input.focus();
     document.body.dataset.state = state.kind;
   }
 
-  function show(target: HTMLElement, message: keyof typeof MESSAGES | undefined, name?: string) {
+  function show(target: HTMLElement, message: MessageId | GitMessageId | undefined, name?: string) {
     if (message === undefined && target.hidden) return;
     target.hidden = message === undefined;
-    target.textContent = message === undefined ? "" : messageText(message, name);
+    target.textContent = message === undefined ? "" : textOf(message, name);
     if (message !== undefined) target.dataset.message = message;
     else delete target.dataset.message;
   }
+}
+
+/** BR-62: the text of a message from the catalogue it belongs to; `name` fills `{name}` or `{path}`. */
+function textOf(message: MessageId | GitMessageId, name?: string): string {
+  return message in GIT_MESSAGES
+    ? gitText(message as GitMessageId, { path: name ?? "" })
+    : messageText(message as MessageId, name);
 }

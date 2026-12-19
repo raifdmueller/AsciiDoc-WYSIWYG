@@ -68,7 +68,7 @@
               "description": "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port"
             },
             "draft-store": {
-              "kind": "component", "title": "Draft Store", "technology": "localStorage",
+              "kind": "component", "title": "Draft Store", "technology": "localStorage, IndexedDB",
               "description": "Keeps unsaved text and new files as one draft per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30)"
             },
             "document-model": {
@@ -115,7 +115,7 @@
           "children": {
             "cli": {
               "kind": "component", "title": "CLI", "technology": "Deno",
-              "description": "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)"
+              "description": "Parses serve options, checks the working copy for the mode, takes the clone lock, logs the drafts found, creates the token, prints the URL (SUC-01, SUC-01-R3)"
             },
             "http-api": {
               "kind": "component", "title": "HTTP API", "technology": "Deno.serve",
@@ -128,6 +128,14 @@
             "working-copy-adapter": {
               "kind": "component", "title": "Working Copy Adapter", "technology": "TypeScript, git CLI",
               "description": "Anti-corruption layer around files and the git command line: list, read, write, status, fetch, fast-forward, commit, push, restore"
+            },
+            "draft-service": {
+              "kind": "component", "title": "Draft Service", "technology": "TypeScript",
+              "description": "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record (SUC-13, SUC-03-R3, BR-45, BR-54, BR-55)"
+            },
+            "draft-store-adapter": {
+              "kind": "component", "title": "Draft Store Adapter", "technology": "TypeScript, file system",
+              "description": "Reads and writes the draft record under the Git directory, replaces it whole and never follows a link (VR-27, BR-100, BR-101)"
             }
           }
         }
@@ -179,6 +187,11 @@
     { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "working-copy", "label": "reads, writes, commits", "technology": "file system, git", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "git-host",     "label": "fetches and pushes",     "technology": "git over HTTPS/SSH", "kind": "uses" },
+    { "from": "editor.local-backend.cli",           "to": "editor.local-backend.draft-store-adapter", "label": "creates, reads the record at start (D-R3-12)", "kind": "uses" },
+    { "from": "editor.local-backend.http-api",      "to": "editor.local-backend.draft-service", "label": "load and save in Git mode (commands)", "kind": "uses" },
+    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.working-copy-adapter", "label": "head state, read, write the draft (through the DraftingWorkingCopy port it owns)", "kind": "uses" },
+    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.draft-store-adapter", "label": "reads, writes the record (through the DraftStore port it owns)", "kind": "uses" },
+    { "from": "editor.local-backend.draft-store-adapter", "to": "working-copy", "label": "reads, writes the draft record", "technology": "file system", "kind": "uses" },
     { "from": "developer",  "to": "git-host", "label": "pushes changes, reviews commits", "kind": "uses" }
   ],
 

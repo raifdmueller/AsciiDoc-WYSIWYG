@@ -154,7 +154,7 @@ paths:
               example: { code: UNSUPPORTED_ENCODING, message: "invalid UTF-8 at byte 1234" }
     put:
       operationId: saveDocument
-      summary: Save a document in Wiki mode (SUC-04)
+      summary: Save a document; in Wiki mode commit and push (SUC-04), in Git mode write a draft (SUC-13)
       requestBody:
         required: true
         content:
@@ -162,7 +162,7 @@ paths:
             schema: { $ref: "#/components/schemas/SaveRequest" }
       responses:
         "200":
-          description: Saved and shared, or nothing to do.
+          description: Saved and shared (Wiki mode), written as a draft (Git mode), or nothing to do.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SaveResult" }
@@ -177,7 +177,8 @@ paths:
         "409":
           description: >
             CHANGED_ON_DISK, CHANGED_BY_OTHERS, WORKING_COPY_NOT_READY, NAME_TAKEN (a new file's name exists; the body names it
-            in `path`) or LFS (Git LFS handles a new file's path), SUC-11.
+            in `path`) or LFS (Git LFS handles a new file's path), SUC-11. In Git mode also DOCUMENT_NOT_CLEAN: the first
+            draft of a file that Git does not track or that differs from HEAD (SUC-13, BR-54).
             Nothing was changed. For CHANGED_* the body carries the latest version
             when it can be read (SUC-04 in R1).
           content:
@@ -281,6 +282,10 @@ components:
           type: string
           description: Exact file content; a byte order mark appears as U+FEFF.
         revision: { $ref: "#/components/schemas/Revision" }
+        draft:
+          type: string
+          enum: [none, saved, changed-outside]
+          description: Git mode only; whether the file is the editor's draft (SUC-03-R3, BR-45).
     SaveRequest:
       type: object
       required: [baseRevision, content]
@@ -308,6 +313,10 @@ components:
         unchanged:
           type: boolean
           description: True if no commit was needed (BR-01, BR-12).
+        draft:
+          type: string
+          enum: [none, saved]
+          description: Git mode only; whether the saved file is a draft now (SUC-13).
     DocumentList:
       type: object
       required: [documents, truncated]
@@ -392,6 +401,7 @@ components:
             - NAME_TAKEN
             - LFS
             - INVALID_FILE
+            - DOCUMENT_NOT_CLEAN
             - UNSUPPORTED_MEDIA_TYPE
             - LENGTH_REQUIRED
             - REMOTE_REJECTED

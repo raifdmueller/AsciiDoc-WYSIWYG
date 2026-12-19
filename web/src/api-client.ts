@@ -24,6 +24,7 @@ import {
   type NewFile,
   type NewFileCheck,
   type SaveOutcome,
+  type StoredDocument,
   type StoredVersion,
 } from "./document-store.ts";
 
@@ -67,7 +68,15 @@ export class ApiClient implements DocumentStore {
     if (typeof dto?.content !== "string" || typeof dto.revision !== "string") {
       return { ok: false, reason: "unreadable" };
     }
-    return { ok: true, document: { path: dto.path, content: dto.content, revision: dto.revision } };
+    const document: StoredDocument = {
+      path: dto.path,
+      content: dto.content,
+      revision: dto.revision,
+    };
+    if (dto.draft === "none" || dto.draft === "saved" || dto.draft === "changed-outside") {
+      document.draft = dto.draft;
+    }
+    return { ok: true, document };
   }
 
   async save(
@@ -92,9 +101,10 @@ export class ApiClient implements DocumentStore {
     if (res.ok) {
       // Fagan F-08: an answer that is not ours (a proxy page) leaves the text unsaved and editable.
       const dto = await json<SaveResultDto>(res);
-      return typeof dto?.revision === "string"
-        ? { ok: true, revision: dto.revision }
-        : { ok: false, reason: "failed" };
+      if (typeof dto?.revision !== "string") return { ok: false, reason: "failed" };
+      return dto.draft === "saved" || dto.draft === "none"
+        ? { ok: true, revision: dto.revision, draft: dto.draft }
+        : { ok: true, revision: dto.revision };
     }
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
     if (res.status === 404) return { ok: false, reason: "not-found" };
@@ -111,6 +121,7 @@ export class ApiClient implements DocumentStore {
     if (res.status === 409) {
       const dto = await json<ConflictDto>(res);
       if (dto?.code === "WORKING_COPY_NOT_READY") return { ok: false, reason: "not-ready" };
+      if (dto?.code === "DOCUMENT_NOT_CLEAN") return { ok: false, reason: "not-clean" };
       if (dto?.code === "LFS") return { ok: false, reason: "lfs" };
       if (dto?.code === "NAME_TAKEN" && typeof dto.path === "string") {
         return { ok: false, reason: "name-taken", path: dto.path };

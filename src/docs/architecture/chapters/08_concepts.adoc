@@ -402,13 +402,13 @@ The backend runs on one computer for one person. Metrics and distributed traces 
 |Signal |Concept
 
 |Logs
-|Structured lines on standard error (key=value text, `--log-format json` optional): one line per save attempt with path, result code and duration; one line per failure with the technical details, including `git` exit code and output (REQ-036). Never the token or file contents (REQ-037).
+|Structured lines on standard error (key=value text, `--log-format json` optional): one line per save attempt with path, result code and duration; one line per failure with the technical details, including `git` exit code and output (REQ-036). Never the token or file contents (REQ-037). From R3, at start in both modes, one line names the draft entries found: their number and at most 10 paths, or that the record is a link (D-R3-12).
 
 |Request log
 |Method, path without query, status and duration for every API call, at debug level.
 
 |Audit trail
-|The Git history: one commit per save, message `Update <path>`, author from the working copy's configuration (BR-07).
+|The Git history: one commit per save, message `Update <path>`, author from the working copy's configuration (BR-07). In Git mode a save commits nothing; the draft record under the Git directory says which files are drafts until a publish commits them (VR-27).
 
 |Browser
 |Unknown errors go to the browser console with the error code; the writer sees M-09.

@@ -5,8 +5,10 @@ import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path
 import {
   type DocumentFile,
   type DocumentStatus,
+  type DraftingWorkingCopy,
   type FetchResult,
   type GitState,
+  type HeadState,
   type Incoming,
   NETWORK_TIMEOUT_MS,
   type NewFile,
@@ -20,6 +22,7 @@ import {
 } from "../domain/working-copy.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
+import { writeFully } from "./write-fully.ts";
 import type { Mode } from "../../../shared/mode.ts";
 
 interface Resolved {
@@ -29,7 +32,7 @@ interface Resolved {
   size: number;
 }
 
-export class GitWorkingCopy implements SavingWorkingCopy {
+export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
   constructor(
     private readonly git: GitCli,
     private readonly project: string,
@@ -93,9 +96,18 @@ export class GitWorkingCopy implements SavingWorkingCopy {
   }
 
   /** BR-84: where the clone lock lives, inside the Git directory so no worktree file appears. */
-  async cloneLockPath(): Promise<string> {
+  cloneLockPath(): Promise<string> {
+    return this.gitPath("asciidoc-wysiwyg/serve.lock");
+  }
+
+  /** BR-63: the draft record lives only under the Git directory. */
+  draftRecordPath(): Promise<string> {
+    return this.gitPath("asciidoc-wysiwyg/drafts.json");
+  }
+
+  private async gitPath(name: string): Promise<string> {
     const root = await this.root();
-    const r = await this.git.run(root, ["rev-parse", "--git-path", "asciidoc-wysiwyg/serve.lock"]);
+    const r = await this.git.run(root, ["rev-parse", "--git-path", name]);
     if (r.code !== 0) throw new WorkingCopyFailure(`git rev-parse --git-path failed: ${r.stderr}`);
     const path = r.stdout.replace(/\r?\n$/, "");
     return /^([A-Za-z]:)?[\\/]/.test(path) ? path : `${root}/${path}`;
@@ -184,6 +196,69 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     const diff = await this.git.run(doc.root, ["diff", "--quiet", "HEAD", "--", doc.relative]);
     if (diff.code > 1) throw failure("diff", diff);
     return diff.code === 0 ? "clean" : "modified";
+  }
+
+  /** BR-54: tracked, and both the working-tree file and its index entry equal `HEAD`. */
+  async headState(path: string): Promise<HeadState> {
+    const doc = await this.resolve(
+      path,
+      (name) => hasDocumentExtension(name) || extensionType(name) !== null,
+    );
+    if (doc === null) return "untracked";
+    const tracked = await this.git.run(doc.root, [
+      "ls-files",
+      "--error-unmatch",
+      "--",
+      doc.relative,
+    ]);
+    if (tracked.code !== 0) return "untracked";
+    for (const args of [["HEAD"], ["--cached", "HEAD"]]) {
+      const diff = await this.git.run(doc.root, [
+        "diff",
+        "--quiet",
+        "--no-ext-diff",
+        "--no-textconv",
+        ...args,
+        "--",
+        doc.relative,
+      ]);
+      if (diff.code > 1) throw failure("diff", diff);
+      if (diff.code === 1) return "modified";
+    }
+    return "clean";
+  }
+
+  /**
+   * SUC-13 write: new files first, each with exclusive creation; then the document by temporary
+   * file and rename, only if it still holds `before`. Index, `HEAD` and remote stay untouched.
+   */
+  async writeDraft(
+    path: string,
+    before: Uint8Array,
+    after: Uint8Array,
+    files: readonly NewFile[],
+  ): Promise<"written" | "changed"> {
+    const doc = await this.resolveOrFail(path);
+    const created: string[] = [];
+    const undo = async () => {
+      for (const p of created.reverse()) await Deno.remove(p).catch(() => {});
+    };
+    try {
+      for (const f of files) {
+        const paths = await createNewFile(doc.root, f);
+        if (paths === null) throw new WorkingCopyFailure("a new file could not be created");
+        created.push(...paths);
+      }
+      if (!equalBytes(await Deno.readFile(doc.real), before)) {
+        await undo();
+        return "changed";
+      }
+      await writeAtomically(doc.real, after);
+      return "written";
+    } catch (e) {
+      await undo();
+      throw e;
+    }
   }
 
   async hasUnsharedCommits(): Promise<boolean> {
@@ -533,25 +608,9 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     files: readonly NewFile[],
   ): Promise<boolean> {
     for (const f of files) {
-      const parts = f.path.split("/");
-      let folder = root;
-      for (const part of parts.slice(0, -1)) {
-        folder = `${folder}/${part}`;
-        const info = await Deno.lstat(folder).catch(() => null);
-        if (info === null) await Deno.mkdir(folder);
-        else if (!info.isDirectory) return false; // a file or a link: never followed
-      }
-      let file: Deno.FsFile;
-      try {
-        file = await Deno.open(`${root}/${f.path}`, { createNew: true, write: true });
-      } catch {
+      if (await createNewFile(root, f) === null) {
         this.log("adopt: a new file could not be created; kept what is there");
         return false;
-      }
-      try {
-        await file.write(f.bytes);
-      } finally {
-        file.close();
       }
       const entry = await this.git.run(root, ["ls-tree", "-z", commit, "--", f.path]);
       const found = /^(\d{6}) blob ([0-9a-f]+)\t/.exec(entry.stdout);
@@ -635,6 +694,43 @@ export class GitWorkingCopy implements SavingWorkingCopy {
  */
 export function redact(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1***@").trim().slice(0, 2000);
+}
+
+/**
+ * SUC-11, SUC-13: creates a new file with exclusive creation, never through a link and never over a
+ * file, with the folders it needs. The paths it created, folders first, or null when a folder is a
+ * file or a link, or the file exists; then nothing was created.
+ */
+async function createNewFile(root: string, f: NewFile): Promise<string[] | null> {
+  const created: string[] = [];
+  const undo = async () => {
+    for (const path of created.reverse()) await Deno.remove(path).catch(() => {});
+  };
+  let folder = root;
+  for (const part of f.path.split("/").slice(0, -1)) {
+    folder = `${folder}/${part}`;
+    const info = await Deno.lstat(folder).catch(() => null);
+    if (info === null) {
+      await Deno.mkdir(folder);
+      created.push(folder);
+    } else if (!info.isDirectory) return (await undo(), null); // a file or a link: never followed
+  }
+  let file: Deno.FsFile;
+  try {
+    file = await Deno.open(`${root}/${f.path}`, { createNew: true, write: true });
+  } catch {
+    return (await undo(), null);
+  }
+  created.push(`${root}/${f.path}`);
+  try {
+    await writeFully(file, f.bytes);
+  } catch (e) {
+    file.close();
+    await undo();
+    throw e;
+  }
+  file.close();
+  return created;
 }
 
 /** Fagan F-06: a reader never sees a half-written document; mode bits are kept. */

@@ -26,8 +26,11 @@ export const MAX_NEW_FILES_BYTES = 20 * 1024 * 1024;
 
 export type LoadError = "INVALID_PATH" | "NOT_FOUND" | "TOO_LARGE" | "UNSUPPORTED_ENCODING";
 
+/** SUC-03-R3: in Git mode, whether the file is the editor's draft. */
+export type DraftMark = "none" | "saved" | "changed-outside";
+
 export type LoadResult =
-  | { ok: true; path: string; content: string; revision: string }
+  | { ok: true; path: string; content: string; revision: string; draft?: DraftMark }
   | { ok: false; error: LoadError };
 
 export type SaveError =
@@ -45,6 +48,8 @@ export type SaveError =
   | "NAME_TAKEN"
   | "LFS"
   | "INVALID_FILE"
+  /** SUC-13, BR-54: a first draft of a file that is untracked or differs from `HEAD`. */
+  | "DOCUMENT_NOT_CLEAN"
   | "INTERNAL";
 
 /** SUC-11: why a new file was refused (`INVALID_FILE`). */
@@ -71,7 +76,15 @@ export type ListResult =
  * it; `detail` says why, for the log.
  */
 export type SaveResult =
-  | { ok: true; revision: string; unchanged: boolean; adopted?: false; detail?: string }
+  | {
+    ok: true;
+    revision: string;
+    unchanged: boolean;
+    adopted?: false;
+    detail?: string;
+    /** SUC-13: in Git mode, whether the saved file is a draft now. */
+    draft?: "none" | "saved";
+  }
   | {
     ok: false;
     error: SaveError;
@@ -107,6 +120,19 @@ export function newFilesProblem(files: readonly NewFile[]): SaveResult | null {
     keys.push(key);
   }
   return null;
+}
+
+/** SUC-04, SUC-11, SUC-13 step 1: the checks of a save request that need no file access. */
+export function saveInputProblem(
+  path: string,
+  baseRevision: string,
+  bytes: Uint8Array,
+  files: readonly NewFile[],
+): SaveResult | null {
+  if (!checkDocumentPath(path).ok) return { ok: false, error: "INVALID_PATH" };
+  if (!REVISION.test(baseRevision)) return { ok: false, error: "INVALID_REQUEST" };
+  if (bytes.length > MAX_DOCUMENT_BYTES) return { ok: false, error: "TOO_LARGE" };
+  return newFilesProblem(files);
 }
 
 function invalidFile(path: string, reason: InvalidFileReason): SaveResult {
@@ -182,15 +208,8 @@ export class DocumentService {
     content: string,
     files: readonly NewFile[] = [],
   ): Promise<SaveResult> {
-    if (!checkDocumentPath(path).ok) return Promise.resolve({ ok: false, error: "INVALID_PATH" });
-    if (!REVISION.test(baseRevision)) {
-      return Promise.resolve({ ok: false, error: "INVALID_REQUEST" });
-    }
     const bytes = new TextEncoder().encode(content);
-    if (bytes.length > MAX_DOCUMENT_BYTES) {
-      return Promise.resolve({ ok: false, error: "TOO_LARGE" });
-    }
-    const invalid = newFilesProblem(files);
+    const invalid = saveInputProblem(path, baseRevision, bytes, files);
     if (invalid !== null) return Promise.resolve(invalid);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     this.waiting++;
@@ -434,10 +453,10 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
-function equal(a: Uint8Array, b: Uint8Array): boolean {
+export function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-function detailOf(e: unknown): string {
+export function detailOf(e: unknown): string {
   return e instanceof WorkingCopyFailure ? e.detail : e instanceof Error ? e.name : "unknown";
 }

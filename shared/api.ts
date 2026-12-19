@@ -27,6 +27,8 @@ export interface DocumentDto {
   /** Exact file content; a byte order mark appears as U+FEFF. */
   content: string;
   revision: string;
+  /** SUC-03-R3: in Git mode, whether the file is the editor's draft. */
+  draft?: "none" | "saved" | "changed-outside";
 }
 
 /** A new file in the save request: its path and its bytes in base64 (SUC-11). */
@@ -48,6 +50,8 @@ export interface SaveResultDto {
   unchanged: boolean;
   /** SUC-11: the save is on the remote, but the working copy did not take it over yet. */
   adopted?: false;
+  /** SUC-13: in Git mode, whether the saved file is a draft now. */
+  draft?: "none" | "saved";
 }
 
 /** Every error code of the API; `ErrorCode` is derived from it, so a test can compare both sets. */
@@ -68,6 +72,7 @@ export const ERROR_CODES = [
   "NAME_TAKEN",
   "LFS",
   "INVALID_FILE",
+  "DOCUMENT_NOT_CLEAN",
   "REMOTE_REJECTED",
   "REMOTE_UNREACHABLE",
   "BUSY",

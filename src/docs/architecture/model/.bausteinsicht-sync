@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:0f8aa1f7be409cae6afddc75210ae28a0bf0a9126ccbf978830a0789be5cef3e",
-  "timestamp": "2026-12-17T10:53:21Z",
+  "checksum": "sha256:f07a66749a14429c5ef648573ed0cb530f40cf57f8b830d5a4f6a8e269abe472",
+  "timestamp": "2026-12-19T01:30:32Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:d62423cddaae5ccaaa294c41a2289384a378d1a814aa7b910dc82e2dcb941bb0",
-  "drawio_hash": "sha256:34af43b9321cb3fea9e65e37746fcce5d1982d8d2e91234b9014f0c52dfb67f5",
+  "model_hash": "sha256:496888f4ebb87732107522da63ed34dd9c1667ac0ee45e875d47a4010ddee645",
+  "drawio_hash": "sha256:3e532dd25b7933819abcbd88575ad7771158022b22e06bc6694fa07ad5282a5f",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -46,8 +46,8 @@
     },
     "editor.browser-editor.draft-store": {
       "title": "Draft Store",
-      "description": "Keeps unsaved text per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, BR-30)",
-      "technology": "localStorage",
+      "description": "Keeps unsaved text and new files as one draft per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30)",
+      "technology": "localStorage, IndexedDB",
       "kind": "component"
     },
     "editor.browser-editor.editor-view": {
@@ -100,7 +100,7 @@
     },
     "editor.local-backend.cli": {
       "title": "CLI",
-      "description": "Parses serve options, checks the working copy, creates the token, prints the URL (SUC-01)",
+      "description": "Parses serve options, checks the working copy for the mode, takes the clone lock, logs the drafts found, creates the token, prints the URL (SUC-01, SUC-01-R3)",
       "technology": "Deno",
       "kind": "component"
     },
@@ -108,6 +108,18 @@
       "title": "Document Service",
       "description": "Checks paths and revisions, lists documents, runs the save workflow one at a time, restores on failure, returns the latest version on a conflict (SUC-03, SUC-04, SUC-06)",
       "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.local-backend.draft-service": {
+      "title": "Draft Service",
+      "description": "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record (SUC-13, SUC-03-R3, BR-45, BR-54, BR-55)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
+    "editor.local-backend.draft-store-adapter": {
+      "title": "Draft Store Adapter",
+      "description": "Reads and writes the draft record under the Git directory, replaces it whole and never follows a link (VR-27, BR-100, BR-101)",
+      "technology": "TypeScript, file system",
       "kind": "component"
     },
     "editor.local-backend.http-api": {
@@ -267,7 +279,7 @@
       "from": "editor.browser-editor.session",
       "to": "editor.browser-editor.api-client",
       "index": 17,
-      "label": "list, load, save (DocumentStore port)",
+      "label": "list, load, save, pictures (DocumentStore port)",
       "kind": "uses"
     },
     {
@@ -320,9 +332,44 @@
       "kind": "uses"
     },
     {
+      "from": "editor.local-backend.cli",
+      "to": "editor.local-backend.draft-store-adapter",
+      "index": 25,
+      "label": "creates, reads the record at start (D-R3-12)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.http-api",
+      "to": "editor.local-backend.draft-service",
+      "index": 26,
+      "label": "load and save in Git mode (commands)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.draft-service",
+      "to": "editor.local-backend.working-copy-adapter",
+      "index": 27,
+      "label": "head state, read, write the draft (through the DraftingWorkingCopy port it owns)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.draft-service",
+      "to": "editor.local-backend.draft-store-adapter",
+      "index": 28,
+      "label": "reads, writes the record (through the DraftStore port it owns)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.draft-store-adapter",
+      "to": "working-copy",
+      "index": 29,
+      "label": "reads, writes the draft record",
+      "kind": "uses"
+    },
+    {
       "from": "developer",
       "to": "git-host",
-      "index": 25,
+      "index": 30,
       "label": "pushes changes, reviews commits",
       "kind": "uses"
     }
@@ -346,6 +393,8 @@
     "editor.local-backend": true,
     "editor.local-backend.cli": true,
     "editor.local-backend.document-service": true,
+    "editor.local-backend.draft-service": true,
+    "editor.local-backend.draft-store-adapter": true,
     "editor.local-backend.http-api": true,
     "editor.local-backend.working-copy-adapter": true,
     "git-host": true,

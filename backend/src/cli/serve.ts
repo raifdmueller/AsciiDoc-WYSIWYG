@@ -12,8 +12,11 @@ import type { NotReadyReason } from "../domain/working-copy.ts";
 import { acquireCloneLock } from "../adapters/clone-lock.ts";
 import { FileAssets } from "../adapters/file-assets.ts";
 import { GitCli, locateGit } from "../adapters/git-cli.ts";
+import { FileDraftStore } from "../adapters/file-draft-store.ts";
 import { GitWorkingCopy } from "../adapters/git-working-copy.ts";
-import { createHandler } from "../http/handler.ts";
+import { foundLine } from "../domain/draft-record.ts";
+import { DraftService } from "../domain/draft-service.ts";
+import { createHandler, type Documents } from "../http/handler.ts";
 import { newToken } from "../http/token.ts";
 import { VERSION } from "../version.ts";
 import { parseServeArgs, type ServeOptions, USAGE } from "./args.ts";
@@ -106,17 +109,18 @@ async function listenUntilStopped(
   console: Console,
 ): Promise<number> {
   const token = newToken();
+  const built = await services(workingCopy, options.mode, (line) => console.err(line));
   const wanted = options.port ?? await stablePort(readiness.root);
   let server: Deno.HttpServer<Deno.NetAddr>;
   try {
-    server = listen(wanted, token, options.mode, readiness.name, services(workingCopy), console);
+    server = listen(wanted, token, options.mode, readiness.name, built, console);
   } catch (e) {
     if (!(e instanceof Deno.errors.AddrInUse)) throw e;
     if (options.port !== undefined) {
       console.err(`error: port ${options.port} is not available`);
       return 3;
     }
-    server = listen(0, token, options.mode, readiness.name, services(workingCopy), console);
+    server = listen(0, token, options.mode, readiness.name, built, console);
     console.err(
       `Port ${wanted} is in use; using port ${server.addr.port}. ` +
         "Unsaved drafts from earlier sessions are not available on this port.",
@@ -131,13 +135,41 @@ async function listenUntilStopped(
   return 0;
 }
 
-/** The domain services over one working copy; image requests share one queue (SUC-10). */
-function services(workingCopy: GitWorkingCopy) {
-  return {
-    documents: new DocumentService(workingCopy),
-    images: new ImageService(workingCopy, new RequestQueue()),
-    gitState: () => workingCopy.gitState(),
+/**
+ * The domain services over one working copy; image requests share one queue (SUC-10). In Git mode
+ * saves go to the Draft Service and never commit (SUC-13); loads say whether a file is a draft.
+ */
+async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: string) => void) {
+  const documents = new DocumentService(workingCopy);
+  const images = new ImageService(workingCopy, new RequestQueue());
+  const gitState = () => workingCopy.gitState();
+  // D-R3-12: in both modes the backend says which drafts it found; reading writes nothing.
+  const store = new FileDraftStore(await workingCopy.draftRecordPath());
+  try {
+    const found = await store.read();
+    if (found !== "linked") {
+      for (const problem of found.problems) log(`draft record: ${problem}`);
+    }
+    log(foundLine(found));
+  } catch (e) {
+    log(`draft record: not read: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (mode === "wiki") return { documents, images, gitState };
+  const drafts = new DraftService(workingCopy, store, log);
+  const gitDocuments: Documents = {
+    load: async (path) => {
+      const loaded = await documents.load(path);
+      if (!loaded.ok) return loaded;
+      const draft = await drafts.draftOf(path, new TextEncoder().encode(loaded.content));
+      return { ...loaded, draft };
+    },
+    save: (path, baseRevision, content, files) => drafts.save(path, baseRevision, content, files),
+    list: () => documents.list(),
+    get isBusy() {
+      return drafts.isBusy;
+    },
   };
+  return { documents: gitDocuments, images, gitState };
 }
 
 function listen(
@@ -145,7 +177,7 @@ function listen(
   token: string,
   mode: Mode,
   projectName: string,
-  { documents, images, gitState }: ReturnType<typeof services>,
+  { documents, images, gitState }: Awaited<ReturnType<typeof services>>,
   console: Console,
 ) {
   // The handler needs the real port for the Host check; with port 0 it is known only after binding.

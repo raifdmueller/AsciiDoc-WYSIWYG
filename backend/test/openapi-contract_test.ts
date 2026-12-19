@@ -40,7 +40,7 @@ const DTOS: Record<string, { all: string[]; required: string[] }> = {
     { branch: true, upstream: true, publish: true, workingCopy: true },
     { branch: true, upstream: true, publish: true, workingCopy: true },
   ),
-  Document: dto<DocumentDto>({ path: true, content: true, revision: true }, {
+  Document: dto<DocumentDto>({ path: true, content: true, revision: true, draft: true }, {
     path: true,
     content: true,
     revision: true,
@@ -50,7 +50,7 @@ const DTOS: Record<string, { all: string[]; required: string[] }> = {
     content: true,
   }),
   NewFile: dto<NewFileDto>({ path: true, data: true }, { path: true, data: true }),
-  SaveResult: dto<SaveResultDto>({ revision: true, unchanged: true, adopted: true }, {
+  SaveResult: dto<SaveResultDto>({ revision: true, unchanged: true, adopted: true, draft: true }, {
     revision: true,
     unchanged: true,
   }),
@@ -234,4 +234,38 @@ Deno.test("SUC-02-R3: the Git-mode status fits its schema", async () => {
   const body = await res.json();
   assertEquals(body.git.publish, "possible");
   assertEquals(validate(spec, responseSchema(spec, "/status", "get", 200)!, body), []);
+});
+
+const REVISION = `sha256:${"0".repeat(64)}`;
+
+Deno.test("SUC-13, SUC-03-R3: Git-mode save and load answers with a draft mark fit their schemas", async () => {
+  const working = new FakeWorkingCopy(new Map([["index.adoc", new TextEncoder().encode("= T\n")]]));
+  const handler = createHandler({
+    port: PORT,
+    token: TOKEN,
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    gitState: () => working.gitState(),
+    assets: { get: () => Promise.resolve(null) },
+    documents: {
+      load: (path) =>
+        Promise.resolve({ ok: true, path, content: "= T\n", revision: REVISION, draft: "saved" }),
+      save: () =>
+        Promise.resolve({ ok: true, revision: REVISION, unchanged: false, draft: "saved" }),
+      list: () => Promise.resolve({ ok: true, paths: [], truncated: false }),
+      isBusy: false,
+    },
+    images: new ImageService(working, new RequestQueue()),
+    log: () => {},
+  });
+  const loaded = await handler(call("/document?path=index.adoc"));
+  assertEquals(
+    validate(spec, responseSchema(spec, "/document", "get", 200)!, await loaded.json()),
+    [],
+  );
+  const body = JSON.stringify({ baseRevision: REVISION, content: "= T\n" });
+  const saved = await handler(call("/document?path=index.adoc", { method: "PUT", body }));
+  assertEquals(
+    validate(spec, responseSchema(spec, "/document", "put", 200)!, await saved.json()),
+    [],
+  );
 });

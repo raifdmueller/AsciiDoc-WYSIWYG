@@ -52,16 +52,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "git-mode.feature: Drafts of a Git-mode run are uncommitted changes in Wiki mode": "#130",
-  "git-mode-drafts.feature: Save writes a draft and commits nothing": "#130",
-  "git-mode-drafts.feature: The developer's own changes stay untouched": "#130",
-  "git-mode-drafts.feature: A file with the developer's uncommitted change cannot become a draft":
-    "#130",
-  "git-mode-drafts.feature: A draft shows when the document is opened again": "#130",
-  "git-mode-drafts.feature: A draft changed outside the editor is never overwritten": "#130",
-  "git-mode-drafts.feature: Saving a draft changed outside the editor makes it a draft again":
-    "#130",
-  "git-mode-drafts.feature: A change on disk during editing leads to a merge": "#130",
   "git-mode-drafts.feature: Discarding a draft restores the branch's version and keeps its pictures":
     "#131",
   "git-mode-drafts.feature: An unused picture can be discarded": "#131",
@@ -69,7 +59,6 @@ const PENDING: Record<string, string> = {
   "git-mode-drafts.feature: Discarding keeps a file that changed outside the editor": "#131",
   "git-mode-drafts.feature: A discard from a stale list changes nothing": "#131",
   "git-mode-drafts.feature: A draft whose file is gone is missing and can be discarded": "#131",
-  "git-mode-drafts.feature: A save interrupted after the record leaves no false draft": "#130",
   "publish.feature: The publish dialog lists the target, the drafts and a prefilled message":
     "#132",
   "publish.feature: The chosen drafts become one commit on the branch": "#132",
@@ -106,13 +95,9 @@ const PENDING: Record<string, string> = {
   "fixes-r3.feature: Unsaved changes keep their new pictures": "#83",
   "fixes-r3.feature: Unsaved changes kept before R3 are refused as before": "#83",
   "fixes-r3.feature: Git mode shows when the clone is behind": "#132",
-  "git-mode-drafts.feature: A picture that cannot be stored writes nothing": "#130",
-  "git-mode-drafts.feature: A full disk writes nothing": "#130",
-  "git-mode-drafts.feature: A draft record behind a link is never followed": "#130",
   "publish.feature: Save, Publish and Discard wait while a publish runs": "#132",
   "publish.feature: One publish takes at most 100 drafts": "#132",
   "publish.feature: A publish is logged without message, content or credentials": "#132",
-  "git-mode-drafts.feature: A draft record write that stops halfway leaves the old record": "#130",
   "publish.feature: Unsaved changes are saved as a draft before the dialog opens": "#132",
   "publish.feature: More than 10 changed documents are merged in rounds": "#133",
   "hand-over.feature: Without a clipboard, Copy selects the note": "#135",
