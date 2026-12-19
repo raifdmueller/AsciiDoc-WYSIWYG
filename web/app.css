@@ -1002,3 +1002,54 @@ main {
 .draft-label[hidden] {
   display: none;
 }
+/* BR-98: the dot of a Git-mode draft in the folder tree. */
+.tree .git-draft-mark {
+  margin-left: 0.5rem;
+  color: #0550ae;
+  font-size: 0.7rem;
+}
+/* BR-59, BR-87: the Drafts list of Git mode, with Unused pictures apart. */
+.drafts-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(40rem, 90vw);
+}
+.drafts-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.drafts-dialog h3 {
+  font-size: 1rem;
+  margin: 0.75rem 0 0.5rem;
+}
+.drafts-dialog h3[hidden],
+.drafts-list[hidden] {
+  display: none;
+}
+.drafts-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+.drafts-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid #eaeef2;
+}
+.drafts-list .name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.drafts-list .draft-state {
+  color: #57606a;
+  font-size: 0.85rem;
+}
+.drafts-list li[data-state="changed-outside"] .draft-state,
+.drafts-list li[data-state="missing"] .draft-state {
+  color: #9a6700;
+}

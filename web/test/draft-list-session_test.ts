@@ -160,3 +160,14 @@ Deno.test("BR-133: a discard that fails shows M-49, M-01 or M-03 and keeps every
     assertEquals(session.isSavedDraft, true);
   }
 });
+
+Deno.test("BR-105: a missing file is not reloaded after its draft is discarded", async () => {
+  const { store, session } = await opened();
+  const missing = { ...GUIDE, state: "missing" as const };
+  store.draftList = [missing];
+  const loads = store.loads.length;
+  const view = await session.discardEntry(missing);
+  assertEquals(view.kind === "discarded" && view.reloaded, undefined);
+  assertEquals(store.loads.length, loads);
+  assertEquals(session.isSavedDraft, false);
+});

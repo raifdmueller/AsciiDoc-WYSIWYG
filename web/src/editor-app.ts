@@ -48,6 +48,7 @@ import { mountToolbarMore } from "./toolbar-more.ts";
 import { mountContextMenu } from "./context-menu.ts";
 import { blockMenuCommand } from "./block-menu.ts";
 import { TreeDialog } from "./tree-dialog.ts";
+import { DraftsDialog } from "./drafts-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 /** Starts the editor page with `store` and the launch parameters of the page address. */
@@ -256,8 +257,12 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     "discard": "Discard",
     "keep-copy": "Keep a copy of my text",
     "load-latest": "Load the latest version",
+    // M-37: a Git-mode action, so its label comes from the Git-mode catalogue (BR-62).
+    "discard-draft": gitText("discard-draft"),
   };
   let editor: EditorView | null = null;
+  /** BR-59: the *Drafts* dialog; it exists only in Git mode. */
+  let draftsDialog: DraftsDialog | null = null;
 
   /** UC-06: the Open dialog with the folder tree. */
   const tree = new TreeDialog({
@@ -573,6 +578,11 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         notify(undefined);
         refreshEditable();
         return;
+      case "discard-draft": {
+        const path = session.openDocument?.path;
+        if (path !== undefined) await draftsDialog?.discardPath(path);
+        return;
+      }
       case "load-latest": {
         // REQ-019: the writer confirms losing the changes.
         if (!confirm("Your changes will be lost. Load the latest version?")) return;
@@ -640,12 +650,39 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   }
 
   /**
-   * UC-12: *Publish* and the Git notes exist only in Git mode, so a Wiki-mode page stays as in R2
-   * (BR-56, BR-92). *Save* is never touched (BR-93). Drafts arrive with #130; until then 0.
+   * UC-12: *Publish*, *Drafts* and the Git notes exist only in Git mode, so a Wiki-mode page stays
+   * as in R2 (BR-56, BR-92). *Save* is never touched (BR-93). *Publish* counts drafts with #132;
+   * until then 0.
    */
   function showGitControls(git: GitConnection | null) {
     if (git === null) return;
     document.body.dataset.mode = "git";
+    // BR-59: the *Drafts* list, from the toolbar and from the Open dialog.
+    const dialog = new DraftsDialog({
+      list: () => session.draftList(),
+      discard: (entry) => session.discardEntry(entry),
+      open: (path) => void openDocument(path, "tree"),
+      discarded: (state) => state === undefined ? showDraftLabel() : render(state),
+      branch: () => git.branch ?? "",
+    });
+    draftsDialog = dialog;
+    const draftsButton = document.createElement("button");
+    draftsButton.id = "drafts";
+    draftsButton.type = "button";
+    draftsButton.textContent = gitText("drafts");
+    draftsButton.setAttribute("aria-haspopup", "dialog");
+    draftsButton.addEventListener("click", () => void dialog.show());
+    el.copy.before(draftsButton);
+    const treeDrafts = document.createElement("button");
+    treeDrafts.id = "tree-drafts";
+    treeDrafts.type = "button";
+    treeDrafts.textContent = gitText("drafts");
+    treeDrafts.setAttribute("aria-haspopup", "dialog");
+    treeDrafts.addEventListener("click", () => {
+      tree.close();
+      void dialog.show();
+    });
+    document.getElementById("tree-close")!.before(treeDrafts);
     const controls = gitControls(git, 0);
     const publish = document.createElement("button");
     publish.id = "publish";

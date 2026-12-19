@@ -52,14 +52,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "git-mode-drafts.feature: Discarding a draft restores the branch's version and keeps its pictures":
-    "#131",
-  "git-mode-drafts.feature: An unused picture can be discarded": "#131",
-  "git-mode-drafts.feature: A picture that a draft refers to cannot be discarded alone": "#131",
-  "git-mode-drafts.feature: Discarding keeps a file that changed outside the editor": "#131",
-  "git-mode-drafts.feature: A discard from a stale list changes nothing": "#131",
-  "git-mode-drafts.feature: A discard that fails keeps the list and shows M-49": "#131",
-  "git-mode-drafts.feature: A draft whose file is gone is missing and can be discarded": "#131",
   "publish.feature: The publish dialog lists the target, the drafts and a prefilled message":
     "#132",
   "publish.feature: The chosen drafts become one commit on the branch": "#132",

@@ -31,7 +31,10 @@ Deno.test("BR-58: a saved draft is marked; a file without a draft is not", async
 
 Deno.test("BR-60: a draft changed outside shows the file as it is, with M-37", async () => {
   const { view, session } = await opened("changed-outside");
-  assertEquals(view.kind === "document" && view.notice, { message: "M-37", actions: [] });
+  assertEquals(view.kind === "document" && view.notice, {
+    message: "M-37",
+    actions: ["discard-draft"],
+  });
   assertEquals(session.isSavedDraft, false);
 });
 

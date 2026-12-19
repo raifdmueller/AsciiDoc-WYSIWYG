@@ -42,8 +42,8 @@ import {
 } from "./model/sequence-kinds.ts";
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
-/** Actions the writer can take on a notice (UC-01 2e and 8a). */
-export type Action = "keep-copy" | "load-latest" | "restore" | "discard";
+/** Actions the writer can take on a notice (UC-01 2e and 8a; M-37 in Git mode). */
+export type Action = "keep-copy" | "load-latest" | "restore" | "discard" | "discard-draft";
 
 export interface Notice {
   /** A Git-mode message only comes from a Git-mode backend (BR-62). */
@@ -410,7 +410,8 @@ export class Session {
     const doc = this.current;
     if (entry.kind === "document" && doc !== null && doc.path === entry.path) {
       this.draftMark = "none";
-      if (this.canReload) {
+      // A missing file stays missing: there is nothing to load.
+      if (entry.state !== "missing" && this.canReload) {
         const loaded = await this.store.load(doc.path);
         // The writer may have edited or opened another document meanwhile.
         if (loaded.ok && this.current === doc && this.canReload) {
@@ -425,7 +426,7 @@ export class Session {
   /** BR-105: the open document can be replaced without losing anything. */
   private get canReload(): boolean {
     return !this.isDirty && !this.saving && !this.switching && this.phase === "editing" &&
-      this.pendingFiles.length === 0;
+      this.unsavedFiles.length === 0;
   }
 
   /**
@@ -939,7 +940,7 @@ export class Session {
     }
     // BR-60: a Git-mode draft that changed outside the editor shows the file as it is, with M-37.
     if (state.notice === undefined && this.draftMark === "changed-outside") {
-      state.notice = { message: "M-37", actions: [] };
+      state.notice = { message: "M-37", actions: ["discard-draft"] };
     }
     return state;
   }

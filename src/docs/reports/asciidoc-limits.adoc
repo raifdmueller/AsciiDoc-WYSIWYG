@@ -188,6 +188,16 @@ Handling:: The editor shows only a block's own language (the second positional a
 Markdown:: A fenced code block names its language itself or has none.
 Evidence:: Asciidoctor oracle on the corpus (#71).
 
+=== AL-16: Whether a document uses a picture is known only after rendering
+
+[horizontal]
+Property:: A target can hide behind an attribute (`image::{logo}[]`), an `include::` can bring in further image macros, a conditional can drop one, and a target is resolved against an `imagesdir` the document may not set (AL-12). Only a full render with the build's attributes says which pictures a document uses.
+Goal:: G-2 (saving changes only what the writer changed): a picture that a draft still needs must not be discarded alone.
+Effect:: The backend cannot be certain which picture entries a document draft refers to.
+Handling:: The Draft Service reads the document's own source for image macros, outside escaped ones, and resolves each target as the editor does (VR-23). It errs in two directions. A macro inside a comment block, a conditional or a literal block counts as a reference, so a picture can stay *in use* although the published page does not show it; the writer discards it after the document's draft. A target that holds an attribute stays unresolved, and includes are not followed, so a picture that only such a target names counts as unused and can be discarded alone (SUC-14, SUC-15, `409 PICTURE_IN_USE`). The editor itself writes every new picture as a plain target, so this happens only to macros a developer wrote.
+Markdown:: An image is `![alt](path)` in the file itself; there are no attributes, includes or conditionals.
+Evidence:: `shared/picture-references_test.ts`, `backend/test/draft-list_test.ts` (#131).
+
 == What this means for the goals
 
 [cols="1,3,3"]

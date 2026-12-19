@@ -27,6 +27,7 @@ Deno.test("SUC-06, REQ-068: the document list comes with the documents that have
     ok: true,
     paths: ["README.adoc", "docs/guide.adoc"],
     drafts: new Set(["docs/guide.adoc"]),
+    gitDrafts: new Set<string>(),
   });
 });
 
@@ -39,6 +40,7 @@ Deno.test("UC-06 3a, 3b, 2a: empty, truncated and failed lists have their messag
     ok: true,
     paths: ["a.adoc"],
     drafts: new Set<string>(),
+    gitDrafts: new Set<string>(),
     message: "M-18",
   });
   for (
