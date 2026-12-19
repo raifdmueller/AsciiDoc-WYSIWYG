@@ -958,10 +958,12 @@ export class Session {
    */
   async handOver(): Promise<HandoverView> {
     const doc = this.current;
-    if (
-      doc === null || this.saving || this.switching || this.publishing || !this.handOverAllowed
-    ) {
+    if (doc === null || !this.handOverAllowed) {
       return { ok: false, notice: { message: "M-09", actions: [] } };
+    }
+    // BR-126: while another request runs, the message keeps the copy and the choices.
+    if (this.saving || this.switching || this.publishing) {
+      return { ok: false, notice: { message: "M-09", actions: this.afterFailedHandOver() } };
     }
     const choosing = this.choosing;
     // The text the choice is about: read-only since the conflict, so the one the editor shows.
@@ -982,10 +984,7 @@ export class Session {
       const atPublish = choosing?.publish !== undefined;
       if (choosing !== null) this.phase = atPublish ? "editing" : "conflict";
       const message = outcome.kind === "unreachable" ? "M-08" : "M-09";
-      const actions: Action[] = this.phase === "conflict"
-        ? ["keep-copy", "load-latest", "hand-over"]
-        : ["keep-copy", "hand-over"];
-      return { ok: false, notice: { message, actions } };
+      return { ok: false, notice: { message, actions: this.afterFailedHandOver() } };
     }
     // The new branch holds the text now; nothing is typed until the latest version is shown.
     this.phase = "conflict";
@@ -1003,6 +1002,13 @@ export class Session {
     return { ok: true, notice, note };
   }
 
+  /** BR-126: the actions of M-08 or M-09 after a hand-over that did not happen. */
+  private afterFailedHandOver(): Action[] {
+    return this.phase === "conflict"
+      ? ["keep-copy", "load-latest", "hand-over"]
+      : ["keep-copy", "hand-over"];
+  }
+
   /**
    * BR-78, BR-125: the writer closed the note; the latest version replaces the handed-over text,
    * whose unsaved changes and new pictures the branch holds now.
@@ -1010,9 +1016,13 @@ export class Session {
   async afterHandOver(): Promise<
     { ok: true; state: ViewState } | { ok: false; notice: Notice } | null
   > {
-    this.pendingFiles = [];
-    this.storedFiles = new Set();
-    return await this.loadLatest();
+    const latest = await this.loadLatest();
+    // Until the latest version shows, the pictures stay with the text the writer may copy.
+    if (latest?.ok) {
+      this.pendingFiles = [];
+      this.storedFiles = new Set();
+    }
+    return latest;
   }
 
   /**

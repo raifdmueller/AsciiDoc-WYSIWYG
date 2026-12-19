@@ -636,8 +636,10 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
    */
   async function handOverNow() {
     for (const button of el.actions.querySelectorAll("button")) button.disabled = true;
+    // The Session turns read-only as the request starts, so the text is read-only from here on.
+    const pending = session.handOver();
     refreshEditable();
-    const view = await session.handOver();
+    const view = await pending;
     // A publish's merge round ends here; the writer publishes again when ready.
     if (mergeRound !== null) endRound();
     refreshEditable();

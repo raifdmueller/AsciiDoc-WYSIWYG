@@ -157,6 +157,20 @@ Deno.test("UC-15: the text is read-only while the hand-over runs", async () => {
   assert((await running).ok);
 });
 
+Deno.test("BR-126: a hand-over asked for while another runs keeps the copy and the choices", async () => {
+  const { store, session } = await conflicted();
+  session.cancelChoice();
+  let release = () => {};
+  store.beforeHandover = () => new Promise((resolve) => release = resolve);
+  const running = session.handOver();
+  assertEquals(await session.handOver(), {
+    ok: false,
+    notice: { message: "M-09", actions: ["keep-copy", "load-latest", "hand-over"] },
+  });
+  release();
+  assert((await running).ok);
+});
+
 Deno.test("UC-15, SUC-11: new pictures no save stored go with the hand-over", async () => {
   const store = new FakeStore();
   store.files.set("index.adoc", SOURCE);
@@ -185,6 +199,35 @@ Deno.test("UC-15, SUC-11: new pictures no save stored go with the hand-over", as
   // BR-125: the branch holds the picture now; the next document starts without it.
   assert((await session.afterHandOver())?.ok);
   assertEquals(session.files, []);
+});
+
+Deno.test("BR-126: when the latest version cannot load after the note, the new pictures stay for the copy", async () => {
+  const store = new FakeStore();
+  store.files.set("index.adoc", SOURCE);
+  const session = new Session(
+    store,
+    undefined,
+    new MemoryDrafts(),
+    () => {},
+    new MemoryDraftFiles(),
+  );
+  await session.start("tok", "index.adoc");
+  const upload = await session.upload({ name: "new.png", bytes: PNG }, new Set());
+  assert(upload.ok);
+  const doc = session.openDocument!;
+  const image: SequenceItem = { image: 900, target: upload.target, description: null, title: null };
+  assert(session.edit([...doc.shown, image]).accepted);
+  store.saveOutcome = {
+    ok: false,
+    reason: "conflict",
+    latest: { content: LATEST, revision: await sha256Revision(LATEST) },
+  };
+  await session.save();
+  assert((await session.handOver()).ok);
+  store.failures.set("index.adoc", "unreachable");
+  const latest = await session.afterHandOver();
+  assertEquals(latest?.ok, false);
+  assertEquals(session.files.map((f) => f.path), [upload.path]);
 });
 
 /** A 10 by 10 PNG header, enough for the upload checks. */

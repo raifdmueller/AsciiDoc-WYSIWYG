@@ -291,3 +291,34 @@ e2eTest(
       );
     }),
 );
+
+e2eTest(
+  `UC-15: the text is read-only while a hand-over from M-07 at a publish runs (${BROWSER})`,
+  () =>
+    withHandover(async ({ page, f }) => {
+      await writeMine(page);
+      await page.keyboard.press("ControlOrMeta+s");
+      await page.waitForSelector("#message[data-message=M-36]");
+      await developerPushes(f, "Alpha dev.\n");
+      await page.click("#publish");
+      await page.waitForSelector("#publish-dialog[open]");
+      await page.fill("#publish-message", "Explain");
+      await page.click("#publish-ok");
+      await page.waitForSelector("#choose-dialog[open]");
+      await page.click("#choose-cancel");
+      await page.waitForSelector("#message[data-message=M-07]");
+      assertEquals(await page.getAttribute("#editor .ProseMirror", "contenteditable"), "true");
+      let release = () => {};
+      const held = new Promise<void>((resolve) => release = resolve);
+      await page.route("**/api/v1/handover", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.locator("#actions button", { hasText: MESSAGES["hand-over"] }).click();
+      await page.waitForFunction(() =>
+        document.querySelector("#editor .ProseMirror")?.getAttribute("contenteditable") === "false"
+      );
+      release();
+      await page.waitForSelector("#note-dialog[open]");
+    }, { mode: "git" }),
+);
