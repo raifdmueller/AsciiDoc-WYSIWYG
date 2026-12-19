@@ -134,7 +134,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 |Narrowed by BR-44: the note for a developer is the one exception in Wiki mode.
 
 |Chapter 8 error handling: no automatic retry except the one of SUC-04
-|Extended: a publish repeats once when the branch moved (BR-69); a new branch name is tried with the next number at most three times (SUC-16, SUC-17).
+|Extended: a publish repeats once when the branch moved (BR-69); a hand-over tries a taken branch name with the next number at most three times (SUC-17); a publish to a new branch proposes the next number to the writer (SUC-16).
 
 |SUC-02 (`mode` is `wiki`)
 |Extended by SUC-02-R3: `mode` is `wiki` or `git`; in Git mode the status names the branch and whether a publish is possible.

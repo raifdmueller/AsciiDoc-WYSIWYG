@@ -1048,7 +1048,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
 /** ADR-014: the outcome of a failed push from its `--porcelain` ref line (SUC-16 step 8). */
 export function pushOutcome(stdout: string, stderr: string, target: PushTarget): PushResult {
   const line = stdout.split("\n").find((l) => l.startsWith("!")) ?? "";
-  const reason = /\((.*)\)\s*$/.exec(line)?.[1] ?? "";
+  // The text between the status's `(` and the line's last `)`, line separators included (S-02).
+  const reason = /\] \(([\s\S]*)\)\s*$/.exec(line)?.[1] ?? "";
   if (target.kind === "new-branch" && /\[rejected\].*stale info|failed to update ref/.test(line)) {
     return { kind: "taken" };
   }

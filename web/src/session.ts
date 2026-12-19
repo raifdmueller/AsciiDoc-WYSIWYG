@@ -550,11 +550,12 @@ export class Session {
     }
     this.refusal = null;
     const view: PublishView = publishNotice(outcome, r.chosen, git);
-    if (outcome.kind === "published") {
+    // Only a push to the new branch names a remote; BR-97 may answer for the upstream instead.
+    if (outcome.kind === "published" && outcome.remote !== undefined) {
       view.note = refusedPublishNote({
         documents: r.chosen.map((d) => d.path),
         branch: outcome.branch,
-        remote: outcome.remote ?? "",
+        remote: outcome.remote,
         commit: outcome.commit,
       });
     }

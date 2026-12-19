@@ -524,7 +524,9 @@ components:
       properties:
         commit: { type: string }
         branch: { type: string }
-        adopted: { type: boolean, description: False if the clone could not take the commit over (BR-120). }
+        adopted:
+          type: boolean
+          description: False if the clone could not take the commit over (BR-120), and always after a push to a new branch.
         reason:
           type: string
           enum: [behind, diverged]

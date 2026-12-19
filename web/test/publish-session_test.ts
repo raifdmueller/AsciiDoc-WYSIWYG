@@ -205,6 +205,21 @@ Deno.test("BR-50, D2 of #134: a taken name keeps M-41 and proposes the next numb
   assertEquals(view.note, undefined);
 });
 
+Deno.test("#134 review A-01: a publish that pushed nothing new shows no note for a developer", async () => {
+  const { store, session } = await refused();
+  // BR-97: the upstream already held every change, so the backend answers for the upstream.
+  store.publishResults.push({
+    kind: "published",
+    commit: "0123456789",
+    branch: "main",
+    adopted: true,
+  });
+  const view = await session.publishToNewBranch(NEW, DAY);
+  assertEquals(view.note, undefined);
+  assertEquals(view.notice.message, "M-40");
+  assertEquals(view.notice.values?.branch, "main");
+});
+
 Deno.test("UC-14 5a: a remote that refuses the new branch too names it in M-41", async () => {
   const { store, session } = await refused();
   store.publishResults.push({ kind: "refused", reason: "no new branches" });

@@ -10,26 +10,30 @@ export const UNNAMED_REMOTE = "a remote";
 
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
+/**
+ * A URL with a scheme, matched as a whole: optional user information without `/ ? # @`, a host
+ * name or bracketed address, an optional numeric port, a path without `@` or `:`, and an optional
+ * query or fragment that is dropped. Anything else shows as UNNAMED_REMOTE (#134 review S-01).
+ */
+const SCHEME_URL =
+  /^([a-z][a-z0-9+.-]*):\/\/(?:[^@/?#\s]*@)?([a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d*)?(\/[^?#\s@:]*)?(?:[?#].*)?$/is;
+/** `[user@]host:path`, with a user name and a path that hold no `@`, `:` or blank. */
+const SCP_LIKE = /^(?:[^@\s/:]+@)?([a-z0-9.-]+):([^\s@:]*)$/i;
+/** A remote helper's `<transport>::<address>`: only an address with a scheme can name a host. */
+const HELPER = /^[a-z][a-z0-9+.-]*::(.*)$/is;
+
 /** The remote URL as read raw from `git config`, shown by the allow-list of T-029. */
 export function displayRemote(url: string): string {
   const clean = url.replace(UNPRINTABLE, "").trim();
-  // A remote helper's `<transport>::<address>`: only the address can name a host.
-  const helper = /^[A-Za-z][A-Za-z0-9+.-]*::(.*)$/s.exec(clean);
-  if (helper) return displayRemote(helper[1]);
-  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(.*)$/s.exec(clean);
-  if (scheme) return schemeUrl(scheme[1].toLowerCase(), scheme[2]);
-  if (isLocalPath(clean)) return LOCAL_FOLDER;
-  return scpLike(clean);
-}
-
-function schemeUrl(scheme: string, rest: string): string {
-  if (scheme === "file") return LOCAL_FOLDER;
-  const withoutQuery = rest.replace(/[?#].*$/s, "");
-  const slash = withoutQuery.indexOf("/");
-  const authority = slash < 0 ? withoutQuery : withoutQuery.slice(0, slash);
-  const path = slash < 0 ? "" : withoutQuery.slice(slash);
-  const host = authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/, "");
-  return host === "" ? UNNAMED_REMOTE : host + path;
+  const helper = HELPER.exec(clean);
+  if (helper) return SCHEME_URL.test(helper[1]) ? displayRemote(helper[1]) : UNNAMED_REMOTE;
+  const scheme = SCHEME_URL.exec(clean);
+  if (scheme) {
+    return scheme[1].toLowerCase() === "file" ? LOCAL_FOLDER : scheme[2] + (scheme[3] ?? "");
+  }
+  if (/^file:/i.test(clean) || isLocalPath(clean)) return LOCAL_FOLDER;
+  const scp = SCP_LIKE.exec(clean);
+  return scp ? `${scp[1]}:${scp[2]}` : UNNAMED_REMOTE;
 }
 
 /** Git reads a URL without `://` as a local path unless a colon comes before the first slash. */
@@ -38,13 +42,4 @@ function isLocalPath(url: string): boolean {
   const colon = url.indexOf(":");
   const slash = url.indexOf("/");
   return colon < 0 || (slash >= 0 && slash < colon);
-}
-
-/** `[user@]host:path` shows as `host:path`. */
-function scpLike(url: string): string {
-  const slash = url.indexOf("/");
-  const head = slash < 0 ? url : url.slice(0, slash);
-  const rest = url.slice(head.lastIndexOf("@") + 1);
-  const colon = rest.indexOf(":");
-  return colon <= 0 ? LOCAL_FOLDER : rest;
 }

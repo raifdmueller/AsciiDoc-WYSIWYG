@@ -20,7 +20,8 @@ Deno.test("T-029: https and ssh URLs show host and path only", () => {
 Deno.test("T-029: user@host:path shows host:path", () => {
   assertEquals(displayRemote("git@github.com:acme/docs.git"), "github.com:acme/docs.git");
   assertEquals(displayRemote("github.com:acme/docs.git"), "github.com:acme/docs.git");
-  assertEquals(displayRemote("alice:pw@host:team/docs"), "host:team/docs");
+  // A user part with a colon is no user name Git would read; nothing of it is shown.
+  assertEquals(displayRemote("alice:pw@host:team/docs"), "a remote");
 });
 
 Deno.test("T-029: a remote helper's address is shown, not its transport's credentials", () => {
@@ -29,6 +30,8 @@ Deno.test("T-029: a remote helper's address is shown, not its transport's creden
     "git.example.com/repo",
   );
   assertEquals(displayRemote("ssh://git@[::1]:22/repo"), "[::1]/repo");
+  // A helper whose address is a command names no host, and no local folder either.
+  assertEquals(displayRemote("ext::git-remote-foo"), "a remote");
 });
 
 Deno.test("T-029: a local path shows as a local folder", () => {
@@ -59,6 +62,15 @@ Deno.test("T-029, invariant: no user name, password or token survives, whatever 
     "weird://alice:s3cret@",
     "https://alice:s3cret@/",
     "https://alice@corp:s3cret@h/p",
+    // #134 review S-01: a password with an unencoded / # ? @ : or a remote helper's command.
+    "https://alice:s3c/ret@h/p",
+    "https://alice:s3c#ret@h/p",
+    "https://alice:s3c?ret@h/p",
+    "https://alice:s3c:ret@h/p",
+    "alice:s3c/ret@h:p",
+    "ext::sh -c 'curl http://alice:s3cret@h/x'",
+    "https://h/a@alice:s3cret",
+    "h:team/alice:s3cret@x",
   ];
   for (const url of urls) {
     const shown = displayRemote(url);
