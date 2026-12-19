@@ -284,6 +284,24 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |low
 |Accepted residual risk: the window is a few milliseconds and needs another program writing the same file; a second check right before the rename narrows it. The developer sees the change in their editor's undo history.
+
+|R-47
+|Save, list, discard and publish share one queue. A publish holds it for up to two fetches, two pushes and a check fetch, each bounded by the 30-second network timeout, so a save can wait about 150 seconds; no quality scenario bounds that wait (ATAM A-03 of the #132 review).
+|medium
+|medium
+|The editor shows "Publishing…" and keeps the text editable (BR-118); saves wait and never get lost. #149 adds the scenario and, if needed, lets saves pass a running publish.
+
+|R-48
+|The adoption of a publish moves the branch and then updates index and files. A backend killed between the two leaves the branch on the published commit while `git status` shows the change reverted (ATAM A-04 of the #132 review).
+|low
+|medium
+|The commit is on the remote and on the branch, so nothing is lost; `git checkout -- .` or the next pull repairs the files. #150 detects and finishes the adoption at the next start.
+
+|R-49
+|After a publish that the clone did not take over, the published files return to `HEAD`. Text the writer typed during the publish is based on the draft, and the next save can merge the published change away (Fagan F-03 of the #132 review).
+|medium
+|high
+|The editor reloads the open document after a publish when it can (no unsaved changes), so the window needs typing during a publish into a clone that is behind or diverged. #151, after #133.
 |===
 
 == Technical debt

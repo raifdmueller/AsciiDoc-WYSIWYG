@@ -131,7 +131,7 @@
             },
             "draft-service": {
               "kind": "component", "title": "Draft Service", "technology": "TypeScript",
-              "description": "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record (SUC-13, SUC-03-R3, BR-45, BR-54, BR-55)"
+              "description": "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record; lists and discards drafts; publishes the chosen drafts as one commit on the current branch (SUC-13, SUC-14, SUC-15, SUC-16, SUC-03-R3, BR-45, BR-54, BR-55, BR-97)"
             },
             "draft-store-adapter": {
               "kind": "component", "title": "Draft Store Adapter", "technology": "TypeScript, file system",
@@ -184,13 +184,13 @@
     { "from": "editor.local-backend.cli",         "to": "editor.local-backend.working-copy-adapter", "label": "creates, checks project and git", "kind": "uses" },
     { "from": "editor.local-backend.http-api",    "to": "editor.local-backend.document-service", "label": "list, load, save (commands)", "kind": "uses" },
     // One component touches the working copy: lifted arrows take the first label (Bausteinsicht #867).
-    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)", "kind": "uses" },
+    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.working-copy-adapter", "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port)", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "working-copy", "label": "reads, writes, commits", "technology": "file system, git", "kind": "uses" },
     { "from": "editor.local-backend.working-copy-adapter", "to": "git-host",     "label": "fetches and pushes",     "technology": "git over HTTPS/SSH", "kind": "uses" },
     { "from": "editor.local-backend.cli",           "to": "editor.local-backend.draft-store-adapter", "label": "creates, reads the record at start (D-R3-12)", "kind": "uses" },
-    { "from": "editor.local-backend.http-api",      "to": "editor.local-backend.draft-service", "label": "load and save in Git mode (commands)", "kind": "uses" },
-    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.working-copy-adapter", "label": "head state, read, write the draft (through the DraftingWorkingCopy port it owns)", "kind": "uses" },
-    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.draft-store-adapter", "label": "reads, writes the record (through the DraftStore port it owns)", "kind": "uses" },
+    { "from": "editor.local-backend.http-api",      "to": "editor.local-backend.draft-service", "label": "load, save, list, discard and publish in Git mode (commands)", "kind": "uses" },
+    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.working-copy-adapter", "label": "head state, read, write the draft, fetch, commit, push, adopt (through the DraftingWorkingCopy and PublishingWorkingCopy ports)", "kind": "uses" },
+    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.draft-store-adapter", "label": "reads, writes the record (through the DraftStore port)", "kind": "uses" },
     { "from": "editor.local-backend.draft-store-adapter", "to": "working-copy", "label": "reads, writes the draft record", "technology": "file system", "kind": "uses" },
     { "from": "developer",  "to": "git-host", "label": "pushes changes, reviews commits", "kind": "uses" }
   ],
