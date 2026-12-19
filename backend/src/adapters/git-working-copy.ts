@@ -606,7 +606,10 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     if (r.code === 0) return { kind: "accepted" };
     this.log(`push failed: ${describe(r)}`);
     if (r.timedOut) return { kind: "unreachable" };
-    return pushOutcome(r.stdout, r.stderr, target);
+    const outcome = pushOutcome(r.stdout, r.stderr, target);
+    // BR-130: the remote's own reason, as it came, with its control characters escaped.
+    if (outcome.kind === "refused") this.log(`push refused: (${logged(redact(outcome.reason))})`);
+    return outcome;
   }
 
   async adopt(
