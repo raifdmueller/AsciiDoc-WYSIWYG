@@ -508,11 +508,13 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     if (files.length === 0) return null;
     const listed = await run(["ls-files", "-z"]);
     if (listed.code !== 0) throw failure("ls-files", listed);
-    const present = listed.stdout.split("\0").filter(Boolean);
+    // VR-24: by comparison key, so a name that differs only in case or form is taken too.
+    const present = listed.stdout.split("\0").filter(Boolean).map(comparisonKey);
     for (const f of files) {
-      const parts = f.path.split("/");
+      const key = comparisonKey(f.path);
+      const parts = key.split("/");
       const folders = new Set(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/")));
-      if (present.some((p) => p === f.path || p.startsWith(`${f.path}/`) || folders.has(p))) {
+      if (present.some((p) => p === key || p.startsWith(`${key}/`) || folders.has(p))) {
         return f.path;
       }
       const blob = await run(["hash-object", "-w", "--no-filters", "--stdin"], f.bytes);
@@ -543,7 +545,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
       root,
       ["commit-tree", tree, "-p", parent, ...(signed ? ["-S"] : []), "-F", "-"],
       undefined,
-      { input: new TextEncoder().encode(message) },
+      // BR-68: one line end at the end, as `git commit` and `-m` leave it.
+      { input: new TextEncoder().encode(`${message}\n`) },
     );
     if (r.code === 0) return { kind: "prepared", commit: r.stdout.trim(), parent };
     if (/tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)) {

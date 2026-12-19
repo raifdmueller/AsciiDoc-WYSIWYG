@@ -51,29 +51,30 @@ export type PublishResult =
     detail?: string;
   };
 
-/** SUC-16 step 1: the request with the message normalised (VR-25), or the answer that refuses it. */
-export function checkPublishRequest(body: unknown): PublishRequest | PublishResult {
+/**
+ * SUC-16 step 1: the request with the message normalised (VR-25), or the answer that refuses it.
+ * The HTTP API has mapped the body to this command; here the rules are checked.
+ */
+export function checkPublishRequest(request: PublishRequest): PublishRequest | PublishResult {
   const invalid = (detail: string): PublishResult => ({
     ok: false,
     error: "INVALID_REQUEST",
     detail,
   });
-  if (typeof body !== "object" || body === null) return invalid("body");
-  const { message, paths } = body as Record<string, unknown>;
-  if (typeof message !== "string") return invalid("message");
-  const checked = commitMessage(message);
+  const checked = commitMessage(request.message);
   if (!checked.ok) return invalid(`message: ${checked.problem}`);
-  if (!Array.isArray(paths) || paths.length === 0) return invalid("paths");
+  const { paths } = request;
+  if (paths.length === 0) return invalid("paths");
   if (paths.length > MAX_PUBLISH_PATHS) return { ok: false, error: "TOO_LARGE" };
   const keys = new Set<string>();
   for (const path of paths) {
     // Only entries of the record reach the file system; any other path is NOT_A_DRAFT.
-    if (typeof path !== "string" || path === "" || path.length > 4096) return invalid("path");
+    if (path === "" || path.length > 4096) return invalid("path");
     const key = comparisonKey(path);
     if (keys.has(key)) return invalid("path twice");
     keys.add(key);
   }
-  return { message: checked.message, paths: paths as string[] };
+  return { message: checked.message, paths: [...paths] };
 }
 
 /** SUC-16 step 3, #107: whether a change set exceeds 100 paths or 64 MiB. */

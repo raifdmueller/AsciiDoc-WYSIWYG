@@ -38,6 +38,7 @@ import {
   logged,
   MAX_CHANGED_DOCUMENTS,
   overBudget,
+  type PublishRequest,
   type PublishResult,
 } from "./publish.ts";
 
@@ -147,8 +148,8 @@ export class DraftService {
    * pushes them to the upstream branch, behind every earlier save, list and discard (BR-75). Until
    * the remote accepted, nothing in the clone or the record changes (BR-48).
    */
-  publish(body: unknown): Promise<PublishResult> {
-    const request = checkPublishRequest(body);
+  publish(command: PublishRequest): Promise<PublishResult> {
+    const request = checkPublishRequest(command);
     if ("ok" in request) return Promise.resolve(request);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     return this.enqueue(async () => {

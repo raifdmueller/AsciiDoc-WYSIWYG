@@ -360,7 +360,14 @@ Deno.test("BR-71: a refused push answers REMOTE_REJECTED with the cleaned reason
 
 Deno.test("VR-25: an invalid message or request is refused before anything runs", () =>
   withSetup(async (s) => {
-    for (const body of [null, {}, { message: "", paths: ["guide.adoc"] }, { message: "M" }]) {
+    for (
+      const body of [
+        { message: "", paths: ["guide.adoc"] },
+        { message: "M", paths: [] },
+        { message: "M", paths: [""] },
+        { message: "M", paths: ["x".repeat(4097)] },
+      ]
+    ) {
       const r = await s.service.publish(body);
       assertEquals(r.ok ? "ok" : r.error, "INVALID_REQUEST", JSON.stringify(body));
     }
@@ -536,4 +543,42 @@ Deno.test("BR-97: a draft the developer committed in the clone is no draft any m
     await saveBoth(s);
     s.f.git(s.f.clone, "commit", "--quiet", "-m", "by hand", "--", "guide.adoc");
     assertEquals(await listed(s), ["intro.adoc"]);
+  }));
+
+Deno.test("SUC-16 step 6, VR-24: a picture name another clone took meanwhile answers NAME_TAKEN", () =>
+  withSetup(async (s) => {
+    const guide = `${CHANGED}\nimage::images/photo.png[]\n`;
+    assert(
+      (await s.service.save("guide.adoc", s.base, guide, [
+        { path: "images/photo.png", bytes: PNG },
+      ])).ok,
+    );
+    const other = `${s.f.dir}/dev`;
+    s.f.git(s.f.dir, "clone", "--quiet", s.f.remote, other);
+    await Deno.mkdir(`${other}/images`);
+    await Deno.writeFile(`${other}/images/Photo.png`, PNG.slice(0, 40));
+    s.f.git(other, "add", ".");
+    s.f.git(other, "-c", "user.name=D", "-c", "user.email=d@x", "commit", "-qm", "photo");
+    s.f.git(other, "push", "--quiet", "origin", "HEAD:main");
+    const remote = s.f.git(s.f.remote, "rev-parse", "main");
+    assertEquals(
+      await s.service.publish({ message: "Pictures", paths: ["guide.adoc"] }),
+      { ok: false, error: "NAME_TAKEN", path: "images/photo.png" },
+    );
+    assertEquals(s.f.git(s.f.remote, "rev-parse", "main"), remote);
+    assertEquals(await listed(s), ["guide.adoc", "images/photo.png"]);
+  }));
+
+Deno.test("BR-68: the commit message ends with a line end, as git commit writes it", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const result = await s.service.publish({ message: "Explain\n\nWhy.", paths: ["guide.adoc"] });
+    assert(result.ok);
+    const object = s.f.git(s.f.clone, "cat-file", "commit", result.commit);
+    assert(object.endsWith("\n\nExplain\n\nWhy."), object);
+    const raw = new TextDecoder().decode(
+      new Deno.Command("git", { args: ["cat-file", "commit", result.commit], cwd: s.f.clone })
+        .outputSync().stdout,
+    );
+    assert(raw.endsWith("Why.\n"), JSON.stringify(raw.slice(-10)));
   }));

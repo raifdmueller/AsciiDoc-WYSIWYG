@@ -1086,6 +1086,26 @@ Deno.test("SUC-16: POST /api/v1/publish refuses a body before the Draft Service 
   assertEquals([res.status, await errorCode(res)], [413, "TOO_LARGE"]);
   res = await handler(post("/api/v1/publish", "{not json"));
   assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"]);
+  // The shape of the DTO, before the Draft Service sees a command (A-05); `branch` waits for #134.
+  for (
+    const body of [
+      null,
+      [],
+      {},
+      { message: "M" },
+      { message: 1, paths: ["guide.adoc"] },
+      { message: "M", paths: "guide.adoc" },
+      { message: "M", paths: [1] },
+      { message: "M", paths: ["guide.adoc"], branch: "asciidoc-editor/x" },
+    ]
+  ) {
+    res = await handler(post("/api/v1/publish", JSON.stringify(body)));
+    assertEquals(
+      [res.status, await errorCode(res)],
+      [400, "INVALID_REQUEST"],
+      JSON.stringify(body),
+    );
+  }
   res = await handler(request("/api/v1/publish"));
   assertEquals([res.status, res.headers.get("allow")], [405, "POST"]);
   await res.body?.cancel();

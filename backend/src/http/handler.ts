@@ -18,6 +18,7 @@ import type {
   NewFileCheckDto,
   NewFileDto,
   PublishErrorDto,
+  PublishRequestDto,
   PublishResultDto,
   SaveRequestDto,
   SaveResultDto,
@@ -33,7 +34,7 @@ import {
 } from "../domain/document-service.ts";
 import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
 import type { DiscardError, DiscardResult, DraftListResult } from "../domain/draft-service.ts";
-import type { PublishResult } from "../domain/publish.ts";
+import type { PublishRequest, PublishResult } from "../domain/publish.ts";
 import type { GitState, NewFile } from "../domain/working-copy.ts";
 import type { Mode } from "../../../shared/mode.ts";
 import { checkAccess } from "./access.ts";
@@ -73,7 +74,7 @@ export interface Drafts {
   list(): Promise<DraftListResult>;
   discard(path: string, revision: string): Promise<DiscardResult>;
   /** SUC-16: validates the body itself (VR-25). */
-  publish(body: unknown): Promise<PublishResult>;
+  publish(request: PublishRequest): Promise<PublishResult>;
 }
 
 /** The part of the Image Service the HTTP API uses (SUC-10). */
@@ -503,6 +504,20 @@ const PUBLISH_STATUS: Record<Exclude<PublishResult, { ok: true }>["error"], numb
 };
 
 /**
+ * SUC-16 input: the DTO mapped to the domain's command, or null if its shape is wrong. `branch`
+ * (UC-14 extension 5a) is refused until #134 builds the push to a new branch.
+ */
+function publishCommand(body: unknown): PublishRequest | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const dto = body as Partial<Record<keyof PublishRequestDto | "branch", unknown>>;
+  if (dto.branch !== undefined) return null;
+  const { message, paths } = dto;
+  if (typeof message !== "string" || !Array.isArray(paths)) return null;
+  if (!paths.every((p): p is string => typeof p === "string")) return null;
+  return { message, paths: [...paths] };
+}
+
+/**
  * SUC-16; Git mode only. Logs status, code and the number of paths; the Draft Service logs the
  * paths, branch and commit (BR-82), never the message (BR-129).
  */
@@ -530,7 +545,9 @@ async function publish(req: Request, cfg: HandlerConfig): Promise<Response> {
   } catch {
     return error(400, "INVALID_REQUEST", "drafts not published");
   }
-  const result = await cfg.drafts.publish(body);
+  const command = publishCommand(body);
+  if (command === null) return error(400, "INVALID_REQUEST", "drafts not published");
+  const result = await cfg.drafts.publish(command);
   const status = result.ok ? 200 : PUBLISH_STATUS[result.error];
   const code = result.ok ? (result.adopted ? "ADOPTED" : "NOT_ADOPTED") : result.error;
   const ms = Math.round(performance.now() - started);
