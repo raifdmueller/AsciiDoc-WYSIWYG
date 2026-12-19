@@ -598,9 +598,11 @@ Deno.test("BR-97, UC-14 5c: a lost answer whose check failed is found published 
       const fetchUpstream = wc.fetchUpstream.bind(wc);
       let pushes = 0;
       let fetches = 0;
-      // The first push lands by the remote's address, so the clone's tracking branch stays.
+      // The first push lands, but the clone never learns of it: its tracking branch stays.
+      // (Newer Git moves the tracking branch even for a push by the remote's address.)
       wc.push = (commit, target) => {
         if (pushes++ > 0) return push(commit, target);
+        const tracking = fixture!.git(fixture!.clone, "rev-parse", "refs/remotes/origin/main");
         fixture!.git(
           fixture!.clone,
           "push",
@@ -608,6 +610,7 @@ Deno.test("BR-97, UC-14 5c: a lost answer whose check failed is found published 
           fixture!.remote,
           `${commit}:refs/heads/main`,
         );
+        fixture!.git(fixture!.clone, "update-ref", "refs/remotes/origin/main", tracking);
         return Promise.resolve({ kind: "unreachable" });
       };
       // The check after the lost answer cannot reach the remote either.
