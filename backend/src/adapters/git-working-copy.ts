@@ -534,25 +534,9 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     files: readonly NewFile[],
   ): Promise<boolean> {
     for (const f of files) {
-      const parts = f.path.split("/");
-      let folder = root;
-      for (const part of parts.slice(0, -1)) {
-        folder = `${folder}/${part}`;
-        const info = await Deno.lstat(folder).catch(() => null);
-        if (info === null) await Deno.mkdir(folder);
-        else if (!info.isDirectory) return false; // a file or a link: never followed
-      }
-      let file: Deno.FsFile;
-      try {
-        file = await Deno.open(`${root}/${f.path}`, { createNew: true, write: true });
-      } catch {
+      if (await createNewFile(root, f) === null) {
         this.log("adopt: a new file could not be created; kept what is there");
         return false;
-      }
-      try {
-        await writeFully(file, f.bytes);
-      } finally {
-        file.close();
       }
       const entry = await this.git.run(root, ["ls-tree", "-z", commit, "--", f.path]);
       const found = /^(\d{6}) blob ([0-9a-f]+)\t/.exec(entry.stdout);
@@ -636,6 +620,43 @@ export class GitWorkingCopy implements SavingWorkingCopy {
  */
 export function redact(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1***@").trim().slice(0, 2000);
+}
+
+/**
+ * SUC-11, SUC-13: creates a new file with exclusive creation, never through a link and never over a
+ * file, with the folders it needs. The paths it created, folders first, or null when a folder is a
+ * file or a link, or the file exists; then nothing was created.
+ */
+async function createNewFile(root: string, f: NewFile): Promise<string[] | null> {
+  const created: string[] = [];
+  const undo = async () => {
+    for (const path of created.reverse()) await Deno.remove(path).catch(() => {});
+  };
+  let folder = root;
+  for (const part of f.path.split("/").slice(0, -1)) {
+    folder = `${folder}/${part}`;
+    const info = await Deno.lstat(folder).catch(() => null);
+    if (info === null) {
+      await Deno.mkdir(folder);
+      created.push(folder);
+    } else if (!info.isDirectory) return (await undo(), null); // a file or a link: never followed
+  }
+  let file: Deno.FsFile;
+  try {
+    file = await Deno.open(`${root}/${f.path}`, { createNew: true, write: true });
+  } catch {
+    return (await undo(), null);
+  }
+  created.push(`${root}/${f.path}`);
+  try {
+    await writeFully(file, f.bytes);
+  } catch (e) {
+    file.close();
+    await undo();
+    throw e;
+  }
+  file.close();
+  return created;
 }
 
 /** Fagan F-06: a reader never sees a half-written document; mode bits are kept. */
