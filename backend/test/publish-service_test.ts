@@ -1,9 +1,7 @@
 // SUC-16, UC-14: the Draft Service publishes drafts against a real `git` with a local bare remote.
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { FileDraftStore } from "../src/adapters/file-draft-store.ts";
 import type { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
 import { revisionOf } from "../src/domain/document-service.ts";
-import { DraftService } from "../src/domain/draft-service.ts";
 import { cleanReason, logged, overBudget } from "../src/domain/publish.ts";
 import { CHANGED, enc, GUIDE, PNG, read, type Setup, withSetup } from "./draft-fixture.ts";
 import type { Fixture } from "./git-fixture.ts";
@@ -188,7 +186,10 @@ Deno.test("BR-75: saves and discards wait behind a running publish; a full queue
         ok: false,
         error: "BUSY",
       });
-      assertEquals(await s.service.discard("intro.adoc", INTRO_REVISION), { ok: false, error: "BUSY" });
+      assertEquals(await s.service.discard("intro.adoc", INTRO_REVISION), {
+        ok: false,
+        error: "BUSY",
+      });
       assertEquals(await s.service.publish({ message: "Q", paths: ["intro.adoc"] }), {
         ok: false,
         error: "BUSY",
