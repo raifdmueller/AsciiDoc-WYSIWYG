@@ -66,6 +66,6 @@ The exported `.puml` files are committed; the documentation build renders them l
 
 * Good: element names and descriptions exist once; all views follow a change.
 * Good: writers and other non-programmers can rearrange or retitle diagrams in draw.io.
-* Bad: after a model change someone must run the export; stale `generated/` files are possible until a CI check compares export output with the committed files.
+* Bad: after a model change someone must run the export. A CI check (`deno task architecture:check`) compares the export with the committed files, so a stale `generated/` file fails the pull request instead of reaching `main`.
 * Bad: the tool evolves quickly; we pin the version we use and re-check exports after upgrades.
 * Neutral: future-state elements (for example browser-only mode, R6) are not modelled as "planned" relationships while #518 merges them into current arrows.

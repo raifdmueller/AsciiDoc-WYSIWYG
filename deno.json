@@ -17,7 +17,10 @@
     "traceability": "deno run --allow-read scripts/traceability.ts",
     "precommit": "deno fmt --check && deno lint && deno task check && deno task traceability",
     "coverage": "deno run --allow-read scripts/coverage.ts",
-    "docs": "deno run --allow-run=./dtcw4 scripts/build-docs.ts"
+    "docs": "deno run --allow-run=./dtcw4 scripts/build-docs.ts",
+    "architecture:install": "go install github.com/docToolchain/Bausteinsicht/cmd/bausteinsicht@v1.2.2-0.20261213202745-65b5d758c8e1",
+    "architecture:check": "deno run --allow-read --allow-write --allow-run=bausteinsicht scripts/check-architecture-model.ts",
+    "dacli": "uvx --from git+https://github.com/docToolchain/dacli@44842f968a6ffe8c8bbf09cf80ad74a30cd63323 dacli --docs-root src/docs"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@^1.0.0",

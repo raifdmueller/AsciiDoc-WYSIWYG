@@ -46,3 +46,26 @@ guard (`deno task docs`, PR #138).
   (docToolchain/dacli#300); this follows from the first fault.
 * Comments with a minimal reproduction for both issues are ready; this session has no write access
   to the docToolchain organization.
+
+## Re-test on 2026-12-19: dacli is fixed, asciidoc-linter is unchanged
+
+| Tool | Version | Result over `src/docs` (88 files) | Decision |
+|---|---|---|---|
+| dacli | 0.5.0, commit `44842f9` | `validate` reports nothing. Included chapters get their own paths, and `search` finds the text under a chapter title. | Agents read the docs with it (`deno task dacli`, AGENTS.md) |
+| asciidoc-linter | commit `ea57b29`, no newer commit | 34 findings, none real: IMG001 19, BLOCK002 8, WS001 6, FMT004 1 | Not used |
+| Bausteinsicht | pinned build `v1.2.2-0.20261213202745-65b5d758c8e1` | The export reproduces all 10 committed diagrams byte for byte | CI checks it (`deno task architecture:check`) |
+
+dacli on a copy of the repository:
+
+* `search "BR-113"` gives 7 hits, each with a section path and a line; the file takes one more call,
+  `section <path>`, which names the included file and its lines.
+* `update` with the section's unchanged text leaves the file byte for byte the same; a changed
+  sentence gives a one-line diff; a stale `--expected-hash` is refused.
+* `elements --type table` lists 198 tables with their files and lines.
+
+asciidoc-linter still reads AsciiDoc line by line without its context. FMT004 is new since the
+first run: a Markdown image inside inline code. Each of the four rules reproduces in a file of three
+to eight lines that Asciidoctor renders without a warning.
+
+The Bausteinsicht check fails on each of three kinds of drift, tried on a copy: a changed element
+title (four diagrams differ), a file the model no longer exports, and a hand edit in `generated/`.

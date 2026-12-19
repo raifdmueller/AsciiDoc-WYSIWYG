@@ -240,6 +240,20 @@ Documentation follows Docs-as-Code according to Ralf D. Müller:
 - Version-controlled, peer-reviewed, and built automatically
 - Plain English according to Strunk & White
 
+Tools for the documentation (pinned in `deno.json`; why each is used or not:
+`src/docs/architecture/evaluation/doc-tools-findings.md`):
+
+- Read the documentation with dacli rather than grep: `deno task dacli search "BR-113"` finds the
+  section, `deno task dacli section <path>` reads it with its file and lines, `structure` and
+  `elements` show the outline, tables and code blocks. To change one section, read its hash with
+  `section` and pass it to `update --expected-hash`; a section someone changed meanwhile is refused.
+  It needs `uv`. Code, feature files and `deno.json` stay with grep
+- The C4 diagrams in `src/docs/architecture/generated/` come from the Bausteinsicht model. After a
+  model change, regenerate them as chapter 5 says (`deno task architecture:install` once). CI runs
+  `deno task architecture:check` and fails when a committed diagram differs from the export
+- asciidoc-linter is not used: every finding it reported here was false. Asciidoctor's own log
+  (`deno task docs`) is the guard
+
 ## Documentation Verification
 
 Verify the documentation against the code, in both directions.

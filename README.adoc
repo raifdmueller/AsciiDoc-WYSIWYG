@@ -41,6 +41,9 @@ Without `--port`, the backend uses a stable port per project, so unsaved drafts 
 ./dtcw4 local install java         # once, if Java 17, 21 or 25 is missing
 ./dtcw4 local install doctoolchain # once; builds docToolchain v4 from branch main-4.x
 deno task docs                     # ./dtcw4 local generateSite, fails on any Asciidoctor warning
+deno task dacli search "BR-113"    # find a section in src/docs; needs uv (dacli, pinned commit)
+deno task architecture:install     # once: the pinned Bausteinsicht build; needs Go 1.26
+deno task architecture:check       # the committed C4 diagrams match the model, as in CI
 ----
 
 The site ends up in `build/microsite/output/`, with a page for every `.adoc` and `.md` file below `src/docs` in the same folders (#145).

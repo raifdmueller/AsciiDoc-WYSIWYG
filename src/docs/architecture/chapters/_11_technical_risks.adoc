@@ -328,7 +328,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-02
 |Diagram export and draw.io sync are manual steps; generated files can drift from the model. It happened in R1: the component diagrams missed the descriptions of #32 to #34 until #35 regenerated them.
-|A CI check runs `export-diagram` and fails on a diff.
+|Repaid: CI runs `deno task architecture:check`, which exports the model and fails when `generated/` differs (`scripts/check-architecture-model.ts`).
 
 |TD-03
 |The deployment diagram is hand-written outside the model.

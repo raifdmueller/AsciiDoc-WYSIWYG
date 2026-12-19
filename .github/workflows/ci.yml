@@ -111,6 +111,25 @@ jobs:
         with:
           out: build/docs
 
+  # ADR-001, TD-02: the committed C4 diagrams match the Bausteinsicht model.
+  architecture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: Install the pinned Bausteinsicht build (chapter 5)
+        run: deno task architecture:install
+      - name: The committed diagrams match the model
+        run: |
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          deno task architecture:check
+
   build:
     needs: [select, test]
     if: needs.select.outputs.product == 'true'
