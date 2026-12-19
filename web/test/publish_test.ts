@@ -4,6 +4,7 @@ import { assertEquals } from "@std/assert";
 import type { GitConnection, ListedDraft, PublishOutcome } from "../src/document-store.ts";
 import { gitText } from "../src/git-messages.ts";
 import {
+  branchProblem,
   defaultMessage,
   MAX_PUBLISH,
   publishChoice,
@@ -148,13 +149,51 @@ Deno.test("BR-89, M-48: TARGET_CHANGED names the saved branch, the current one a
   );
 });
 
-Deno.test("UC-14 5a, M-41: a refused push shows the remote's reason as text", () => {
+Deno.test("UC-14 5a, BR-71, M-41: a refused push shows the reason and offers a new branch", () => {
   const view = publishNotice({ kind: "refused", reason: "protected branch" }, [doc("g")], GIT);
   assertEquals(view.notice, {
     message: "M-41",
-    actions: [],
+    actions: ["new-branch", "cancel"],
     values: { branch: "main", reason: "protected branch" },
   });
+});
+
+Deno.test("BR-108: a publish to a new branch is M-40, never M-42 with a banner", () => {
+  const view = publishNotice(
+    {
+      kind: "published",
+      commit: "0123456789",
+      branch: "asciidoc-editor/x",
+      adopted: false,
+      remote: "a local folder",
+    },
+    [doc("g")],
+    GIT,
+  );
+  assertEquals(view, {
+    notice: {
+      message: "M-40",
+      actions: [],
+      values: { "branch": "asciidoc-editor/x", "short commit": "0123456" },
+    },
+  });
+});
+
+Deno.test("BR-116, VR-26: the branch dialog names the rule a name fails, for each rule", () => {
+  const cases: [string, string | null][] = [
+    ["asciidoc-editor/2026-12-19-guide", null],
+    ["feature/x", "branch-prefix"],
+    [`asciidoc-editor/${"a".repeat(85)}`, "branch-too-long"],
+    ["asciidoc-editor/a b", "branch-character"],
+    ["asciidoc-editor/a//b", "branch-empty-segment"],
+    ["asciidoc-editor/.a", "branch-segment-start"],
+    ["asciidoc-editor/a.lock", "branch-lock"],
+    ["asciidoc-editor/a..b", "branch-dots"],
+    ["asciidoc-editor/a.", "branch-end"],
+    ["asciidoc-editor/HEAD", "branch-reserved"],
+    ["asciidoc-editor/heads/x", "branch-namespace"],
+  ];
+  for (const [name, problem] of cases) assertEquals(branchProblem(name), problem, name);
 });
 
 Deno.test("UC-14 3a, 3c, 4a: each failed publish has its message", () => {
@@ -171,6 +210,7 @@ Deno.test("UC-14 3a, 3c, 4a: each failed publish has its message", () => {
     [{ kind: "invalid" }, "M-09"],
     [{ kind: "rejected" }, "M-03"],
     [{ kind: "failed" }, "M-09"],
+    [{ kind: "branch-taken" }, "M-09"],
   ];
   for (const [outcome, message] of cases) {
     const view = publishNotice(outcome, [doc("guide.adoc")], GIT);

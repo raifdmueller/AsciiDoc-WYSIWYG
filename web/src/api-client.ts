@@ -228,8 +228,13 @@ export class ApiClient implements DocumentStore {
   }
 
   /** SUC-16: maps every answer of POST /api/v1/publish; one that is not ours is `failed`. */
-  async publish(paths: readonly string[], message: string): Promise<PublishOutcome> {
+  async publish(
+    paths: readonly string[],
+    message: string,
+    branch?: string,
+  ): Promise<PublishOutcome> {
     const body: PublishRequestDto = { message, paths: [...paths] };
+    if (branch !== undefined) body.branch = branch;
     const res = await this.request("/api/v1/publish", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -250,6 +255,7 @@ export class ApiClient implements DocumentStore {
         adopted: dto.adopted,
       };
       if (dto.reason === "behind" || dto.reason === "diverged") published.reason = dto.reason;
+      if (typeof dto.remote === "string") published.remote = dto.remote;
       return published;
     }
     return publishError(await json<PublishErrorDto>(res));
@@ -381,6 +387,8 @@ function publishError(dto: PublishErrorDto | null): PublishOutcome {
         : { kind: "failed" };
     case "REMOTE_REJECTED":
       return { kind: "refused", reason: typeof dto.reason === "string" ? dto.reason : "" };
+    case "BRANCH_TAKEN":
+      return { kind: "branch-taken" };
     case "NO_BRANCH":
       return { kind: "no-branch" };
     case "TOO_LARGE":

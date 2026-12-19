@@ -52,9 +52,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "publish.feature: A protected branch offers a new branch": "#134",
-  "publish.feature: A new branch never replaces an existing one": "#134",
-  "publish.feature: Control and format characters in the remote's reason are removed": "#134",
   "hand-over.feature: In Wiki mode the writer hands the version over": "#135",
   "hand-over.feature: After the hand-over the editor shows the latest version": "#135",
   "hand-over.feature: The current branch and the working copy stay unchanged": "#135",

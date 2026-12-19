@@ -164,7 +164,7 @@ Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
 
 === Processing
 
-. Access checks and validation. In Wiki mode: `404 NOT_FOUND`. Without a current branch and upstream: `409 NO_BRANCH`.
+. Access checks and validation. In Wiki mode: `404 NOT_FOUND`. Without a current branch and upstream: `409 NO_BRANCH`. A `branch` that fails VR-26, or that `git check-ref-format --branch` refuses: `400 INVALID_REQUEST`.
 . *Target check:* every chosen entry must have been saved on the current branch with the current upstream; else `409 TARGET_CHANGED` with `paths` and `branch` (M-48).
 . *Change set:* read each chosen file once into memory; its SHA-256 must equal its entry, else `409 DRAFT_CHANGED` with `paths`. Add the picture entries the chosen documents refer to (VR-23); each is read once and checked the same way. The commit is built from these buffers only (hash, blob and check from the same bytes). At most 100 paths and 64 MiB in all; else `413 TOO_LARGE`, answered as soon as the files read so far pass the limit, without reading the rest.
 . *Fetch* the upstream branch (`503 REMOTE_UNREACHABLE` if it fails); like `git fetch`, this moves the remote-tracking branch of the clone. The remote must not be `.` (the clone itself); else `409 NO_BRANCH`.
@@ -173,9 +173,11 @@ Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
 . *Prepare* as SUC-11: a temporary index read from the fetched tip, each chosen document stored with the attributes of its path and read back (#87), each picture without filters, one commit with the writer's message and the parent tip, signed as REQ-130 says (BR-68). Templates and hooks are skipped, as in R2.
 . *Push* the commit by its ID with `--porcelain --no-follow-tags --no-recurse-submodules --no-signed --no-verify` and `-c push.pushOption=`, so that no setting widens the push (BR-131):
 .. to the upstream branch; on `[rejected]` (the branch moved) repeat once from step 4, then answer `409 CHANGED_BY_OTHERS` if step 5 finds changes, else `503 BUSY` (BR-69);
-.. with `branch`: to `refs/heads/<branch>` with `--force-with-lease=refs/heads/<branch>:` (the lease on its absence; the trailing colon is required). `[rejected] (stale info)` or `[remote rejected] (failed to update ref)` answer `409 BRANCH_TAKEN`;
-.. `[remote rejected]` otherwise: `502 REMOTE_REJECTED` with `reason`: the text in parentheses of the push's own ref line, at most 500 characters, with characters of the Unicode categories Cc, Cf, Zl and Zp removed;
-.. no answer within the push timeout: fetch once; if the fetched tip contains the commit, continue as accepted; else `503 REMOTE_UNREACHABLE`.
+.. with `branch`: to `refs/heads/<branch>` of the upstream's remote, with `--force-with-lease=refs/heads/<branch>:` (the lease on its absence; the trailing colon is required). `[rejected] (stale info)` or `[remote rejected] (failed to update ref)` answer `409 BRANCH_TAKEN`;
+.. `[remote rejected]` otherwise: `502 REMOTE_REJECTED` with `reason`: the text in parentheses of the push's own ref line, at most 500 characters, with characters of the Unicode categories Cc, Cf, Zl and Zp removed. The log keeps the reason as it came, with those characters escaped (BR-130);
+.. no answer within the push timeout: to the upstream branch, fetch once; if the fetched tip contains the commit, continue as accepted. To a new branch, ask the remote for that branch's tip (`ls-remote`); if it is the commit, continue as accepted. Else `503 REMOTE_UNREACHABLE`.
++
+If the fetched tip of step 4 already holds every file of the change set (BR-97), nothing is pushed, also not with `branch`: the publish counts as done on the upstream branch and continues with step 9.
 . *Adopt,* only for a push to the upstream branch, only if `HEAD` is an ancestor of the new commit, and only if no draft entry outside the change set is dirty in a path the commit changes. In the order of ADR-012:
 .. check that every path the commit changes, between `HEAD` and the new commit, is a regular file or absent in the working tree, not behind a link, and either unchanged against `HEAD` or holding exactly the bytes of the change set;
 .. move the branch by compare and swap (`update-ref <branch> <new> <HEAD>`);
@@ -184,7 +186,7 @@ Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
 +
 If the adoption is not possible or refused, each published file that still has its recorded bytes returns to the version of `HEAD`, as SUC-15 restores (D-R3-11); the clone is `behind` (SM-05). If `HEAD` is not an ancestor (the developer has local commits), adopt nothing, restore likewise; the clone is `diverged`.
 . *After a push to a new branch:* restore each published document from `HEAD`, as SUC-15 does, if it still has its recorded bytes (D-R3-5). Pictures stay in the working tree; they are untracked there and stay listed as unused picture entries.
-. Remove the entries of the published documents and of the published pictures (except after a push to a new branch). Answer `200` with `{ "commit", "branch", "adopted" }` and, if not adopted, `reason`: `behind` or `diverged`.
+. Remove the entries of the published documents and of the published pictures (except after a push to a new branch). Answer `200` with `{ "commit", "branch", "adopted" }` and, if not adopted, `reason`: `behind` or `diverged`. After a push to a new branch, `branch` is the new branch, `adopted` is `false` without `reason`, and `remote` names the remote as the answer of SUC-17 does: read raw, shown by the allow-list of T-029.
 
 A failure before the remote accepted leaves working tree, index, branch, entries and remote unchanged (BR-48).
 
@@ -201,7 +203,7 @@ A failure before the remote accepted leaves working tree, index, branch, entries
 |409 |`DRAFT_CHANGED` |A chosen file or picture differs from its entry; body `paths` |M-37 for each
 |409 |`CHANGED_BY_OTHERS` |The remote changed chosen documents; body `documents`, `more` |Merge each (UC-14 3b), M-24 for conflicts
 |409 |`NAME_TAKEN` |A new picture's name was taken meanwhile |M-27 (renames as in R2, then saves the draft)
-|409 |`BRANCH_TAKEN` |The new branch exists |Next free name, M-41 again
+|409 |`BRANCH_TAKEN` |The new branch exists |M-41 stays; the branch dialog opens again with the next free name (`-2`, `-3`, …) and says which name was taken
 |409 |`WORKING_COPY_NOT_READY` |As in R0, when attributes would change a document's bytes (#87), or signing fails (BR-68) |M-10
 |413 |`TOO_LARGE` |More than 100 paths or 64 MiB in the change set |M-09
 |422 |`NOT_A_DRAFT` |A path without a document entry |M-09, draft list reloaded

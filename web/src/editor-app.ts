@@ -27,6 +27,7 @@ import {
   type ConflictView,
   type Notice,
   type Outcome,
+  type PublishView,
   Session,
   type ViewState,
 } from "./session.ts";
@@ -55,6 +56,8 @@ import { blockMenuCommand } from "./block-menu.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import { DraftsDialog } from "./drafts-dialog.ts";
 import { PublishDialog } from "./publish-dialog.ts";
+import { BranchDialog } from "./branch-dialog.ts";
+import { NoteDialog } from "./note-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 /** Starts the editor page with `store` and the launch parameters of the page address. */
@@ -265,6 +268,9 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     "load-latest": "Load the latest version",
     // M-37: a Git-mode action, so its label comes from the Git-mode catalogue (BR-62).
     "discard-draft": gitText("discard-draft"),
+    // M-41 (BR-71): Git-mode actions too.
+    "new-branch": gitText("new-branch"),
+    "cancel": gitText("cancel"),
   };
   let editor: EditorView | null = null;
   /** BR-59: the *Drafts* dialog; it exists only in Git mode. */
@@ -274,6 +280,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   /** UC-14 3b: the drafts still to merge before the writer publishes again, with the publish's choice. */
   let mergeRound: { queue: ChangedDocument[]; chosen: string[]; message: string } | null = null;
   let mergeNext: () => Promise<void> = () => Promise.resolve();
+  /** UC-14 5a: *Publish to a new branch* after M-41; only Git mode sets it. */
+  let startNewBranch: () => Promise<void> = () => Promise.resolve();
   /** The round is over: *Publish* follows the draft list again. */
   let endRound = () => {
     mergeRound = null;
@@ -598,6 +606,12 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         if (path !== undefined) await draftsDialog?.discardPath(path);
         return;
       }
+      case "new-branch":
+        return startNewBranch();
+      case "cancel":
+        session.cancelNewBranch();
+        notify(undefined);
+        return;
       case "load-latest": {
         // REQ-019: the writer confirms losing the changes.
         if (!confirm("Your changes will be lost. Load the latest version?")) return;
@@ -738,11 +752,39 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       await publishDialog.show();
     });
 
+    const branchDialog = new BranchDialog();
+    const noteDialog = new NoteDialog();
+    /** The choice and message of the last publish, for a merge round after a new-branch publish. */
+    let lastPublish = { chosen: [] as string[], message: "" };
+
     /** UC-14 steps 3 to 6: the publish runs while the text stays editable (BR-118). */
     async function publishNow(chosen: ListedDraft[], message: string) {
       mergeRound = null;
+      lastPublish = { chosen: chosen.map((d) => d.path), message };
       // The notice stays until the outcome replaces it: an M-37 keeps its action, disabled (BR-75).
-      const pending = session.publish(chosen, message);
+      await showPublished(session.publish(chosen, message));
+    }
+
+    /**
+     * UC-14 5a, BR-116: the writer confirms or changes the proposed name; a taken name opens the
+     * dialog again with the next one (D2 of #134). M-41 stays until the outcome replaces it.
+     */
+    startNewBranch = async () => {
+      if (session.isPublishing || mergeRound !== null) return;
+      let proposed = session.newBranchName();
+      let taken: string | undefined;
+      while (proposed !== null) {
+        const name = await branchDialog.ask(proposed, taken);
+        if (name === null) return;
+        mergeRound = null;
+        const view = await showPublished(session.publishToNewBranch(name));
+        if (view.taken === undefined) return;
+        ({ next: proposed, branch: taken } = view.taken);
+      }
+    };
+
+    /** A running publish: *Save*, *Publish* and *Discard* wait (BR-75); then its outcome shows. */
+    async function showPublished(pending: Promise<PublishView>): Promise<PublishView> {
       lockForPublish(true);
       const view = await pending;
       lockForPublish(false);
@@ -755,12 +797,15 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       showDraftLabel();
       showDirty(session.isDirty);
       await refreshPublish();
+      // BR-72: after a publish to a new branch, the note for a developer.
+      if (view.note !== undefined) noteDialog.show(view.note);
       // UC-14 3b: the drafts others changed are merged first; then the writer publishes again.
       if (view.changed !== undefined) {
-        mergeRound = { queue: [...view.changed], chosen: chosen.map((d) => d.path), message };
+        mergeRound = { queue: [...view.changed], ...lastPublish };
         publish.disabled = true;
         await mergeNext();
       }
+      return view;
     }
 
     /**

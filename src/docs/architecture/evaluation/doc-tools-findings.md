@@ -65,7 +65,11 @@ dacli on a copy of the repository:
 
 asciidoc-linter still reads AsciiDoc line by line without its context. FMT004 is new since the
 first run: a Markdown image inside inline code. Each of the four rules reproduces in a file of three
-to eight lines that Asciidoctor renders without a warning.
+to eight lines that Asciidoctor renders without a warning. The reproductions are filed upstream:
+[IMG001](https://github.com/docToolchain/asciidoc-linter/issues/79),
+[WS001](https://github.com/docToolchain/asciidoc-linter/issues/80),
+[BLOCK002](https://github.com/docToolchain/asciidoc-linter/issues/81) and
+[FMT004](https://github.com/docToolchain/asciidoc-linter/issues/82).
 
 The Bausteinsicht check fails on each of three kinds of drift, tried on a copy: a changed element
 title (four diagrams differ), a file the model no longer exports, and a hand edit in `generated/`.

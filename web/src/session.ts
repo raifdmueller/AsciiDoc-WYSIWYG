@@ -24,7 +24,9 @@ import { checkUpload, hasLocation } from "./picture-upload.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
-import { type PublishNotice, publishNotice } from "./publish.ts";
+import { type PublishNotice, publishNotice, refusedNotice } from "./publish.ts";
+import { proposedBranchName } from "../../shared/branch-name.ts";
+import { refusedPublishNote } from "./developer-note.ts";
 import type { MessageId } from "./messages.ts";
 import type { GitMessageId } from "./git-messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
@@ -46,7 +48,14 @@ import {
 import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 
 /** Actions the writer can take on a notice (UC-01 2e and 8a; M-37 in Git mode). */
-export type Action = "keep-copy" | "load-latest" | "restore" | "discard" | "discard-draft";
+export type Action =
+  | "keep-copy"
+  | "load-latest"
+  | "restore"
+  | "discard"
+  | "discard-draft"
+  | "new-branch"
+  | "cancel";
 
 export interface Notice {
   /** A Git-mode message only comes from a Git-mode backend (BR-62). */
@@ -239,7 +248,21 @@ const DRAFTS_MESSAGE: Record<
 export type PublishView = PublishNotice & {
   reloaded?: ViewState;
   changed?: readonly ChangedDocument[];
+  /** BR-72: the note for a developer after a publish to a new branch. */
+  note?: string;
+  /** D2 of #134: the name was taken; the branch dialog opens again with this proposal. */
+  taken?: { branch: string; next: string };
 };
+
+/** UC-14 5a: a publish the remote refused, kept for *Publish to a new branch* (BR-71). */
+interface Refusal {
+  chosen: readonly ListedDraft[];
+  message: string;
+  branch: string;
+  reason: string;
+  /** D-R3-4: the number of the next proposed name; 1 has no suffix. */
+  attempt: number;
+}
 
 /** SM-02: the chosen document is open, or the writer stays on the current one, with a notice. */
 export type SwitchOutcome =
@@ -325,6 +348,8 @@ export class Session {
   private saving = false;
   /** BR-75: a publish runs. */
   private publishing = false;
+  /** UC-14 5a: the last publish the remote refused, until it goes to a new branch or is cancelled. */
+  private refusal: Refusal | null = null;
   /** SM-02: the running save, which a switch waits for. */
   private running: Promise<unknown> | null = null;
   /** SM-02 Switching: the chosen document is loading. */
@@ -468,8 +493,77 @@ export class Session {
     } finally {
       this.publishing = false;
     }
+    this.refusal = outcome.kind === "refused"
+      ? {
+        chosen: [...chosen],
+        message,
+        branch: git.branch ?? "",
+        reason: outcome.reason,
+        attempt: 1,
+      }
+      : null;
     const view: PublishView = publishNotice(outcome, chosen, git);
     if (outcome.kind === "changed-by-others") view.changed = outcome.documents;
+    return await this.reloadAfter(outcome, view);
+  }
+
+  /** BR-116, D-R3-4: the proposed name of a new branch for the refused publish; null without one. */
+  newBranchName(today: Date = new Date()): string | null {
+    const r = this.refusal;
+    return r === null ? null : proposedBranchName(r.chosen.map((d) => d.path), today, r.attempt);
+  }
+
+  /** M-41 *Cancel*: the refused publish is forgotten; the drafts stay. */
+  cancelNewBranch(): void {
+    this.refusal = null;
+  }
+
+  /**
+   * UC-14 5a: the refused publish again, to the new branch the writer confirmed (BR-50). A taken
+   * name keeps the refusal and proposes the next number (D2 of #134); a success shows the note for
+   * a developer (BR-72) and reloads as every publish does (BR-117).
+   */
+  async publishToNewBranch(branch: string, today: Date = new Date()): Promise<PublishView> {
+    const git = this.gitConnection;
+    const r = this.refusal;
+    if (git === null || r === null || this.publishing) {
+      return { notice: { message: "M-09", actions: [] } };
+    }
+    this.publishing = true;
+    let outcome: PublishOutcome;
+    try {
+      outcome = await this.store.publish(r.chosen.map((d) => d.path), r.message, branch);
+    } finally {
+      this.publishing = false;
+    }
+    if (outcome.kind === "branch-taken") {
+      r.attempt++;
+      return {
+        notice: refusedNotice(r.branch, r.reason),
+        taken: { branch, next: this.newBranchName(today)! },
+      };
+    }
+    if (outcome.kind === "refused") {
+      // The remote refused the new branch too: M-41 names it, and another name can follow.
+      this.refusal = { ...r, branch, reason: outcome.reason, attempt: r.attempt + 1 };
+      return { notice: refusedNotice(branch, outcome.reason) };
+    }
+    this.refusal = null;
+    const view: PublishView = publishNotice(outcome, r.chosen, git);
+    if (outcome.kind === "published") {
+      view.note = refusedPublishNote({
+        documents: r.chosen.map((d) => d.path),
+        branch: outcome.branch,
+        remote: outcome.remote ?? "",
+        commit: outcome.commit,
+      });
+    }
+    if (outcome.kind === "changed-by-others") view.changed = outcome.documents;
+    return await this.reloadAfter(outcome, view);
+  }
+
+  /** BR-117: after a publish the open document is read again where that loses nothing. */
+  private async reloadAfter(outcome: PublishOutcome, view: PublishView): Promise<PublishView> {
     const doc = this.current;
     const reload = outcome.kind === "published" ||
       (outcome.kind === "draft-changed" && doc !== null && outcome.paths.includes(doc.path));

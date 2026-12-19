@@ -306,7 +306,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-028
 |BR-63, BR-46, SUC-15, VR-27
 
-|Read the remote's address raw from `git config` (never `git remote get-url`, which expands `insteadOf` rules), and show it by an allow-list: host and path only, "a local folder" for a path; never log commit messages, content or credentials.
+|Read the remote's address raw from `git config` (never `git remote get-url`, which expands `insteadOf` rules), and show it by an allow-list: host and path only, "a local folder" for a path (`backend/src/domain/remote-display.ts`, since #134); never log commit messages, content or credentials.
 |T-029
 |SUC-17, BR-82
 

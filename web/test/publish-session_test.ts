@@ -138,3 +138,103 @@ Deno.test("UC-14 3a: a draft of another document that changed outside leaves the
   assertEquals(view.reloaded, undefined);
   assertEquals(store.loads.length, loads);
 });
+
+const DAY = new Date(2026, 11, 19, 10, 0);
+const NEW = "asciidoc-editor/2026-12-19-guide";
+
+/** A publish of guide.adoc and intro.adoc that the remote refused (UC-14 5a). */
+async function refused() {
+  const opened_ = await opened();
+  opened_.store.publishResults.push({ kind: "refused", reason: "protected branch hook declined" });
+  const view = await opened_.session.publish([GUIDE, INTRO], "Explain");
+  assertEquals(view.notice.actions, ["new-branch", "cancel"]);
+  return opened_;
+}
+
+Deno.test("BR-116, D-R3-4: after a refusal the editor proposes a dated name from the first document", async () => {
+  const { session } = await refused();
+  assertEquals(session.newBranchName(DAY), NEW);
+  session.cancelNewBranch();
+  assertEquals(session.newBranchName(DAY), null);
+});
+
+Deno.test("UC-14 5a, BR-72, BR-117: the refused drafts go to the new branch; the note follows", async () => {
+  const { store, session } = await refused();
+  store.publishResults.push({
+    kind: "published",
+    commit: "0123456789abcdef",
+    branch: NEW,
+    adopted: false,
+    remote: "github.com/acme/docs.git",
+  });
+  store.beforePublish = () => {
+    store.files.set("guide.adoc", PUBLISHED);
+    return Promise.resolve();
+  };
+  const view = await session.publishToNewBranch(NEW, DAY);
+  assertEquals(store.publishes.at(-1), {
+    paths: ["guide.adoc", "intro.adoc"],
+    message: "Explain",
+    branch: NEW,
+  });
+  assertEquals(view.notice.message, "M-40");
+  assertEquals(view.banner, undefined);
+  assertEquals(
+    view.note,
+    `Hello, the branch I usually publish to is protected, so my changes to guide.adoc, intro.adoc are on branch ${NEW} of github.com/acme/docs.git, commit 0123456.\n` +
+      "Please merge this branch or tell me what to change.\n",
+  );
+  assertEquals(session.openDocument?.source, PUBLISHED);
+  // The refusal is done: no second publish to a new branch from it.
+  assertEquals(session.newBranchName(DAY), null);
+  assertEquals((await session.publishToNewBranch(NEW, DAY)).notice.message, "M-09");
+});
+
+Deno.test("BR-50, D2 of #134: a taken name keeps M-41 and proposes the next number", async () => {
+  const { store, session } = await refused();
+  store.publishResults.push({ kind: "branch-taken" }, { kind: "branch-taken" });
+  let view = await session.publishToNewBranch(NEW, DAY);
+  assertEquals(view.taken, { branch: NEW, next: `${NEW}-2` });
+  assertEquals(view.notice, {
+    message: "M-41",
+    actions: ["new-branch", "cancel"],
+    values: { branch: "main", reason: "protected branch hook declined" },
+  });
+  view = await session.publishToNewBranch("asciidoc-editor/mine", DAY);
+  assertEquals(view.taken, { branch: "asciidoc-editor/mine", next: `${NEW}-3` });
+  assertEquals(view.note, undefined);
+});
+
+Deno.test("UC-14 5a: a remote that refuses the new branch too names it in M-41", async () => {
+  const { store, session } = await refused();
+  store.publishResults.push({ kind: "refused", reason: "no new branches" });
+  const view = await session.publishToNewBranch(NEW, DAY);
+  assertEquals(view.notice.values, { branch: NEW, reason: "no new branches" });
+  assertEquals(view.notice.actions, ["new-branch", "cancel"]);
+  assertEquals(session.newBranchName(DAY), `${NEW}-2`);
+});
+
+Deno.test("UC-14 5a: any other outcome ends the refusal with its own message", async () => {
+  const { store, session } = await refused();
+  store.publishResults.push({ kind: "unreachable" });
+  const view = await session.publishToNewBranch(NEW, DAY);
+  assertEquals(view.notice.message, "M-08");
+  assertEquals(session.newBranchName(DAY), null);
+});
+
+Deno.test("UC-14 5a: a publish that is not refused leaves nothing to publish to a new branch", async () => {
+  const { session } = await opened();
+  await session.publish([GUIDE], "Explain");
+  assertEquals(session.newBranchName(DAY), null);
+});
+
+Deno.test("BR-75: a publish to a new branch locks Save like every publish", async () => {
+  const { store, session } = await refused();
+  const release = hold(store);
+  const pending = session.publishToNewBranch(NEW, DAY);
+  assert(session.isPublishing);
+  assertEquals(session.canSave, false);
+  release();
+  await pending;
+  assertEquals(session.isPublishing, false);
+});

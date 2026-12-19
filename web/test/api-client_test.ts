@@ -564,6 +564,10 @@ Deno.test("SUC-16: publish posts the message and the paths as JSON", async () =>
   });
   assertEquals([url, init?.method], ["/api/v1/publish", "POST"]);
   assertEquals(JSON.parse(String(init?.body)), { message: "Explain", paths: ["a.adoc"] });
+  // UC-14 extension 5a: the new branch goes in the body only when one was chosen.
+  const branch = "asciidoc-editor/2026-12-19-a";
+  await new ApiClient("tok", fetchFn).publish(["a.adoc"], "Explain", branch);
+  assertEquals(JSON.parse(String(init?.body)), { message: "Explain", paths: ["a.adoc"], branch });
 });
 
 Deno.test("SUC-16, ADR-014: every publish answer maps to its outcome; one that is not ours fails", async (t) => {
@@ -579,6 +583,14 @@ Deno.test("SUC-16, ADR-014: every publish answer maps to its outcome; one that i
         reason: "behind",
       }],
       [200, { commit: "c", branch: "main" }, { kind: "failed" }],
+      [200, { commit: "c", branch: "asciidoc-editor/x", adopted: false, remote: "h/p" }, {
+        kind: "published",
+        commit: "c",
+        branch: "asciidoc-editor/x",
+        adopted: false,
+        remote: "h/p",
+      }],
+      [409, { code: "BRANCH_TAKEN" }, { kind: "branch-taken" }],
       [409, { code: "TARGET_CHANGED", paths: ["a.adoc"], branch: "release" }, {
         kind: "target-changed",
         paths: ["a.adoc"],

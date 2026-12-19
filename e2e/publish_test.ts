@@ -10,6 +10,8 @@ import type { Backend } from "./backend-process.ts";
 import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 import { saveDraft, typeAtEnd } from "./git-page.ts";
 import { PNG } from "./pictures-page.ts";
+import { refusePushes } from "./refusing-remote.ts";
+import { proposedBranchName } from "../shared/branch-name.ts";
 
 const GUIDE = "= Guide\n:imagesdir: images\n\nFirst paragraph.\n\nSecond paragraph.\n";
 const INTRO = "= Intro\n:imagesdir: images\n\nHello.\n";
@@ -526,5 +528,137 @@ e2eTest(
             TWELVE.map((p) => [p, docText(p).replace("Second.", "Second. Theirs.")]),
           ),
         ),
+    }),
+);
+
+/** D-R3-4: the name the editor proposes today for guide.adoc and intro.adoc. */
+const today = (n = 1) => proposedBranchName(["guide.adoc", "intro.adoc"], new Date(), n);
+/** The browser logs the status of the refused publish (502) and of a taken branch (409). */
+const REFUSED = /status of (502|409)/;
+
+e2eTest(
+  `publish.feature: A protected branch offers a new branch (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      const main = f.git(f.remote, "rev-parse", "main");
+      await publishCounts(page, 2);
+      await choosePublish(page);
+      await confirmPublish(page, "M-41");
+      // BR-85: the reason arrives as text, so its markup stays visible.
+      assertEquals(
+        await page.textContent("#message"),
+        gitText("M-41", { branch: "main", reason: "protected <b>branch</b> hook declined" }),
+      );
+      assertEquals(await page.locator("#message b").count(), 0);
+      await page.click("#actions button[data-action=new-branch]");
+      await page.waitForSelector("#branch-dialog[open]");
+      // BR-116: the proposed name, editable and checked by VR-26.
+      assertEquals(await page.inputValue("#branch-name"), today());
+      await page.fill("#branch-name", "feature/x");
+      assertEquals(await page.textContent("#branch-problem"), gitText("branch-prefix"));
+      assertEquals(await page.isDisabled("#branch-ok"), true);
+      await page.fill("#branch-name", today());
+      await page.click("#branch-ok");
+      await page.waitForSelector("#note-dialog[open]");
+      // BR-50: one commit on main's tip, main unchanged.
+      assertEquals(f.git(f.remote, "rev-parse", `${today()}~1`), main);
+      assertEquals(f.git(f.remote, "rev-parse", "main"), main);
+      const commit = f.git(f.remote, "rev-parse", today());
+      // BR-72, BR-52: the note in its variant for a refused publish, without credentials.
+      assertEquals(
+        await page.inputValue("#developer-note"),
+        "Hello, the branch I usually publish to is protected, so my changes to guide.adoc, intro.adoc are on branch " +
+          `${today()} of a local folder, commit ${commit.slice(0, 7)}.\n` +
+          "Please merge this branch or tell me what to change.\n",
+      );
+      assertEquals(await page.getAttribute("#message", "data-message"), "M-40");
+      // BR-108: the documents have the bytes of main again; the clone keeps its branch.
+      assertEquals(await read(f, "guide.adoc"), GUIDE);
+      assertEquals(await read(f, "intro.adoc"), INTRO);
+      assertEquals(f.git(f.clone, "symbolic-ref", "--short", "HEAD"), "main");
+      // BR-117: the draft list and the open document are read again.
+      await publishCounts(page, 0);
+      assertEquals(await page.textContent("p.editable"), "First paragraph.");
+      // BR-124: Copy puts the note on the clipboard, or selects it where there is none.
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true })
+      );
+      await page.click("#note-copy");
+      assertEquals(
+        await page.evaluate(() => {
+          const note = document.getElementById("developer-note") as HTMLTextAreaElement;
+          return note.selectionEnd - note.selectionStart === note.value.length;
+        }),
+        true,
+      );
+      await page.click("#note-close");
+      await page.waitForSelector("#note-dialog:not([open])", { state: "attached" });
+    }, {
+      expected: REFUSED,
+      drafts: bothDrafts,
+      prepare: (f) =>
+        refusePushes(f.git, f.remote, "main", "protected <b>branch</b> hook declined"),
+    }),
+);
+
+e2eTest(
+  `publish.feature: A new branch never replaces an existing one (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      const existing = f.git(f.remote, "rev-parse", today());
+      await publishCounts(page, 2);
+      await choosePublish(page);
+      await confirmPublish(page, "M-41");
+      await page.click("#actions button[data-action=new-branch]");
+      await page.waitForSelector("#branch-dialog[open]");
+      await page.click("#branch-ok");
+      // D2 of #134: the dialog opens again with the next free name and says why.
+      await page.waitForFunction(
+        (next) => (document.getElementById("branch-name") as HTMLInputElement).value === next,
+        today(2),
+      );
+      assertEquals(
+        await page.textContent("#branch-taken"),
+        gitText("branch-taken", { branch: today() }),
+      );
+      assertEquals(f.git(f.remote, "rev-parse", today()), existing);
+      await page.click("#branch-ok");
+      await page.waitForSelector("#note-dialog[open]");
+      assertEquals(f.git(f.remote, "rev-parse", today()), existing);
+      assertEquals(
+        f.git(f.remote, "rev-parse", `${today(2)}~1`),
+        f.git(f.remote, "rev-parse", "main"),
+      );
+    }, {
+      expected: REFUSED,
+      drafts: bothDrafts,
+      prepare: async (f) => {
+        f.git(f.clone, "push", "-q", "origin", `HEAD:refs/heads/${today()}`);
+        await refusePushes(f.git, f.remote, "main", "protected branch hook declined");
+      },
+    }),
+);
+
+e2eTest(
+  `publish.feature: Control and format characters in the remote's reason are removed (${BROWSER})`,
+  () =>
+    withGit(async ({ page, b }) => {
+      await publishCounts(page, 2);
+      await choosePublish(page);
+      await confirmPublish(page, "M-41");
+      assertEquals(
+        await page.textContent("#message"),
+        gitText("M-41", { branch: "main", reason: "protected branch[31m hook declined" }),
+      );
+      // BR-130: the log escapes them.
+      assert(
+        b.stderr().includes("push refused: (protected \\u202ebranch\\u001b[31m hook declined)"),
+        b.stderr(),
+      );
+    }, {
+      expected: REFUSED,
+      drafts: bothDrafts,
+      prepare: (f) =>
+        refusePushes(f.git, f.remote, "main", "protected \u202ebranch\u001b[31m hook declined"),
     }),
 );

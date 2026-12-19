@@ -113,7 +113,7 @@ export class FakeStore implements DocumentStore {
   /** SUC-15: set to make the next discards fail. */
   discardFailure: Extract<DiscardOutcome, { ok: false }>["reason"] | null = null;
   /** SUC-16: each publish request. */
-  publishes: { paths: string[]; message: string }[] = [];
+  publishes: { paths: string[]; message: string; branch?: string }[] = [];
   /** SUC-16: the answers of the next publishes; without one, the drafts are published and adopted. */
   publishResults: PublishOutcome[] = [];
   /** SUC-16: runs before a publish answers, e.g. to hold it open. */
@@ -128,8 +128,16 @@ export class FakeStore implements DocumentStore {
     return Promise.resolve({ ok: true, drafts: this.draftList.map((d) => ({ ...d })) });
   }
 
-  async publish(paths: readonly string[], message: string): Promise<PublishOutcome> {
-    this.publishes.push({ paths: [...paths], message });
+  async publish(
+    paths: readonly string[],
+    message: string,
+    branch?: string,
+  ): Promise<PublishOutcome> {
+    this.publishes.push(
+      branch === undefined
+        ? { paths: [...paths], message }
+        : { paths: [...paths], message, branch },
+    );
     await this.beforePublish();
     const result = this.publishResults.shift();
     if (result !== undefined) return result;
