@@ -74,6 +74,8 @@ export class DraftsDialog {
   private readonly confirm = document.createElement("dialog");
   private readonly confirmTextEl = document.createElement("p");
   private busy = false;
+  /** BR-75: *Discard* waits while a publish runs. */
+  private locked = false;
   private rows: DraftRows | null = null;
 
   constructor(private readonly host: DraftsHost) {
@@ -196,14 +198,21 @@ export class DraftsDialog {
     discard.type = "button";
     discard.dataset.do = "discard";
     discard.textContent = gitText(row.confirms ? "discard-draft" : "discard");
+    discard.disabled = this.locked || this.busy;
     discard.addEventListener("click", () => void this.discard(row));
     item.append(discard);
     return item;
   }
 
+  /** BR-75: while a publish runs, every *Discard* of the list is disabled. */
+  lock(locked: boolean) {
+    this.locked = locked;
+    this.setButtons(!this.busy);
+  }
+
   /** UC-13 6a with M-39, 6c without; BR-65: sends the revision this list showed. */
   private async discard(row: DraftRow): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.locked) return;
     if (row.confirms && !(await this.confirmed(row.entry))) return;
     this.busy = true;
     this.setButtons(false);
@@ -234,7 +243,8 @@ export class DraftsDialog {
       const row = [...(this.rows?.documents ?? [])].find((r) =>
         r.entry.path === button.closest("li")?.dataset.path
       );
-      button.disabled = !enabled || (button.dataset.do === "open" && row?.canOpen === false);
+      button.disabled = !enabled || (button.dataset.do === "open" && row?.canOpen === false) ||
+        (button.dataset.do === "discard" && this.locked);
     }
   }
 }

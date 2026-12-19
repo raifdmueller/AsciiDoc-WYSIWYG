@@ -52,9 +52,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "publish.feature: The publish dialog lists the target, the drafts and a prefilled message":
-    "#132",
-  "publish.feature: An empty message keeps Publish disabled": "#132",
   "publish.feature: A document changed on the remote is merged before publishing": "#133",
   "publish.feature: Overlapping changes at publish lead to the choice per conflict": "#133",
   "publish.feature: A protected branch offers a new branch": "#134",
@@ -72,10 +69,6 @@ const PENDING: Record<string, string> = {
   "fixes-r3.feature: Unsaved changes of an older version are merged": "#83",
   "fixes-r3.feature: Unsaved changes keep their new pictures": "#83",
   "fixes-r3.feature: Unsaved changes kept before R3 are refused as before": "#83",
-  "fixes-r3.feature: Git mode shows when the clone is behind": "#132",
-  "publish.feature: Save, Publish and Discard wait while a publish runs": "#132",
-  "publish.feature: One publish takes at most 100 drafts": "#132",
-  "publish.feature: Unsaved changes are saved as a draft before the dialog opens": "#132",
   "publish.feature: More than 10 changed documents are merged in rounds": "#133",
   "hand-over.feature: Without a clipboard, Copy selects the note": "#135",
   "fixes-r3.feature: A browser that refuses to store unsaved changes says so": "#83",

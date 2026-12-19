@@ -12,6 +12,7 @@ import type {
   ListedDraft,
   LoadOutcome,
   NewFile,
+  PublishOutcome,
   SaveOutcome,
   StoredVersion,
 } from "./document-store.ts";
@@ -22,6 +23,7 @@ import { checkUpload, hasLocation } from "./picture-upload.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
+import { type PublishNotice, publishNotice } from "./publish.ts";
 import type { MessageId } from "./messages.ts";
 import type { GitMessageId } from "./git-messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
@@ -51,6 +53,8 @@ export interface Notice {
   actions: Action[];
   /** The `{name}` of the message (M-27). */
   name?: string;
+  /** The other placeholders of a Git-mode message, such as `{branch}` (M-40). */
+  values?: Record<string, string>;
 }
 
 export type ViewState =
@@ -223,6 +227,9 @@ const DRAFTS_MESSAGE: Record<
   "stale": "M-49",
 };
 
+/** UC-14 step 6: the notice of a publish and, if the open document was reloaded, its view (BR-117). */
+export type PublishView = PublishNotice & { reloaded?: ViewState };
+
 /** SM-02: the chosen document is open, or the writer stays on the current one, with a notice. */
 export type SwitchOutcome =
   | { kind: "opened"; state: ViewState }
@@ -289,7 +296,14 @@ export class Session {
    * which a save without changes makes the draft again (SM-04, M-37).
    */
   get canSave(): boolean {
+    // BR-75: *Save* waits while a publish runs.
+    if (this.publishing) return false;
     return this.isDirty || (this.current !== null && this.draftMark === "changed-outside");
+  }
+
+  /** BR-75: a publish runs; *Save*, *Publish* and *Discard* wait, the text stays editable (BR-118). */
+  get isPublishing(): boolean {
+    return this.publishing;
   }
 
   /** The Git state the backend reported at connect; null in Wiki mode. */
@@ -298,6 +312,8 @@ export class Session {
   }
   private current: OpenDocument | null = null;
   private saving = false;
+  /** BR-75: a publish runs. */
+  private publishing = false;
   /** SM-02: the running save, which a switch waits for. */
   private running: Promise<unknown> | null = null;
   /** SM-02 Switching: the chosen document is loading. */
@@ -397,7 +413,8 @@ export class Session {
    * unsaved changes (BR-105); a stale list is only reloaded (BR-106).
    */
   async discardEntry(entry: ListedDraft): Promise<DiscardView> {
-    if (this.gitConnection === null) return { kind: "failed", message: "M-49" };
+    // BR-75: *Discard* waits while a publish runs.
+    if (this.gitConnection === null || this.publishing) return { kind: "failed", message: "M-49" };
     const outcome = await this.store.discard(entry.path, entry.revision);
     if (!outcome.ok) {
       if (outcome.reason === "stale") return { kind: "stale", list: await this.draftList() };
@@ -420,6 +437,37 @@ export class Session {
       }
     }
     view.list = await this.draftList();
+    return view;
+  }
+
+  /**
+   * UC-14 steps 3 to 6 for the drafts the writer chose (BR-66) and the message (VR-25). The text
+   * stays editable meanwhile (BR-118). A success reloads the open document if it has no unsaved
+   * changes (BR-117); a draft that changed outside the editor is reloaded to show the file (M-37).
+   */
+  async publish(chosen: readonly ListedDraft[], message: string): Promise<PublishView> {
+    const git = this.gitConnection;
+    if (git === null || this.publishing || chosen.length === 0) {
+      return { notice: { message: "M-09", actions: [] } };
+    }
+    this.publishing = true;
+    let outcome: PublishOutcome;
+    try {
+      outcome = await this.store.publish(chosen.map((d) => d.path), message);
+    } finally {
+      this.publishing = false;
+    }
+    const view: PublishView = publishNotice(outcome, chosen, git);
+    const doc = this.current;
+    const reload = outcome.kind === "published" ||
+      (outcome.kind === "draft-changed" && doc !== null && outcome.paths.includes(doc.path));
+    if (reload && doc !== null && this.canReload) {
+      const loaded = await this.store.load(doc.path);
+      // The writer may have edited or opened another document meanwhile.
+      if (loaded.ok && this.current === doc && this.canReload) {
+        view.reloaded = this.present(doc.path, loaded);
+      }
+    }
     return view;
   }
 
