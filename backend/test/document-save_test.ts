@@ -251,9 +251,15 @@ Deno.test("SUC-04 REQ-031: saves run one after the other in arrival order", asyn
 Deno.test("SUC-04 ARCH-12: the queue of waiting saves is bounded", async () => {
   const { wc, base, service } = await setup();
   let release!: () => void;
-  wc.beforePush = () => new Promise((r) => (release = r));
+  let reached!: () => void;
+  const atPush = new Promise<void>((r) => (reached = r));
+  wc.beforePush = () => {
+    reached();
+    return new Promise((r) => (release = r));
+  };
   const running = service.save("guide.adoc", base, CHANGED);
-  await new Promise((r) => setTimeout(r, 0));
+  // The running save holds the queue once it waits at the push, however loaded the machine is.
+  await atPush;
   const waiting = Array.from(
     { length: MAX_WAITING_SAVES },
     () => service.save("guide.adoc", base, CHANGED),
