@@ -582,3 +582,24 @@ Deno.test("BR-68: the commit message ends with a line end, as git commit writes 
     );
     assert(raw.endsWith("Why.\n"), JSON.stringify(raw.slice(-10)));
   }));
+
+Deno.test("BR-107, BR-120: a picture another draft refers to stays when the clone keeps its version", () =>
+  withSetup(async (s) => {
+    const guide = `${CHANGED}\nimage::images/p.png[]\n`;
+    const intro = `${INTRO}\nimage::images/p.png[]\n`;
+    assert(
+      (await s.service.save("guide.adoc", s.base, guide, [{ path: "images/p.png", bytes: PNG }]))
+        .ok,
+    );
+    assert((await s.service.save("intro.adoc", await revisionOf(enc(INTRO)), intro)).ok);
+    // A local commit of the developer: the clone diverges and keeps its version (D-R3-11).
+    s.f.git(s.f.clone, "commit", "--quiet", "--allow-empty", "-m", "local");
+    const result = await s.service.publish({ message: "Pictures", paths: ["guide.adoc"] });
+    assert(result.ok && !result.adopted, JSON.stringify(result));
+    assertEquals(await read(s.f, "guide.adoc"), GUIDE);
+    assert(await Deno.stat(`${s.f.clone}/images/p.png`));
+    const list = await s.service.list();
+    assert(list.ok);
+    // The branch holds the picture now, so it is no draft any more (BR-97).
+    assertEquals(list.drafts.map((d) => d.path), ["intro.adoc"]);
+  }));

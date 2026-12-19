@@ -201,7 +201,9 @@ export class DraftService {
     const pushed = await this.commitAndPush(target, chosen, changes, message);
     if (!pushed.ok) return pushed;
     // The remote accepted (BR-81): from here on the publish counts.
-    const adoption = await this.adopt(target.branch, pushed.commit, items);
+    // BR-107: a published picture another draft refers to stays in the working tree.
+    const shared = await this.picturesReferredBy(entries, items);
+    const adoption = await this.adopt(target.branch, pushed.commit, items, shared);
     const published = new Set(items.map((i) => i.entry.path));
     try {
       if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
@@ -362,13 +364,15 @@ export class DraftService {
     branch: string,
     commit: string,
     items: readonly Published[],
+    shared: ReadonlySet<string>,
   ): Promise<{ adopted: boolean; reason?: "behind" | "diverged" }> {
     const wc = this.workingCopy;
     const changes = items.map((i) => i.change);
+    const restorable = items.filter((i) => !shared.has(i.entry.path));
     try {
       const head = (await wc.snapshot()).head;
       if (!(await wc.isAncestor(head, commit))) {
-        await this.restorePublished(items);
+        await this.restorePublished(restorable);
         return { adopted: false, reason: "diverged" };
       }
       if (await wc.adoptPublish(branch, head, commit, changes) === "adopted") {
@@ -377,8 +381,29 @@ export class DraftService {
     } catch (e) {
       this.log(`publish: not adopted: ${detailOf(e)}`);
     }
-    await this.restorePublished(items);
+    await this.restorePublished(restorable);
     return { adopted: false, reason: "behind" };
+  }
+
+  /** The published pictures that a document draft outside the change set refers to. */
+  private async picturesReferredBy(
+    entries: readonly DraftEntry[],
+    items: readonly Published[],
+  ): Promise<Set<string>> {
+    const pictures = new Set(
+      items.filter((i) => i.entry.kind === "picture").map((i) => i.entry.path),
+    );
+    const published = new Set(items.map((i) => i.entry.path));
+    const shared = new Set<string>();
+    if (pictures.size === 0) return shared;
+    for (const entry of entries) {
+      if (entry.kind !== "document" || published.has(entry.path)) continue;
+      const bytes = await this.fileOf(entry);
+      if (bytes === null) continue;
+      const text = new TextDecoder().decode(bytes);
+      for (const p of referencedPictures(entry.path, text, pictures)) shared.add(p);
+    }
+    return shared;
   }
 
   /** D-R3-11: published files that still hold the published bytes return to `HEAD`. */
