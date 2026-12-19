@@ -78,6 +78,21 @@ export type DiscardResult =
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
 
+/** BR-82, BR-129, BR-130: paths, branch, commit and outcome; never message or content. */
+function publishLine(
+  paths: readonly string[],
+  branch: string | undefined,
+  result: PublishResult,
+): string {
+  const outcome = result.ok
+    ? `${result.commit} ${result.adopted ? "adopted" : `not adopted (${result.reason})`}`
+    : result.error === "REMOTE_REJECTED"
+    ? `${result.error} (${logged(result.reason)})`
+    : result.error;
+  const on = branch === undefined ? "" : ` on ${logged(branch)}`;
+  return `publish ${paths.map(logged).join(", ")}${on}: ${outcome}`;
+}
+
 export class DraftService {
   private queue: Promise<unknown> = Promise.resolve();
   private waiting = 0;
@@ -154,22 +169,22 @@ export class DraftService {
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     return this.enqueue(async () => {
       let result: PublishResult;
+      const seen: { branch?: string } = {};
       try {
-        result = await this.publishNow(request.paths, request.message);
+        result = await this.publishNow(request.paths, request.message, seen);
       } catch (e) {
         result = { ok: false, error: "INTERNAL", detail: detailOf(e) };
       }
-      // BR-82, BR-129, BR-130: paths, branch, commit and outcome; never message or content.
-      const outcome = result.ok
-        ? `${result.commit} ${result.adopted ? "adopted" : `not adopted (${result.reason})`}`
-        : result.error;
-      const branch = result.ok ? ` on ${logged(result.branch)}` : "";
-      this.log(`publish ${request.paths.map(logged).join(", ")}${branch}: ${outcome}`);
+      this.log(publishLine(request.paths, seen.branch, result));
       return result;
     });
   }
 
-  private async publishNow(paths: readonly string[], message: string): Promise<PublishResult> {
+  private async publishNow(
+    paths: readonly string[],
+    message: string,
+    seen: { branch?: string },
+  ): Promise<PublishResult> {
     const wc = this.workingCopy;
     const entries = await this.reconciled();
     if (entries === "linked") {
@@ -177,6 +192,7 @@ export class DraftService {
     }
     const target = await wc.publishTarget();
     if (target === null) return { ok: false, error: "NO_BRANCH" };
+    seen.branch = target.branch;
     const chosen: DocumentEntry[] = [];
     for (const path of paths) {
       const entry = documentEntry(entries, path);

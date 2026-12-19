@@ -24,6 +24,7 @@ import {
   type Snapshot,
   WorkingCopyFailure,
 } from "../domain/working-copy.ts";
+import { logged } from "../domain/publish.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
 import { writeFully } from "./write-fully.ts";
@@ -1085,7 +1086,10 @@ function equalBytes(a: Uint8Array | null, b: Uint8Array): boolean {
 }
 
 function describe(r: GitResult): string {
-  return r.timedOut ? "timed out" : `exit ${r.code}: ${redact(r.stderr).replaceAll("\n", " | ")}`;
+  // BR-130: what the remote writes reaches the log with its control characters escaped.
+  return r.timedOut
+    ? "timed out"
+    : `exit ${r.code}: ${logged(redact(r.stderr).replace(/\n+$/, "").replaceAll("\n", " | "))}`;
 }
 
 function failure(command: string, r: GitResult): WorkingCopyFailure {

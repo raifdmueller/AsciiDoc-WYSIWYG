@@ -268,24 +268,41 @@ Deno.test("publish.feature: A path without a draft is refused (backend)", () =>
     assertEquals(await untouched(s), before);
   }));
 
-Deno.test("publish.feature: A publish is logged without message, content or credentials (backend)", async () => {
-  const lines: string[] = [];
-  await withSetup(async (s) => {
+Deno.test("publish.feature: A publish is logged without message, content or credentials (backend)", () =>
+  withSetup(async (s) => {
     await saveBoth(s);
-    const service = new DraftService(s.wc, new FileDraftStore(s.recordPath), (l) => lines.push(l));
-    const result = await service.publish({ message: "Secret plan", paths: ["guide.adoc"] });
+    const result = await s.service.publish({ message: "Secret plan", paths: ["guide.adoc"] });
     assert(result.ok);
-    const line = lines.find((l) => l.startsWith("publish "))!;
+    const line = s.lines.find((l) => l.startsWith("publish "))!;
     assertEquals(line, `publish guide.adoc on main: ${result.commit} adopted`);
     s.f.git(s.f.clone, "remote", "set-url", "origin", "https://ann:hunter2@127.0.0.1:9/x.git");
-    await service.publish({ message: "Secret plan", paths: ["intro.adoc"] });
-    const all = lines.join("\n");
+    await s.service.publish({ message: "Secret plan", paths: ["intro.adoc"] });
+    // The adapter's lines too: the failed fetch names the remote URL.
+    const all = s.lines.join("\n");
+    assert(all.includes("fetch failed"), all);
     for (const secret of ["Secret plan", "New text", "More.", "hunter2"]) {
       assertFalse(all.includes(secret), secret);
     }
-    assert(all.includes("publish intro.adoc: REMOTE_UNREACHABLE"), all);
-  });
-});
+    assert(all.includes("publish intro.adoc on main: REMOTE_UNREACHABLE"), all);
+  }));
+
+Deno.test("BR-82, BR-130: a refused push logs the branch and the escaped reason", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const hook = `${s.f.remote}/hooks/pre-receive`;
+    await Deno.writeTextFile(hook, "#!/bin/sh\nprintf 'no \\033[31mway\\r\\n' >&2\nexit 1\n");
+    await Deno.chmod(hook, 0o755);
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc"] });
+    assertEquals(result.ok ? "ok" : result.error, "REMOTE_REJECTED");
+    const all = s.lines.join("\n");
+    // deno-lint-ignore no-control-regex
+    assertFalse(/[\u0000-\u0009\u000b-\u001f\u007f]/.test(all), JSON.stringify(all));
+    assert(all.includes("\\u001b[31mway"), all);
+    assert(
+      all.includes("publish guide.adoc on main: REMOTE_REJECTED (pre-receive hook declined)"),
+      all,
+    );
+  }));
 
 Deno.test("BR-49: a document the remote changed since its base answers CHANGED_BY_OTHERS", () =>
   withSetup(async (s) => {
