@@ -126,6 +126,89 @@ Deno.test("publish.feature: Drafts saved on another branch are not published the
     assertEquals(await s.record(), before);
   }));
 
+Deno.test("BR-89: drafts saved for another upstream of the same branch are not published", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    s.f.git(s.f.clone, "push", "--quiet", "origin", "HEAD:refs/heads/other");
+    s.f.git(s.f.clone, "fetch", "--quiet", "origin");
+    s.f.git(s.f.clone, "branch", "--quiet", "--set-upstream-to=origin/other");
+    const before = await untouched(s);
+    assertEquals(await s.service.publish({ message: "M", paths: ["guide.adoc"] }), {
+      ok: false,
+      error: "TARGET_CHANGED",
+      paths: ["guide.adoc"],
+      branch: "main",
+    });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("UC-14 5c: a lost answer whose commit never arrived changes nothing", () =>
+  withSetup(
+    async (s) => {
+      await saveBoth(s);
+      const before = await untouched(s);
+      assertEquals(await s.service.publish({ message: "Lost", paths: ["guide.adoc"] }), {
+        ok: false,
+        error: "REMOTE_UNREACHABLE",
+      });
+      assertEquals(await untouched(s), before);
+      assertEquals(await listed(s), ["guide.adoc", "intro.adoc"]);
+    },
+    (wc) => {
+      // The push gives no answer and the remote never got the commit; the check reaches it.
+      wc.push = () => Promise.resolve({ kind: "unreachable" });
+      return wc;
+    },
+  ));
+
+Deno.test("BR-75: saves and discards wait behind a running publish; a full queue answers BUSY", () => {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => open = resolve);
+  return withSetup(
+    async (s) => {
+      await saveBoth(s);
+      const INTRO_REVISION = await revisionOf(enc("= Intro\n"));
+      const order: string[] = [];
+      const publishing = s.service.publish({ message: "P", paths: ["guide.adoc"] })
+        .then((r) => {
+          order.push("publish");
+          return r;
+        });
+      await new Promise((r) => setTimeout(r, 50));
+      const saves = Array.from(
+        { length: 8 },
+        (_, i) =>
+          s.service.save("intro.adoc", INTRO_REVISION, `= Intro ${i}\n`).then((r) => {
+            order.push(`save ${i}`);
+            return r;
+          }),
+      );
+      // Eight wait; the ninth request of any kind is refused at once.
+      assertEquals(await s.service.save("intro.adoc", INTRO_REVISION, "= X\n"), {
+        ok: false,
+        error: "BUSY",
+      });
+      assertEquals(await s.service.discard("intro.adoc", INTRO_REVISION), { ok: false, error: "BUSY" });
+      assertEquals(await s.service.publish({ message: "Q", paths: ["intro.adoc"] }), {
+        ok: false,
+        error: "BUSY",
+      });
+      open();
+      assert((await publishing).ok);
+      await Promise.all(saves);
+      assertEquals(order, ["publish", ...Array.from({ length: 8 }, (_, i) => `save ${i}`)]);
+    },
+    (wc) => {
+      const fetchUpstream = wc.fetchUpstream.bind(wc);
+      wc.fetchUpstream = async (target) => {
+        await gate;
+        return fetchUpstream(target);
+      };
+      return wc;
+    },
+  );
+});
+
 Deno.test("publish.feature: A branch that moved for another file between fetch and push is no conflict (backend)", () =>
   withSetup(
     async (s) => {
