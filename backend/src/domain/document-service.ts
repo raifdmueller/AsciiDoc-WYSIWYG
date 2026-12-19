@@ -95,8 +95,17 @@ export type SaveResult =
     reason?: InvalidFileReason;
   };
 
+/** SUC-11 step 1: what a refused save input answers, before anything is read or queued. */
+export interface InputProblem {
+  ok: false;
+  error: "INVALID_PATH" | "INVALID_REQUEST" | "TOO_LARGE" | "INVALID_FILE";
+  /** `INVALID_FILE`: the new file the answer is about, and why. */
+  path?: string;
+  reason?: InvalidFileReason;
+}
+
 /** SUC-11 step 1: the new files of a save are valid as a whole, or the first problem. */
-export function newFilesProblem(files: readonly NewFile[]): SaveResult | null {
+export function newFilesProblem(files: readonly NewFile[]): InputProblem | null {
   if (files.length > MAX_NEW_FILES) return { ok: false, error: "INVALID_REQUEST" };
   let total = 0;
   for (const f of files) {
@@ -128,14 +137,14 @@ export function saveInputProblem(
   baseRevision: string,
   bytes: Uint8Array,
   files: readonly NewFile[],
-): SaveResult | null {
+): InputProblem | null {
   if (!checkDocumentPath(path).ok) return { ok: false, error: "INVALID_PATH" };
   if (!REVISION.test(baseRevision)) return { ok: false, error: "INVALID_REQUEST" };
   if (bytes.length > MAX_DOCUMENT_BYTES) return { ok: false, error: "TOO_LARGE" };
   return newFilesProblem(files);
 }
 
-function invalidFile(path: string, reason: InvalidFileReason): SaveResult {
+function invalidFile(path: string, reason: InvalidFileReason): InputProblem {
   return { ok: false, error: "INVALID_FILE", path, reason };
 }
 

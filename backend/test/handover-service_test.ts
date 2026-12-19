@@ -74,7 +74,7 @@ async function withSetup(
       lines,
       start,
       wiki: (options = {}) =>
-        new HandoverService(wc, queue, null, log, () => TODAY, {
+        new HandoverService(wc, queue, { mode: "wiki" }, log, () => TODAY, {
           commits: options.commits ?? 200,
           ms: 5000,
         }),
@@ -86,7 +86,10 @@ async function withSetup(
           () => TODAY,
           queue,
         );
-        return { drafts, service: new HandoverService(wc, queue, drafts, log, () => TODAY) };
+        return {
+          drafts,
+          service: new HandoverService(wc, queue, { mode: "git", drafts }, log, () => TODAY),
+        };
       },
       clone: () =>
         [

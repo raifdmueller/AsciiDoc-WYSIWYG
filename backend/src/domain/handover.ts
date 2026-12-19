@@ -6,9 +6,9 @@
 import { handoverBranchName } from "../../../shared/branch-name.ts";
 import {
   detailOf,
+  type InputProblem,
   type InvalidFileReason,
   saveInputProblem,
-  type SaveResult,
 } from "./document-service.ts";
 import { cleanReason, logged } from "./publish.ts";
 import { displayRemote, UNNAMED_REMOTE } from "./remote-display.ts";
@@ -69,15 +69,22 @@ export interface HandoverDrafts {
   endHandedOver(path: string, bytes: Uint8Array): Promise<void>;
 }
 
+/** The mode the hand-over serves; only Git mode has drafts (ADR-014). */
+export type HandoverMode = { mode: "wiki" } | { mode: "git"; drafts: HandoverDrafts };
+
 export class HandoverService {
+  private readonly drafts: HandoverDrafts | null;
+
   constructor(
     private readonly workingCopy: HandoverWorkingCopy,
     private readonly queue: SaveQueue,
-    private readonly drafts: HandoverDrafts | null = null,
+    private readonly context: HandoverMode = { mode: "wiki" },
     private readonly log: (line: string) => void = () => {},
     private readonly now: () => Date = () => new Date(),
     private readonly search: SearchLimit = PARENT_SEARCH,
-  ) {}
+  ) {
+    this.drafts = context.mode === "git" ? context.drafts : null;
+  }
 
   /** ARCH-12: no further request fits into the save queue; checked before the body is read. */
   get isBusy(): boolean {
@@ -145,7 +152,7 @@ export class HandoverService {
   private async localFileProblem(files: readonly NewFile[]): Promise<HandoverResult | null> {
     if (files.length === 0) return null;
     const wc = this.workingCopy;
-    const readiness = await wc.readiness(this.drafts === null ? "wiki" : "git");
+    const readiness = await wc.readiness(this.context.mode);
     if (!readiness.ready) {
       return { ok: false, error: "WORKING_COPY_NOT_READY", detail: readiness.reason };
     }
@@ -233,9 +240,8 @@ export class HandoverService {
 }
 
 /** A refused save input, as the hand-over answers it. */
-function failed(result: SaveResult): HandoverResult {
-  if (result.ok) return { ok: false, error: "INTERNAL" };
-  const answer: HandoverResult = { ok: false, error: result.error as HandoverError };
+function failed(result: InputProblem): HandoverResult {
+  const answer: HandoverResult = { ok: false, error: result.error };
   if (result.path !== undefined) answer.path = result.path;
   if (result.reason !== undefined) answer.reason = result.reason;
   return answer;

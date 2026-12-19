@@ -161,11 +161,11 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
     log(`draft record: not read: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (mode === "wiki") {
-    const handovers = new HandoverService(workingCopy, queue, null, log);
+    const handovers = new HandoverService(workingCopy, queue, { mode: "wiki" }, log);
     return { documents, images, gitState, drafts: undefined, handovers };
   }
   const drafts = new DraftService(workingCopy, store, log, undefined, queue);
-  const handovers = new HandoverService(workingCopy, queue, drafts, log);
+  const handovers = new HandoverService(workingCopy, queue, { mode: "git", drafts }, log);
   const gitDocuments: Documents = {
     load: async (path) => {
       const loaded = await documents.load(path);
