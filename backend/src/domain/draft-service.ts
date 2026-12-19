@@ -195,18 +195,14 @@ export class DraftService {
         branch: target.branch,
       };
     }
-    const changeSet = await this.changeSet(chosen, entries);
-    if (!("changes" in changeSet)) return changeSet;
-    const pushed = await this.commitAndPush(target, chosen, changeSet.changes, message);
+    const items = await this.changeSet(chosen, entries);
+    if (!Array.isArray(items)) return items;
+    const changes = items.map((i) => i.change);
+    const pushed = await this.commitAndPush(target, chosen, changes, message);
     if (!pushed.ok) return pushed;
     // The remote accepted (BR-81): from here on the publish counts.
-    const adoption = await this.adopt(
-      target.branch,
-      pushed.commit,
-      changeSet.changes,
-      changeSet.published,
-    );
-    const published = new Set(changeSet.published.map((e) => e.path));
+    const adoption = await this.adopt(target.branch, pushed.commit, items);
+    const published = new Set(items.map((i) => i.entry.path));
     try {
       if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
         this.log("publish: draft record is a link; entries kept");
@@ -225,11 +221,10 @@ export class DraftService {
   private async changeSet(
     chosen: readonly DocumentEntry[],
     entries: readonly DraftEntry[],
-  ): Promise<{ changes: Change[]; published: DraftEntry[] } | PublishResult> {
+  ): Promise<Published[] | PublishResult> {
     const pictureEntries = entries.filter((e): e is PictureEntry => e.kind === "picture");
     const picturePaths = new Set(pictureEntries.map((e) => e.path));
-    const changes: Change[] = [];
-    const published: DraftEntry[] = [];
+    const items: Published[] = [];
     const changed: string[] = [];
     const referred = new Set<string>();
     for (const entry of chosen) {
@@ -238,8 +233,7 @@ export class DraftService {
         changed.push(entry.path);
         continue;
       }
-      changes.push({ kind: "document", path: entry.path, bytes });
-      published.push(entry);
+      items.push({ entry, change: { kind: "document", path: entry.path, bytes } });
       const text = new TextDecoder().decode(bytes);
       for (const p of referencedPictures(entry.path, text, picturePaths)) referred.add(p);
     }
@@ -249,12 +243,13 @@ export class DraftService {
         changed.push(entry.path);
         continue;
       }
-      changes.push({ kind: "new-file", path: entry.path, bytes });
-      published.push(entry);
+      items.push({ entry, change: { kind: "new-file", path: entry.path, bytes } });
     }
     if (changed.length > 0) return { ok: false, error: "DRAFT_CHANGED", paths: changed };
-    if (overBudget(changes.map((c) => c.bytes.length))) return { ok: false, error: "TOO_LARGE" };
-    return { changes, published };
+    if (overBudget(items.map((i) => i.change.bytes.length))) {
+      return { ok: false, error: "TOO_LARGE" };
+    }
+    return items;
   }
 
   /**
@@ -366,14 +361,14 @@ export class DraftService {
   private async adopt(
     branch: string,
     commit: string,
-    changes: readonly Change[],
-    published: readonly DraftEntry[],
+    items: readonly Published[],
   ): Promise<{ adopted: boolean; reason?: "behind" | "diverged" }> {
     const wc = this.workingCopy;
+    const changes = items.map((i) => i.change);
     try {
       const head = (await wc.snapshot()).head;
       if (!(await wc.isAncestor(head, commit))) {
-        await this.restorePublished(changes, published);
+        await this.restorePublished(items);
         return { adopted: false, reason: "diverged" };
       }
       if (await wc.adoptPublish(branch, head, commit, changes) === "adopted") {
@@ -382,15 +377,15 @@ export class DraftService {
     } catch (e) {
       this.log(`publish: not adopted: ${detailOf(e)}`);
     }
-    await this.restorePublished(changes, published);
+    await this.restorePublished(items);
     return { adopted: false, reason: "behind" };
   }
 
   /** D-R3-11: published files that still hold the published bytes return to `HEAD`. */
-  private async restorePublished(changes: readonly Change[], published: readonly DraftEntry[]) {
-    for (const [i, entry] of published.entries()) {
+  private async restorePublished(items: readonly Published[]) {
+    for (const { entry, change } of items) {
       try {
-        if (!(await this.restore(entry, changes[i].bytes))) {
+        if (!(await this.restore(entry, change.bytes))) {
           this.log(`publish: ${logged(entry.path)} kept in the working tree`);
         }
       } catch (e) {
@@ -714,6 +709,12 @@ export class DraftService {
       this.log(`draft record not restored: ${detailOf(e)}`);
     }
   }
+}
+
+/** SUC-16 step 3: an entry of the change set with the bytes read for it, kept together. */
+interface Published {
+  entry: DraftEntry;
+  change: Change;
 }
 
 function documentEntry(entries: readonly DraftEntry[], path: string): DocumentEntry | undefined {
