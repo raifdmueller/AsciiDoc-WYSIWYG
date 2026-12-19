@@ -36,6 +36,7 @@ export const GIT_MESSAGES = {
   "M-40": "Published to {branch} as {short commit}.",
   "M-41":
     'The remote refused the push to {branch}: "{reason}". You can publish to a new branch instead and ask a developer to merge it.',
+  "M-45-git": "Your version is on branch {branch}. Please send the note below to a developer.",
   "M-42":
     "Published to {branch} as {short commit}. Your local clone could not be updated because it has changes of its own in the same files; run `git pull` when convenient.",
   "M-48":
@@ -54,9 +55,6 @@ export const GIT_MESSAGES = {
   "unpaired-surrogate": "The message contains a character that cannot be stored.",
   "new-branch": "Publish to a new branch",
   "branch-name": "Branch name",
-  "developer-note": "Note for a developer",
-  "copy": "Copy",
-  "close": "Close",
   "branch-taken":
     "Branch {branch} exists already, and the editor never replaces it. Here is the next free name.",
   "branch-prefix": "The name must start with asciidoc-editor/.",

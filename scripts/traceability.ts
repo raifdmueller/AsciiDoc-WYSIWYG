@@ -52,19 +52,9 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "hand-over.feature: In Wiki mode the writer hands the version over": "#135",
-  "hand-over.feature: After the hand-over the editor shows the latest version": "#135",
-  "hand-over.feature: The current branch and the working copy stay unchanged": "#135",
-  "hand-over.feature: In Git mode the hand-over starts from the draft's base and discards the draft":
-    "#135",
-  "hand-over.feature: The note names everything a developer needs and no credentials": "#135",
-  "hand-over.feature: Without the starting version the note says the whole document shows as changed":
-    "#135",
-  "hand-over.feature: A failed hand-over keeps the text": "#135",
   "fixes-r3.feature: Unsaved changes of an older version are merged": "#83",
   "fixes-r3.feature: Unsaved changes keep their new pictures": "#83",
   "fixes-r3.feature: Unsaved changes kept before R3 are refused as before": "#83",
-  "hand-over.feature: Without a clipboard, Copy selects the note": "#135",
   "fixes-r3.feature: A browser that refuses to store unsaved changes says so": "#83",
 };
 

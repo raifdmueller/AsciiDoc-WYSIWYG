@@ -11,7 +11,7 @@ const SOURCE = "Alpha.\n\nBeta.\n\nGamma.\n";
 const LATEST = "Alpha dev.\n\nBeta.\n\nGamma dev.\n";
 const M07: Outcome = {
   ok: false,
-  notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+  notice: { message: "M-07", actions: ["keep-copy", "load-latest", "hand-over"] },
 };
 
 /** The writer changed Alpha and Beta; a developer changed Alpha and Gamma (choose-version.feature). */
@@ -35,7 +35,7 @@ Deno.test("REQ-117: a conflict shows both versions of the block and keeps the te
   const { session, outcome } = await choosing();
   assertEquals(outcome, {
     ok: false,
-    notice: { message: "M-24", actions: ["keep-copy"] },
+    notice: { message: "M-24", actions: ["keep-copy", "hand-over"] },
     conflicts: [{ ours: [para(0, "Alpha mine.")], theirs: [para(0, "Alpha dev.")] }],
   });
   assert(session.isReadOnly);

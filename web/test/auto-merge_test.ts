@@ -93,7 +93,7 @@ Deno.test("REQ-117, SM-03: changes to the same block lead to a choice, read-only
   session.edit(textEdits([[1, "Beta from writer."]]));
   assertEquals(await session.save(), {
     ok: false,
-    notice: { message: "M-24", actions: ["keep-copy"] },
+    notice: { message: "M-24", actions: ["keep-copy", "hand-over"] },
     conflicts: [{ ours: [para(1, "Beta from writer.")], theirs: [para(1, "Beta from dev.")] }],
   });
   assert(session.isReadOnly);
@@ -115,7 +115,7 @@ Deno.test("REQ-078, SUC-08: no latest version or a wrong revision is a conflict"
       const outcome = await session.save();
       assertEquals(outcome, {
         ok: false,
-        notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+        notice: { message: "M-07", actions: ["keep-copy", "load-latest", "hand-over"] },
       });
       assert(session.isReadOnly);
     });
@@ -129,7 +129,7 @@ Deno.test("auto-merge.feature: Large documents are not merged (REQ-086)", async 
   const outcome = await session.save();
   assertEquals(outcome, {
     ok: false,
-    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+    notice: { message: "M-07", actions: ["keep-copy", "load-latest", "hand-over"] },
   });
 });
 
@@ -176,7 +176,7 @@ Deno.test("SUC-08, Fagan C-10: a merge that throws ends as a conflict, never stu
   session.edit(textEdits([[0, "Alpha changed."]]));
   assertEquals(await session.save(), {
     ok: false,
-    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+    notice: { message: "M-07", actions: ["keep-copy", "load-latest", "hand-over"] },
   });
   assertEquals(session.copy()!.content, "Alpha changed.\n\nBeta.\n\nGamma.\n");
 });

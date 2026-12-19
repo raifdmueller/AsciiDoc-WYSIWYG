@@ -171,7 +171,7 @@ e2eTest(
       await page.waitForSelector("#message[data-message=M-07]");
       assertEquals(
         await page.locator("#actions button").allTextContents(),
-        ["Keep a copy of my text", "Load the latest version"],
+        ["Keep a copy of my text", "Load the latest version", "Hand over to a developer"],
       );
       assertEquals(await page.getAttribute("#editor .ProseMirror", "contenteditable"), "false");
       assertEquals(await paragraphs(page), ["Alpha mine.", "Beta mine.", "Gamma."]);

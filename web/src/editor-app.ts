@@ -271,7 +271,11 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     // M-41 (BR-71): Git-mode actions too.
     "new-branch": gitText("new-branch"),
     "cancel": gitText("cancel"),
+    // UC-15, BR-44: both modes show it.
+    "hand-over": MESSAGES["hand-over"],
   };
+  /** BR-52, BR-77: the note for a developer, after a hand-over or a publish to a new branch. */
+  const noteDialog = new NoteDialog();
   let editor: EditorView | null = null;
   /** BR-59: the *Drafts* dialog; it exists only in Git mode. */
   let draftsDialog: DraftsDialog | null = null;
@@ -608,6 +612,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       }
       case "new-branch":
         return startNewBranch();
+      case "hand-over":
+        return handOverNow();
       case "cancel":
         session.cancelNewBranch();
         notify(undefined);
@@ -621,6 +627,40 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         else notify(latest.notice);
       }
     }
+  }
+
+  /**
+   * UC-15: the writer's version goes to a new branch. The notice stays, its actions disabled,
+   * until the outcome replaces it; a success shows M-45 and the note (BR-77), and closing the note
+   * loads the latest version (BR-78). A failure keeps the text (BR-91, BR-126).
+   */
+  async function handOverNow() {
+    for (const button of el.actions.querySelectorAll("button")) button.disabled = true;
+    refreshEditable();
+    const view = await session.handOver();
+    // A publish's merge round ends here; the writer publishes again when ready.
+    if (mergeRound !== null) endRound();
+    refreshEditable();
+    if (!view.ok) {
+      notify(view.notice);
+      showDirty(session.isDirty);
+      return;
+    }
+    notify(undefined);
+    showDirty(false);
+    const { message, values } = view.notice;
+    noteDialog.show(view.note, textOf(message, undefined, values), () => void afterNote());
+  }
+
+  /** BR-78, BR-125: after the note, the latest version without the handed-over changes. */
+  async function afterNote() {
+    const latest = await session.afterHandOver();
+    if (latest === null) return;
+    if (latest.ok) render(latest.state);
+    else notify(latest.notice);
+    showDraftLabel();
+    showDirty(session.isDirty);
+    await refreshPublish();
   }
 
   // UC-01 step 6 and REQ-014: Save button, Ctrl+S or Cmd+S; the browser's own dialog never opens.
@@ -753,7 +793,6 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     });
 
     const branchDialog = new BranchDialog();
-    const noteDialog = new NoteDialog();
     /** The choice and message of the last publish, for a merge round after a new-branch publish. */
     let lastPublish = { chosen: [] as string[], message: "" };
 
@@ -840,7 +879,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         return await mergeNext();
       }
       refreshEditable();
-      if (outcome.conflicts !== undefined) chooseVersions(outcome.conflicts);
+      if (outcome.conflicts !== undefined) chooseVersions(outcome.conflicts, outcome.notice);
       else endRound();
     };
 
@@ -960,7 +999,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     notify(view.notice);
     refreshEditable();
     // SM-03 Choosing: the writer chooses per conflict (UC-11).
-    if (view.conflicts !== undefined) chooseVersions(view.conflicts);
+    if (view.conflicts !== undefined) chooseVersions(view.conflicts, view.notice);
     // SM-03: a new file renamed after NAME_TAKEN; its pictures take the new name (M-27).
     if (view.renamed !== undefined && editor !== null) {
       const tr = renamePictures(editor.state, view.renamed);
@@ -980,15 +1019,17 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     copy: document.getElementById("choose-copy") as HTMLButtonElement,
     use: document.getElementById("choose-use") as HTMLButtonElement,
     cancel: document.getElementById("choose-cancel") as HTMLButtonElement,
+    handOver: document.getElementById("choose-handover") as HTMLButtonElement,
   });
 
-  function chooseVersions(conflicts: ConflictView[]) {
+  function chooseVersions(conflicts: ConflictView[], notice: Notice) {
     choose.open(conflicts, {
       show: (place, blocks, idPrefix) => showBlocks(place, blocks, idPrefix, documentPictures()),
       onCopy: keepCopy,
       onChoose: async (choices) => chosen(await session.chooseVersions(choices)),
       onCancel: () => chosen(session.cancelChoice()),
-    });
+      onHandOver: () => void handOverNow(),
+    }, notice.actions.includes("hand-over"));
   }
 
   function chosen(outcome: Outcome | null) {
