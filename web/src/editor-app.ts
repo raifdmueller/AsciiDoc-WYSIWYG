@@ -132,7 +132,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     });
   }
 
-  mountToolbarMore(el.toolbar);
+  const showToolbar = mountToolbarMore(el.toolbar);
 
   /** REQ-055: the style menu turns the block at the cursor into a paragraph or a heading. */
   const styleSelect = controls.get("style") as HTMLSelectElement;
@@ -940,7 +940,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       mountBlocks(state.blocks);
       setFragment(state.path, address);
     }
-    el.toolbar.hidden = state.kind !== "document";
+    showToolbar(state.kind === "document");
     showDirty(false);
     showDraftLabel();
     if (state.kind === "ask-path") el.input.focus();

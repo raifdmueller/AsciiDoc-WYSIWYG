@@ -4,8 +4,11 @@
  */
 import { fittingGroups } from "./toolbar-overflow.ts";
 
-/** Lays the toolbar out now and again whenever its width changes. */
-export function mountToolbarMore(toolbar: HTMLElement): void {
+/**
+ * Lays the toolbar out whenever it appears and whenever its width changes. Returns the function
+ * that shows or hides the toolbar.
+ */
+export function mountToolbarMore(toolbar: HTMLElement): (visible: boolean) => void {
   const more = toolbar.querySelector<HTMLButtonElement>("#toolbar-more")!;
   const panel = toolbar.querySelector<HTMLElement>("#toolbar-more-panel")!;
   const groups = [...toolbar.querySelectorAll<HTMLElement>(":scope > .toolbar-group")];
@@ -61,7 +64,7 @@ export function mountToolbarMore(toolbar: HTMLElement): void {
   // layout runs in the next frame, and only when the width changed.
   let width = -1;
   let pending = false;
-  new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
     if (toolbar.clientWidth === width || pending) return;
     pending = true;
     requestAnimationFrame(() => {
@@ -69,5 +72,16 @@ export function mountToolbarMore(toolbar: HTMLElement): void {
       width = toolbar.clientWidth;
       layout();
     });
-  }).observe(toolbar);
+  });
+  // #141: WebKit reports the same error now and then when it observes the toolbar while it is
+  // hidden (display: none) and the toolbar then appears. So the observer watches the toolbar only
+  // while it is shown; observing it again delivers its size, which lays it out.
+  return (visible: boolean) => {
+    if (toolbar.hidden !== visible) return;
+    toolbar.hidden = !visible;
+    if (visible) return observer.observe(toolbar);
+    observer.unobserve(toolbar);
+    // Showing it again lays it out again, even at the same width.
+    width = -1;
+  };
 }
