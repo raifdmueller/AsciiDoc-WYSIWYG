@@ -486,13 +486,7 @@ export class Session {
     if (git === null || this.publishing || chosen.length === 0) {
       return { notice: { message: "M-09", actions: [] } };
     }
-    this.publishing = true;
-    let outcome: PublishOutcome;
-    try {
-      outcome = await this.store.publish(chosen.map((d) => d.path), message);
-    } finally {
-      this.publishing = false;
-    }
+    const outcome = await this.send(chosen, message);
     this.refusal = outcome.kind === "refused"
       ? {
         chosen: [...chosen],
@@ -502,9 +496,7 @@ export class Session {
         attempt: 1,
       }
       : null;
-    const view: PublishView = publishNotice(outcome, chosen, git);
-    if (outcome.kind === "changed-by-others") view.changed = outcome.documents;
-    return await this.reloadAfter(outcome, view);
+    return await this.viewOf(outcome, chosen, git);
   }
 
   /** BR-116, D-R3-4: the proposed name of a new branch for the refused publish; null without one. */
@@ -529,13 +521,7 @@ export class Session {
     if (git === null || r === null || this.publishing) {
       return { notice: { message: "M-09", actions: [] } };
     }
-    this.publishing = true;
-    let outcome: PublishOutcome;
-    try {
-      outcome = await this.store.publish(r.chosen.map((d) => d.path), r.message, branch);
-    } finally {
-      this.publishing = false;
-    }
+    const outcome = await this.send(r.chosen, r.message, branch);
     if (outcome.kind === "branch-taken") {
       r.attempt++;
       return {
@@ -549,17 +535,42 @@ export class Session {
       return { notice: refusedNotice(branch, outcome.reason) };
     }
     this.refusal = null;
-    const view: PublishView = publishNotice(outcome, r.chosen, git);
     // Only a push to the new branch names a remote; BR-97 may answer for the upstream instead.
-    if (outcome.kind === "published" && outcome.remote !== undefined) {
-      view.note = refusedPublishNote({
+    const note = outcome.kind === "published" && outcome.remote !== undefined
+      ? refusedPublishNote({
         documents: r.chosen.map((d) => d.path),
         branch: outcome.branch,
         remote: outcome.remote,
         commit: outcome.commit,
-      });
+      })
+      : undefined;
+    return await this.viewOf(outcome, r.chosen, git, note);
+  }
+
+  /** BR-75: one publish at a time; *Save* and *Discard* wait while it runs. */
+  private async send(
+    chosen: readonly ListedDraft[],
+    message: string,
+    branch?: string,
+  ): Promise<PublishOutcome> {
+    this.publishing = true;
+    try {
+      return await this.store.publish(chosen.map((d) => d.path), message, branch);
+    } finally {
+      this.publishing = false;
     }
+  }
+
+  /** UC-14 step 6: the notice, the documents to merge (UC-14 3b), the note, the reload. */
+  private async viewOf(
+    outcome: PublishOutcome,
+    chosen: readonly ListedDraft[],
+    git: GitConnection,
+    note?: string,
+  ): Promise<PublishView> {
+    const view: PublishView = publishNotice(outcome, chosen, git);
     if (outcome.kind === "changed-by-others") view.changed = outcome.documents;
+    if (note !== undefined) view.note = note;
     return await this.reloadAfter(outcome, view);
   }
 
