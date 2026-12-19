@@ -77,7 +77,7 @@ As SUC-11 (`baseRevision`, `content`, `files`), with one optional field:
 |Field |Validation
 
 |`mergedWith` (optional)
-|A full commit ID (40 or 64 hex digits) that the editor merged the draft with (UC-14 extension 3b). It must be the upstream tip of the last fetch; otherwise `400 INVALID_REQUEST`.
+|The commit the editor merged the draft with (UC-14 extension 3b). It must equal the upstream tip of the last fetch character for character, so only a full commit ID passes, and the document must have a draft entry; otherwise `400 INVALID_REQUEST`. The backend cannot check that the client merged (T-037).
 |===
 
 === Processing

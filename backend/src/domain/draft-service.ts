@@ -544,7 +544,8 @@ export class DraftService {
   ): Promise<SaveResult> {
     const wc = this.workingCopy;
     try {
-      // SUC-13: only the upstream tip of the last fetch, which the publish's answer named.
+      // SUC-13: only the upstream tip of the last fetch. The backend cannot tell whether the client
+      // merged; it trusts the token holder here as with any save (T-037).
       if (mergedWith !== undefined && await wc.upstreamTip() !== mergedWith) {
         return { ok: false, error: "INVALID_REQUEST" };
       }
@@ -553,6 +554,10 @@ export class DraftService {
         return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
       }
       const entry = documentEntry(entries, path);
+      // SUC-13: only a draft can have been merged at a publish; a first save has nothing to merge.
+      if (mergedWith !== undefined && entry === undefined) {
+        return { ok: false, error: "INVALID_REQUEST" };
+      }
       // BR-54: a draft starts from a file that equals HEAD in the working tree and the index.
       if (entry === undefined && await wc.headState(path) !== "clean") {
         return { ok: false, error: "DOCUMENT_NOT_CLEAN" };

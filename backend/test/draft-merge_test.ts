@@ -1,7 +1,15 @@
 // SUC-13 `mergedWith`, UC-14 3b: a draft merged with the latest version counts as based on it.
 import { assert, assertEquals } from "@std/assert";
 import { revisionOf } from "../src/domain/document-service.ts";
-import { CHANGED, developerPushes, enc, read, type Setup, withSetup } from "./draft-fixture.ts";
+import {
+  CHANGED,
+  developerPushes,
+  enc,
+  GUIDE,
+  read,
+  type Setup,
+  withSetup,
+} from "./draft-fixture.ts";
 
 const COLLEAGUE = "= Guide\n\nOld text.\n\nBy a colleague.\n";
 const MERGED = "= Guide\n\nNew text.\n\nBy a colleague.\n";
@@ -82,4 +90,18 @@ Deno.test("SUC-13: without mergedWith a draft keeps the base it started from", (
     assert((await s.service.save("guide.adoc", await revisionOf(enc(CHANGED)), MERGED)).ok);
     assertEquals(await baseOf(s, "guide.adoc"), head);
     assertEquals(await read(s.f, "guide.adoc"), MERGED);
+  }));
+
+Deno.test("SUC-13: mergedWith for a document without a draft is refused", () =>
+  withSetup(async (s) => {
+    // The clone is behind: the file equals HEAD, but the colleague's change is only upstream.
+    developerPushes(s.f, "guide.adoc", COLLEAGUE);
+    s.f.git(s.f.clone, "fetch", "--quiet");
+    const tip = s.f.git(s.f.clone, "rev-parse", "@{upstream}");
+    assertEquals(
+      await s.service.save("guide.adoc", s.base, CHANGED, [], tip),
+      { ok: false, error: "INVALID_REQUEST" },
+    );
+    assertEquals(await s.record(), []);
+    assertEquals(await read(s.f, "guide.adoc"), GUIDE);
   }));
