@@ -8,6 +8,16 @@ import { DraftService } from "../src/domain/draft-service.ts";
 import { createFixture, type Fixture } from "./git-fixture.ts";
 
 export const enc = (s: string) => new TextEncoder().encode(s);
+
+/** Another clone changes `path` and pushes. */
+export function developerPushes(f: Fixture, path: string, text: string) {
+  const other = `${f.dir}/dev-${crypto.randomUUID()}`;
+  f.git(f.dir, "clone", "--quiet", f.remote, other);
+  Deno.writeTextFileSync(`${other}/${path}`, text);
+  f.git(other, "add", path);
+  f.git(other, "-c", "user.name=Dev", "-c", "user.email=d@x", "commit", "--quiet", "-m", "dev");
+  f.git(other, "push", "--quiet", "origin", "HEAD:main");
+}
 export const GUIDE = "= Guide\n\nOld text.\n";
 export const CHANGED = "= Guide\n\nNew text.\n";
 /** A PNG whose bytes a text filter would change (CRLF, a lone LF). */

@@ -3,7 +3,16 @@ import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
 import { revisionOf } from "../src/domain/document-service.ts";
 import { cleanReason, logged, overBudget } from "../src/domain/publish.ts";
-import { CHANGED, enc, GUIDE, PNG, read, type Setup, withSetup } from "./draft-fixture.ts";
+import {
+  CHANGED,
+  developerPushes,
+  enc,
+  GUIDE,
+  PNG,
+  read,
+  type Setup,
+  withSetup,
+} from "./draft-fixture.ts";
 import type { Fixture } from "./git-fixture.ts";
 
 const INTRO = "= Intro\n";
@@ -15,16 +24,6 @@ const INTRO_CHANGED = "= Intro\n\nMore.\n";
 async function saveBoth(s: Setup) {
   assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
   assert((await s.service.save("intro.adoc", await revisionOf(enc(INTRO)), INTRO_CHANGED)).ok);
-}
-
-/** Another clone changes `path` and pushes. */
-function developerPushes(f: Fixture, path: string, text: string) {
-  const other = `${f.dir}/dev-${crypto.randomUUID()}`;
-  f.git(f.dir, "clone", "--quiet", f.remote, other);
-  Deno.writeTextFileSync(`${other}/${path}`, text);
-  f.git(other, "add", path);
-  f.git(other, "-c", "user.name=Dev", "-c", "user.email=d@x", "commit", "--quiet", "-m", "dev");
-  f.git(other, "push", "--quiet", "origin", "HEAD:main");
 }
 
 /** What a failed publish must leave as it was (BR-48): branch, index, files, record, remote. */
