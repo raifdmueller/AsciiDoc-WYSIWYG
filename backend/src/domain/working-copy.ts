@@ -73,6 +73,15 @@ export interface NewFile {
   readonly bytes: Uint8Array;
 }
 
+/**
+ * ADR-014: one file of a commit, read once by the caller. A document replaces its entry and is
+ * stored with the attributes of its path; a new file is stored without filters and never replaces
+ * an entry (SUC-11).
+ */
+export type Change =
+  | { readonly kind: "document"; readonly path: string; readonly bytes: Uint8Array }
+  | { readonly kind: "new-file"; readonly path: string; readonly bytes: Uint8Array };
+
 export type NewPathState =
   | { kind: "free" }
   | { kind: "taken"; existing: string }
@@ -86,10 +95,7 @@ export interface Incoming {
   commits: number;
   touchesDocument: boolean;
 }
-/**
- * ADR-012: `commit` is the new commit, built off the working tree; `parent` the commit the branch
- * pointed to when it was built.
- */
+/** ADR-012: `commit` is the new commit, built off the working tree; `parent` its base commit. */
 export type PrepareResult =
   | { kind: "prepared"; commit: string; parent: string }
   /** SUC-11: the branch's tree already holds a new file's path or one of its folders. */
@@ -125,17 +131,11 @@ export interface SavingWorkingCopy extends WorkingCopy {
   fastForward(): Promise<boolean>;
   snapshot(): Promise<Snapshot>;
   /**
-   * SUC-11 prepare, ADR-012: builds one commit with the document's new bytes on top of the branch,
-   * without touching the working tree, the index or the branch (BR-42). Identity, message encoding
-   * and signing as `git commit` (REQ-130). SEC-09: resolves the path again first. New files are
-   * stored without filters and added, never replacing an entry (SUC-11).
+   * SUC-11 prepare, ADR-012, ADR-014: builds one commit with the changes on top of `base`, without
+   * touching the working tree, the index or the branch (BR-42). Identity, message encoding and
+   * signing as `git commit` (REQ-130). SEC-09: resolves each document's path again first.
    */
-  prepareCommit(
-    path: string,
-    bytes: Uint8Array,
-    message: string,
-    files?: readonly NewFile[],
-  ): Promise<PrepareResult>;
+  prepareCommit(base: string, changes: readonly Change[], message: string): Promise<PrepareResult>;
   /** Pushes exactly this commit to the upstream branch (Fagan F-02: never whatever HEAD is by then). */
   push(commit: string): Promise<PushResult>;
   /**

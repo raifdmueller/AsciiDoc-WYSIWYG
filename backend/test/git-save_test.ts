@@ -5,6 +5,7 @@ import { GitWorkingCopy, redact } from "../src/adapters/git-working-copy.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
 import type { PushResult } from "../src/domain/working-copy.ts";
 import { createFixture, type Fixture } from "./git-fixture.ts";
+import { prepareSave } from "./prepare-save.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const GUIDE = "= Guide\n\nOld text.\n";
@@ -348,7 +349,7 @@ Deno.test("OWASP review F-3: everything up to the last @ of a URL is hidden", ()
 
 /** Prepares the change of guide.adoc; asserts that it was prepared. */
 async function prepared(s: Setup) {
-  const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+  const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc");
   assert(commit.kind === "prepared", commit.kind);
   return commit;
 }
@@ -567,7 +568,7 @@ Deno.test("OWASP S-01, T-027: after a hand edit while the branch moved, the new 
   const files = [{ path: "images/new.png", bytes: png }];
   return withSetup(async (s) => {
     clone = s.f.clone;
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc", files);
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc", files);
     assert(commit.kind === "prepared", commit.kind);
     assertEquals(
       await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED), files),

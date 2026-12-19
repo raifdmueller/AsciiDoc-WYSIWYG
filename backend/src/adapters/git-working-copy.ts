@@ -3,6 +3,7 @@ import { hasDocumentExtension, isGitSegment } from "../../../shared/document-pat
 import { extensionType } from "../../../shared/image-type.ts";
 import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path.ts";
 import {
+  type Change,
   type DocumentFile,
   type DocumentStatus,
   type DraftingWorkingCopy,
@@ -421,53 +422,71 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
   }
 
   async prepareCommit(
-    path: string,
-    bytes: Uint8Array,
+    base: string,
+    changes: readonly Change[],
     message: string,
-    files: readonly NewFile[] = [],
   ): Promise<PrepareResult> {
-    const doc = await this.resolve(path); // SEC-09: again, right before building the commit
-    if (doc === null) return { kind: "not-found" };
-    const head = await this.git.run(doc.root, ["rev-parse", "--verify", "HEAD"]);
-    if (head.code !== 0) throw failure("rev-parse", head);
-    const parent = head.stdout.trim();
+    const root = await this.root();
+    // SEC-09: each document again, right before building the commit.
+    const documents: { relative: string; bytes: Uint8Array }[] = [];
+    for (const c of changes) {
+      if (c.kind !== "document") continue;
+      const doc = await this.resolve(c.path);
+      if (doc === null) return { kind: "not-found" };
+      documents.push({ relative: doc.relative, bytes: c.bytes });
+    }
+    const files = changes.filter((c) => c.kind === "new-file");
     // ADR-012: a temporary index in a private folder; the working tree and its index stay as they are.
     const folder = await Deno.makeTempDir({ prefix: "aw-save-" });
     const indexFile = `${folder}/index`;
     const run = (args: string[], input?: Uint8Array) =>
-      this.git.run(doc.root, args, undefined, { indexFile, input });
+      this.git.run(root, args, undefined, { indexFile, input });
     try {
-      const read = await run(["read-tree", parent]);
+      const read = await run(["read-tree", base]);
       if (read.code !== 0) throw failure("read-tree", read);
-      const entry = await run(["ls-files", "--stage", "-z", "--", doc.relative]);
-      const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
-      if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
-      // The attributes Git applies to the path, as `git add` would (S-03).
-      const blob = await run(["hash-object", "-w", `--path=${doc.relative}`, "--stdin"], bytes);
-      if (blob.code !== 0) {
-        // #87: a conversion of the path that the text cannot pass, such as an encoding.
-        const plain = await run(["hash-object", "--no-filters", "--stdin"], bytes);
-        if (plain.code === 0) return { kind: "filtered" };
-        throw failure("hash-object", blob);
+      for (const doc of documents) {
+        const stored = await this.storeDocument(root, run, doc.relative, doc.bytes);
+        if (stored !== null) return stored;
       }
-      // #87, T-013: the stored text is the sent text; only line ends may be normalized (REQ-130).
-      const stored = await this.git.runBytes(doc.root, ["cat-file", "blob", blob.stdout.trim()]);
-      if (stored.code !== 0) throw failure("cat-file", { ...stored, stdout: "" });
-      if (!storedAsSent(stored.stdout, bytes)) return { kind: "filtered" };
-      const update = await run([
-        "update-index",
-        "--cacheinfo",
-        `${mode},${blob.stdout.trim()},${doc.relative}`,
-      ]);
-      if (update.code !== 0) throw failure("update-index", update);
       const taken = await this.addNewFiles(run, files);
       if (taken !== null) return { kind: "taken", path: taken };
       const tree = await run(["write-tree"]);
       if (tree.code !== 0) throw failure("write-tree", tree);
-      return await this.commitTree(doc.root, tree.stdout.trim(), parent, message);
+      return await this.commitTree(root, tree.stdout.trim(), base, message);
     } finally {
       await Deno.remove(folder, { recursive: true }).catch(() => {});
     }
+  }
+
+  /** A document into the temporary index with the attributes of its path; null when stored. */
+  private async storeDocument(
+    root: string,
+    run: (args: string[], input?: Uint8Array) => Promise<GitResult>,
+    relative: string,
+    bytes: Uint8Array,
+  ): Promise<PrepareResult | null> {
+    const entry = await run(["ls-files", "--stage", "-z", "--", relative]);
+    const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
+    if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
+    // The attributes Git applies to the path, as `git add` would (S-03).
+    const blob = await run(["hash-object", "-w", `--path=${relative}`, "--stdin"], bytes);
+    if (blob.code !== 0) {
+      // #87: a conversion of the path that the text cannot pass, such as an encoding.
+      const plain = await run(["hash-object", "--no-filters", "--stdin"], bytes);
+      if (plain.code === 0) return { kind: "filtered" };
+      throw failure("hash-object", blob);
+    }
+    // #87, T-013: the stored text is the sent text; only line ends may be normalized (REQ-130).
+    const stored = await this.git.runBytes(root, ["cat-file", "blob", blob.stdout.trim()]);
+    if (stored.code !== 0) throw failure("cat-file", { ...stored, stdout: "" });
+    if (!storedAsSent(stored.stdout, bytes)) return { kind: "filtered" };
+    const update = await run([
+      "update-index",
+      "--cacheinfo",
+      `${mode},${blob.stdout.trim()},${relative}`,
+    ]);
+    if (update.code !== 0) throw failure("update-index", update);
+    return null;
   }
 
   /**

@@ -6,6 +6,7 @@ import { GitCli, locateGit } from "../src/adapters/git-cli.ts";
 import { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
 import { createFixture, type Fixture } from "./git-fixture.ts";
+import { prepareSave } from "./prepare-save.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const GUIDE = "= Guide\n\nOld text.\n";
@@ -165,15 +166,15 @@ Deno.test("SUC-11: the commit refuses a new path its tree already holds, as file
   withRepo(async (_f, wc) => {
     const changed = enc(CHANGED);
     for (const path of ["notes", "notes/a.png", "odd.png"]) {
-      const r = await wc.prepareCommit("guide.adoc", changed, "m", [{ path, bytes: PNG }]);
+      const r = await prepareSave(wc, "guide.adoc", changed, "m", [{ path, bytes: PNG }]);
       assertEquals(r, { kind: "taken", path });
     }
-    const free = await wc.prepareCommit("guide.adoc", changed, "m", [
+    const free = await prepareSave(wc, "guide.adoc", changed, "m", [
       { path: "images/a.png", bytes: PNG },
     ]);
     assertEquals(free.kind, "prepared");
     // Two new files where one is the folder of the other.
-    const both = await wc.prepareCommit("guide.adoc", changed, "m", [
+    const both = await prepareSave(wc, "guide.adoc", changed, "m", [
       { path: "fresh.png", bytes: PNG },
       { path: "fresh.png/b.png", bytes: PNG },
     ]);
@@ -189,7 +190,7 @@ Deno.test("SUC-11: a new file that appears before the adoption stops it before a
     const before = enc(GUIDE);
     const after = enc(CHANGED);
     const files = [{ path: "images/new.png", bytes: PNG }];
-    const r = await wc.prepareCommit("guide.adoc", after, "Update guide.adoc", files);
+    const r = await prepareSave(wc, "guide.adoc", after, "Update guide.adoc", files);
     if (r.kind !== "prepared") throw new Error(r.kind);
     assertEquals(await wc.push(r.commit), "accepted");
     await Deno.mkdir(`${f.clone}/images`);

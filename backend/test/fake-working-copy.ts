@@ -1,5 +1,6 @@
 // In-memory WorkingCopy for service tests (Chicago style: a fake with Git-like behaviour, not a mock).
 import type {
+  Change,
   DocumentFile,
   DocumentStatus,
   FetchResult,
@@ -202,26 +203,24 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
   }
 
   /** Builds a commit off the branch: neither the files nor the history change. */
-  prepareCommit(
-    path: string,
-    bytes: Uint8Array,
-    message: string,
-    newFiles: readonly NewFile[] = [],
-  ): Promise<PrepareResult> {
+  prepareCommit(base: string, changes: readonly Change[], message: string): Promise<PrepareResult> {
     this.beforeCommit();
     this.check("commit");
-    if (!this.files.has(path)) return Promise.resolve({ kind: "not-found" });
+    const documents = changes.filter((c) => c.kind === "document");
+    if (documents.some((c) => !this.files.has(c.path))) {
+      return Promise.resolve({ kind: "not-found" });
+    }
     if (!this.identity) return Promise.resolve({ kind: "no-identity" });
     if (!this.signing) return Promise.resolve({ kind: "signing-failed" });
     const files = new Map(this.head);
-    files.set(path, new Uint8Array(bytes));
-    for (const f of newFiles) {
+    for (const c of documents) files.set(c.path, new Uint8Array(c.bytes));
+    for (const f of changes.filter((c) => c.kind === "new-file")) {
       if (files.has(f.path)) return Promise.resolve({ kind: "taken", path: f.path });
       files.set(f.path, new Uint8Array(f.bytes));
     }
     const commit = `c${this.prepared.size + 1}`;
     this.prepared.set(commit, { message, files });
-    return Promise.resolve({ kind: "prepared", commit, parent: String(this.history.length) });
+    return Promise.resolve({ kind: "prepared", commit, parent: base });
   }
 
   async push(commit: string): Promise<PushResult> {
