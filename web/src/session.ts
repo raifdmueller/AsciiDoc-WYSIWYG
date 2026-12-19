@@ -498,11 +498,17 @@ export class Session {
     const { commit, ...latest } = changed.latest;
     const ours = doc.written;
     const base = changed.base.content;
-    const outcome = await merge(
-      { base, ours, theirs: latest.content, revision: latest.revision },
-      this.reader,
-    )
-      .catch(() => null);
+    // REQ-074: read-only while merging, so nothing typed now is lost when the merged text replaces it.
+    this.saving = true;
+    let outcome: Awaited<ReturnType<typeof merge>> | null;
+    try {
+      outcome = await merge(
+        { base, ours, theirs: latest.content, revision: latest.revision },
+        this.reader,
+      ).catch(() => null);
+    } finally {
+      this.saving = false;
+    }
     if (outcome !== null && !outcome.ok && outcome.reason === "conflicts") {
       const views = this.conflictViews(ours, latest.content, outcome.conflicts);
       if (views === null) return { ok: false, notice: NOT_MERGED };

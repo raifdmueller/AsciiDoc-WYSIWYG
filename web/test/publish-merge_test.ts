@@ -5,6 +5,7 @@ import type { ChangedDocument, ListedDraft } from "../src/document-store.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
+import { textEdits } from "./runs.ts";
 
 const BASE = "= Guide\n\nFirst paragraph.\n\nSecond paragraph.\n";
 const DRAFTED = "= Guide\n\nFirst paragraph, by the writer.\n\nSecond paragraph.\n";
@@ -155,4 +156,24 @@ Deno.test("BR-70: only the open document is merged; a failed save keeps the draf
   assertEquals(failed.notice.message, "M-08");
   assertEquals(session.openDocument?.source, DRAFTED);
   assertEquals(session.isReadOnly, false);
+});
+
+Deno.test("BR-70, REQ-074: the text is read-only while the publish merge runs", async () => {
+  for (const theirs of [THEIRS, OVERLAP]) {
+    const { store, session, view } = await publishMeets(theirs);
+    const merging = session.mergeForPublish(view.changed![0]);
+    assert(session.isReadOnly);
+    session.edit(textEdits([[0, "Typed while merging."]]));
+    const outcome = await merging;
+    if (theirs === THEIRS) {
+      assert(outcome.ok, JSON.stringify(outcome));
+      assertEquals(store.saves.at(-1)?.content, MERGED);
+      assertEquals(session.openDocument!.written, MERGED);
+    } else {
+      assertEquals(outcome.notice?.message, "M-24");
+      await session.chooseVersions(["ours"]);
+      assertEquals(store.saves.at(-1)?.content, DRAFTED);
+    }
+    assert(!session.isDirty);
+  }
 });
