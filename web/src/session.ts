@@ -14,7 +14,7 @@ import type {
 } from "./document-store.ts";
 import { comparisonKey, newFileName, numbered } from "../../shared/new-file-path.ts";
 import { newPictureFolder, pictureTarget } from "./new-picture.ts";
-import { headerImagesdir, locatePicture } from "./picture-location.ts";
+import { headerImagesdir, locatePicture } from "../../shared/picture-location.ts";
 import { checkUpload, hasLocation } from "./picture-upload.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";

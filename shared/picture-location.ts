@@ -2,7 +2,7 @@
  * Where the file of an image target is (VR-23), and which targets are no file reference and are
  * never requested (REQ-108). Pure: the project's image list (SUC-10) says which files exist.
  */
-import { checkImagePath } from "../../shared/document-path.ts";
+import { checkImagePath } from "./document-path.ts";
 
 /** `file`: request `path`; `web`: "Picture from the web"; `unresolved`: "Picture not found". */
 export type PictureTarget =

@@ -1,6 +1,6 @@
 // VR-23, REQ-108: which file an image target names, and which targets the editor never requests.
 import { assertEquals } from "@std/assert";
-import { headerImagesdir, locatePicture } from "../src/picture-location.ts";
+import { headerImagesdir, locatePicture } from "./picture-location.ts";
 
 const none = new Set<string>();
 

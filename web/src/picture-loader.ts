@@ -6,7 +6,11 @@
 import type { DocumentStore, NewFile } from "./document-store.ts";
 import { sniffImageType } from "../../shared/image-type.ts";
 import { tooManyPixels } from "../../shared/image-size.ts";
-import { headerImagesdir, locatePicture, type PictureTarget } from "./picture-location.ts";
+import {
+  headerImagesdir,
+  locatePicture,
+  type PictureTarget,
+} from "../../shared/picture-location.ts";
 
 /** `not-found`: "Picture not found"; `cannot-show`: "Picture cannot be shown" (REQ-108). */
 export type PictureLoad =
