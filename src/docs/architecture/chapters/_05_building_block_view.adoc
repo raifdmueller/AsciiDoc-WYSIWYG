@@ -10,7 +10,7 @@ The diagrams come from an unreleased build of Bausteinsicht. Release v1.2.1 writ
 .Install the pinned build
 [source,shell]
 ----
-go install github.com/docToolchain/Bausteinsicht/cmd/bausteinsicht@v1.2.2-0.20261213202745-65b5d758c8e1
+deno task architecture:install   # go install …/bausteinsicht@v1.2.2-0.20261213202745-65b5d758c8e1
 ----
 
 .Regenerate after changing the model
@@ -23,7 +23,7 @@ bausteinsicht export-sequence --model model/architecture.jsonc --output "$PWD/ge
 (cd model && bausteinsicht sync)
 ----
 
-Never edit files in `generated/` by hand. Check `git diff model/architecture.jsonc` after every `sync` (chapter 11, TD-02).
+Never edit files in `generated/` by hand. Check `git diff model/architecture.jsonc` after every `sync` (chapter 11, R-08). CI runs `deno task architecture:check`, which validates the model, exports it into a temporary folder and fails when `generated/` holds a file that differs, is missing or is no longer exported (TD-02).
 
 == Level 1: a browser editor and a local backend
 
