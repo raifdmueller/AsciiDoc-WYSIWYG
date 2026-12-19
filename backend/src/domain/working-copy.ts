@@ -177,6 +177,37 @@ export interface BranchingWorkingCopy extends CommittingWorkingCopy {
   remoteUrl(from?: string): Promise<string | null>;
 }
 
+/** SUC-17 step 3, D-R3-7: how far the search for the commit the writer started from goes. */
+export interface SearchLimit {
+  commits: number;
+  ms: number;
+}
+
+/** SUC-17: the operations a hand-over needs, in both modes; nothing in the clone changes. */
+export interface HandoverWorkingCopy
+  extends
+    BranchingWorkingCopy,
+    Pick<WorkingCopy, "readiness" | "checkNewPath">,
+    Pick<PublishingWorkingCopy, "publishTarget" | "fetchUpstream" | "isAncestor" | "holds"> {
+  /**
+   * SUC-17 step 3b: of the commits reachable from `tip` that touched `path`, newest first, at most
+   * `limit.commits` and for at most `limit.ms`, the first whose file has the revision `revision`:
+   * read as stored when no attribute applies to `path`, else as a checkout would write it. Null if
+   * none is found within the limit.
+   */
+  commitWithRevision(
+    tip: string,
+    path: string,
+    revision: string,
+    limit: SearchLimit,
+  ): Promise<string | null>;
+  /**
+   * SUC-17 step 4, SUC-11: the first new file whose path, or one of whose folders, the tree of
+   * `commit` holds, by comparison key (VR-24); else null.
+   */
+  takenIn(commit: string, files: readonly NewFile[]): Promise<string | null>;
+}
+
 export interface SavingWorkingCopy extends WorkingCopy, CommittingWorkingCopy {
   /** SPEC-21: untracked or changed documents block a save (BR-11); a missing one is untracked. */
   documentStatus(path: string): Promise<DocumentStatus>;
