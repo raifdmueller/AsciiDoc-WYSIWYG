@@ -20,6 +20,7 @@ import {
 } from "../domain/working-copy.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
+import { writeFully } from "./write-fully.ts";
 import type { Mode } from "../../../shared/mode.ts";
 
 interface Resolved {
@@ -549,7 +550,7 @@ export class GitWorkingCopy implements SavingWorkingCopy {
         return false;
       }
       try {
-        await file.write(f.bytes);
+        await writeFully(file, f.bytes);
       } finally {
         file.close();
       }
