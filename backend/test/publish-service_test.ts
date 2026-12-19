@@ -416,3 +416,124 @@ Deno.test("BR-89, SUC-16 step 2: a branch switch during the publish never sends 
       return wc;
     },
   ));
+
+const listed = async (s: Setup) => {
+  const list = await s.service.list();
+  assert(list.ok);
+  return list.drafts.map((d) => d.path);
+};
+
+Deno.test("BR-97, QS-30: entries a publish could not remove after the push count as published", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const before = await Deno.readTextFile(s.recordPath);
+    const result = await s.service.publish({ message: "Explain", paths: ["guide.adoc"] });
+    assert(result.ok && result.adopted);
+    // Killed after the push: the record still names guide.adoc.
+    await Deno.writeTextFile(s.recordPath, before);
+    assertEquals(await listed(s), ["intro.adoc"]);
+    assertEquals((await s.record()).map((e) => e.path), ["intro.adoc"]);
+  }));
+
+Deno.test("BR-97, UC-14 5c: a lost answer whose check failed is found published at the next publish", () =>
+  withSetup(
+    async (s) => {
+      fixture = s.f;
+      await saveBoth(s);
+      const lost = await s.service.publish({ message: "Explain", paths: ["guide.adoc"] });
+      assertEquals(lost, { ok: false, error: "REMOTE_UNREACHABLE" });
+      const landed = s.f.git(s.f.remote, "rev-parse", "main");
+      assertEquals(await listed(s), ["guide.adoc", "intro.adoc"]);
+      const again = await s.service.publish({
+        message: "More",
+        paths: ["guide.adoc", "intro.adoc"],
+      });
+      assert(again.ok, JSON.stringify(again));
+      // guide.adoc is on the remote already: the new commit brings intro.adoc only.
+      assertEquals(s.f.git(s.f.remote, "rev-parse", "main~1"), landed);
+      assertEquals(
+        s.f.git(s.f.remote, "diff", "--name-only", landed, again.commit),
+        "intro.adoc",
+      );
+      assertEquals(await listed(s), []);
+    },
+    (wc) => {
+      const push = wc.push.bind(wc);
+      const fetchUpstream = wc.fetchUpstream.bind(wc);
+      let pushes = 0;
+      let fetches = 0;
+      // The first push lands by the remote's address, so the clone's tracking branch stays.
+      wc.push = (commit, target) => {
+        if (pushes++ > 0) return push(commit, target);
+        fixture!.git(
+          fixture!.clone,
+          "push",
+          "--quiet",
+          fixture!.remote,
+          `${commit}:refs/heads/main`,
+        );
+        return Promise.resolve({ kind: "unreachable" });
+      };
+      // The check after the lost answer cannot reach the remote either.
+      wc.fetchUpstream = (target) =>
+        fetches++ === 1 ? Promise.resolve({ kind: "unreachable" }) : fetchUpstream(target);
+      return wc;
+    },
+  ));
+
+Deno.test("BR-97: a draft saved back to its original text is no draft any more", () =>
+  withSetup(async (s) => {
+    const saved = await s.service.save("guide.adoc", s.base, CHANGED);
+    assert(saved.ok);
+    assert((await s.service.save("guide.adoc", saved.revision, GUIDE)).ok);
+    assertEquals(await listed(s), []);
+    assertEquals(
+      await s.service.publish({ message: "Nothing", paths: ["guide.adoc"] }),
+      { ok: false, error: "NOT_A_DRAFT", path: "guide.adoc" },
+    );
+    assertEquals(remoteLog(s.f, 1), ["add guide"]);
+  }));
+
+Deno.test("BR-81: a record that cannot be written after the push still answers published", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const store = (s.service as unknown as { store: { write: () => Promise<never> } }).store;
+    const write = store.write.bind(store);
+    let writes = 0;
+    store.write = (...args: Parameters<typeof write>) => {
+      // The removal of the published entries is the last write of a publish.
+      if (writes++ === 0 && args.length > 0) throw new Error("disk full");
+      return write(...args);
+    };
+    const result = await s.service.publish({ message: "Explain", paths: ["guide.adoc"] });
+    assert(result.ok, JSON.stringify(result));
+    assertEquals(await listed(s), ["intro.adoc"]);
+  }));
+
+Deno.test("BR-97, QS-30: a backend killed between push and adoption leaves no draft behind", () =>
+  withSetup(
+    async (s) => {
+      await saveBoth(s);
+      const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+      const result = await s.service.publish({ message: "Explain", paths: ["guide.adoc"] });
+      assertFalse(result.ok);
+      // The remote and the clone's tracking branch have the commit; the clone was not adopted.
+      assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
+      assertEquals(await listed(s), ["intro.adoc"]);
+    },
+    (wc) => {
+      const push = wc.push.bind(wc);
+      wc.push = async (commit, target) => {
+        await push(commit, target);
+        throw new Error("killed");
+      };
+      return wc;
+    },
+  ));
+
+Deno.test("BR-97: a draft the developer committed in the clone is no draft any more", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    s.f.git(s.f.clone, "commit", "--quiet", "-m", "by hand", "--", "guide.adoc");
+    assertEquals(await listed(s), ["intro.adoc"]);
+  }));

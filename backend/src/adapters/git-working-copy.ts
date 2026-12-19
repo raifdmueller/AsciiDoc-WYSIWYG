@@ -749,6 +749,36 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return { kind: "found", bytes: new Uint8Array(blob.stdout) };
   }
 
+  async holds(commit: string, files: readonly Change[]): Promise<Set<string>> {
+    const held = new Set<string>();
+    if (files.length === 0) return held;
+    const root = await this.root();
+    const resolved = await this.git.run(root, ["rev-parse", "--verify", "--quiet", commit]);
+    // A branch without an upstream holds nothing there.
+    if (resolved.code !== 0) return held;
+    const blobs = new Map<string, string>();
+    for (const chunk of pathChunks(files.map((f) => f.path))) {
+      const r = await this.git.run(root, ["ls-tree", "-z", resolved.stdout.trim(), "--", ...chunk]);
+      if (r.code !== 0) throw failure("ls-tree", r);
+      for (const entry of r.stdout.split("\0")) {
+        const found = /^(?:100644|100755) blob ([0-9a-f]+)\t(.*)$/s.exec(entry);
+        if (found !== null) blobs.set(found[2], found[1]);
+      }
+    }
+    const format = await this.objectFormat(root);
+    for (const file of files) {
+      const blob = blobs.get(file.path);
+      if (blob !== undefined && blob === await blobId(format, file.bytes)) held.add(file.path);
+    }
+    return held;
+  }
+
+  /** `sha1` or `sha256`: how the clone names its objects; Git before 2.28 knows only `sha1`. */
+  private async objectFormat(root: string): Promise<"sha1" | "sha256"> {
+    const r = await this.git.run(root, ["rev-parse", "--show-object-format"]);
+    return r.code === 0 && r.stdout.trim() === "sha256" ? "sha256" : "sha1";
+  }
+
   /** An exact regular-file entry of `path` in `commit` (SUC-16 step 5), else null. */
   private async entryAt(
     root: string,
@@ -1141,4 +1171,32 @@ export function storedAsSent(stored: Uint8Array, sent: Uint8Array): boolean {
     if (sent[i] !== 0x0d || sent[i + 1] !== 0x0a) normalized.push(sent[i]);
   }
   return same(stored, Uint8Array.from(normalized));
+}
+
+/** The ID Git gives a blob with these bytes (`git hash-object`). */
+async function blobId(format: "sha1" | "sha256", bytes: Uint8Array): Promise<string> {
+  const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(header.length + bytes.length);
+  all.set(header);
+  all.set(bytes, header.length);
+  const digest = await crypto.subtle.digest(format === "sha1" ? "SHA-1" : "SHA-256", all);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Paths in groups that keep a command line short enough for Windows (32,767 characters). */
+function pathChunks(paths: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  let chunk: string[] = [];
+  let length = 0;
+  for (const path of paths) {
+    if (chunk.length > 0 && length + path.length > 16_000) {
+      chunks.push(chunk);
+      chunk = [];
+      length = 0;
+    }
+    chunk.push(path);
+    length += path.length + 3;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
 }

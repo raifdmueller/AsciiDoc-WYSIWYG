@@ -239,6 +239,11 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWo
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
   blobAt(commit: string, path: string): Promise<string | null>;
+  /**
+   * BR-97: the paths whose exact regular-file entry in `commit` (a commit ID or a revision such as
+   * `HEAD` or `@{upstream}`) has the given bytes; none if the revision does not exist.
+   */
+  holds(commit: string, files: readonly Change[]): Promise<Set<string>>;
   /** The bytes of that blob; above `maxBytes` not read. */
   bytesAt(commit: string, path: string, maxBytes: number): Promise<DocumentFile>;
   /**

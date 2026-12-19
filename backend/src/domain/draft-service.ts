@@ -206,8 +206,13 @@ export class DraftService {
       changeSet.published,
     );
     const published = new Set(changeSet.published.map((e) => e.path));
-    if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
-      this.log("publish: draft record is a link; entries kept");
+    try {
+      if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
+        this.log("publish: draft record is a link; entries kept");
+      }
+    } catch (e) {
+      // BR-81: the publish counts; the next reconciliation drops the entries (BR-97).
+      this.log(`publish: entries not removed: ${detailOf(e)}`);
     }
     return { ok: true, commit: pushed.commit, branch: target.branch, ...adoption };
   }
@@ -273,10 +278,17 @@ export class DraftService {
           branch: target.branch,
         };
       }
-      const changedByOthers = await this.remoteChanges(chosen, fetched.tip);
+      // BR-97: what the tip already holds is published, by an earlier publish whose end was lost.
+      const held = await wc.holds(fetched.tip, changes);
+      if (held.size === changes.length) return { ok: true, commit: fetched.tip };
+      const changedByOthers = await this.remoteChanges(
+        chosen.filter((e) => !held.has(e.path)),
+        fetched.tip,
+      );
       if (changedByOthers !== null) return changedByOthers;
       if (attempt === 2) return { ok: false, error: "BUSY" };
-      const prepared = await wc.prepareCommit(fetched.tip, changes, message);
+      const rest = changes.filter((c) => !held.has(c.path));
+      const prepared = await wc.prepareCommit(fetched.tip, rest, message);
       if (prepared.kind === "taken") return { ok: false, error: "NAME_TAKEN", path: prepared.path };
       if (prepared.kind === "not-found") {
         return { ok: false, error: "DRAFT_CHANGED", paths: chosen.map((e) => e.path) };
@@ -662,8 +674,35 @@ export class DraftService {
       hashes.set(entry.path, file.kind === "found" ? await sha256(file.bytes) : null);
     }
     const result = reconcile(read.entries, (path) => hashes.get(path) ?? null);
-    if (result.changed && await this.store.write(result.entries) === "linked") return "linked";
-    return result.entries;
+    const published = await this.alreadyPublished(result.entries);
+    const entries = result.entries.filter((e) => !published.has(e.path));
+    if (published.size > 0) this.log(`draft record: ${published.size} entries published already`);
+    if (
+      (result.changed || published.size > 0) && await this.store.write(entries) === "linked"
+    ) return "linked";
+    return entries;
+  }
+
+  /**
+   * BR-97: the entries whose bytes the current branch already holds, in `HEAD` or in its upstream
+   * (a publish that ended before its entries were removed, or a draft saved back to its original).
+   * Only an entry whose file still has the recorded bytes counts.
+   */
+  private async alreadyPublished(entries: readonly DraftEntry[]): Promise<Set<string>> {
+    const files: Change[] = [];
+    for (const entry of entries) {
+      const bytes = await this.fileOf(entry);
+      if (bytes !== null && await sha256(bytes) === entry.sha256) {
+        files.push({
+          kind: entry.kind === "document" ? "document" : "new-file",
+          path: entry.path,
+          bytes,
+        });
+      }
+    }
+    if (files.length === 0) return new Set();
+    const wc = this.workingCopy;
+    return new Set([...await wc.holds("HEAD", files), ...await wc.holds("@{upstream}", files)]);
   }
 
   /** After a failed write the record goes back to what it was; a failure here leaves pending entries, which reconciliation drops. */
