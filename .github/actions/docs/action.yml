@@ -1,6 +1,6 @@
 name: Documentation
 description: >-
-  #111: builds src/docs with docToolchain v4 and writes the pages with working links to the given
+  #111, #145: builds src/docs as a docToolchain v4 microsite and writes the pages with working links to the given
   folder. Fails on an Asciidoctor warning and on a link that leads nowhere.
 inputs:
   out:
@@ -43,4 +43,4 @@ runs:
     - shell: bash
       run: deno task docs
     - shell: bash
-      run: deno run --allow-read --allow-write scripts/publish-docs.ts build/html5 "${{ inputs.out }}"
+      run: deno run --allow-read --allow-write scripts/publish-docs.ts build/microsite/output "${{ inputs.out }}"

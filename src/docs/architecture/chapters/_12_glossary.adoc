@@ -64,6 +64,9 @@ The same terms appear in specification, code and tests.
 |Hidden block
 |A block that produces no visible output, such as a comment; not shown, never changed.
 
+|IME (input method editor)
+|The part of the operating system that turns several keystrokes into one character, for example for Japanese or Chinese text: the writer composes a word, picks a candidate and commits it. The editor treats committed text like typed text (`web/src/editing.ts`). A browser test composes text in Chromium (`e2e/edit-paragraph_test.ts`); real IMEs are checked by hand with the test charters (risk R-01).
+
 |Inline atom
 |A piece of inline source the editor shows read-only and deletes only as a whole: cross references, attribute references, footnotes and similar macros (BR-23).
 

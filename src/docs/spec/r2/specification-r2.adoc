@@ -17,16 +17,16 @@ Traceability:: IDs continue the R1 numbering: UC-07 to UC-11, SUC-09 to SUC-12, 
 Gherkin scenarios carry tags with the IDs they verify.
 ====
 
-include::01-scope.adoc[leveloffset=+1]
+include::_01-scope.adoc[leveloffset=+1]
 
-include::02-persona-use-cases.adoc[leveloffset=+1]
+include::_02-persona-use-cases.adoc[leveloffset=+1]
 
-include::03-system-use-cases.adoc[leveloffset=+1]
+include::_03-system-use-cases.adoc[leveloffset=+1]
 
-include::04-business-rules.adoc[leveloffset=+1]
+include::_04-business-rules.adoc[leveloffset=+1]
 
-include::05-requirements.adoc[leveloffset=+1]
+include::_05-requirements.adoc[leveloffset=+1]
 
-include::06-acceptance-criteria.adoc[leveloffset=+1]
+include::_06-acceptance-criteria.adoc[leveloffset=+1]
 
-include::07-supplementary.adoc[leveloffset=+1]
+include::_07-supplementary.adoc[leveloffset=+1]

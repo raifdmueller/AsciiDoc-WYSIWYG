@@ -3,48 +3,39 @@ outputPath = 'build'
 
 inputPath = 'src/docs'
 
-inputFiles = [
-    [file: 'index.adoc',                                                           formats: ['html']],
-    [file: 'prd.adoc',                                                             formats: ['html']],
-    [file: 'spec/r0/specification-r0.adoc',                                        formats: ['html']],
-    [file: 'spec/r1/specification-r1.adoc',                                        formats: ['html']],
-    [file: 'spec/r2/specification-r2.adoc',                                        formats: ['html']],
-    [file: 'spec/r3/specification-r3.adoc',                                        formats: ['html']],
-    [file: 'architecture/architecture.adoc',                                       formats: ['html']],
-    [file: 'architecture/adr/ADR-001-c4-model-with-bausteinsicht.adoc',            formats: ['html']],
-    [file: 'architecture/adr/ADR-002-line-based-classifier.adoc',                  formats: ['html']],
-    [file: 'architecture/adr/ADR-003-escape-forms.adoc',                           formats: ['html']],
-    [file: 'architecture/adr/ADR-004-editor-engine.adoc',                          formats: ['html']],
-    [file: 'architecture/adr/ADR-005-backend-single-binary.adoc',                  formats: ['html']],
-    [file: 'architecture/adr/ADR-006-git-access-via-cli.adoc',                     formats: ['html']],
-    [file: 'architecture/adr/ADR-007-edit-model.adoc',                             formats: ['html']],
-    [file: 'architecture/adr/ADR-008-inline-model-and-reader-contract.adoc',       formats: ['html']],
-    [file: 'architecture/adr/ADR-009-merge-in-the-editor.adoc',                    formats: ['html']],
-    [file: 'architecture/adr/ADR-010-boxes-in-the-flat-edit-model.adoc',           formats: ['html']],
-    [file: 'architecture/adr/ADR-011-tables-as-table-nodes.adoc',                  formats: ['html']],
-    [file: 'architecture/adr/ADR-012-images-and-saves-off-the-working-tree.adoc',  formats: ['html']],
-    [file: 'architecture/adr/ADR-014-storage-port-for-git-mode.adoc',            formats: ['html']],
-    [file: 'architecture/spikes/S-1-source-preserving-asciidoc.adoc',              formats: ['html']],
-    [file: 'architecture/spikes/S-2-editor-engine.adoc',                           formats: ['html']],
-    [file: 'architecture/spikes/S-3-git-host-apis.adoc',                           formats: ['html']],
-    [file: 'architecture/spikes/S-4-backend-single-binary.adoc',                   formats: ['html']],
-    [file: 'architecture/spikes/S-5-tiptap-asciidoc.adoc',                         formats: ['html']],
-    [file: 'architecture/spikes/S-6-edit-model.adoc',                              formats: ['html']],
-    [file: 'architecture/spikes/S-7-inline-formatting.adoc',                       formats: ['html']],
-    [file: 'architecture/spikes/S-8-container-blocks.adoc',                        formats: ['html']],
-    [file: 'architecture/spikes/S-9-tables.adoc',                                  formats: ['html']],
-    [file: 'architecture/spikes/S-10-images-and-saves-with-files.adoc',            formats: ['html']],
-    [file: 'architecture/spikes/S-11-git-mode-drafts-and-publish.adoc',            formats: ['html']],
-    [file: 'reports/asciidoc-limits.adoc',                                         formats: ['html']],
-    [file: 'test/charter-r0-editing.adoc',                                         formats: ['html']],
-    [file: 'test/charter-r1-structure.adoc',                                       formats: ['html']],
-    [file: 'test/charter-r2-rich-structure.adoc',                                  formats: ['html']],
-    [file: 'test/usability-r1.adoc',                                               formats: ['html']],
-    [file: 'test/windows-guide.adoc',                                              formats: ['html']],
-]
+// #145: generateSite renders every .adoc and .md below inputPath as a page of the microsite;
+// files whose names start with _ are partials that other documents include.
 
 imageDirs = []
 
 taskInputsDirs = []
 
 taskInputsFiles = []
+
+// #145: the documentation is a docToolchain microsite (generateSite). Pages link each other by
+// relative paths, so the site works under any folder, such as docs/ next to the demo.
+microsite = [:]
+microsite.with {
+    contextPath = '/'
+    title = 'AsciiDoc WYSIWYG Editor'
+    footerText = '<small>built with <a href="https://doctoolchain.org">docToolchain</a> &middot; powered by <a href="https://asciidoctor.org">Asciidoctor</a></small>'
+    footerGithub = 'https://github.com/raifdmueller/AsciiDoc-WYSIWYG'
+    issueUrl = 'https://github.com/raifdmueller/AsciiDoc-WYSIWYG/issues/new'
+    branch = 'main'
+    gitRepoUrl = 'https://github.com/raifdmueller/AsciiDoc-WYSIWYG/edit/main/src/docs'
+    // The menu in reading order. The codes are the top folders of src/docs, or the :jbake-menu:
+    // of index.adoc and prd.adoc.
+    menu = [
+        product: 'Product',
+        spec: 'Specifications',
+        architecture: 'Architecture',
+        reports: 'Reports',
+        test: 'Test',
+        reviews: 'Reviews',
+    ]
+    // Every document is a published page; docToolchain would mark pages two folders deep without
+    // a number in their names (ADRs, spikes, specifications) as drafts.
+    customConvention = """
+        headers.status = 'published'
+    """.stripIndent()
+}
