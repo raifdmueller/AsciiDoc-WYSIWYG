@@ -132,8 +132,11 @@ export class PublishDialog {
     });
   }
 
-  /** UC-14 step 1: loads the drafts and shows them, all `saved` ones chosen (BR-110). */
-  async show(): Promise<void> {
+  /**
+   * UC-14 step 1: loads the drafts and shows them, all `saved` ones chosen (BR-110). After a merge
+   * round, `again` brings back the writer's message and choice (BR-114).
+   */
+  async show(again?: { message: string; chosen: readonly string[] }): Promise<void> {
     const branch = this.host.branch();
     this.heading.textContent = gitText("publish-heading", { branch });
     const list = await this.host.list();
@@ -153,6 +156,7 @@ export class PublishDialog {
       this.error.hidden = true;
       delete this.error.dataset.message;
       this.draw(publishChoice(list.documents, branch), branch);
+      if (again !== undefined) this.restore(again.message, again.chosen);
     }
     if (!this.dialog.open) this.dialog.showModal();
   }
@@ -205,6 +209,18 @@ export class PublishDialog {
       "paths": other.paths.join(", "),
     });
     this.changed();
+  }
+
+  /** BR-114: the same choice, where the drafts can still be chosen, and the same message. */
+  private restore(message: string, chosen: readonly string[]) {
+    this.list.querySelectorAll<HTMLLIElement>(":scope > li").forEach((item) => {
+      const box = item.querySelector<HTMLInputElement>("input")!;
+      if (!box.disabled || box.checked) box.checked = chosen.includes(item.dataset.path ?? "");
+    });
+    this.changed();
+    this.message.value = message;
+    this.edited = true;
+    this.check();
   }
 
   /** The chosen rows, in list order. */

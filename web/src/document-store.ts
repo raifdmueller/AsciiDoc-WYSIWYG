@@ -179,12 +179,16 @@ export type PublishOutcome =
 export interface DocumentStore {
   connect(): Promise<Connection>;
   load(path: string): Promise<LoadOutcome>;
-  /** SUC-04, SUC-11: saves `content`, written against `baseRevision`, with new `files` in one commit. */
+  /**
+   * SUC-04, SUC-11: saves `content`, written against `baseRevision`, with new `files` in one commit.
+   * SUC-13, Git mode: `mergedWith` is the latest version's commit the draft was merged with.
+   */
   save(
     path: string,
     baseRevision: string,
     content: string,
     files?: readonly NewFile[],
+    mergedWith?: string,
   ): Promise<SaveOutcome>;
   /** SUC-06, REQ-079. */
   list(): Promise<ListOutcome>;

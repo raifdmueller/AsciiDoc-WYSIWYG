@@ -3,7 +3,12 @@ import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
-import type { DocumentStore, GitConnection, ListedDraft } from "./document-store.ts";
+import type {
+  ChangedDocument,
+  DocumentStore,
+  GitConnection,
+  ListedDraft,
+} from "./document-store.ts";
 import { gitControls } from "./git-mode.ts";
 import { GIT_MESSAGES, type GitMessageId, gitText } from "./git-messages.ts";
 import { ChooseDialog } from "./choose-dialog.ts";
@@ -266,6 +271,9 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   let draftsDialog: DraftsDialog | null = null;
   /** BR-56: *Publish* shows the number of drafts; Wiki mode has no *Publish*. */
   let refreshPublish: () => Promise<void> = () => Promise.resolve();
+  /** UC-14 3b: the drafts still to merge before the writer publishes again, with the publish's choice. */
+  let mergeRound: { queue: ChangedDocument[]; chosen: string[]; message: string } | null = null;
+  let mergeNext: () => Promise<void> = () => Promise.resolve();
 
   /** UC-06: the Open dialog with the folder tree. */
   const tree = new TreeDialog({
@@ -727,6 +735,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
     /** UC-14 steps 3 to 6: the publish runs while the text stays editable (BR-118). */
     async function publishNow(chosen: ListedDraft[], message: string) {
+      mergeRound = null;
       // The notice stays until the outcome replaces it: an M-37 keeps its action, disabled (BR-75).
       const pending = session.publish(chosen, message);
       lockForPublish(true);
@@ -741,7 +750,47 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       showDraftLabel();
       showDirty(session.isDirty);
       await refreshPublish();
+      // UC-14 3b: the drafts others changed are merged first; then the writer publishes again.
+      if (view.changed !== undefined) {
+        mergeRound = { queue: [...view.changed], chosen: chosen.map((d) => d.path), message };
+        await mergeNext();
+      }
     }
+
+    /**
+     * BR-70, BR-113, BR-114: opens and merges each listed draft in turn; a conflict waits for the
+     * writer's choice. After the last one the dialog opens again with the same message and choice.
+     * A draft that cannot be merged, or a cancelled choice, ends the round.
+     */
+    mergeNext = async () => {
+      const round = mergeRound;
+      if (round === null) return;
+      const next = round.queue.shift();
+      if (next === undefined) {
+        mergeRound = null;
+        await refreshPublish();
+        await publishDialog.show({ message: round.message, chosen: round.chosen });
+        return;
+      }
+      if (session.openDocument?.path !== next.path) await openDocument(next.path, "tree");
+      const outcome = session.openDocument?.path === next.path
+        ? await session.mergeForPublish(next)
+        : null;
+      if (outcome === null) {
+        mergeRound = null;
+        return;
+      }
+      notify(outcome.notice);
+      if (outcome.ok) {
+        mountBlocks(outcome.blocks);
+        showDirty(session.isDirty);
+        showDraftLabel();
+        return await mergeNext();
+      }
+      refreshEditable();
+      if (outcome.conflicts !== undefined) chooseVersions(outcome.conflicts);
+      else mergeRound = null;
+    };
 
     /** BR-75: *Save*, *Publish* and *Discard* wait while a publish runs. */
     function lockForPublish(locked: boolean) {
@@ -897,6 +946,11 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     refreshEditable();
     showDirty(session.isDirty);
     if (outcome.ok) editor?.focus();
+    // UC-14 3b: a choice during a publish's merge round goes on with the next draft.
+    if (mergeRound !== null) {
+      if (outcome.ok) void mergeNext();
+      else mergeRound = null;
+    }
   }
 
   function mountBlocks(blocks: ViewBlock[]) {

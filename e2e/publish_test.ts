@@ -415,3 +415,129 @@ e2eTest(
       },
     }),
 );
+
+/** A developer clones the remote, changes `files` and pushes one commit. */
+async function developerPushes(f: Fixture, files: Record<string, string>) {
+  const dev = `${f.dir}/dev`;
+  f.git(f.dir, "clone", "-q", f.remote, dev);
+  for (const [path, text] of Object.entries(files)) {
+    await Deno.writeTextFile(`${dev}/${path}`, text);
+  }
+  f.git(
+    dev,
+    "-c",
+    "user.name=Dev",
+    "-c",
+    "user.email=dev@example.invalid",
+    "commit",
+    "-qam",
+    "dev",
+  );
+  f.git(dev, "push", "-q");
+}
+
+/** The 409 CHANGED_BY_OTHERS answer the browser reports. */
+const CHANGED = /status of 409 \(Conflict\)$/;
+
+const remoteFile = (f: Fixture, path: string) => f.git(f.remote, "show", `main:${path}`) + "\n";
+
+e2eTest(
+  `publish.feature: A document changed on the remote is merged before publishing (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      const before = f.git(f.remote, "rev-parse", "main");
+      await publishCounts(page, 2);
+      await choosePublish(page);
+      await choose(page, "intro.adoc", false);
+      await page.fill("#publish-message", "Explain the setup");
+      await page.click("#publish-ok");
+      // BR-113, BR-114: merged, saved, and the dialog again with the same message and choice.
+      await page.waitForSelector("#publish-dialog[open]");
+      assertEquals(await page.getAttribute("#message", "data-message"), "M-14");
+      assertEquals(f.git(f.remote, "rev-parse", "main"), before);
+      assertEquals(await page.inputValue("#publish-message"), "Explain the setup");
+      assertEquals(await listed(page), [["guide.adoc", true], ["intro.adoc", false]]);
+      const merged = GUIDE.replace("First paragraph.", "$& Mine.")
+        .replace("Second paragraph.", "$& Theirs.");
+      assertEquals(await read(f, "guide.adoc"), merged);
+      assertEquals(
+        await page.textContent("#editor"),
+        "GuideFirst paragraph. Mine.Second paragraph. Theirs.",
+      );
+      await confirmPublish(page, "M-40");
+      assertEquals(remoteFile(f, "guide.adoc"), merged);
+      assertEquals(remoteLog(f).split("\n").slice(0, 2), ["Explain the setup", "dev"]);
+    }, {
+      drafts: bothDrafts,
+      expected: CHANGED,
+      prepare: (f) =>
+        developerPushes(f, { "guide.adoc": GUIDE.replace("Second paragraph.", "$& Theirs.") }),
+    }),
+);
+
+e2eTest(
+  `publish.feature: Overlapping changes at publish lead to the choice per conflict (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      await publishCounts(page, 2);
+      await choosePublish(page);
+      await page.click("#publish-ok");
+      await page.waitForSelector("#choose-dialog[open]");
+      assertEquals(await page.getAttribute("#message", "data-message"), "M-24");
+      await page.click("#choose-all-mine");
+      await page.click("#choose-use");
+      await page.waitForSelector("#publish-dialog[open]");
+      assertEquals(await listed(page), [["guide.adoc", true], ["intro.adoc", true]]);
+      await confirmPublish(page, "M-40");
+      assertEquals(remoteFile(f, "guide.adoc"), GUIDE.replace("First paragraph.", "$& Mine."));
+      assertEquals(remoteFile(f, "intro.adoc"), INTRO.replace("Hello.", "Hello there."));
+    }, {
+      drafts: bothDrafts,
+      expected: CHANGED,
+      prepare: (f) =>
+        developerPushes(f, { "guide.adoc": GUIDE.replace("First paragraph.", "$& Theirs.") }),
+    }),
+);
+
+const TWELVE = Array.from({ length: 12 }, (_, i) => `doc${String(i + 1).padStart(2, "0")}.adoc`);
+const docText = (path: string) => `= ${path}\n\nFirst.\n\nSecond.\n`;
+
+e2eTest(
+  `publish.feature: More than 10 changed documents are merged in rounds (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      await publishCounts(page, 12);
+      await choosePublish(page);
+      await page.click("#publish-ok");
+      // BR-115: the first answer lists 10 documents; the editor merges them and asks again.
+      await page.waitForSelector("#publish-dialog[open]");
+      const merged = (path: string) =>
+        docText(path).replace("First.", "First. Mine.").replace("Second.", "Second. Theirs.");
+      const done = async () => {
+        let n = 0;
+        for (const path of TWELVE) if ((await read(f, path)) === merged(path)) n++;
+        return n;
+      };
+      assertEquals(await done(), 10);
+      await page.click("#publish-ok");
+      await page.waitForSelector("#publish-dialog[open]");
+      assertEquals(await done(), 12);
+      await confirmPublish(page, "M-40");
+      for (const path of TWELVE) assertEquals(remoteFile(f, path), merged(path));
+    }, {
+      expected: CHANGED,
+      files: { "guide.adoc": GUIDE, ...Object.fromEntries(TWELVE.map((p) => [p, docText(p)])) },
+      drafts: async (b) => {
+        for (const path of TWELVE) {
+          await draft(b, path, docText(path).replace("First.", "First. Mine."));
+        }
+      },
+      prepare: (f) =>
+        developerPushes(
+          f,
+          Object.fromEntries(
+            TWELVE.map((p) => [p, docText(p).replace("Second.", "Second. Theirs.")]),
+          ),
+        ),
+    }),
+);

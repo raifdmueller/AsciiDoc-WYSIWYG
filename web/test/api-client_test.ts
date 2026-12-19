@@ -259,6 +259,23 @@ Deno.test("SUC-11: save sends new files in base64 with the document", async () =
   assertEquals(Uint8Array.from(atob(files[0].data), (c) => c.charCodeAt(0)), bytes);
 });
 
+Deno.test("SUC-13: a merged draft's save sends mergedWith; others send none", async () => {
+  const bodies: unknown[] = [];
+  const fetchFn: typeof fetch = (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Promise.resolve(
+      new Response(JSON.stringify({ revision: "sha256:r", unchanged: false })),
+    );
+  };
+  const client = new ApiClient("tok", fetchFn);
+  await client.save("a.adoc", "sha256:b", "text", [], "c".repeat(40));
+  await client.save("a.adoc", "sha256:b", "text");
+  assertEquals(bodies, [
+    { baseRevision: "sha256:b", content: "text", mergedWith: "c".repeat(40) },
+    { baseRevision: "sha256:b", content: "text" },
+  ]);
+});
+
 Deno.test("SUC-11: refused new files map to their outcomes, malformed answers to failed", async (t) => {
   const cases: [number, unknown, SaveOutcome][] = [
     [409, { code: "NAME_TAKEN", path: "images/a.png" }, {

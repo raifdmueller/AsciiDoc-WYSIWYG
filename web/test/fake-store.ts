@@ -25,7 +25,13 @@ export class FakeStore implements DocumentStore {
   failures = new Map<string, Extract<LoadOutcome, { ok: false }>["reason"]>();
   loads: string[] = [];
   /** Each save; `files` only when it carried new files. */
-  saves: { path: string; baseRevision: string; content: string; files?: readonly NewFile[] }[] = [];
+  saves: {
+    path: string;
+    baseRevision: string;
+    content: string;
+    files?: readonly NewFile[];
+    mergedWith?: string;
+  }[] = [];
   images = new Map<string, Uint8Array>();
   saveOutcome: SaveOutcome = { ok: true, revision: "sha256:" + "1".repeat(64) };
   /** Resolves when the test lets the running save finish. */
@@ -56,10 +62,15 @@ export class FakeStore implements DocumentStore {
     baseRevision: string,
     content: string,
     files: readonly NewFile[] = [],
+    mergedWith?: string,
   ): Promise<SaveOutcome> {
-    this.saves.push(
-      files.length > 0 ? { path, baseRevision, content, files } : { path, baseRevision, content },
-    );
+    this.saves.push({
+      path,
+      baseRevision,
+      content,
+      ...(files.length > 0 ? { files } : {}),
+      ...(mergedWith !== undefined ? { mergedWith } : {}),
+    });
     await this.saveGate;
     if (this.saveOutcome.ok) {
       this.files.set(path, content);
