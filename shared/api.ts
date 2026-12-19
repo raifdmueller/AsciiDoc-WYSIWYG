@@ -73,6 +73,9 @@ export const ERROR_CODES = [
   "LFS",
   "INVALID_FILE",
   "DOCUMENT_NOT_CLEAN",
+  "NO_DRAFT",
+  "DRAFT_CHANGED",
+  "PICTURE_IN_USE",
   "REMOTE_REJECTED",
   "REMOTE_UNREACHABLE",
   "BUSY",
@@ -126,4 +129,26 @@ export interface ImageListDto {
 export interface NewFileCheckDto {
   free: boolean;
   reason?: "taken" | "lfs" | "unavailable";
+}
+
+/** SUC-14: one draft entry; `pictures` only for documents, `unused` only for pictures. */
+export interface DraftDto {
+  kind: "document" | "picture";
+  path: string;
+  state: "saved" | "changed-outside" | "missing";
+  revision: string;
+  branch: string | null;
+  savedAt: string;
+  pictures?: string[];
+  unused?: boolean;
+}
+
+/** SUC-14: the answer of GET /api/v1/drafts, sorted by path. */
+export interface DraftListDto {
+  drafts: DraftDto[];
+}
+
+/** SUC-15: the answer of DELETE /api/v1/draft. */
+export interface DiscardResultDto {
+  restored: boolean;
 }

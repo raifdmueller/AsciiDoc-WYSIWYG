@@ -897,3 +897,94 @@ Deno.test("SUC-13, BR-54: DOCUMENT_NOT_CLEAN answers 409", async () => {
   );
   assertEquals([res.status, await errorCode(res)], [409, "DOCUMENT_NOT_CLEAN"]);
 });
+
+const LISTING = {
+  kind: "document" as const,
+  path: "guide.adoc",
+  state: "saved" as const,
+  revision: "sha256:" + "a".repeat(64),
+  branch: "main",
+  savedAt: "2026-12-19T10:00:00.000Z",
+  pictures: ["images/new.png"],
+};
+
+Deno.test("SUC-14, SUC-15: Wiki mode has no draft routes", async () => {
+  const { handler } = setup();
+  for (
+    const [path, method] of [["/api/v1/drafts", "GET"], ["/api/v1/draft?path=a.adoc", "DELETE"]]
+  ) {
+    const res = await handler(request(path, { method }));
+    assertEquals([res.status, await errorCode(res)], [404, "NOT_FOUND"], `${method} ${path}`);
+  }
+});
+
+Deno.test("SUC-14: GET /api/v1/drafts answers the list as DTOs", async () => {
+  const { handler } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    drafts: {
+      list: () =>
+        Promise.resolve({
+          ok: true,
+          drafts: [LISTING, {
+            kind: "picture",
+            path: "images/new.png",
+            state: "saved",
+            revision: "sha256:" + "b".repeat(64),
+            branch: null,
+            savedAt: "2026-12-19T10:00:00.000Z",
+            unused: false,
+          }],
+        }),
+      discard: () => Promise.resolve({ ok: true, restored: true }),
+    },
+  });
+  const res = await handler(request("/api/v1/drafts"));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.drafts[0], LISTING);
+  assertEquals(body.drafts[1].branch, null);
+  assertEquals(body.drafts[1].unused, false);
+});
+
+Deno.test("SUC-15: DELETE /api/v1/draft passes path and revision and maps every error", async () => {
+  const seen: [string, string][] = [];
+  let answer: Awaited<ReturnType<NonNullable<HandlerConfig["drafts"]>["discard"]>> = {
+    ok: true,
+    restored: true,
+  };
+  const { handler, log } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    drafts: {
+      list: () => Promise.resolve({ ok: true, drafts: [] }),
+      discard: (path, revision) => {
+        seen.push([path, revision]);
+        return Promise.resolve(answer);
+      },
+    },
+  });
+  const revision = "sha256:" + "c".repeat(64);
+  const url = `/api/v1/draft?path=guide.adoc&revision=${revision}`;
+  let res = await handler(request(url, { method: "DELETE", origin: ORIGIN }));
+  assertEquals([res.status, await res.json()], [200, { restored: true }]);
+  assertEquals(seen, [["guide.adoc", revision]]);
+  assertStringIncludes(log.join("\n"), 'discard "guide.adoc" 200');
+  const cases = [
+    ["INVALID_PATH", 400],
+    ["INVALID_REQUEST", 400],
+    ["NO_DRAFT", 404],
+    ["DRAFT_CHANGED", 409],
+    ["PICTURE_IN_USE", 409],
+    ["WORKING_COPY_NOT_READY", 409],
+    ["INTERNAL", 500],
+    ["BUSY", 503],
+  ] as const;
+  for (const [code, status] of cases) {
+    answer = { ok: false, error: code };
+    res = await handler(request(url, { method: "DELETE" }));
+    assertEquals([res.status, await errorCode(res)], [status, code]);
+  }
+  // Other methods on the draft routes are refused.
+  res = await handler(request(url, { method: "POST" }));
+  assertEquals([res.status, res.headers.get("allow")], [405, "DELETE"]);
+  await res.body?.cancel();
+});

@@ -129,6 +129,83 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /drafts:
+    get:
+      operationId: listDrafts
+      summary: List the draft entries, Git mode only (SUC-14)
+      description: The backend reconciles the entries first (BR-55). In Wiki mode 404 NOT_FOUND.
+      responses:
+        "200":
+          description: The drafts, sorted by path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DraftList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: WORKING_COPY_NOT_READY, the draft record is a symbolic link (BR-100).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: INTERNAL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /draft:
+    delete:
+      operationId: discardDraft
+      summary: Discard a document's draft or an unused picture, Git mode only (SUC-15)
+      description: >
+        A file that still holds the recorded bytes returns to HEAD (a document) or is removed (an untracked
+        picture); any other file stays. The entry goes. In Wiki mode 404 NOT_FOUND.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema: { type: string }
+          description: The entry's path; VR-01 to VR-03.
+        - name: revision
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/Revision" }
+          description: The revision the list showed, or the revision of the file as it is now (BR-65).
+      responses:
+        "200":
+          description: The entry is gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscardResult" }
+        "400":
+          description: INVALID_PATH, or INVALID_REQUEST for a malformed revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: NO_DRAFT (no entry for the path), or NOT_FOUND in Wiki mode.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: >
+            DRAFT_CHANGED (the revision names neither the recorded bytes nor the file's bytes), PICTURE_IN_USE
+            (a document entry refers to the picture), WORKING_COPY_NOT_READY (the record is a link).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: INTERNAL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: BUSY, the save queue is full; Retry-After 5.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /document:
     parameters:
       - $ref: "#/components/parameters/DocumentPath"
@@ -317,6 +394,39 @@ components:
           type: string
           enum: [none, saved]
           description: Git mode only; whether the saved file is a draft now (SUC-13).
+    DraftList:
+      type: object
+      required: [drafts]
+      properties:
+        drafts:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/Draft" }
+    Draft:
+      type: object
+      required: [kind, path, state, revision, branch, savedAt]
+      properties:
+        kind: { type: string, enum: [document, picture] }
+        path: { type: string }
+        state: { type: string, enum: [saved, changed-outside, missing] }
+        revision:
+          $ref: "#/components/schemas/Revision"
+        branch: { type: [string, "null"], description: The branch the entry was saved on; null for a detached HEAD. }
+        savedAt: { type: string, format: date-time }
+        pictures:
+          type: array
+          items: { type: string }
+          description: Documents only; the picture entries the document refers to (VR-23), read from the file as it is.
+        unused:
+          type: boolean
+          description: Pictures only; true if no document entry refers to the picture.
+    DiscardResult:
+      type: object
+      required: [restored]
+      properties:
+        restored:
+          type: boolean
+          description: True if the file returned to HEAD or the picture was removed; false if the file stayed as it was.
     DocumentList:
       type: object
       required: [documents, truncated]
@@ -402,6 +512,9 @@ components:
             - LFS
             - INVALID_FILE
             - DOCUMENT_NOT_CLEAN
+            - NO_DRAFT
+            - DRAFT_CHANGED
+            - PICTURE_IN_USE
             - UNSUPPORTED_MEDIA_TYPE
             - LENGTH_REQUIRED
             - REMOTE_REJECTED
