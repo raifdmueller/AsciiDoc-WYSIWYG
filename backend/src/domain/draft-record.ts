@@ -187,3 +187,15 @@ export interface DraftStore {
   /** Replaces the record as a whole: a write that stops halfway leaves the old record (BR-101). */
   write(entries: readonly DraftEntry[]): Promise<"written" | "linked">;
 }
+
+const NAMED_AT_START = 10;
+
+/** D-R3-12, SUC-01-R3: the line the backend logs at start, in both modes, about the drafts it found. */
+export function foundLine(read: ParsedRecord | "linked"): string {
+  if (read === "linked") return "draft record: is a link; not read";
+  const n = read.entries.length;
+  if (n === 0) return "Found 0 draft entries";
+  const named = read.entries.slice(0, NAMED_AT_START).map((e) => e.path).join(", ");
+  const more = n > NAMED_AT_START ? ` and ${n - NAMED_AT_START} more` : "";
+  return `Found ${n} draft ${n === 1 ? "entry" : "entries"}: ${named}${more}`;
+}

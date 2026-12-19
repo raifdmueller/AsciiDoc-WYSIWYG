@@ -14,6 +14,7 @@ import { FileAssets } from "../adapters/file-assets.ts";
 import { GitCli, locateGit } from "../adapters/git-cli.ts";
 import { FileDraftStore } from "../adapters/file-draft-store.ts";
 import { GitWorkingCopy } from "../adapters/git-working-copy.ts";
+import { foundLine } from "../domain/draft-record.ts";
 import { DraftService } from "../domain/draft-service.ts";
 import { createHandler, type Documents } from "../http/handler.ts";
 import { newToken } from "../http/token.ts";
@@ -142,12 +143,19 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
   const documents = new DocumentService(workingCopy);
   const images = new ImageService(workingCopy, new RequestQueue());
   const gitState = () => workingCopy.gitState();
+  // D-R3-12: in both modes the backend says which drafts it found; reading writes nothing.
+  const store = new FileDraftStore(await workingCopy.draftRecordPath());
+  try {
+    const found = await store.read();
+    if (found !== "linked") {
+      for (const problem of found.problems) log(`draft record: ${problem}`);
+    }
+    log(foundLine(found));
+  } catch (e) {
+    log(`draft record: not read: ${e instanceof Error ? e.message : String(e)}`);
+  }
   if (mode === "wiki") return { documents, images, gitState };
-  const drafts = new DraftService(
-    workingCopy,
-    new FileDraftStore(await workingCopy.draftRecordPath()),
-    log,
-  );
+  const drafts = new DraftService(workingCopy, store, log);
   const gitDocuments: Documents = {
     load: async (path) => {
       const loaded = await documents.load(path);

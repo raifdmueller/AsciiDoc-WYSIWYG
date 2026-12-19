@@ -2,6 +2,7 @@
 import { assertEquals } from "@std/assert";
 import {
   type DraftEntry,
+  foundLine,
   isBranchName,
   MAX_RECORD_ENTRIES,
   parseRecord,
@@ -142,4 +143,24 @@ Deno.test("BR-45: a file is the editor's draft only while its bytes match the en
   assertEquals(stateOf(entry, SHA), "saved");
   assertEquals(stateOf(entry, "f".repeat(64)), "changed-outside");
   assertEquals(stateOf(entry, null), "missing");
+});
+
+Deno.test("D-R3-12, SUC-01-R3: the start line counts the entries and names at most 10 paths", () => {
+  assertEquals(foundLine("linked"), "draft record: is a link; not read");
+  assertEquals(foundLine({ entries: [], problems: [] }), "Found 0 draft entries");
+  assertEquals(
+    foundLine({ entries: [doc("guide.adoc")], problems: [] }),
+    "Found 1 draft entry: guide.adoc",
+  );
+  for (const n of [2, 10, 11, 25]) {
+    const entries = Array.from(
+      { length: n },
+      (_, i) => i === 1 ? picture(`p${i}.png`) : doc(`d${i}.adoc`),
+    );
+    const line = foundLine({ entries, problems: [] });
+    const named = line.split(": ")[1].replace(/ and \d+ more$/, "").split(", ");
+    assertEquals(line.startsWith(`Found ${n} draft entries: `), true, line);
+    assertEquals(named.length, Math.min(n, 10));
+    assertEquals(line.endsWith(` and ${n - 10} more`), n > 10, line);
+  }
 });
