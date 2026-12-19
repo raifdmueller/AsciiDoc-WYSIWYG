@@ -70,6 +70,11 @@ export function tooltip(control: Control, mac: boolean): string {
   return keys === undefined ? control.label : `${control.label} (${keyLabel(keys, mac)})`;
 }
 
+/** REQ-136: the tooltip of the shortcut overview button. */
+export function shortcutsTooltip(mac: boolean): string {
+  return `Keyboard shortcuts (${mac ? "Cmd" : "Ctrl"}+/)`;
+}
+
 export interface ControlState {
   enabled: boolean;
   active: boolean;

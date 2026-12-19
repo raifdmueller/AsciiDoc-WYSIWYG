@@ -52,14 +52,7 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "git-mode.feature: Git mode shows Save and Publish": "#129",
-  "git-mode.feature: Wiki mode stays as it was": "#129",
-  "git-mode.feature: An unknown mode stops the backend": "#129",
-  "git-mode.feature: Without a branch to publish to, drafts save but Publish explains why": "#129",
-  "git-mode.feature: Local commits do not stop Git mode": "#129",
-  "git-mode.feature: A second backend on the same clone refuses to start": "#129",
   "git-mode.feature: Drafts of a Git-mode run are uncommitted changes in Wiki mode": "#130",
-  "git-mode.feature: Wiki-mode texts contain no Git words": "#129",
   "git-mode-drafts.feature: Save writes a draft and commits nothing": "#130",
   "git-mode-drafts.feature: The developer's own changes stay untouched": "#130",
   "git-mode-drafts.feature: A file with the developer's uncommitted change cannot become a draft":
@@ -119,7 +112,6 @@ const PENDING: Record<string, string> = {
   "publish.feature: Save, Publish and Discard wait while a publish runs": "#132",
   "publish.feature: One publish takes at most 100 drafts": "#132",
   "publish.feature: A publish is logged without message, content or credentials": "#132",
-  "git-mode.feature: A lock left by a stopped backend is taken over": "#129",
   "git-mode-drafts.feature: A draft record write that stops halfway leaves the old record": "#130",
   "publish.feature: Unsaved changes are saved as a draft before the dialog opens": "#132",
   "publish.feature: More than 10 changed documents are merged in rounds": "#133",

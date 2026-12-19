@@ -45,7 +45,16 @@ export class ApiClient implements DocumentStore {
     if (!res.ok) return { ok: false, reason: "unreachable" };
     const dto = await json<StatusDto>(res);
     if (typeof dto?.project?.name !== "string") return { ok: false, reason: "unreachable" };
-    return { ok: true, projectName: dto.project.name, mode: dto.mode };
+    if (dto.mode !== "git") return { ok: true, projectName: dto.project.name, mode: dto.mode };
+    // SUC-02-R3: a Git-mode status always carries the Git state; without it the answer is broken.
+    if (dto.git === undefined) return { ok: false, reason: "unreachable" };
+    const { branch, upstream, publish, workingCopy } = dto.git;
+    return {
+      ok: true,
+      projectName: dto.project.name,
+      mode: "git",
+      git: { branch, upstream, publish, workingCopy },
+    };
   }
 
   async load(path: string): Promise<LoadOutcome> {

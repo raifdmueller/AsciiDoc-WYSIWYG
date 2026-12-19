@@ -256,12 +256,22 @@ components:
       required: [version, mode, project]
       properties:
         version: { type: string, example: 0.3.0 }
-        mode: { type: string, enum: [wiki] }
+        mode: { type: string, enum: [wiki, git], description: "BR-43 (R3)" }
         project:
           type: object
           required: [name]
           properties:
             name: { type: string, example: my-docs }
+        git: { $ref: "#/components/schemas/GitStatus" }
+    GitStatus:
+      type: object
+      description: Git mode only (SUC-02-R3); computed from local Git calls, never a fetch.
+      required: [branch, upstream, publish, workingCopy]
+      properties:
+        branch: { type: [string, "null"], description: The current branch; null for a detached HEAD. }
+        upstream: { type: [string, "null"], example: origin/main }
+        publish: { type: string, enum: [possible, no-branch, no-upstream], description: D-R3-9 }
+        workingCopy: { type: string, enum: [ready, behind, diverged, not-ready], description: SM-05 }
     Document:
       type: object
       required: [path, content, revision]

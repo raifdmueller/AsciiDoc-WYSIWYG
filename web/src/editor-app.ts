@@ -3,7 +3,8 @@ import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
-import type { DocumentStore } from "./document-store.ts";
+import type { DocumentStore, GitConnection } from "./document-store.ts";
+import { gitControls } from "./git-mode.ts";
 import { ChooseDialog } from "./choose-dialog.ts";
 import { drawShortcuts } from "./shortcuts-dialog.ts";
 import { mountEditor, showBlocks, syncHeadingStyles } from "./editor-view.ts";
@@ -38,6 +39,7 @@ import {
   CONTROLS,
   insertOffers,
   runControl,
+  shortcutsTooltip,
   toolbarState,
   tooltip,
 } from "./toolbar.ts";
@@ -610,7 +612,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     button: document.getElementById("shortcuts") as HTMLButtonElement,
   };
   drawShortcuts(shortcuts.list, MAC);
-  shortcuts.button.title = "Keyboard shortcuts (" + (MAC ? "Cmd" : "Ctrl") + "+/)";
+  shortcuts.button.title = shortcutsTooltip(MAC);
   shortcuts.button.addEventListener("click", showShortcuts);
   shortcuts.close.addEventListener("click", () => shortcuts.dialog.close());
 
@@ -626,6 +628,39 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   });
 
   render(await session.start(launch.token, launch.doc));
+  showGitControls(session.git);
+
+  /**
+   * UC-12: *Publish* and the Git notes exist only in Git mode, so a Wiki-mode page stays as in R2
+   * (BR-56, BR-92). *Save* is never touched (BR-93). Drafts arrive with #130; until then 0.
+   */
+  function showGitControls(git: GitConnection | null) {
+    if (git === null) return;
+    document.body.dataset.mode = "git";
+    const controls = gitControls(git, 0);
+    const publish = document.createElement("button");
+    publish.id = "publish";
+    publish.type = "button";
+    publish.textContent = controls.publishLabel;
+    publish.disabled = !controls.publishEnabled;
+    el.copy.before(publish);
+    const notes: HTMLElement[] = [];
+    const texts = [["M-43", controls.banner], ["M-44", controls.publishExplanation]] as const;
+    for (const [id, text] of texts) {
+      if (text === null) continue;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.id = `git-${id}`;
+      note.dataset.message = id;
+      note.textContent = text;
+      notes.push(note);
+    }
+    document.querySelector("header")!.after(...notes);
+    if (controls.publishExplanation !== null) {
+      publish.title = controls.publishExplanation;
+      publish.setAttribute("aria-describedby", "git-M-44");
+    }
+  }
 
   /** Writes only what changes: each keystroke calls this, and every DOM write costs layout (REQ-082). */
   function showDirty(dirty: boolean) {

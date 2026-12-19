@@ -14,6 +14,8 @@ export interface Backend {
   url: string;
   port: number;
   token: string;
+  /** Process ID of the backend (BR-84 names it). */
+  pid: number;
   stdout(): string;
   stderr(): string;
   /** Resolves with the exit code. */
@@ -28,11 +30,25 @@ export function command(args: string[]): [string, string[]] {
   return [Deno.execPath(), ["run", ...PERMISSIONS, main, ...args]];
 }
 
-/** Runs the backend until it exits by itself. */
-export async function runToExit(args: string[], env: Record<string, string> = {}) {
+/**
+ * Runs the backend until it exits by itself. One that still runs after `timeoutMs` is killed, so a
+ * backend that should have refused to start fails the test instead of hanging it.
+ */
+export async function runToExit(
+  args: string[],
+  env: Record<string, string> = {},
+  timeoutMs = 30_000,
+) {
   const [cmd, argv] = command(args);
-  const out = await new Deno.Command(cmd, { args: argv, env, stdout: "piped", stderr: "piped" })
-    .output();
+  const signal = AbortSignal.timeout(timeoutMs);
+  const out = await new Deno.Command(cmd, {
+    args: argv,
+    env,
+    stdout: "piped",
+    stderr: "piped",
+    signal,
+  }).output();
+  if (signal.aborted) throw new Error(`backend still ran after ${timeoutMs} ms: ${args.join(" ")}`);
   const dec = new TextDecoder();
   return { code: out.code, stdout: dec.decode(out.stdout), stderr: dec.decode(out.stderr) };
 }
@@ -63,6 +79,7 @@ export async function startBackend(args: string[]): Promise<Backend> {
     url: match[0],
     port: Number(match[1]),
     token: match[2],
+    pid: child.pid,
     stdout: () => out,
     stderr: () => err,
     exited,

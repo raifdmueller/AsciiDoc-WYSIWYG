@@ -325,7 +325,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-034
 |VR-26, D-R3-4
 
-|A lock file under the Git directory lets one backend serve a clone.
+|An operating-system lock on a file under the Git directory lets one backend serve a clone; a second start in either mode exits with code 2 and names the process that holds it.
 |T-035
 |BR-84
 
@@ -464,6 +464,7 @@ The editor never parses AsciiDoc into a tree and prints it again. It keeps the s
 [[wording]]
 == Wording: the writer never reads a Git term
 
-* Visible texts come only from the message catalogue M-01 to M-21 and the fixed labels of the specification (REQ-020). The scan covers the R1 messages, toolbar labels and tree labels too.
+* Visible texts come only from the message catalogue and the fixed labels of the specification (REQ-020). The scan covers the R1 and R2 messages, toolbar labels and tree labels too.
 * A unit test scans all texts for the forbidden words of BR-06.
+* From R3 each mode has its own catalogue (BR-62): Wiki mode takes `web/src/messages.ts`, Git mode adds `web/src/git-messages.ts`. The editor builds the controls that show Git texts (*Publish*, M-43, M-44) only when the status reports Git mode. A browser test opens a Wiki-mode document and checks that every text the page shows outside the document is a known Wiki text and contains no word of BR-06 (BR-44).
 * The UI language is English in R0; texts live in one catalogue so that translations can follow (PRD, open questions).

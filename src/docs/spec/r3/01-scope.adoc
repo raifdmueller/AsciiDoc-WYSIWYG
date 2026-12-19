@@ -34,7 +34,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 
 == In scope
 
-* Mode per project: the integrator starts the backend with `--mode git` or `--mode wiki` (UC-12, decision of the product owner in the PRD).
+* Mode per project: the integrator starts the backend with `--mode git` or `--mode wiki` (UC-12, decision of the product owner in the PRD). Built in #129: the mode, the start checks, the status and the toolbar. Until drafts arrive (#130), *Publish* shows `Publish (0)` and stays disabled because there is nothing to publish, and `PUT /api/v1/document` answers `405` in Git mode, so Git mode never saves the Wiki way.
 * Git mode drafts: *Save* writes the document and its new pictures into the working tree; drafts survive closing the browser and are visible to developers with `git status` (UC-13; OQ-R3-2). A document becomes a draft only from a committed, unchanged file (D-R3-10).
 * A list of drafts, with *Discard* per draft (UC-13).
 * *Publish*: one commit of the chosen drafts with the writer's message, on the current branch (UC-14; OQ-R3-1).
@@ -44,7 +44,7 @@ It also closes the gap R0 left for every conflict the writer cannot decide: the 
 * Browser drafts of an older revision are merged instead of refused (UC-01-R3; replaces the R1 limit OQ-R1-3), and keep their pictures (#83).
 * A working copy that stays behind the remote after a save or publish is an explicit state (#110).
 * The storage port knows modes, change sets of several files, drafts, publish and branches (ADR-014, #16).
-* One backend per clone (#19): a second backend on the same clone refuses to start (BR-84).
+* One backend per clone (#19): a second backend on the same clone refuses to start (BR-84). Built in #129, in both modes.
 
 == R3 depends on these backlog items
 

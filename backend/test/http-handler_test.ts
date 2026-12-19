@@ -139,6 +139,26 @@ Deno.test("SUC-02: status returns version, mode and project name", async () => {
   assertEquals(await res.json(), { version: "0.1.0", mode: "wiki", project: { name: "my-docs" } });
 });
 
+Deno.test("SUC-02-R3: in Git mode the status adds branch, upstream, publish and the clone's state", async () => {
+  const git = {
+    branch: "feature/a",
+    upstream: null,
+    publish: "no-upstream" as const,
+    workingCopy: "ready" as const,
+  };
+  const { handler } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    gitState: () => Promise.resolve(git),
+  });
+  const res = await handler(request("/api/v1/status"));
+  assertEquals(await res.json(), {
+    version: "0.1.0",
+    mode: "git",
+    project: { name: "my-docs" },
+    git: { branch: "feature/a", upstream: null, publish: "no-upstream", workingCopy: "ready" },
+  });
+});
+
 Deno.test("SEC-12: the editor page needs Host and Origin checks but no token", async () => {
   const { handler } = setup();
   const ok = await handler(request("/", { auth: null }));
@@ -819,4 +839,21 @@ Deno.test("SUC-06: list errors map to 503 BUSY and 500 INTERNAL; other methods a
 
   const post = await setup().handler(request("/api/v1/documents", { method: "POST" }));
   assertEquals([post.status, post.headers.get("allow")], [405, "GET"]);
+});
+
+Deno.test("#129: until drafts exist (#130), Git mode never saves the Wiki way", async () => {
+  const fake = new FakeWorkingCopy(
+    new Map([["index.adoc", new TextEncoder().encode("= Title\n")]]),
+  );
+  const { handler } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    documents: new DocumentService(fake),
+  });
+  const res = await handler(
+    put("index.adoc", JSON.stringify({ baseRevision: await INDEX_REVISION(), content: "= T\n" })),
+  );
+  assertEquals(res.status, 405);
+  assertEquals(res.headers.get("allow"), "GET");
+  assertEquals(await errorCode(res), "INVALID_REQUEST");
+  assertEquals(fake.history.length, 1);
 });

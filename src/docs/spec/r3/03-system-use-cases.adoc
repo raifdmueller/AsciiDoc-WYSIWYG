@@ -35,7 +35,7 @@ Every Git call of R3 goes through the Git adapter of R0 with hooks switched off 
 |Start; the draft records decide which changes are drafts (BR-45)
 |===
 
-The lock of BR-84 is a file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, created with exclusive creation and holding the process ID; a lock whose process no longer runs is taken over. At start in either mode the backend logs how many draft entries it found (D-R3-12).
+The lock of BR-84 is an operating-system lock on the file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, in both modes; the file holds the process ID that the refusal names. The operating system frees the lock when its process ends, however it ends, so the next start takes it over (BR-94). The file stays after a stop: removing it would let one process lock the removed file while another creates a new one. At start in either mode the backend logs how many draft entries it found (D-R3-12).
 
 [[SUC-02-R3]]
 == SUC-02 in R3: GET /api/v1/status

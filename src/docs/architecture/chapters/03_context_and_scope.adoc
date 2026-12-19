@@ -47,7 +47,7 @@ Dashed arrows are planned for a later release; the docToolchain task is a separa
 |SUC-02 to SUC-04, SUC-06; R2: SUC-10 to SUC-12, link:../spec/r2/api/openapi.yaml[OpenAPI 3.1, version 0.3.0]
 
 |Integrator → local backend
-|Command line `asciidoc-wysiwyg serve [--project] [--port] [--doc] [--mode wiki]`, exit codes 0 to 3
+|Command line `asciidoc-wysiwyg serve [--project] [--port] [--doc] [--mode wiki\|git]`, exit codes 0 to 3
 |SUC-01
 
 |Local backend → working copy

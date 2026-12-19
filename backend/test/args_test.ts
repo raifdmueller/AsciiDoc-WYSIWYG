@@ -1,5 +1,5 @@
 // SUC-01: options of `serve`.
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { parseServeArgs } from "../src/cli/args.ts";
 
 Deno.test("SUC-01: defaults", () => {
@@ -35,7 +35,7 @@ Deno.test("start-backend.feature: Invalid arguments", async (t) => {
     ["serve", "--port", "-1"],
     ["serve", "--port", "1.5"],
     ["serve", "--port"],
-    ["serve", "--mode", "git"],
+    ["serve", "--mode", "review"],
     ["serve", "--unknown"],
     ["serve", "extra"],
     ["serve", "--project", "a", "--project", "b"],
@@ -52,4 +52,23 @@ Deno.test("SUC-01: help and version", () => {
   assertEquals(parseServeArgs(["--help"]), { ok: true, help: true });
   assertEquals(parseServeArgs(["serve", "-h"]), { ok: true, help: true });
   assertEquals(parseServeArgs(["--version"]), { ok: true, version: true });
+});
+
+Deno.test("UC-12, BR-43: --mode git selects Git mode; without it the mode is wiki", () => {
+  assertEquals(parseServeArgs(["serve", "--mode", "git"]), { ok: true, options: { mode: "git" } });
+  assertEquals(parseServeArgs(["serve", "--mode=wiki"]), { ok: true, options: { mode: "wiki" } });
+});
+
+Deno.test("BR-57: an unknown mode exits with code 2 and names both modes", () => {
+  for (const mode of ["review", "Git", "WIKI", " git"]) {
+    const r = parseServeArgs(["serve", "--mode", mode]);
+    assert(!r.ok, mode);
+    assertEquals(r.exitCode, 2, mode);
+    assertStringIncludes(r.message, "wiki");
+    assertStringIncludes(r.message, "git");
+  }
+  // Other wrong arguments keep the exit code of R0.
+  const other = parseServeArgs(["serve", "--port", "abc"]);
+  assert(!other.ok);
+  assertEquals(other.exitCode, 1);
 });

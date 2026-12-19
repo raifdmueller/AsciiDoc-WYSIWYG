@@ -4,6 +4,7 @@
  */
 import type {
   DocumentStore,
+  GitConnection,
   InvalidFile,
   LoadOutcome,
   NewFile,
@@ -235,6 +236,13 @@ const NO_DRAFTS: DraftStore = {
 
 export class Session {
   private projectName = "";
+  /** SUC-02-R3: the Git state of a Git-mode backend; null in Wiki mode (BR-92). */
+  private gitConnection: GitConnection | null = null;
+
+  /** The Git state the backend reported at connect; null in Wiki mode. */
+  get git(): GitConnection | null {
+    return this.gitConnection;
+  }
   private current: OpenDocument | null = null;
   private saving = false;
   /** SM-02: the running save, which a switch waits for. */
@@ -764,6 +772,7 @@ export class Session {
       return { kind: "message", message: connection.reason === "rejected" ? "M-03" : "M-01" };
     }
     this.projectName = connection.projectName;
+    this.gitConnection = connection.mode === "git" ? connection.git : null;
     return doc === null
       ? { kind: "ask-path", projectName: this.projectName }
       : await this.open(doc);

@@ -6,6 +6,7 @@ import {
   type DocumentFile,
   type DocumentStatus,
   type FetchResult,
+  type GitState,
   type Incoming,
   NETWORK_TIMEOUT_MS,
   type NewFile,
@@ -19,6 +20,7 @@ import {
 } from "../domain/working-copy.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
+import type { Mode } from "../../../shared/mode.ts";
 
 interface Resolved {
   root: string;
@@ -35,7 +37,7 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     private readonly networkTimeoutMs = NETWORK_TIMEOUT_MS,
   ) {}
 
-  async readiness(): Promise<Readiness> {
+  async readiness(mode: Mode = "wiki"): Promise<Readiness> {
     const root = await realPathOrNull(this.project);
     const top = await this.git.run(this.project, ["rev-parse", "--show-toplevel"]);
     if (root === null || top.code !== 0) return { ready: false, reason: "not-a-working-copy" };
@@ -44,6 +46,8 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     }
     const unsafe = await this.unsafeLocalSetting(root);
     if (unsafe !== null) return { ready: false, reason: "unsafe-configuration", detail: unsafe };
+    // SUC-01-R3: Git mode starts without upstream or with local commits; gitState reports them.
+    if (mode === "git") return { ready: true, root, name: baseName(root) };
     const upstream = await this.git.run(root, ["rev-parse", "--verify", "--quiet", "@{upstream}"]);
     if (upstream.code !== 0) return { ready: false, reason: "no-upstream" };
     const ahead = await this.git.run(root, ["rev-list", "--count", "@{upstream}..HEAD"]);
@@ -51,6 +55,50 @@ export class GitWorkingCopy implements SavingWorkingCopy {
       return { ready: false, reason: "unshared-commits" };
     }
     return { ready: true, root, name: baseName(root) };
+  }
+
+  /** SUC-02-R3: branch, upstream and SM-05 state from local Git calls; never fetches. */
+  async gitState(): Promise<GitState> {
+    const root = await this.root();
+    const head = await this.git.run(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    const branch = head.code === 0 ? head.stdout.trim() : null;
+    if (branch === null) {
+      return { branch: null, upstream: null, publish: "no-branch", workingCopy: "ready" };
+    }
+    const up = await this.git.run(root, [
+      "rev-parse",
+      "--abbrev-ref",
+      "--symbolic-full-name",
+      "@{upstream}",
+    ]);
+    if (up.code !== 0) {
+      return { branch, upstream: null, publish: "no-upstream", workingCopy: "ready" };
+    }
+    const upstream = up.stdout.trim();
+    const counts = await this.git.run(root, [
+      "rev-list",
+      "--left-right",
+      "--count",
+      "HEAD...@{upstream}",
+    ]);
+    const [ahead, behind] = counts.stdout.trim().split(/\s+/).map(Number);
+    const workingCopy = counts.code !== 0 || !Number.isInteger(ahead) || !Number.isInteger(behind)
+      ? "not-ready"
+      : ahead > 0
+      ? "diverged"
+      : behind > 0
+      ? "behind"
+      : "ready";
+    return { branch, upstream, publish: "possible", workingCopy };
+  }
+
+  /** BR-84: where the clone lock lives, inside the Git directory so no worktree file appears. */
+  async cloneLockPath(): Promise<string> {
+    const root = await this.root();
+    const r = await this.git.run(root, ["rev-parse", "--git-path", "asciidoc-wysiwyg/serve.lock"]);
+    if (r.code !== 0) throw new WorkingCopyFailure(`git rev-parse --git-path failed: ${r.stderr}`);
+    const path = r.stdout.replace(/\r?\n$/, "");
+    return /^([A-Za-z]:)?[\\/]/.test(path) ? path : `${root}/${path}`;
   }
 
   /**

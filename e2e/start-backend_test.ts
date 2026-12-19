@@ -43,14 +43,12 @@ Deno.test("start-backend.feature: Start with a document", () =>
 
 Deno.test("start-backend.feature: A new token for every run", () =>
   withFixture(async (f) => {
+    // One after the other: BR-84 lets only one backend serve a clone at a time.
     const first = await startBackend(["serve", "--project", f.clone, "--port", "0"]);
+    await first.stop();
     const second = await startBackend(["serve", "--project", f.clone, "--port", "0"]);
-    try {
-      assertNotEquals(first.token, second.token);
-    } finally {
-      await first.stop();
-      await second.stop();
-    }
+    await second.stop();
+    assertNotEquals(first.token, second.token);
   }));
 
 Deno.test("start-backend.feature: The project is not ready", async (t) => {

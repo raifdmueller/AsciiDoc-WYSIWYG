@@ -1,12 +1,15 @@
 /**
  * Composition root of `serve` (SUC-01): checks, wires the building blocks, listens, stops on signals.
- * Exit codes: 0 stopped, 1 invalid arguments or document, 2 project not ready, 3 port taken.
+ * Exit codes: 0 stopped, 1 invalid arguments or document, 2 project not ready or served by
+ * another backend, 3 port taken.
  */
+import type { Mode } from "../../../shared/mode.ts";
 import { checkDocumentPath } from "../../../shared/document-path.ts";
 import { DocumentService } from "../domain/document-service.ts";
 import { ImageService, RequestQueue } from "../domain/image-service.ts";
 import { stablePort } from "../domain/stable-port.ts";
 import type { NotReadyReason } from "../domain/working-copy.ts";
+import { acquireCloneLock } from "../adapters/clone-lock.ts";
 import { FileAssets } from "../adapters/file-assets.ts";
 import { GitCli, locateGit } from "../adapters/git-cli.ts";
 import { GitWorkingCopy } from "../adapters/git-working-copy.ts";
@@ -35,7 +38,7 @@ export async function serve(argv: string[], console: Console): Promise<number> {
   if (!parsed.ok) {
     console.err(`error: ${parsed.message}`);
     console.err(USAGE);
-    return 1;
+    return parsed.exitCode;
   }
   if ("help" in parsed) return (console.out(USAGE), 0);
   if ("version" in parsed) return (console.out(VERSION), 0);
@@ -71,7 +74,7 @@ async function startWithGit(
   console: Console,
 ): Promise<number> {
   const workingCopy = new GitWorkingCopy(git, project, (line) => console.err(line));
-  const readiness = await workingCopy.readiness();
+  const readiness = await workingCopy.readiness(options.mode);
   if (!readiness.ready) {
     const detail = readiness.detail === undefined ? "" : ` ${readiness.detail}`;
     console.err(`error: ${project} ${NOT_READY[readiness.reason]}${detail}`);
@@ -80,19 +83,40 @@ async function startWithGit(
   if (options.doc !== undefined && (await workingCopy.resolveDocument(options.doc)) !== "found") {
     return invalidDoc(options.doc, console);
   }
+  // BR-84, BR-94: one backend per clone; the OS frees the lock of a stopped process.
+  const lock = await acquireCloneLock(await workingCopy.cloneLockPath());
+  if (!lock.ok) {
+    const holder = lock.holder === null
+      ? "another backend"
+      : `another backend (process ${lock.holder})`;
+    console.err(`error: ${holder} already serves ${project}; stop it first or use its address`);
+    return 2;
+  }
+  try {
+    return await listenUntilStopped(options, readiness, workingCopy, console);
+  } finally {
+    await lock.release();
+  }
+}
 
+async function listenUntilStopped(
+  options: ServeOptions,
+  readiness: { root: string; name: string },
+  workingCopy: GitWorkingCopy,
+  console: Console,
+): Promise<number> {
   const token = newToken();
   const wanted = options.port ?? await stablePort(readiness.root);
   let server: Deno.HttpServer<Deno.NetAddr>;
   try {
-    server = listen(wanted, token, readiness.name, services(workingCopy), console);
+    server = listen(wanted, token, options.mode, readiness.name, services(workingCopy), console);
   } catch (e) {
     if (!(e instanceof Deno.errors.AddrInUse)) throw e;
     if (options.port !== undefined) {
       console.err(`error: port ${options.port} is not available`);
       return 3;
     }
-    server = listen(0, token, readiness.name, services(workingCopy), console);
+    server = listen(0, token, options.mode, readiness.name, services(workingCopy), console);
     console.err(
       `Port ${wanted} is in use; using port ${server.addr.port}. ` +
         "Unsaved drafts from earlier sessions are not available on this port.",
@@ -112,14 +136,16 @@ function services(workingCopy: GitWorkingCopy) {
   return {
     documents: new DocumentService(workingCopy),
     images: new ImageService(workingCopy, new RequestQueue()),
+    gitState: () => workingCopy.gitState(),
   };
 }
 
 function listen(
   port: number,
   token: string,
+  mode: Mode,
   projectName: string,
-  { documents, images }: ReturnType<typeof services>,
+  { documents, images, gitState }: ReturnType<typeof services>,
   console: Console,
 ) {
   // The handler needs the real port for the Host check; with port 0 it is known only after binding.
@@ -129,7 +155,8 @@ function listen(
       return actualPort;
     },
     token,
-    status: { version: VERSION, mode: "wiki", projectName },
+    status: { version: VERSION, mode, projectName },
+    gitState,
     assets: new FileAssets(),
     documents,
     images,

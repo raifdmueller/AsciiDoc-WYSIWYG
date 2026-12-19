@@ -3,6 +3,7 @@ import type {
   DocumentFile,
   DocumentStatus,
   FetchResult,
+  GitState,
   Incoming,
   NewFile,
   NewPathState,
@@ -80,6 +81,18 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
       });
     }
     return Promise.resolve({ ready: true, root: "/project", name: "project" });
+  }
+
+  /** SUC-02-R3: what the fake reports in Git mode; tests set it. */
+  gitStateValue: GitState = {
+    branch: "main",
+    upstream: "origin/main",
+    publish: "possible",
+    workingCopy: "ready",
+  };
+
+  gitState(): Promise<GitState> {
+    return Promise.resolve(this.gitStateValue);
   }
 
   /** SUC-11 "check new paths": files and folders compared by their comparison key (VR-24). */
