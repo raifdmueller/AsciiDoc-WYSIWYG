@@ -80,6 +80,22 @@ Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification
       "too-long",
       "control-character",
       "unpaired-surrogate",
+      "new-branch",
+      "branch-name",
+      "developer-note",
+      "copy",
+      "close",
+      "branch-taken",
+      "branch-prefix",
+      "branch-too-long",
+      "branch-character",
+      "branch-empty-segment",
+      "branch-segment-start",
+      "branch-lock",
+      "branch-dots",
+      "branch-end",
+      "branch-reserved",
+      "branch-namespace",
     ] as const
   ) {
     assertStringIncludes(spec, GIT_MESSAGES[id], id);

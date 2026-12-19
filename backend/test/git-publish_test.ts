@@ -296,3 +296,51 @@ Deno.test("BR-89: a commit is not taken over while another branch is checked out
     assertEquals(f.git(f.clone, "rev-parse", "other"), head);
     assertEquals(f.git(f.clone, "rev-parse", "main"), head);
   }));
+
+Deno.test("VR-26, T-030: git's own check of a branch name", () =>
+  withClone(async (_f, wc) => {
+    assert(await wc.branchNameValid("asciidoc-editor/2026-12-19-guide"));
+    for (const name of ["asciidoc-editor/a..b", "asciidoc-editor/a.lock", "asciidoc-editor/@{x}"]) {
+      assert(!(await wc.branchNameValid(name)), name);
+    }
+  }));
+
+Deno.test("UC-14 5c: ls-remote gives the exact branch's tip, absent for another", () =>
+  withClone(async (f, wc) => {
+    const head = f.git(f.clone, "rev-parse", "HEAD");
+    f.git(f.clone, "push", "--quiet", "origin", "HEAD:refs/heads/asciidoc-editor/x/guide");
+    assertEquals(await wc.remoteBranchTip(MAIN, "asciidoc-editor/x/guide"), {
+      kind: "found",
+      tip: head,
+    });
+    // `ls-remote` matches at the end of a ref: `guide` alone must not find `x/guide`.
+    assertEquals(await wc.remoteBranchTip(MAIN, "guide"), { kind: "absent" });
+    f.git(f.clone, "push", "--quiet", "origin", "HEAD:refs/heads/a/refs/heads/b");
+    assertEquals(await wc.remoteBranchTip(MAIN, "b"), { kind: "absent" });
+    f.git(f.clone, "remote", "set-url", "origin", `${f.dir}/gone.git`);
+    assertEquals((await wc.remoteBranchTip(MAIN, "asciidoc-editor/x/guide")).kind, "unreachable");
+  }));
+
+Deno.test("T-029: the remote URL is read raw, push URL first, never expanded by insteadOf", () =>
+  withClone(async (f, wc) => {
+    assertEquals(await wc.remoteUrl(MAIN), f.remote);
+    f.git(f.clone, "config", "url.https://ann:hunter2@git.example.com/.insteadOf", "ex:");
+    f.git(f.clone, "config", "remote.origin.url", "ex:team/docs.git");
+    assertEquals(await wc.remoteUrl(MAIN), "ex:team/docs.git");
+    f.git(f.clone, "config", "remote.origin.pushurl", "git@push.example.com:team/docs.git");
+    assertEquals(await wc.remoteUrl(MAIN), "git@push.example.com:team/docs.git");
+  }));
+
+Deno.test("BR-89: a push to a new branch goes to the remote of the branch the publish checked", () =>
+  withClone(async (f, wc) => {
+    const other = `${f.dir}/other.git`;
+    f.git(f.dir, "init", "--quiet", "--bare", other);
+    f.git(f.clone, "remote", "add", "other", other);
+    f.git(f.clone, "push", "--quiet", "other", "HEAD:refs/heads/main");
+    f.git(f.clone, "fetch", "--quiet", "other");
+    f.git(f.clone, "checkout", "--quiet", "-b", "side", "--track", "other/main");
+    const head = f.git(f.clone, "rev-parse", "HEAD");
+    const target = { kind: "new-branch", branch: "asciidoc-editor/n", from: "main" } as const;
+    assertEquals(await wc.push(head, target), { kind: "accepted" });
+    assertEquals(f.git(f.remote, "rev-parse", "asciidoc-editor/n"), head);
+  }));

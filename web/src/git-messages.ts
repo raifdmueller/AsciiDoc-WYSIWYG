@@ -52,6 +52,24 @@ export const GIT_MESSAGES = {
   "too-long": "The message may have at most 10,000 characters.",
   "control-character": "The message must not contain control characters.",
   "unpaired-surrogate": "The message contains a character that cannot be stored.",
+  "new-branch": "Publish to a new branch",
+  "branch-name": "Branch name",
+  "developer-note": "Note for a developer",
+  "copy": "Copy",
+  "close": "Close",
+  "branch-taken":
+    "Branch {branch} exists already, and the editor never replaces it. Here is the next free name.",
+  "branch-prefix": "The name must start with asciidoc-editor/.",
+  "branch-too-long": "The name may have at most 100 characters.",
+  "branch-character": "Use only letters, digits and the characters / - _ . in the name.",
+  "branch-empty-segment": "The name must not contain // or end with /.",
+  "branch-segment-start": "No part of the name may start with . or -.",
+  "branch-lock": "No part of the name may end with .lock.",
+  "branch-dots": "The name must not contain two dots in a row.",
+  "branch-end": "The name must not end with a dot.",
+  "branch-reserved": "No part of the name may be HEAD, FETCH_HEAD, ORIG_HEAD, MERGE_HEAD or refs.",
+  "branch-namespace":
+    "After asciidoc-editor/ the name must not start with heads/, tags/ or remotes/.",
 } as const;
 
 export type GitMessageId = keyof typeof GIT_MESSAGES;

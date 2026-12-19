@@ -30,7 +30,14 @@ import {
   saveInputProblem,
   type SaveResult,
 } from "./document-service.ts";
-import type { Change, NewFile, PublishingWorkingCopy, PublishTarget } from "./working-copy.ts";
+import type {
+  Change,
+  NewFile,
+  PublishingWorkingCopy,
+  PublishTarget,
+  PushTarget,
+} from "./working-copy.ts";
+import { displayRemote, UNNAMED_REMOTE } from "./remote-display.ts";
 import {
   type ChangedDocument,
   checkPublishRequest,
@@ -38,6 +45,7 @@ import {
   logged,
   MAX_CHANGED_DOCUMENTS,
   overBudget,
+  type PublishFailure,
   type PublishRequest,
   type PublishResult,
 } from "./publish.ts";
@@ -84,13 +92,18 @@ function publishLine(
   branch: string | undefined,
   result: PublishResult,
 ): string {
-  const outcome = result.ok
-    ? `${result.commit} ${result.adopted ? "adopted" : `not adopted (${result.reason})`}`
+  const outcome = !result.ok
+    ? undefined
+    : result.reason === undefined && !result.adopted
+    ? `${result.commit} to new branch ${logged(result.branch)}`
+    : `${result.commit} ${result.adopted ? "adopted" : `not adopted (${result.reason})`}`;
+  const failed = result.ok
+    ? ""
     : result.error === "REMOTE_REJECTED"
     ? `${result.error} (${logged(result.reason)})`
     : result.error;
   const on = branch === undefined ? "" : ` on ${logged(branch)}`;
-  return `publish ${paths.map(logged).join(", ")}${on}: ${outcome}`;
+  return `publish ${paths.map(logged).join(", ")}${on}: ${outcome ?? failed}`;
 }
 
 export class DraftService {
@@ -175,7 +188,7 @@ export class DraftService {
       let result: PublishResult;
       const seen: { branch?: string } = {};
       try {
-        result = await this.publishNow(request.paths, request.message, seen);
+        result = await this.publishNow(request, seen);
       } catch (e) {
         result = { ok: false, error: "INTERNAL", detail: detailOf(e) };
       }
@@ -185,11 +198,13 @@ export class DraftService {
   }
 
   private async publishNow(
-    paths: readonly string[],
-    message: string,
+    { paths, message, branch }: PublishRequest,
     seen: { branch?: string },
   ): Promise<PublishResult> {
     const wc = this.workingCopy;
+    if (branch !== undefined && !(await wc.branchNameValid(branch))) {
+      return { ok: false, error: "INVALID_REQUEST", detail: "branch: check-ref-format" };
+    }
     const entries = await this.reconciled();
     if (entries === "linked") {
       return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
@@ -218,12 +233,50 @@ export class DraftService {
     const items = await this.changeSet(chosen, entries);
     if (!Array.isArray(items)) return items;
     const changes = items.map((i) => i.change);
-    const pushed = await this.commitAndPush(target, chosen, changes, message);
+    const pushed = await this.commitAndPush(target, chosen, changes, message, branch);
     if (!pushed.ok) return pushed;
     // The remote accepted (BR-81): from here on the publish counts.
+    if (pushed.to === "new-branch") {
+      return this.endNewBranch(target, branch!, pushed.commit, entries, items);
+    }
     // BR-107: a published picture another draft refers to stays in the working tree.
     const shared = await this.picturesReferredBy(entries, items);
     const adoption = await this.adopt(target.branch, pushed.commit, items, shared);
+    await this.removeEntries(entries, items);
+    return { ok: true, commit: pushed.commit, branch: target.branch, ...adoption };
+  }
+
+  /**
+   * SUC-16 after a push to a new branch (D-R3-5, BR-108): the clone keeps its branch; each
+   * published document that still has its recorded bytes returns to `HEAD`, and its entry goes.
+   * Pictures stay in the working tree and in the record, as unused picture entries.
+   */
+  private async endNewBranch(
+    target: PublishTarget,
+    branch: string,
+    commit: string,
+    entries: readonly DraftEntry[],
+    items: readonly Published[],
+  ): Promise<PublishResult> {
+    const documents = items.filter((i) => i.entry.kind === "document");
+    await this.restorePublished(documents);
+    await this.removeEntries(entries, documents);
+    return { ok: true, commit, branch, adopted: false, remote: await this.remoteName(target) };
+  }
+
+  /** T-029: the remote by its allow-list; a failure to read it never undoes the publish (BR-81). */
+  private async remoteName(target: PublishTarget): Promise<string> {
+    try {
+      const url = await this.workingCopy.remoteUrl(target);
+      return url === null ? UNNAMED_REMOTE : displayRemote(url);
+    } catch (e) {
+      this.log(`publish: remote not read: ${detailOf(e)}`);
+      return UNNAMED_REMOTE;
+    }
+  }
+
+  /** The record without the published entries; a failure leaves them to BR-97. */
+  private async removeEntries(entries: readonly DraftEntry[], items: readonly Published[]) {
     const published = new Set(items.map((i) => i.entry.path));
     try {
       if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
@@ -233,7 +286,6 @@ export class DraftService {
       // BR-81: the publish counts; the next reconciliation drops the entries (BR-97).
       this.log(`publish: entries not removed: ${detailOf(e)}`);
     }
-    return { ok: true, commit: pushed.commit, branch: target.branch, ...adoption };
   }
 
   /**
@@ -284,8 +336,12 @@ export class DraftService {
     chosen: readonly DocumentEntry[],
     changes: readonly Change[],
     message: string,
-  ): Promise<{ ok: true; commit: string } | PublishResult> {
+    branch?: string,
+  ): Promise<{ ok: true; commit: string; to: "upstream" | "new-branch" } | PublishFailure> {
     const wc = this.workingCopy;
+    const pushTarget: PushTarget = branch === undefined
+      ? { kind: "upstream", branch: target.branch }
+      : { kind: "new-branch", branch, from: target.branch };
     for (let attempt = 0;; attempt++) {
       const fetched = await wc.fetchUpstream(target);
       if (fetched.kind === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
@@ -299,7 +355,8 @@ export class DraftService {
       }
       // BR-97: what the tip already holds is published, by an earlier publish whose end was lost.
       const held = await wc.holds(fetched.tip, changes);
-      if (held.size === changes.length) return { ok: true, commit: fetched.tip };
+      // Then nothing is left to push, also not to a new branch: the upstream has it all.
+      if (held.size === changes.length) return { ok: true, commit: fetched.tip, to: "upstream" };
       const changedByOthers = await this.remoteChanges(
         chosen.filter((e) => !held.has(e.path)),
         fetched.tip,
@@ -315,28 +372,47 @@ export class DraftService {
       if (prepared.kind !== "prepared") {
         return { ok: false, error: "WORKING_COPY_NOT_READY", detail: prepared.kind };
       }
-      const pushed = await wc.push(prepared.commit, { kind: "upstream", branch: target.branch });
-      if (pushed.kind === "accepted") return { ok: true, commit: prepared.commit };
+      const pushed = await wc.push(prepared.commit, pushTarget);
+      const done = { ok: true, commit: prepared.commit, to: pushTarget.kind } as const;
+      if (pushed.kind === "accepted") return done;
       if (pushed.kind === "refused") {
         return { ok: false, error: "REMOTE_REJECTED", reason: cleanReason(pushed.reason) };
       }
       if (pushed.kind === "unreachable") {
-        const again = await wc.fetchUpstream(target);
-        if (again.kind === "fetched" && await wc.isAncestor(prepared.commit, again.tip)) {
-          return { ok: true, commit: prepared.commit };
-        }
-        return { ok: false, error: "REMOTE_UNREACHABLE" };
+        return await this.pushArrived(target, branch, prepared.commit)
+          ? done
+          : { ok: false, error: "REMOTE_UNREACHABLE" };
       }
+      // A new branch has no moves: its lease fails only if the name exists (step 8).
+      if (branch !== undefined) return { ok: false, error: "BRANCH_TAKEN" };
       if (pushed.kind !== "moved") return { ok: false, error: "INTERNAL", detail: pushed.kind };
       // Moved: once more from the fetch; after the second move only the check of step 5 remains.
     }
+  }
+
+  /**
+   * Step 8, UC-14 5c, D3 of #134: whether a push whose answer was lost arrived. The upstream is
+   * fetched again; a new branch is asked for its tip by `ls-remote`.
+   */
+  private async pushArrived(
+    target: PublishTarget,
+    branch: string | undefined,
+    commit: string,
+  ): Promise<boolean> {
+    const wc = this.workingCopy;
+    if (branch !== undefined) {
+      const tip = await wc.remoteBranchTip(target, branch);
+      return tip.kind === "found" && tip.tip === commit;
+    }
+    const again = await wc.fetchUpstream(target);
+    return again.kind === "fetched" && await wc.isAncestor(commit, again.tip);
   }
 
   /** Step 5, BR-49: the chosen documents the remote changed since their base commit, else null. */
   private async remoteChanges(
     chosen: readonly DocumentEntry[],
     tip: string,
-  ): Promise<PublishResult | null> {
+  ): Promise<PublishFailure | null> {
     const wc = this.workingCopy;
     const changed: DocumentEntry[] = [];
     for (const entry of chosen) {

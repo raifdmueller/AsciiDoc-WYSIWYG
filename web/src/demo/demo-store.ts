@@ -115,7 +115,7 @@ export class DemoStore implements DocumentStore {
   }
 
   /** The demo runs in Wiki mode, which publishes nothing (SUC-16). */
-  publish(_paths: readonly string[], _message: string): Promise<PublishOutcome> {
+  publish(_paths: readonly string[], _message: string, _branch?: string): Promise<PublishOutcome> {
     return Promise.resolve({ kind: "failed" });
   }
 

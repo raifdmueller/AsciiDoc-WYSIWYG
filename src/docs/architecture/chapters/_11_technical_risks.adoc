@@ -314,6 +314,18 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |high
 |Only a draft can carry `mergedWith`, and only with the tip of the last fetch. Only the token holder can send it, and the same token can already save any text; accepted residual risk.
+
+|R-52
+|`displayRemote` is the only guard between a configured remote URL and the note a writer pastes into a chat (T-029). A URL form it does not know shows as "a remote", but a form it wrongly accepts would put a credential into the note (OWASP S-01 of the #134 review).
+|low
+|high
+|The allow-list matches the whole URL and drops anything it cannot parse; an invariant test runs passwords with `/ # ? @ :` and remote helpers through it.
+
+|R-53
+|`[remote rejected] (failed to update ref)` counts as a taken branch, also when the cause is a directory/file conflict or a server rule; the editor then proposes name after name (Fagan F-03, OWASP S-03 of the #134 review).
+|low
+|low
+|Proposed names have no extra `/`, so the next number resolves a conflict with them; the drafts stay. #162.
 |===
 
 == Technical debt

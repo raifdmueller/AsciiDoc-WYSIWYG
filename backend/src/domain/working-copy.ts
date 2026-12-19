@@ -107,12 +107,13 @@ export type PrepareResult =
   | { kind: "not-found" };
 /**
  * ADR-014: where a push goes. The upstream branch takes only a fast-forward; a new branch only
- * if it does not exist yet (the lease on its absence, SUC-16 step 8). `branch` names the local
- * branch whose upstream is meant, as a publish checked it (BR-89); without it, the checked-out one.
+ * if it does not exist yet (the lease on its absence, SUC-16 step 8). `branch` of an upstream
+ * target and `from` of a new branch name the local branch whose upstream's remote is meant, as a
+ * publish checked it (BR-89); without them, the checked-out one.
  */
 export type PushTarget =
   | { kind: "upstream"; branch?: string }
-  | { kind: "new-branch"; branch: string };
+  | { kind: "new-branch"; branch: string; from?: string };
 /**
  * ADR-014, from `--porcelain`: `moved` the branch moved (`[rejected]`), `taken` the new branch
  * exists, `refused` the remote refused (`[remote rejected]`), with the raw text in parentheses.
@@ -237,6 +238,21 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWo
    * upstream's tip. It goes by the target's branch, not by what is checked out now (BR-89).
    */
   fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
+  /** SUC-16 step 1, VR-26: whether `git check-ref-format --branch` accepts the name. */
+  branchNameValid(name: string): Promise<boolean>;
+  /**
+   * SUC-16 step 8, lost answer of a push to a new branch: the branch's tip on the remote of the
+   * target's upstream, by `ls-remote`; `absent` if the remote has no such branch.
+   */
+  remoteBranchTip(
+    target: PublishTarget,
+    branch: string,
+  ): Promise<{ kind: "found"; tip: string } | { kind: "absent" } | { kind: "unreachable" }>;
+  /**
+   * T-029: the push URL of the target's remote as configured, read raw (`remote.<name>.pushurl`,
+   * else `remote.<name>.url`), never expanded by `insteadOf`; null if neither is set.
+   */
+  remoteUrl(target: PublishTarget): Promise<string | null>;
   /** `merge-base --is-ancestor`. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */

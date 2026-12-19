@@ -1,8 +1,9 @@
 /**
  * UC-14 steps 1, 2 and 6: what the publish dialog offers (BR-66, BR-67, BR-88, BR-89, BR-110,
- * BR-111) and what the editor says after a publish (M-40, M-42, M-48, M-41, BR-73). Operations
- * only: the dialog and the Session integrate them.
+ * BR-111) and what the editor says after a publish (M-40, M-42, M-48, M-41, BR-73); UC-14 5a: the
+ * name of a new branch (BR-116, VR-26). Operations only: the dialogs and the Session integrate them.
  */
+import { type BranchNameProblem, branchNameProblem } from "../../shared/branch-name.ts";
 import { commitMessage } from "../../shared/commit-message.ts";
 import type { DraftState, GitConnection, ListedDraft, PublishOutcome } from "./document-store.ts";
 import type { GitMessageId } from "./git-messages.ts";
@@ -100,7 +101,8 @@ const FAILED: Record<Failed, Notice["message"]> = {
   "invalid": "M-09",
   "rejected": "M-03",
   "failed": "M-09",
-  // #134 offers a new branch; until then the publish failed.
+  // Only a publish to a new branch can meet a taken branch; the Session answers it (D2 of #134).
+  "branch-taken": "M-09",
   "name-taken": "M-09",
   "not-a-draft": "M-09",
 };
@@ -114,7 +116,10 @@ export function publishNotice(
   switch (outcome.kind) {
     case "published": {
       const values = { "branch": outcome.branch, "short commit": short(outcome.commit) };
-      if (outcome.adopted !== false) return { notice: { message: "M-40", actions: [], values } };
+      // A new branch is never adopted, and the clone is neither behind nor diverged (BR-108).
+      if (outcome.adopted !== false || outcome.remote !== undefined) {
+        return { notice: { message: "M-40", actions: [], values } };
+      }
       return {
         notice: { message: "M-42", actions: [], values },
         banner: outcome.reason ?? "behind",
@@ -132,18 +137,35 @@ export function publishNotice(
     case "draft-changed":
       return { notice: { message: "M-37", actions: [] } };
     case "refused":
-      // #134 adds *Publish to a new branch*.
-      return {
-        notice: {
-          message: "M-41",
-          actions: [],
-          values: { branch: git.branch ?? "", reason: outcome.reason },
-        },
-      };
-    // #133 merges the changed documents; until then the publish failed.
+      return { notice: refusedNotice(git.branch ?? "", outcome.reason) };
+    // The Session hands the changed documents to the merge round (UC-14 3b); its notices follow.
     case "changed-by-others":
       return { notice: { message: "M-09", actions: [] } };
     default:
       return { notice: { message: FAILED[outcome.kind], actions: [] } };
   }
+}
+
+/** BR-71: M-41 with the remote's reason, shown as text (BR-85), and *Publish to a new branch*. */
+export function refusedNotice(branch: string, reason: string): Notice {
+  return { message: "M-41", actions: ["new-branch", "cancel"], values: { branch, reason } };
+}
+
+const BRANCH_PROBLEM: Record<BranchNameProblem, GitMessageId> = {
+  "prefix": "branch-prefix",
+  "too-long": "branch-too-long",
+  "character": "branch-character",
+  "empty-segment": "branch-empty-segment",
+  "segment-start": "branch-segment-start",
+  "lock": "branch-lock",
+  "dots": "branch-dots",
+  "end": "branch-end",
+  "reserved": "branch-reserved",
+  "namespace": "branch-namespace",
+};
+
+/** BR-116, VR-26: why the branch dialog cannot publish to this name; null if it can. */
+export function branchProblem(name: string): GitMessageId | null {
+  const problem = branchNameProblem(name);
+  return problem === null ? null : BRANCH_PROBLEM[problem];
 }

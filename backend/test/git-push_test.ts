@@ -167,6 +167,18 @@ Deno.test("ADR-014: push outcomes from --porcelain ref lines", () => {
   });
 });
 
+Deno.test("#134 review S-02: line separators in the reason never cut it short", () => {
+  const up = { kind: "upstream" } as const;
+  for (const separator of ["\u2028", "\u2029", "\r"]) {
+    const reason = `denied (one)${separator} (second)`;
+    assertEquals(
+      pushOutcome(`To /r\n!\tc:refs/heads/main\t[remote rejected] (${reason})\nDone\n`, "", up),
+      { kind: "refused", reason },
+      JSON.stringify(separator),
+    );
+  }
+});
+
 /** Another clone pushes a change to other.adoc. */
 function developerPushes(f: Fixture) {
   const other = `${f.dir}/other`;

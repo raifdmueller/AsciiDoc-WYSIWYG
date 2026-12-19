@@ -157,6 +157,8 @@ export type PublishOutcome =
     branch: string;
     adopted?: boolean;
     reason?: "behind" | "diverged";
+    /** After a push to a new branch: the remote by the allow-list of T-029. */
+    remote?: string;
   }
   | { kind: "target-changed"; paths: string[]; branch: string }
   | { kind: "draft-changed"; paths: string[] }
@@ -166,6 +168,7 @@ export type PublishOutcome =
   | { kind: "refused"; reason: string }
   | {
     kind:
+      | "branch-taken"
       | "no-branch"
       | "too-large"
       | "not-ready"
@@ -203,5 +206,5 @@ export interface DocumentStore {
   /** SUC-15, Git mode: discards the entry at `path` that the list showed with `revision`. */
   discard(path: string, revision: string): Promise<DiscardOutcome>;
   /** SUC-16, Git mode: commits the chosen document drafts with `message` and pushes them. */
-  publish(paths: readonly string[], message: string): Promise<PublishOutcome>;
+  publish(paths: readonly string[], message: string, branch?: string): Promise<PublishOutcome>;
 }

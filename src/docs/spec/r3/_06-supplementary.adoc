@@ -276,7 +276,46 @@ Please merge this branch or tell me what to change.
 ----
 
 .Fixed labels added in R3
-`Publish`, `Publishing…`, `Drafts`, `Draft`, `Draft saved`, `Changed outside the editor`, `Discard draft`, `Discard`, `File missing`, `You have no drafts.`, `Message`, `Publish to a new branch`, `Branch name`, `Hand over to a developer`, `Note for a developer`, `Copy`, `Unused pictures`.
+`Publish`, `Publishing…`, `Drafts`, `Draft`, `Draft saved`, `Changed outside the editor`, `Discard draft`, `Discard`, `File missing`, `You have no drafts.`, `Message`, `Publish to a new branch`, `Branch name`, `Hand over to a developer`, `Note for a developer`, `Copy`, `Close`, `Unused pictures`.
+
+.Texts of the branch dialog (BR-116, VR-26), added with #134
+[cols="1,3"]
+|===
+|Where |Text
+
+|After `BRANCH_TAKEN`, above the next proposed name
+|Branch {branch} exists already, and the editor never replaces it. Here is the next free name.
+
+|VR-26, prefix
+|The name must start with asciidoc-editor/.
+
+|VR-26, too long
+|The name may have at most 100 characters.
+
+|VR-26, character
+|Use only letters, digits and the characters / - _ . in the name.
+
+|VR-26, empty part
+|The name must not contain // or end with /.
+
+|VR-26, part starts with . or -
+|No part of the name may start with . or -.
+
+|VR-26, .lock
+|No part of the name may end with .lock.
+
+|VR-26, two dots
+|The name must not contain two dots in a row.
+
+|VR-26, ends with a dot
+|The name must not end with a dot.
+
+|VR-26, reserved part
+|No part of the name may be HEAD, FETCH_HEAD, ORIG_HEAD, MERGE_HEAD or refs.
+
+|VR-26, Git namespace
+|After asciidoc-editor/ the name must not start with heads/, tags/ or remotes/.
+|===
 
 .Texts of the publish dialog (BR-66, BR-67, BR-88), added with #132
 [cols="1,3"]

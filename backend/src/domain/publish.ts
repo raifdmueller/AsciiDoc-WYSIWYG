@@ -1,6 +1,7 @@
 /**
  * SUC-16: the request, the answers and the pure rules of a publish. The Draft Service runs it.
  */
+import { branchNameProblem } from "../../../shared/branch-name.ts";
 import { commitMessage } from "../../../shared/commit-message.ts";
 import { comparisonKey } from "../../../shared/new-file-path.ts";
 
@@ -15,6 +16,8 @@ export const MAX_REASON = 500;
 export interface PublishRequest {
   message: string;
   paths: string[];
+  /** UC-14 extension 5a: a new branch to push to instead of the upstream (VR-26). */
+  branch?: string;
 }
 
 /** SUC-16 step 5: one document the remote changed since the base commit of its draft. */
@@ -32,12 +35,15 @@ export type PublishResult =
     branch: string;
     adopted: boolean;
     reason?: "behind" | "diverged";
+    /** After a push to a new branch: the remote by the allow-list of T-029. */
+    remote?: string;
   }
   | { ok: false; error: "TARGET_CHANGED"; paths: string[]; branch: string }
   | { ok: false; error: "DRAFT_CHANGED"; paths: string[] }
   | { ok: false; error: "CHANGED_BY_OTHERS"; documents: ChangedDocument[]; more: boolean }
   | { ok: false; error: "NOT_A_DRAFT" | "NAME_TAKEN"; path: string }
   | { ok: false; error: "REMOTE_REJECTED"; reason: string }
+  | { ok: false; error: "BRANCH_TAKEN" }
   | {
     ok: false;
     error:
@@ -50,6 +56,9 @@ export type PublishResult =
       | "INTERNAL";
     detail?: string;
   };
+
+/** A publish that did not reach the remote, or that the remote refused. */
+export type PublishFailure = Exclude<PublishResult, { ok: true }>;
 
 /**
  * SUC-16 step 1: the request with the message normalised (VR-25), or the answer that refuses it.
@@ -74,7 +83,11 @@ export function checkPublishRequest(request: PublishRequest): PublishRequest | P
     if (keys.has(key)) return invalid("path twice");
     keys.add(key);
   }
-  return { message: checked.message, paths: [...paths] };
+  const { branch } = request;
+  if (branch === undefined) return { message: checked.message, paths: [...paths] };
+  const problem = branchNameProblem(branch);
+  if (problem !== null) return invalid(`branch: ${problem}`);
+  return { message: checked.message, paths: [...paths], branch };
 }
 
 /** SUC-16 step 3, #107: whether a change set exceeds 100 paths or 64 MiB. */
