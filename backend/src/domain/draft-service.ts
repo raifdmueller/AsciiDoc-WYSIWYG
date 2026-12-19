@@ -245,6 +245,8 @@ export class DraftService {
     const items: Published[] = [];
     const changed: string[] = [];
     const referred = new Set<string>();
+    // S-05: the budget holds while reading, so at most one file more than 64 MiB is in memory.
+    const tooLarge = () => overBudget(items.map((i) => i.change.bytes.length));
     for (const entry of chosen) {
       const bytes = await this.fileOf(entry);
       if (bytes === null || await sha256(bytes) !== entry.sha256) {
@@ -252,6 +254,7 @@ export class DraftService {
         continue;
       }
       items.push({ entry, change: { kind: "document", path: entry.path, bytes } });
+      if (tooLarge()) return { ok: false, error: "TOO_LARGE" };
       const text = new TextDecoder().decode(bytes);
       for (const p of referencedPictures(entry.path, text, picturePaths)) referred.add(p);
     }
@@ -262,11 +265,9 @@ export class DraftService {
         continue;
       }
       items.push({ entry, change: { kind: "new-file", path: entry.path, bytes } });
+      if (tooLarge()) return { ok: false, error: "TOO_LARGE" };
     }
     if (changed.length > 0) return { ok: false, error: "DRAFT_CHANGED", paths: changed };
-    if (overBudget(items.map((i) => i.change.bytes.length))) {
-      return { ok: false, error: "TOO_LARGE" };
-    }
     return items;
   }
 

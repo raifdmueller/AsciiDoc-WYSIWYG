@@ -397,6 +397,34 @@ Deno.test("VR-25: an invalid message or request is refused before anything runs"
     });
   }));
 
+Deno.test("#107, S-05: the service stops reading once the change set passes 64 MiB", () =>
+  withSetup(async (s) => {
+    const names = Array.from({ length: 8 }, (_, i) => `big${i}.adoc`);
+    for (const name of names) await Deno.writeTextFile(`${s.f.clone}/${name}`, "= Big\n");
+    s.f.git(s.f.clone, "add", ".");
+    s.f.git(s.f.clone, "commit", "--quiet", "-m", "big ones");
+    s.f.git(s.f.clone, "push", "--quiet");
+    // 9.5 MiB each: seven pass the budget, the eighth is never read.
+    const text = `= Big\n\n${"x".repeat(9.5 * 1024 * 1024)}\n`;
+    for (const name of names) {
+      assert((await s.service.save(name, await revisionOf(enc("= Big\n")), text)).ok, name);
+    }
+    let reads = 0;
+    const read = s.wc.readDocument.bind(s.wc);
+    s.wc.readDocument = (path, max) => {
+      reads++;
+      return read(path, max);
+    };
+    const before = await untouched(s);
+    assertEquals(await s.service.publish({ message: "Big", paths: names }), {
+      ok: false,
+      error: "TOO_LARGE",
+    });
+    // The reconciliation reads each draft once (BR-97); the change set stops after seven.
+    assertEquals(reads, 8 + 7);
+    assertEquals(await untouched(s), before);
+  }));
+
 Deno.test("#107: a change set of more than 100 paths or 64 MiB is too large", () => {
   assertFalse(overBudget(Array(100).fill(1)));
   assert(overBudget(Array(101).fill(1)));
