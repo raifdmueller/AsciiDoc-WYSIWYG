@@ -6,6 +6,8 @@ import type {
   DocumentListDto,
   DraftListDto,
   ErrorDto,
+  HandoverRequestDto,
+  HandoverResultDto,
   ImageListDto,
   NewFileCheckDto,
   PublishErrorDto,
@@ -22,6 +24,7 @@ import {
   type DocumentStore,
   type DraftsOutcome,
   type DraftState,
+  type HandoverOutcome,
   IMAGE_TYPES,
   type ImageListOutcome,
   type ImageOutcome,
@@ -259,6 +262,39 @@ export class ApiClient implements DocumentStore {
       return published;
     }
     return publishError(await json<PublishErrorDto>(res));
+  }
+
+  /** SUC-17: M-08 for a failed connection or remote, `failed` (M-09) for every other answer. */
+  async handover(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files: readonly NewFile[] = [],
+  ): Promise<HandoverOutcome> {
+    const body: HandoverRequestDto = { path, baseRevision, content };
+    if (files.length > 0) body.files = files.map((f) => ({ path: f.path, data: base64(f.bytes) }));
+    const res = await this.request("/api/v1/handover", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res === null) return { kind: "unreachable" };
+    if (res.ok) {
+      const dto = await json<HandoverResultDto>(res);
+      if (
+        typeof dto?.branch !== "string" || typeof dto.commit !== "string" ||
+        typeof dto.parentFound !== "boolean" || typeof dto.remote !== "string"
+      ) return { kind: "failed" };
+      return {
+        kind: "handed-over",
+        branch: dto.branch,
+        commit: dto.commit,
+        parentFound: dto.parentFound,
+        remote: dto.remote,
+      };
+    }
+    const code = (await json<ErrorDto>(res))?.code;
+    return { kind: code === "REMOTE_UNREACHABLE" ? "unreachable" : "failed" };
   }
 
   private async paths<T extends { truncated: boolean }>(

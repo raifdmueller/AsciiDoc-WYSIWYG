@@ -16,6 +16,8 @@ import { FileDraftStore } from "../adapters/file-draft-store.ts";
 import { GitWorkingCopy } from "../adapters/git-working-copy.ts";
 import { foundLine } from "../domain/draft-record.ts";
 import { DraftService } from "../domain/draft-service.ts";
+import { HandoverService } from "../domain/handover.ts";
+import { SaveQueue } from "../domain/save-queue.ts";
 import { createHandler, type Documents } from "../http/handler.ts";
 import { newToken } from "../http/token.ts";
 import { VERSION } from "../version.ts";
@@ -136,11 +138,15 @@ async function listenUntilStopped(
 }
 
 /**
- * The domain services over one working copy; image requests share one queue (SUC-10). In Git mode
- * saves go to the Draft Service and never commit (SUC-13); loads say whether a file is a draft, and the drafts can be listed and discarded (SUC-14, SUC-15).
+ * The domain services over one working copy; image requests share one queue (SUC-10), and saves,
+ * draft requests and hand-overs share another (REQ-031). In Git mode saves go to the Draft Service
+ * and never commit (SUC-13); loads say whether a file is a draft, and the drafts can be listed and
+ * discarded (SUC-14, SUC-15). Hand-overs work in both modes (SUC-17).
  */
 async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: string) => void) {
-  const documents = new DocumentService(workingCopy);
+  // REQ-031: saves, draft requests and hand-overs of one clone run one after another.
+  const queue = new SaveQueue();
+  const documents = new DocumentService(workingCopy, queue);
   const images = new ImageService(workingCopy, new RequestQueue());
   const gitState = () => workingCopy.gitState();
   // D-R3-12: in both modes the backend says which drafts it found; reading writes nothing.
@@ -154,8 +160,12 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
   } catch (e) {
     log(`draft record: not read: ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (mode === "wiki") return { documents, images, gitState, drafts: undefined };
-  const drafts = new DraftService(workingCopy, store, log);
+  if (mode === "wiki") {
+    const handovers = new HandoverService(workingCopy, queue, null, log);
+    return { documents, images, gitState, drafts: undefined, handovers };
+  }
+  const drafts = new DraftService(workingCopy, store, log, undefined, queue);
+  const handovers = new HandoverService(workingCopy, queue, drafts, log);
   const gitDocuments: Documents = {
     load: async (path) => {
       const loaded = await documents.load(path);
@@ -170,7 +180,7 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
       return drafts.isBusy;
     },
   };
-  return { documents: gitDocuments, images, gitState, drafts };
+  return { documents: gitDocuments, images, gitState, drafts, handovers };
 }
 
 function listen(
@@ -178,7 +188,7 @@ function listen(
   token: string,
   mode: Mode,
   projectName: string,
-  { documents, images, gitState, drafts }: Awaited<ReturnType<typeof services>>,
+  { documents, images, gitState, drafts, handovers }: Awaited<ReturnType<typeof services>>,
   console: Console,
 ) {
   // The handler needs the real port for the Host check; with port 0 it is known only after binding.
@@ -194,6 +204,7 @@ function listen(
     documents,
     images,
     drafts,
+    handovers,
     log: (line) => console.err(line),
   });
   const server = Deno.serve(

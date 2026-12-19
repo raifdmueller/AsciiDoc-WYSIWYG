@@ -14,6 +14,9 @@ import type {
   ErrorCode,
   ErrorDto,
   GitStatusDto,
+  HandoverErrorDto,
+  HandoverRequestDto,
+  HandoverResultDto,
   ImageListDto,
   NewFileCheckDto,
   NewFileDto,
@@ -35,6 +38,7 @@ import {
 import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
 import type { DiscardError, DiscardResult, DraftListResult } from "../domain/draft-service.ts";
 import type { PublishRequest, PublishResult } from "../domain/publish.ts";
+import type { HandoverError, HandoverRequest, HandoverResult } from "../domain/handover.ts";
 import type { GitState, NewFile } from "../domain/working-copy.ts";
 import type { Mode } from "../../../shared/mode.ts";
 import { checkAccess } from "./access.ts";
@@ -76,6 +80,13 @@ export interface Drafts {
   discard(path: string, revision: string): Promise<DiscardResult>;
   /** SUC-16: validates the body itself (VR-25). */
   publish(request: PublishRequest): Promise<PublishResult>;
+}
+
+/** The part of the Hand-over Service the HTTP API uses (SUC-17), in both modes. */
+export interface Handovers {
+  handover(request: HandoverRequest): Promise<HandoverResult>;
+  /** No further request fits into the save queue the hand-over shares (ARCH-12). */
+  readonly isBusy: boolean;
 }
 
 /** The part of the Image Service the HTTP API uses (SUC-10). */
@@ -122,6 +133,8 @@ export interface HandlerConfig {
   images: Images;
   /** SUC-14, SUC-15: Git mode only; without it the draft routes answer 404 NOT_FOUND. */
   drafts?: Drafts;
+  /** SUC-17; without it the hand-over answers 404 NOT_FOUND. */
+  handovers?: Handovers;
   log: (line: string) => void;
   /** REQ-128; defaults to a budget of BODY_BUDGET_BYTES and the timeouts above. */
   body?: { budget?: BodyBudget; idleMs?: number; totalMs?: number };
@@ -195,6 +208,7 @@ export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Res
     }
     if (url.pathname === "/api/v1/draft") return await discard(req, url, cfg);
     if (url.pathname === "/api/v1/publish") return await publish(req, cfg);
+    if (url.pathname === "/api/v1/handover") return await handover(req, cfg);
     if (req.method !== "GET" && req.method !== "HEAD") {
       const allow = url.pathname === "/api/v1/document" ? "GET, PUT" : "GET";
       return error(405, "INVALID_REQUEST", "method not allowed", { allow });
@@ -264,18 +278,30 @@ async function save(req: Request, url: URL, cfg: HandlerConfig): Promise<Respons
   return json(200, dto);
 }
 
+/** A body the budget or the reading refused, before any service saw it. */
+type BodyRefusal = {
+  ok: false;
+  error: "LENGTH_REQUIRED" | "INVALID_REQUEST" | "TOO_LARGE" | "BUSY";
+  detail?: string;
+};
+
 /**
  * REQ-128, SUC-11 step "Reserve": the declared length decides before a byte is read; the
- * reservation holds until the save ends.
+ * reservation holds until `handle` ends. `busy`: the queue the request would join is full.
  */
-async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Promise<SaveResult> {
+async function budgeted<T>(
+  req: Request,
+  cfg: HandlerConfig,
+  busy: boolean,
+  handle: (text: string, declared: number) => Promise<T | BodyRefusal>,
+): Promise<T | BodyRefusal> {
   const header = req.headers.get("content-length");
   if (header === null) return { ok: false, error: "LENGTH_REQUIRED" };
   if (!/^\d{1,15}$/.test(header)) return { ok: false, error: "INVALID_REQUEST" };
   const declared = Number(header);
   if (declared > MAX_BODY_WITH_FILES_BYTES) return { ok: false, error: "TOO_LARGE" };
   // OWASP review F-5: a full queue refuses before the body is read.
-  if (cfg.documents.isBusy) return { ok: false, error: "BUSY" };
+  if (busy) return { ok: false, error: "BUSY" };
   const budget = cfg.body?.budget ?? defaultBudget;
   if (!budget.reserve(declared)) return { ok: false, error: "BUSY" };
   try {
@@ -289,12 +315,25 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
     if (read.kind === "timed-out") {
       return { ok: false, error: "INVALID_REQUEST", detail: `body ${read.reason}` };
     }
-    let body: unknown;
-    try {
-      body = JSON.parse(read.text);
-    } catch {
-      return { ok: false, error: "INVALID_REQUEST" };
-    }
+    return await handle(read.text, declared);
+  } finally {
+    budget.release(declared);
+  }
+}
+
+/** JSON, or undefined if the text is none. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** SUC-04, SUC-11, SUC-13: a save body within the budget, handed to the Document Service. */
+function saveRequest(req: Request, path: string, cfg: HandlerConfig): Promise<SaveResult> {
+  return budgeted(req, cfg, cfg.documents.isBusy, async (text, declared): Promise<SaveResult> => {
+    const body = parsed(text);
     if (!isSaveRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
     // SUC-13: only a draft save in Git mode knows `mergedWith`.
     if (body.mergedWith !== undefined && cfg.status.mode !== "git") {
@@ -307,9 +346,7 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
     const files = newFiles(body.files ?? []);
     if (files === null) return { ok: false, error: "INVALID_REQUEST" };
     return await cfg.documents.save(path, body.baseRevision, body.content, files, body.mergedWith);
-  } finally {
-    budget.release(declared);
-  }
+  });
 }
 
 const defaultBudget = new BodyBudget();
@@ -321,9 +358,23 @@ function isSaveRequest(body: unknown): body is SaveRequestDto {
   if (!Object.keys(body).every((k) => keys.includes(k))) return false;
   if (typeof body.baseRevision !== "string" || typeof body.content !== "string") return false;
   if (body.mergedWith !== undefined && typeof body.mergedWith !== "string") return false;
-  if (body.files === undefined) return true;
-  return Array.isArray(body.files) &&
-    body.files.every((f) =>
+  return isNewFileList(body.files);
+}
+
+/** SUC-17: the contract is closed, as the save's. */
+function isHandoverRequest(body: unknown): body is HandoverRequestDto {
+  if (!isObject(body)) return false;
+  const keys = ["path", "baseRevision", "content", "files"];
+  if (!Object.keys(body).every((k) => keys.includes(k))) return false;
+  if (typeof body.path !== "string" || typeof body.baseRevision !== "string") return false;
+  return typeof body.content === "string" && isNewFileList(body.files);
+}
+
+/** SUC-11: absent, or a list of `{ path, data }` with strings only. */
+function isNewFileList(files: unknown): files is NewFileDto[] | undefined {
+  if (files === undefined) return true;
+  return Array.isArray(files) &&
+    files.every((f) =>
       isObject(f) && Object.keys(f).every((k) => k === "path" || k === "data") &&
       typeof f.path === "string" && typeof f.data === "string"
     );
@@ -592,6 +643,75 @@ async function publish(req: Request, cfg: HandlerConfig): Promise<Response> {
     dto.more = result.more;
   }
   if ("detail" in result && result.detail) cfg.log(`publish detail: ${result.detail}`);
+  const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+  return json(status, dto, extra);
+}
+
+const HANDOVER_STATUS: Record<HandoverError, number> = {
+  INVALID_PATH: 400,
+  INVALID_REQUEST: 400,
+  LENGTH_REQUIRED: 411,
+  NOT_FOUND: 404,
+  TOO_LARGE: 413,
+  NO_BRANCH: 409,
+  NAME_TAKEN: 409,
+  LFS: 409,
+  WORKING_COPY_NOT_READY: 409,
+  INVALID_FILE: 422,
+  INTERNAL: 500,
+  REMOTE_REJECTED: 502,
+  REMOTE_UNREACHABLE: 503,
+  BUSY: 503,
+};
+
+/**
+ * SUC-17, both modes. Logs status, code and duration; the Hand-over Service logs path, branch and
+ * commit (BR-82), never the content (REQ-037).
+ */
+async function handover(req: Request, cfg: HandlerConfig): Promise<Response> {
+  const handovers = cfg.handovers;
+  if (handovers === undefined) return error(404, "NOT_FOUND", "no such route");
+  if (req.method !== "POST") {
+    return error(405, "INVALID_REQUEST", "method not allowed", { allow: "POST" });
+  }
+  const started = performance.now();
+  const result: HandoverResult = await budgeted(
+    req,
+    cfg,
+    handovers.isBusy,
+    async (text, declared): Promise<HandoverResult> => {
+      const body = parsed(text);
+      if (!isHandoverRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
+      if ((body.files?.length ?? 0) === 0 && declared > MAX_BODY_BYTES) {
+        return { ok: false, error: "TOO_LARGE" };
+      }
+      const files = newFiles(body.files ?? []);
+      if (files === null) return { ok: false, error: "INVALID_REQUEST" };
+      return await handovers.handover({
+        path: body.path,
+        baseRevision: body.baseRevision,
+        content: body.content,
+        files,
+      });
+    },
+  );
+  const status = result.ok ? 200 : HANDOVER_STATUS[result.error];
+  const ms = Math.round(performance.now() - started);
+  cfg.log(`handover ${status} ${result.ok ? "HANDED_OVER" : result.error} ${ms}ms`);
+  if (result.ok) {
+    const dto: HandoverResultDto = {
+      branch: result.branch,
+      commit: result.commit,
+      parentFound: result.parentFound,
+      remote: result.remote,
+    };
+    return json(200, dto);
+  }
+  if (result.detail) cfg.log(`handover detail: ${result.detail}`);
+  const dto: HandoverErrorDto = { code: result.error, message: "version not handed over" };
+  if (result.path !== undefined) dto.path = result.path;
+  if (result.reason !== undefined) dto.reason = result.reason;
+  if (result.remoteReason !== undefined) dto.reason = result.remoteReason;
   const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
   return json(status, dto, extra);
 }

@@ -9,6 +9,7 @@ import {
   MAX_PUBLISH_BODY_BYTES,
 } from "../src/http/handler.ts";
 import type { PublishResult } from "../src/domain/publish.ts";
+import type { HandoverRequest, HandoverResult } from "../src/domain/handover.ts";
 import { DocumentService } from "../src/domain/document-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
 
@@ -1156,4 +1157,141 @@ Deno.test("SUC-16: POST /api/v1/publish refuses a body before the Draft Service 
   assertEquals([res.status, res.headers.get("allow")], [405, "POST"]);
   await res.body?.cancel();
   assertEquals(calls, 0);
+});
+
+const BASE = `sha256:${"a".repeat(64)}`;
+
+Deno.test("SUC-17: POST /api/v1/handover passes the body and maps every answer", async () => {
+  const seen: HandoverRequest[] = [];
+  let answer: HandoverResult = {
+    ok: true,
+    branch: "asciidoc-editor/handover/2026-12-19-index",
+    commit: "c1",
+    parentFound: true,
+    remote: "git.example/team/docs.git",
+  };
+  const { handler, log } = setup({
+    handovers: {
+      isBusy: false,
+      handover: (request) => {
+        seen.push(request);
+        return Promise.resolve(answer);
+      },
+    },
+  });
+  const png = { path: "images/a.png", data: btoa("\x89PNG") };
+  const body = JSON.stringify({
+    path: "index.adoc",
+    baseRevision: BASE,
+    content: "Secret text",
+    files: [png],
+  });
+  let res = await handler(post("/api/v1/handover", body));
+  assertEquals([res.status, await res.json()], [200, {
+    branch: "asciidoc-editor/handover/2026-12-19-index",
+    commit: "c1",
+    parentFound: true,
+    remote: "git.example/team/docs.git",
+  }]);
+  assertEquals(seen.map((r) => [r.path, r.baseRevision, r.content, r.files[0].path]), [
+    ["index.adoc", BASE, "Secret text", "images/a.png"],
+  ]);
+  assertEquals([...seen[0].files[0].bytes], [0x89, 0x50, 0x4e, 0x47]);
+  assertStringIncludes(log.join("\n"), "handover 200 HANDED_OVER");
+  assert(!log.join("\n").includes("Secret text"), "REQ-037: never the content");
+  const cases: [HandoverResult, number, Record<string, unknown>][] = [
+    [{ ok: false, error: "INVALID_PATH" }, 400, {}],
+    [{ ok: false, error: "INVALID_REQUEST" }, 400, {}],
+    [{ ok: false, error: "NOT_FOUND" }, 404, {}],
+    [{ ok: false, error: "NO_BRANCH" }, 409, {}],
+    [{ ok: false, error: "NAME_TAKEN", path: "images/a.png" }, 409, { path: "images/a.png" }],
+    [{ ok: false, error: "LFS", path: "images/a.png" }, 409, { path: "images/a.png" }],
+    [{ ok: false, error: "WORKING_COPY_NOT_READY", detail: "filtered" }, 409, {}],
+    [{ ok: false, error: "TOO_LARGE" }, 413, {}],
+    [{ ok: false, error: "INVALID_FILE", path: "images/a.png", reason: "ignored" }, 422, {
+      path: "images/a.png",
+      reason: "ignored",
+    }],
+    [{ ok: false, error: "INTERNAL" }, 500, {}],
+    [{ ok: false, error: "REMOTE_REJECTED", remoteReason: "protected" }, 502, {
+      reason: "protected",
+    }],
+    [{ ok: false, error: "REMOTE_UNREACHABLE" }, 503, {}],
+    [{ ok: false, error: "BUSY" }, 503, {}],
+  ];
+  for (const [result, status, fields] of cases) {
+    answer = result;
+    res = await handler(post("/api/v1/handover", body));
+    const json = await res.json();
+    const code = result.ok ? "" : result.error;
+    assertEquals([res.status, json.code], [status, code]);
+    for (const [key, value] of Object.entries(fields)) {
+      assertEquals(json[key], value, `${code} ${key}`);
+    }
+    if (code === "BUSY") assertEquals(res.headers.get("retry-after"), "5");
+  }
+  assertStringIncludes(log.join("\n"), "handover detail: filtered");
+});
+
+Deno.test("SUC-17: POST /api/v1/handover refuses a body before the service sees it", async () => {
+  let calls = 0;
+  let busy = false;
+  const { handler } = setup({
+    handovers: {
+      get isBusy() {
+        return busy;
+      },
+      handover: () => {
+        calls++;
+        return Promise.resolve({ ok: false, error: "INTERNAL" });
+      },
+    },
+  });
+  let res = await handler(post("/api/v1/handover", "{}", null));
+  assertEquals([res.status, await errorCode(res)], [411, "LENGTH_REQUIRED"]);
+  res = await handler(post("/api/v1/handover", "{}", String(MAX_BODY_WITH_FILES_BYTES + 1)));
+  assertEquals([res.status, await errorCode(res)], [413, "TOO_LARGE"]);
+  const valid = { path: "index.adoc", baseRevision: BASE, content: "x" };
+  // SUC-11: only a body with new files may use the larger limit.
+  res = await handler(
+    post("/api/v1/handover", JSON.stringify(valid), String(MAX_BODY_BYTES + 1)),
+  );
+  assertEquals([res.status, await errorCode(res)], [413, "TOO_LARGE"]);
+  res = await handler(post("/api/v1/handover", "{not json"));
+  assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"]);
+  for (
+    const body of [
+      null,
+      [],
+      {},
+      { ...valid, path: 1 },
+      { ...valid, baseRevision: null },
+      { ...valid, content: 1 },
+      { ...valid, extra: true },
+      { ...valid, files: "a" },
+      { ...valid, files: [{ path: "images/a.png", data: "not base64!" }] },
+      { ...valid, files: [{ path: "images/a.png", data: "AA==", more: 1 }] },
+    ]
+  ) {
+    res = await handler(post("/api/v1/handover", JSON.stringify(body)));
+    assertEquals(
+      [res.status, await errorCode(res)],
+      [400, "INVALID_REQUEST"],
+      JSON.stringify(body),
+    );
+  }
+  // OWASP review F-5: a full queue refuses before the body is read.
+  busy = true;
+  res = await handler(post("/api/v1/handover", JSON.stringify(valid)));
+  assertEquals([res.status, await errorCode(res)], [503, "BUSY"]);
+  res = await handler(request("/api/v1/handover"));
+  assertEquals([res.status, res.headers.get("allow")], [405, "POST"]);
+  await res.body?.cancel();
+  assertEquals(calls, 0);
+});
+
+Deno.test("SUC-17: without a hand-over service the route does not exist", async () => {
+  const { handler } = setup();
+  const res = await handler(post("/api/v1/handover", "{}"));
+  assertEquals([res.status, await errorCode(res)], [404, "NOT_FOUND"]);
 });

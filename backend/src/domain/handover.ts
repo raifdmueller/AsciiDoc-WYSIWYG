@@ -31,6 +31,7 @@ export interface HandoverRequest {
 export type HandoverError =
   | "INVALID_PATH"
   | "INVALID_REQUEST"
+  | "LENGTH_REQUIRED"
   | "TOO_LARGE"
   | "NOT_FOUND"
   | "NO_BRANCH"
@@ -77,6 +78,11 @@ export class HandoverService {
     private readonly now: () => Date = () => new Date(),
     private readonly search: SearchLimit = PARENT_SEARCH,
   ) {}
+
+  /** ARCH-12: no further request fits into the save queue; checked before the body is read. */
+  get isBusy(): boolean {
+    return this.queue.isBusy;
+  }
 
   /** SUC-17: validates as a save does (SUC-11), then hands over behind every earlier save. */
   handover(request: HandoverRequest): Promise<HandoverResult> {

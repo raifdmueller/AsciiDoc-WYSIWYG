@@ -197,3 +197,29 @@ export interface PublishErrorDto extends Omit<ErrorDto, "reason"> {
   /** REMOTE_REJECTED: the remote's reason, cleaned (SUC-16 step 8). */
   reason?: string;
 }
+
+/** SUC-17: the body of POST /api/v1/handover, in both modes. */
+export interface HandoverRequestDto {
+  path: string;
+  /** The revision the writer's text started from. */
+  baseRevision: string;
+  content: string;
+  /** New image files, as in a save (SUC-11). */
+  files?: NewFileDto[];
+}
+
+/** SUC-17: the answer of a hand-over the remote accepted. */
+export interface HandoverResultDto {
+  branch: string;
+  commit: string;
+  /** False if the commit the writer started from was not found; the branch starts from the tip. */
+  parentFound: boolean;
+  /** The remote by the allow-list of T-029. */
+  remote: string;
+}
+
+/** SUC-17: an error of a hand-over. */
+export interface HandoverErrorDto extends Omit<ErrorDto, "reason"> {
+  /** INVALID_FILE: why the file was refused; REMOTE_REJECTED: the remote's reason, cleaned. */
+  reason?: string;
+}
