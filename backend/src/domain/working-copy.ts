@@ -105,7 +105,21 @@ export type PrepareResult =
   | { kind: "no-identity" }
   | { kind: "signing-failed" }
   | { kind: "not-found" };
-export type PushResult = "accepted" | "outdated" | "rejected" | "unreachable";
+/**
+ * ADR-014: where a push goes. The upstream branch takes only a fast-forward; a new branch only
+ * if it does not exist yet (the lease on its absence, SUC-16 step 8).
+ */
+export type PushTarget = { kind: "upstream" } | { kind: "new-branch"; branch: string };
+/**
+ * ADR-014, from `--porcelain`: `moved` the branch moved (`[rejected]`), `taken` the new branch
+ * exists, `refused` the remote refused (`[remote rejected]`), with the raw text in parentheses.
+ */
+export type PushResult =
+  | { kind: "accepted" }
+  | { kind: "moved" }
+  | { kind: "taken" }
+  | { kind: "refused"; reason: string }
+  | { kind: "unreachable" };
 /** State before writing, for the restore of BR-08. */
 export interface Snapshot {
   head: string;
@@ -136,8 +150,11 @@ export interface SavingWorkingCopy extends WorkingCopy {
    * signing as `git commit` (REQ-130). SEC-09: resolves each document's path again first.
    */
   prepareCommit(base: string, changes: readonly Change[], message: string): Promise<PrepareResult>;
-  /** Pushes exactly this commit to the upstream branch (Fagan F-02: never whatever HEAD is by then). */
-  push(commit: string): Promise<PushResult>;
+  /**
+   * Pushes exactly this commit (Fagan F-02: never whatever HEAD is by then) to the upstream's
+   * remote, with the flags of BR-131, so that no setting of the clone widens the push.
+   */
+  push(commit: string, target: PushTarget): Promise<PushResult>;
   /**
    * SUC-11 adopt, after the remote accepted `commit`: only if the document still holds `before` and
    * the branch still points at `parent`, moves the branch to `commit` and writes `after` with its

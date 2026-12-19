@@ -70,7 +70,6 @@ const PENDING: Record<string, string> = {
   "publish.feature: A protected branch offers a new branch": "#134",
   "publish.feature: A new branch never replaces an existing one": "#134",
   "publish.feature: Control and format characters in the remote's reason are removed": "#134",
-  "publish.feature: Settings of the clone do not widen the push": "#132",
   "publish.feature: A clone that cannot take the commit over is behind": "#132",
   "publish.feature: Local commits of the developer never go out with a publish": "#132",
   "publish.feature: A draft changed outside the editor is not published": "#132",

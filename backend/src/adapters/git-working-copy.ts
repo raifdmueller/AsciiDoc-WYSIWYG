@@ -16,6 +16,7 @@ import {
   type NewPathState,
   type PrepareResult,
   type PushResult,
+  type PushTarget,
   type Readiness,
   type SavingWorkingCopy,
   type Snapshot,
@@ -550,24 +551,37 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     throw failure("commit-tree", r);
   }
 
-  async push(commit: string): Promise<PushResult> {
+  async push(commit: string, target: PushTarget): Promise<PushResult> {
     const { remote, ref } = await this.upstream();
+    const refspec = target.kind === "upstream"
+      ? `${commit}:${ref}`
+      : `${commit}:refs/heads/${target.branch}`;
+    const lease = target.kind === "upstream"
+      ? []
+      : [`--force-with-lease=refs/heads/${target.branch}:`];
     const r = await this.git.run(
       await this.root(),
-      [...this.stallLimit(), "push", "--porcelain", remote, `${commit}:${ref}`],
+      [
+        ...this.stallLimit(),
+        // BR-131: no setting of the clone widens the push.
+        "-c",
+        "push.pushOption=",
+        "push",
+        "--porcelain",
+        "--no-follow-tags",
+        "--no-recurse-submodules",
+        "--no-signed",
+        "--no-verify",
+        ...lease,
+        remote,
+        refspec,
+      ],
       this.networkTimeoutMs,
     );
-    if (r.code === 0) return "accepted";
+    if (r.code === 0) return { kind: "accepted" };
     this.log(`push failed: ${describe(r)}`);
-    if (r.timedOut) return "unreachable";
-    const line = r.stdout.split("\n").find((l) => l.startsWith("!")) ?? "";
-    if (line.includes("[remote rejected]")) return "rejected";
-    if (line.includes("[rejected]")) {
-      return /fetch first|non-fast-forward|stale info/.test(line) ? "outdated" : "rejected";
-    }
-    return /returned error: 403|permission to .* denied/i.test(r.stderr)
-      ? "rejected"
-      : "unreachable";
+    if (r.timedOut) return { kind: "unreachable" };
+    return pushOutcome(r.stdout, r.stderr, target);
   }
 
   async adopt(
@@ -748,6 +762,25 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
  * SEC-07: credentials in URLs never reach the log; output is cut to a sane length. Everything up to
  * the last `@` of a URL is hidden, because a password may contain `@` or `/` (OWASP review F-3).
  */
+/** ADR-014: the outcome of a failed push from its `--porcelain` ref line (SUC-16 step 8). */
+export function pushOutcome(stdout: string, stderr: string, target: PushTarget): PushResult {
+  const line = stdout.split("\n").find((l) => l.startsWith("!")) ?? "";
+  const reason = /\((.*)\)\s*$/.exec(line)?.[1] ?? "";
+  if (target.kind === "new-branch" && /\[rejected\].*stale info|failed to update ref/.test(line)) {
+    return { kind: "taken" };
+  }
+  if (line.includes("[remote rejected]")) return { kind: "refused", reason };
+  if (line.includes("[rejected]")) {
+    return /fetch first|non-fast-forward|stale info/.test(line)
+      ? { kind: "moved" }
+      : { kind: "refused", reason };
+  }
+  if (/returned error: 403|permission to .* denied/i.test(stderr)) {
+    return { kind: "refused", reason: "" };
+  }
+  return { kind: "unreachable" };
+}
+
 export function redact(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1***@").trim().slice(0, 2000);
 }

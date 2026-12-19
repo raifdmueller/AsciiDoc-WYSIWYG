@@ -3,7 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import { GitCli } from "../src/adapters/git-cli.ts";
 import { GitWorkingCopy, redact } from "../src/adapters/git-working-copy.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
-import type { PushResult } from "../src/domain/working-copy.ts";
+import type { PushResult, PushTarget } from "../src/domain/working-copy.ts";
 import { createFixture, type Fixture } from "./git-fixture.ts";
 import { prepareSave } from "./prepare-save.ts";
 
@@ -184,12 +184,12 @@ class RacingWorkingCopy extends GitWorkingCopy {
   ) {
     super(git, clone, log);
   }
-  override async push(commit: string): Promise<PushResult> {
+  override async push(commit: string, target: PushTarget): Promise<PushResult> {
     if (!this.raced) {
       this.raced = true;
       await developerPushes(this.f(), "other.adoc", "Racing developer.\n");
     }
-    const r = await super.push(commit);
+    const r = await super.push(commit, target);
     this.results.push(r);
     return r;
   }
@@ -201,7 +201,7 @@ Deno.test("save-wiki-mode.feature: A race with another push is retried once (bac
   await withSetup(async (s) => {
     fixture = s.f;
     assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
-    assertEquals(racing.results, ["outdated", "accepted"]);
+    assertEquals(racing.results, [{ kind: "moved" }, { kind: "accepted" }]);
     assertEquals(
       s.f.git(s.f.remote, "log", "-2", "--format=%s", "main"),
       "Update guide.adoc\ndeveloper changes other.adoc",
@@ -420,7 +420,7 @@ Deno.test("Fagan F-02: push sends the named commit even if HEAD moved on", () =>
   withSetup(async (s) => {
     const commit = await prepared(s);
     s.f.git(s.f.clone, "commit", "--quiet", "--allow-empty", "-m", "colleague local commit");
-    assertEquals(await s.wc.push(commit.commit), "accepted");
+    assertEquals(await s.wc.push(commit.commit, { kind: "upstream" }), { kind: "accepted" });
     assertEquals(s.remoteHead(), commit.commit);
   }));
 

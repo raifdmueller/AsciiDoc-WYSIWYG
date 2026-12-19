@@ -192,7 +192,7 @@ Deno.test("SUC-11: a new file that appears before the adoption stops it before a
     const files = [{ path: "images/new.png", bytes: PNG }];
     const r = await prepareSave(wc, "guide.adoc", after, "Update guide.adoc", files);
     if (r.kind !== "prepared") throw new Error(r.kind);
-    assertEquals(await wc.push(r.commit), "accepted");
+    assertEquals(await wc.push(r.commit, { kind: "upstream" }), { kind: "accepted" });
     await Deno.mkdir(`${f.clone}/images`);
     await Deno.writeTextFile(`${f.clone}/images/new.png`, "mine");
     assertEquals(await wc.adopt("guide.adoc", r.commit, r.parent, before, after, files), false);

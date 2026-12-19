@@ -10,6 +10,7 @@ import type {
   NewPathState,
   PrepareResult,
   PushResult,
+  PushTarget,
   Readiness,
   SavingWorkingCopy,
   Snapshot,
@@ -223,11 +224,11 @@ export class FakeWorkingCopy implements SavingWorkingCopy {
     return Promise.resolve({ kind: "prepared", commit, parent: base });
   }
 
-  async push(commit: string): Promise<PushResult> {
+  async push(commit: string, _target: PushTarget): Promise<PushResult> {
     await this.beforePush();
     this.check("push");
-    const result = this.pushResults.shift() ?? "accepted";
-    if (result === "accepted") {
+    const result = this.pushResults.shift() ?? { kind: "accepted" };
+    if (result.kind === "accepted") {
       this.pushed.push(this.prepared.get(commit)!.message);
       this.pushedCommits.push(commit);
     }

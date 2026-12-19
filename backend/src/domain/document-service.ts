@@ -434,12 +434,12 @@ export class DocumentService {
     commit: string,
     bytes: Uint8Array,
   ): Promise<SaveResult | "outdated"> {
-    const push = await wc.push(commit);
-    if (push === "accepted") {
+    const push = await wc.push(commit, { kind: "upstream" });
+    if (push.kind === "accepted") {
       return { ok: true, revision: await revisionOf(new Uint8Array(bytes)), unchanged: false };
     }
-    if (push === "outdated") return "outdated";
-    if (push === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
+    if (push.kind === "moved") return "outdated";
+    if (push.kind === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
     return { ok: false, error: "REMOTE_REJECTED" };
   }
 }
