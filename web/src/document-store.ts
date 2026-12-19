@@ -135,6 +135,47 @@ export type DiscardOutcome =
   | { ok: true; restored: boolean }
   | { ok: false; reason: "stale" | "unreachable" | "rejected" | "busy" | "failed" };
 
+/** SUC-16 step 5: a document the remote changed; `latest` is missing if it is gone or too large. */
+export interface ChangedDocument {
+  readonly path: string;
+  readonly base: { readonly content: string; readonly revision: string };
+  readonly latest?: {
+    readonly content: string;
+    readonly revision: string;
+    readonly commit: string;
+  };
+}
+
+/**
+ * SUC-16, ADR-014: the outcome of a publish, an open tagged union without messages. The editor
+ * treats an unknown kind as `failed`; `adopted` and `reason` only a clone can answer.
+ */
+export type PublishOutcome =
+  | {
+    kind: "published";
+    commit: string;
+    branch: string;
+    adopted?: boolean;
+    reason?: "behind" | "diverged";
+  }
+  | { kind: "target-changed"; paths: string[]; branch: string }
+  | { kind: "draft-changed"; paths: string[] }
+  | { kind: "changed-by-others"; documents: ChangedDocument[]; more: boolean }
+  | { kind: "name-taken"; path: string }
+  | { kind: "not-a-draft"; path: string }
+  | { kind: "refused"; reason: string }
+  | {
+    kind:
+      | "no-branch"
+      | "too-large"
+      | "not-ready"
+      | "unreachable"
+      | "busy"
+      | "invalid"
+      | "rejected"
+      | "failed";
+  };
+
 export interface DocumentStore {
   connect(): Promise<Connection>;
   load(path: string): Promise<LoadOutcome>;
@@ -157,4 +198,6 @@ export interface DocumentStore {
   drafts(): Promise<DraftsOutcome>;
   /** SUC-15, Git mode: discards the entry at `path` that the list showed with `revision`. */
   discard(path: string, revision: string): Promise<DiscardOutcome>;
+  /** SUC-16, Git mode: commits the chosen document drafts with `message` and pushes them. */
+  publish(paths: readonly string[], message: string): Promise<PublishOutcome>;
 }

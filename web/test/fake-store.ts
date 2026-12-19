@@ -12,6 +12,7 @@ import type {
   LoadOutcome,
   NewFile,
   NewFileCheck,
+  PublishOutcome,
   SaveOutcome,
   StoredDocument,
 } from "../src/document-store.ts";
@@ -100,6 +101,12 @@ export class FakeStore implements DocumentStore {
   discards: { path: string; revision: string }[] = [];
   /** SUC-15: set to make the next discards fail. */
   discardFailure: Extract<DiscardOutcome, { ok: false }>["reason"] | null = null;
+  /** SUC-16: each publish request. */
+  publishes: { paths: string[]; message: string }[] = [];
+  /** SUC-16: the answers of the next publishes; without one, the drafts are published and adopted. */
+  publishResults: PublishOutcome[] = [];
+  /** SUC-16: runs before a publish answers, e.g. to hold it open. */
+  beforePublish: () => Promise<void> = () => Promise.resolve();
   /** SUC-15: the content a discarded document returns to (the branch's version). */
   branchVersions = new Map<string, string>();
 
@@ -108,6 +115,24 @@ export class FakeStore implements DocumentStore {
       return Promise.resolve({ ok: false, reason: this.draftsFailure });
     }
     return Promise.resolve({ ok: true, drafts: this.draftList.map((d) => ({ ...d })) });
+  }
+
+  async publish(paths: readonly string[], message: string): Promise<PublishOutcome> {
+    this.publishes.push({ paths: [...paths], message });
+    await this.beforePublish();
+    const result = this.publishResults.shift();
+    if (result !== undefined) return result;
+    // The chosen documents and the pictures they refer to leave the list (BR-81).
+    const chosen = this.draftList.filter((d) => paths.includes(d.path));
+    const pictures = new Set(chosen.flatMap((d) => d.pictures));
+    this.draftList = this.draftList.filter((d) => !paths.includes(d.path) && !pictures.has(d.path));
+    for (const path of paths) this.draftMarks.delete(path);
+    return {
+      kind: "published",
+      commit: `c${this.publishes.length}`,
+      branch: "main",
+      adopted: true,
+    };
   }
 
   discard(path: string, revision: string): Promise<DiscardOutcome> {

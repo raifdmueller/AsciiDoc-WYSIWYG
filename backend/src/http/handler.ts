@@ -17,6 +17,8 @@ import type {
   ImageListDto,
   NewFileCheckDto,
   NewFileDto,
+  PublishErrorDto,
+  PublishResultDto,
   SaveRequestDto,
   SaveResultDto,
   StatusDto,
@@ -31,6 +33,7 @@ import {
 } from "../domain/document-service.ts";
 import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
 import type { DiscardError, DiscardResult, DraftListResult } from "../domain/draft-service.ts";
+import type { PublishResult } from "../domain/publish.ts";
 import type { GitState, NewFile } from "../domain/working-copy.ts";
 import type { Mode } from "../../../shared/mode.ts";
 import { checkAccess } from "./access.ts";
@@ -69,6 +72,8 @@ export interface Documents {
 export interface Drafts {
   list(): Promise<DraftListResult>;
   discard(path: string, revision: string): Promise<DiscardResult>;
+  /** SUC-16: validates the body itself (VR-25). */
+  publish(body: unknown): Promise<PublishResult>;
 }
 
 /** The part of the Image Service the HTTP API uses (SUC-10). */
@@ -187,6 +192,7 @@ export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Res
       return await save(req, url, cfg);
     }
     if (url.pathname === "/api/v1/draft") return await discard(req, url, cfg);
+    if (url.pathname === "/api/v1/publish") return await publish(req, cfg);
     if (req.method !== "GET" && req.method !== "HEAD") {
       const allow = url.pathname === "/api/v1/document" ? "GET, PUT" : "GET";
       return error(405, "INVALID_REQUEST", "method not allowed", { allow });
@@ -475,6 +481,94 @@ async function discard(req: Request, url: URL, cfg: HandlerConfig): Promise<Resp
   if (!result.ok) return error(status, result.error, "draft not discarded");
   const dto: DiscardResultDto = { restored: result.restored };
   return json(200, dto);
+}
+
+/** SUC-16: a publish body holds a message and at most 100 paths; far less than this. */
+export const MAX_PUBLISH_BODY_BYTES = 1024 * 1024;
+
+const PUBLISH_STATUS: Record<Exclude<PublishResult, { ok: true }>["error"], number> = {
+  INVALID_REQUEST: 400,
+  NO_BRANCH: 409,
+  TARGET_CHANGED: 409,
+  DRAFT_CHANGED: 409,
+  CHANGED_BY_OTHERS: 409,
+  NAME_TAKEN: 409,
+  WORKING_COPY_NOT_READY: 409,
+  TOO_LARGE: 413,
+  NOT_A_DRAFT: 422,
+  INTERNAL: 500,
+  REMOTE_REJECTED: 502,
+  REMOTE_UNREACHABLE: 503,
+  BUSY: 503,
+};
+
+/**
+ * SUC-16; Git mode only. Logs status, code and the number of paths; the Draft Service logs the
+ * paths, branch and commit (BR-82), never the message (BR-129).
+ */
+async function publish(req: Request, cfg: HandlerConfig): Promise<Response> {
+  if (cfg.drafts === undefined) return error(404, "NOT_FOUND", "no such route");
+  if (req.method !== "POST") {
+    return error(405, "INVALID_REQUEST", "method not allowed", { allow: "POST" });
+  }
+  const started = performance.now();
+  const header = req.headers.get("content-length");
+  if (header === null) return error(411, "LENGTH_REQUIRED", "drafts not published");
+  if (!/^\d{1,15}$/.test(header)) return error(400, "INVALID_REQUEST", "drafts not published");
+  const declared = Number(header);
+  if (declared > MAX_PUBLISH_BODY_BYTES) return error(413, "TOO_LARGE", "drafts not published");
+  const read = await readDeclared(
+    req,
+    declared,
+    cfg.body?.idleMs ?? BODY_IDLE_MS,
+    cfg.body?.totalMs ?? BODY_TOTAL_MS,
+  );
+  if (read.kind !== "read") return error(400, "INVALID_REQUEST", "drafts not published");
+  let body: unknown;
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return error(400, "INVALID_REQUEST", "drafts not published");
+  }
+  const result = await cfg.drafts.publish(body);
+  const status = result.ok ? 200 : PUBLISH_STATUS[result.error];
+  const code = result.ok ? (result.adopted ? "ADOPTED" : "NOT_ADOPTED") : result.error;
+  const ms = Math.round(performance.now() - started);
+  cfg.log(`publish ${status} ${code} ${ms}ms`);
+  if (result.ok) {
+    const dto: PublishResultDto = {
+      commit: result.commit,
+      branch: result.branch,
+      adopted: result.adopted,
+    };
+    if (result.reason !== undefined) dto.reason = result.reason;
+    return json(200, dto);
+  }
+  const dto: PublishErrorDto = { code: result.error, message: "drafts not published" };
+  if ("paths" in result) dto.paths = [...result.paths];
+  if ("branch" in result) dto.branch = result.branch;
+  if ("path" in result) dto.path = result.path;
+  if ("reason" in result) dto.reason = result.reason;
+  if ("documents" in result) {
+    dto.documents = result.documents.map((d) => {
+      const doc: NonNullable<PublishErrorDto["documents"]>[number] = {
+        path: d.path,
+        base: { content: d.base.content, revision: d.base.revision },
+      };
+      if (d.latest !== undefined) {
+        doc.latest = {
+          content: d.latest.content,
+          revision: d.latest.revision,
+          commit: d.latest.commit,
+        };
+      }
+      return doc;
+    });
+    dto.more = result.more;
+  }
+  if ("detail" in result && result.detail) cfg.log(`publish detail: ${result.detail}`);
+  const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+  return json(status, dto, extra);
 }
 
 /** SUC-06; logs the number of paths, never the paths themselves. */

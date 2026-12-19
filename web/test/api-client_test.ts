@@ -528,3 +528,87 @@ Deno.test("SUC-15, BR-106: NO_DRAFT, DRAFT_CHANGED and PICTURE_IN_USE mean the l
     reason: "unreachable",
   });
 });
+
+Deno.test("SUC-16: publish posts the message and the paths as JSON", async () => {
+  let url = "";
+  let init: RequestInit | undefined;
+  const fetchFn: typeof fetch = (input, i) => {
+    url = String(input);
+    init = i;
+    return Promise.resolve(
+      new Response(JSON.stringify({ commit: "c1", branch: "main", adopted: true })),
+    );
+  };
+  assertEquals(await new ApiClient("tok", fetchFn).publish(["a.adoc"], "Explain"), {
+    kind: "published",
+    commit: "c1",
+    branch: "main",
+    adopted: true,
+  });
+  assertEquals([url, init?.method], ["/api/v1/publish", "POST"]);
+  assertEquals(JSON.parse(String(init?.body)), { message: "Explain", paths: ["a.adoc"] });
+});
+
+Deno.test("SUC-16, ADR-014: every publish answer maps to its outcome; one that is not ours fails", async (t) => {
+  const latest = { content: "b", revision: REV, commit: "d1" };
+  const changed = { path: "a.adoc", base: { content: "a", revision: REV }, latest };
+  for (
+    const [status, body, outcome] of [
+      [200, { commit: "c", branch: "main", adopted: false, reason: "behind" }, {
+        kind: "published",
+        commit: "c",
+        branch: "main",
+        adopted: false,
+        reason: "behind",
+      }],
+      [200, { commit: "c", branch: "main" }, { kind: "failed" }],
+      [409, { code: "TARGET_CHANGED", paths: ["a.adoc"], branch: "release" }, {
+        kind: "target-changed",
+        paths: ["a.adoc"],
+        branch: "release",
+      }],
+      [409, { code: "TARGET_CHANGED", paths: ["a.adoc"] }, { kind: "failed" }],
+      [409, { code: "DRAFT_CHANGED", paths: ["a.adoc"] }, {
+        kind: "draft-changed",
+        paths: ["a.adoc"],
+      }],
+      [409, { code: "CHANGED_BY_OTHERS", documents: [changed], more: true }, {
+        kind: "changed-by-others",
+        documents: [changed],
+        more: true,
+      }],
+      [409, { code: "CHANGED_BY_OTHERS", documents: [{ path: "a.adoc" }], more: false }, {
+        kind: "failed",
+      }],
+      [409, { code: "NAME_TAKEN", path: "images/a.png" }, {
+        kind: "name-taken",
+        path: "images/a.png",
+      }],
+      [422, { code: "NOT_A_DRAFT", path: "n.txt" }, { kind: "not-a-draft", path: "n.txt" }],
+      [502, { code: "REMOTE_REJECTED", reason: "protected" }, {
+        kind: "refused",
+        reason: "protected",
+      }],
+      [409, { code: "NO_BRANCH" }, { kind: "no-branch" }],
+      [413, { code: "TOO_LARGE" }, { kind: "too-large" }],
+      [409, { code: "WORKING_COPY_NOT_READY" }, { kind: "not-ready" }],
+      [503, { code: "REMOTE_UNREACHABLE" }, { kind: "unreachable" }],
+      [503, { code: "BUSY" }, { kind: "busy" }],
+      [400, { code: "INVALID_REQUEST" }, { kind: "invalid" }],
+      [403, {}, { kind: "rejected" }],
+      [500, { code: "INTERNAL" }, { kind: "failed" }],
+      [502, "<html>proxy</html>", { kind: "failed" }],
+    ] as [number, unknown, unknown][]
+  ) {
+    await t.step(`${status} ${JSON.stringify(body)}`, async () => {
+      assertEquals<unknown>(
+        await new ApiClient("tok", respond(status, body)).publish(["a.adoc"], "M"),
+        outcome,
+      );
+    });
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).publish(["a.adoc"], "M"), {
+    kind: "unreachable",
+  });
+});
