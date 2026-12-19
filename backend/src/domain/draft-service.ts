@@ -25,7 +25,6 @@ import {
   type DraftMark,
   equal,
   MAX_DOCUMENT_BYTES,
-  MAX_WAITING_SAVES,
   revisionOf,
   saveInputProblem,
   type SaveResult,
@@ -38,6 +37,7 @@ import type {
   PushTarget,
 } from "./working-copy.ts";
 import { displayRemote, UNNAMED_REMOTE } from "./remote-display.ts";
+import { SaveQueue } from "./save-queue.ts";
 import {
   type ChangedDocument,
   checkPublishRequest,
@@ -107,19 +107,17 @@ function publishLine(
 }
 
 export class DraftService {
-  private queue: Promise<unknown> = Promise.resolve();
-  private waiting = 0;
-
   constructor(
     private readonly workingCopy: PublishingWorkingCopy,
     private readonly store: DraftStore,
     private readonly log: (line: string) => void = () => {},
     private readonly now: () => Date = () => new Date(),
+    private readonly queue: SaveQueue = new SaveQueue(),
   ) {}
 
   /** ARCH-12: no further save fits into the queue. */
   get isBusy(): boolean {
-    return this.waiting >= MAX_WAITING_SAVES;
+    return this.queue.isBusy;
   }
 
   /**
@@ -518,13 +516,7 @@ export class DraftService {
 
   /** REQ-031: runs `task` after every earlier save, list and discard. */
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    this.waiting++;
-    const run = this.queue.then(() => {
-      this.waiting--;
-      return task();
-    });
-    this.queue = run.catch(() => {});
-    return run;
+    return this.queue.run(task);
   }
 
   private async discardNow(path: string, revision: string): Promise<DiscardResult> {
