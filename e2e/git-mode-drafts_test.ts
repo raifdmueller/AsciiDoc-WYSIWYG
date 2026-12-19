@@ -7,6 +7,7 @@ import type { Fixture } from "../backend/test/git-fixture.ts";
 import { gitText } from "../web/src/git-messages.ts";
 import { type Backend, startBackend } from "./backend-process.ts";
 import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
+import { saveDraft, typeAtEnd } from "./git-page.ts";
 import { PNG } from "./pictures-page.ts";
 
 const GUIDE = "= Guide\n:imagesdir: images\n\nFirst paragraph.\n\nSecond paragraph.\n";
@@ -42,22 +43,6 @@ function withGit(
       f.git(f.clone, "push", "-q");
       await prepare(f);
     },
-  );
-}
-
-async function typeAtEnd(page: Page, text: string) {
-  await page.locator("p.editable").first().click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(text);
-}
-
-/** Saves with the keyboard and waits for M-36 and "Draft saved" (BR-61). */
-async function saveDraft(page: Page) {
-  await page.keyboard.press("ControlOrMeta+s");
-  await page.waitForSelector("#message[data-message=M-36]");
-  await page.waitForFunction(
-    (text) => document.getElementById("status")!.textContent === text,
-    gitText("draft-saved"),
   );
 }
 
