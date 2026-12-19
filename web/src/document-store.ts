@@ -109,6 +109,32 @@ export type NewFileCheck = "free" | "taken" | "lfs" | "invalid" | "unavailable";
 /** Images are at most 10 MiB (REQ-111). */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+/** SUC-14: the state of a draft entry: its file holds the written bytes, other bytes, or is gone. */
+export type DraftState = "saved" | "changed-outside" | "missing";
+
+/** SUC-14: one draft entry as the editor lists it. */
+export interface ListedDraft {
+  readonly kind: "document" | "picture";
+  readonly path: string;
+  readonly state: DraftState;
+  /** The revision of the bytes the editor wrote; a discard sends it (BR-65). */
+  readonly revision: string;
+  readonly branch: string | null;
+  /** Documents: the picture entries the document refers to. */
+  readonly pictures: readonly string[];
+  /** Pictures: no document entry refers to it (BR-87). */
+  readonly unused: boolean;
+}
+
+export type DraftsOutcome =
+  | { ok: true; drafts: ListedDraft[] }
+  | { ok: false; reason: "unreachable" | "rejected" | "failed" };
+
+/** SUC-15. `stale`: the list the writer saw is out of date (NO_DRAFT, DRAFT_CHANGED, PICTURE_IN_USE). */
+export type DiscardOutcome =
+  | { ok: true; restored: boolean }
+  | { ok: false; reason: "stale" | "unreachable" | "rejected" | "busy" | "failed" };
+
 export interface DocumentStore {
   connect(): Promise<Connection>;
   load(path: string): Promise<LoadOutcome>;
@@ -127,4 +153,8 @@ export interface DocumentStore {
   readImage(path: string): Promise<ImageOutcome>;
   /** SUC-12. */
   checkNewFile(path: string): Promise<NewFileCheck>;
+  /** SUC-14, Git mode: the draft entries, sorted by path. A Wiki-mode store answers none. */
+  drafts(): Promise<DraftsOutcome>;
+  /** SUC-15, Git mode: discards the entry at `path` that the list showed with `revision`. */
+  discard(path: string, revision: string): Promise<DiscardOutcome>;
 }

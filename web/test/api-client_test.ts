@@ -401,3 +401,130 @@ Deno.test("SUC-12: checkNewFile maps the advice; anything else is unavailable", 
   const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
   assertEquals(await new ApiClient("tok", failing).checkNewFile("a.png"), "unavailable");
 });
+
+Deno.test("SUC-14: drafts maps the draft list; pictures and unused belong to their kind", async () => {
+  let url = "";
+  const fetchFn: typeof fetch = (input) => {
+    url = String(input);
+    return Promise.resolve(
+      new Response(JSON.stringify({
+        drafts: [
+          {
+            kind: "document",
+            path: "guide.adoc",
+            state: "saved",
+            revision: REV,
+            branch: "main",
+            savedAt: "2026-12-19T10:00:00Z",
+            pictures: ["images/a.png"],
+          },
+          {
+            kind: "picture",
+            path: "images/b.png",
+            state: "missing",
+            revision: REV,
+            branch: null,
+            unused: true,
+          },
+        ],
+      })),
+    );
+  };
+  assertEquals(await new ApiClient("tok", fetchFn).drafts(), {
+    ok: true,
+    drafts: [
+      {
+        kind: "document",
+        path: "guide.adoc",
+        state: "saved",
+        revision: REV,
+        branch: "main",
+        pictures: ["images/a.png"],
+        unused: false,
+      },
+      {
+        kind: "picture",
+        path: "images/b.png",
+        state: "missing",
+        revision: REV,
+        branch: null,
+        pictures: [],
+        unused: true,
+      },
+    ],
+  });
+  assertEquals(url, "/api/v1/drafts");
+});
+
+Deno.test("SUC-14: drafts maps errors; an entry that is not well formed fails the whole list", async (t) => {
+  const entry = { kind: "document", path: "a.adoc", state: "saved", revision: REV, branch: "main" };
+  for (
+    const [name, status, body, reason] of [
+      ["401", 401, {}, "rejected"],
+      ["404 in Wiki mode", 404, { code: "NOT_FOUND" }, "failed"],
+      ["500", 500, {}, "failed"],
+      ["no array", 200, { drafts: "x" }, "failed"],
+      ["unknown kind", 200, { drafts: [{ ...entry, kind: "folder" }] }, "failed"],
+      ["unknown state", 200, { drafts: [{ ...entry, state: "gone" }] }, "failed"],
+      ["bad revision", 200, { drafts: [{ ...entry, revision: "abc" }] }, "failed"],
+      ["path not a string", 200, { drafts: [{ ...entry, path: 7 }] }, "failed"],
+      ["pictures not strings", 200, { drafts: [{ ...entry, pictures: [1] }] }, "failed"],
+      ["unused not boolean", 200, { drafts: [{ ...entry, unused: "no" }] }, "failed"],
+      ["too many", 200, { drafts: Array.from({ length: 1001 }, () => entry) }, "failed"],
+    ] as const
+  ) {
+    await t.step(name, async () => {
+      assertEquals(await new ApiClient("tok", respond(status, body)).drafts(), {
+        ok: false,
+        reason,
+      });
+    });
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).drafts(), { ok: false, reason: "unreachable" });
+});
+
+Deno.test("SUC-15, BR-65: discard sends DELETE with the path and the listed revision", async () => {
+  let url = "";
+  let method = "";
+  const fetchFn: typeof fetch = (input, init) => {
+    url = String(input);
+    method = init?.method ?? "";
+    return Promise.resolve(new Response(JSON.stringify({ restored: true })));
+  };
+  assertEquals(await new ApiClient("tok", fetchFn).discard("a b/c.adoc", REV), {
+    ok: true,
+    restored: true,
+  });
+  assertEquals(method, "DELETE");
+  assertEquals(url, `/api/v1/draft?path=a%20b%2Fc.adoc&revision=${encodeURIComponent(REV)}`);
+});
+
+Deno.test("SUC-15, BR-106: NO_DRAFT, DRAFT_CHANGED and PICTURE_IN_USE mean the list is stale", async (t) => {
+  for (
+    const [status, body, outcome] of [
+      [200, { restored: false }, { ok: true, restored: false }],
+      [200, { restored: "yes" }, { ok: false, reason: "failed" }],
+      [404, { code: "NO_DRAFT" }, { ok: false, reason: "stale" }],
+      [409, { code: "DRAFT_CHANGED" }, { ok: false, reason: "stale" }],
+      [409, { code: "PICTURE_IN_USE" }, { ok: false, reason: "stale" }],
+      [409, { code: "BUSY" }, { ok: false, reason: "busy" }],
+      [404, { code: "NOT_FOUND" }, { ok: false, reason: "failed" }],
+      [400, { code: "INVALID_PATH" }, { ok: false, reason: "failed" }],
+      [403, {}, { ok: false, reason: "rejected" }],
+      [500, { code: "INTERNAL" }, { ok: false, reason: "failed" }],
+    ] as const
+  ) {
+    await t.step(`${status} ${JSON.stringify(body)}`, async () => {
+      assertEquals(
+        await new ApiClient("tok", respond(status, body)).discard("a.adoc", REV),
+        outcome,
+      );
+    });
+  }
+  const failing: typeof fetch = () => Promise.reject(new TypeError("network"));
+  assertEquals(await new ApiClient("tok", failing).discard("a.adoc", REV), {
+    ok: false,
+    reason: "unreachable",
+  });
+});
