@@ -10,7 +10,7 @@ import type { NodeView, NodeViewConstructor } from "prosemirror-view";
 import { ATOM_TOOLTIP } from "./editor-view.ts";
 import { inlineImage } from "./model/image-macro.ts";
 import type { PictureLoad } from "./picture-loader.ts";
-import type { PictureTarget } from "./picture-location.ts";
+import type { PictureTarget } from "../../shared/picture-location.ts";
 
 /** Where a target lies and its bytes, for one opened document (DocumentPictures). */
 export interface PictureSource {

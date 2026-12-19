@@ -118,10 +118,10 @@ Used by:: <<UC-13>> step 5, <<UC-14>> step 1
 Answer `200` with `{ "drafts": [ { "kind", "path", "state", "revision", "branch", "savedAt", "pictures", "unused" } ] }`, sorted by path.
 
 * `kind` is `document` or `picture`.
-* `state` is `saved`, `changed-outside` or `missing` (the file is gone).
+* `state` is `saved`, `changed-outside` or `missing` (the file is gone). The editor shows them as *Draft saved*, *Changed outside the editor* and *File missing*.
 * `revision` is the revision of the bytes the editor wrote.
 * `branch` is the branch the entry was saved on.
-* `pictures` (documents only) lists the picture entries the document refers to (VR-23), read from the file as it is.
+* `pictures` (documents only) lists the picture entries the document refers to (VR-23), read from the file as it is. The backend reads only the document's own image macros; a target with an attribute and an included file are not followed (AL-16 in the AsciiDoc limits report).
 * `unused` (pictures only) is `true` if no document entry refers to the picture.
 
 The backend reconciles the entries first (BR-55). An entry whose path fails VR-01 to VR-03 or VR-24 is left out and logged (T-028). In Wiki mode the answer is `404 NOT_FOUND`.

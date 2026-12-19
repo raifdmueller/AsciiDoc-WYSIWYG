@@ -4,6 +4,7 @@
  */
 import { DocTree, foldersTo, type TreeKey, type TreeRow } from "./doc-tree.ts";
 import { type MessageId, MESSAGES } from "./messages.ts";
+import { gitText } from "./git-messages.ts";
 
 export interface TreeElements {
   dialog: HTMLDialogElement;
@@ -17,6 +18,8 @@ export class TreeDialog {
   private model = DocTree.from([]);
   private expanded = new Set<string>();
   private drafts: ReadonlySet<string> = new Set();
+  /** BR-98: documents with a Git-mode draft; empty in Wiki mode. */
+  private gitDrafts: ReadonlySet<string> = new Set();
   private current: string | null = null;
   private rows: TreeRow[] = [];
   private focus: TreeKey | null = null;
@@ -55,12 +58,13 @@ export class TreeDialog {
 
   /** UC-06 step 3: the documents, or only a message (M-17, M-01, M-03); M-18 above the tree. */
   show(
-    list: { paths: string[]; drafts: ReadonlySet<string> } | null,
+    list: { paths: string[]; drafts: ReadonlySet<string>; gitDrafts?: ReadonlySet<string> } | null,
     message: MessageId | undefined,
     current: string | null,
   ) {
     this.model = DocTree.from(list?.paths ?? []);
     this.drafts = list?.drafts ?? new Set();
+    this.gitDrafts = list?.gitDrafts ?? new Set();
     this.current = current;
     this.expanded = current === null ? new Set() : foldersTo(current);
     this.focus = null;
@@ -127,6 +131,16 @@ export class TreeDialog {
       item.append(twisty, name);
       if (row.path === this.current && row.kind === "document") {
         item.setAttribute("aria-current", "page");
+      }
+      // BR-98: a dot for a Git-mode draft; its name for screen readers and as a tooltip.
+      if (row.kind === "document" && this.gitDrafts.has(row.path)) {
+        const dot = document.createElement("span");
+        dot.className = "git-draft-mark";
+        dot.textContent = "●";
+        dot.title = gitText("draft-label");
+        dot.setAttribute("role", "img");
+        dot.setAttribute("aria-label", gitText("draft-label"));
+        item.append(dot);
       }
       if (row.draft) {
         const mark = document.createElement("span");

@@ -6,8 +6,15 @@
 import { MAX_IMAGE_BYTES } from "./image-service.ts";
 import { comparisonKey } from "../../../shared/new-file-path.ts";
 import {
+  checkDocumentPath,
+  checkImagePath,
+  compareCodePoints,
+} from "../../../shared/document-path.ts";
+import { referencedPictures } from "../../../shared/picture-references.ts";
+import {
   type DocumentEntry,
   type DraftEntry,
+  type DraftState,
   type DraftStore,
   type PictureEntry,
   reconcile,
@@ -27,6 +34,39 @@ import type { DraftingWorkingCopy, NewFile } from "./working-copy.ts";
 
 const sha256 = async (bytes: Uint8Array) =>
   (await revisionOf(bytes as Uint8Array<ArrayBuffer>)).slice("sha256:".length);
+
+/** SUC-14: one draft as the list shows it; `pictures` for documents, `unused` for pictures. */
+export interface DraftListing {
+  kind: "document" | "picture";
+  path: string;
+  state: DraftState;
+  /** The revision of the bytes the editor wrote. */
+  revision: string;
+  branch: string | null;
+  savedAt: string;
+  pictures?: string[];
+  unused?: boolean;
+}
+
+export type DraftListResult =
+  | { ok: true; drafts: DraftListing[] }
+  | { ok: false; error: "WORKING_COPY_NOT_READY" | "INTERNAL"; detail?: string };
+
+export type DiscardError =
+  | "INVALID_PATH"
+  | "INVALID_REQUEST"
+  | "NO_DRAFT"
+  | "DRAFT_CHANGED"
+  | "PICTURE_IN_USE"
+  | "WORKING_COPY_NOT_READY"
+  | "INTERNAL"
+  | "BUSY";
+
+export type DiscardResult =
+  | { ok: true; restored: boolean }
+  | { ok: false; error: DiscardError; detail?: string };
+
+const REVISION = /^sha256:[0-9a-f]{64}$/;
 
 export class DraftService {
   private queue: Promise<unknown> = Promise.resolve();
@@ -55,13 +95,126 @@ export class DraftService {
     const invalid = saveInputProblem(path, baseRevision, bytes, files);
     if (invalid !== null) return Promise.resolve(invalid);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
+    return this.enqueue(() => this.saveNow(path, baseRevision, bytes, files));
+  }
+
+  /** SUC-14: the drafts, reconciled first (BR-55), sorted by path; behind every earlier save. */
+  list(): Promise<DraftListResult> {
+    return this.enqueue(async () => {
+      try {
+        const entries = await this.reconciled();
+        if (entries === "linked") {
+          return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
+        }
+        return { ok: true, drafts: await this.listings(entries) };
+      } catch (e) {
+        return { ok: false, error: "INTERNAL", detail: detailOf(e) };
+      }
+    });
+  }
+
+  /**
+   * SUC-15: discards a document's draft or an unused picture, behind every earlier save. A file
+   * that still holds the recorded bytes returns to `HEAD` (a picture is removed); any other file
+   * stays as it is (BR-46). The entry goes; a document's pictures stay (BR-107).
+   */
+  discard(path: string, revision: string): Promise<DiscardResult> {
+    if (!checkDocumentPath(path).ok && !checkImagePath(path).ok) {
+      return Promise.resolve({ ok: false, error: "INVALID_PATH" });
+    }
+    if (!REVISION.test(revision)) return Promise.resolve({ ok: false, error: "INVALID_REQUEST" });
+    if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
+    return this.enqueue(async () => {
+      try {
+        return await this.discardNow(path, revision);
+      } catch (e) {
+        return { ok: false, error: "INTERNAL", detail: detailOf(e) };
+      }
+    });
+  }
+
+  /** REQ-031: runs `task` after every earlier save, list and discard. */
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
     this.waiting++;
     const run = this.queue.then(() => {
       this.waiting--;
-      return this.saveNow(path, baseRevision, bytes, files);
+      return task();
     });
     this.queue = run.catch(() => {});
     return run;
+  }
+
+  private async discardNow(path: string, revision: string): Promise<DiscardResult> {
+    const entries = await this.reconciled();
+    if (entries === "linked") {
+      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
+    }
+    const key = comparisonKey(path);
+    const entry = entries.find((e) => comparisonKey(e.path) === key);
+    if (entry === undefined) return { ok: false, error: "NO_DRAFT" };
+    const listed = await this.listings(entries);
+    if (entry.kind === "picture" && listed.find((d) => d.path === entry.path)?.unused === false) {
+      return { ok: false, error: "PICTURE_IN_USE" };
+    }
+    const file = await this.fileOf(entry);
+    const current = file === null ? null : await revisionOf(file as Uint8Array<ArrayBuffer>);
+    const recorded = `sha256:${entry.sha256}`;
+    if (revision !== recorded && revision !== current) return { ok: false, error: "DRAFT_CHANGED" };
+    let restored = false;
+    if (file !== null && current === recorded) restored = await this.restore(entry, file);
+    if (await this.store.write(entries.filter((e) => e !== entry)) === "linked") {
+      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
+    }
+    return { ok: true, restored };
+  }
+
+  /** SUC-15: a document returns to `HEAD`'s bytes, an untracked picture is removed. */
+  private async restore(entry: DraftEntry, bytes: Uint8Array): Promise<boolean> {
+    const wc = this.workingCopy;
+    if (entry.kind === "picture") {
+      if (await wc.headState(entry.path) !== "untracked") return false;
+      return await wc.removePicture(entry.path, bytes) === "removed";
+    }
+    const head = await wc.headBytes(entry.path);
+    if (head === null) return false;
+    return await wc.restoreDocument(entry.path, bytes, head) === "written";
+  }
+
+  /** SUC-14: each entry with its state and, read from the files as they are, its pictures. */
+  private async listings(entries: readonly DraftEntry[]): Promise<DraftListing[]> {
+    const pictures = new Set(entries.filter((e) => e.kind === "picture").map((e) => e.path));
+    const files = await Promise.all(entries.map((e) => this.fileOf(e)));
+    const referred = new Set<string>();
+    const listings = await Promise.all(entries.map(async (entry, i) => {
+      const file = files[i];
+      const listing: DraftListing = {
+        kind: entry.kind,
+        path: entry.path,
+        state: stateOf(entry, file === null ? null : await sha256(file)),
+        revision: `sha256:${entry.sha256}`,
+        branch: entry.branch,
+        savedAt: entry.time,
+      };
+      if (entry.kind === "document") {
+        listing.pictures = file === null ? [] : referencedPictures(
+          entry.path,
+          new TextDecoder().decode(file),
+          pictures,
+        );
+        for (const p of listing.pictures) referred.add(p);
+      }
+      return listing;
+    }));
+    for (const l of listings) if (l.kind === "picture") l.unused = !referred.has(l.path);
+    return listings.sort((a, b) => compareCodePoints(a.path, b.path));
+  }
+
+  /** The entry's file as it is now; null when it is gone or cannot be read. */
+  private async fileOf(entry: DraftEntry): Promise<Uint8Array | null> {
+    const file = entry.kind === "document"
+      ? await this.workingCopy.readDocument(entry.path, MAX_DOCUMENT_BYTES)
+      : await this.workingCopy.readImage(entry.path, MAX_IMAGE_BYTES);
+    return file.kind === "found" ? file.bytes : null;
   }
 
   /** SUC-03-R3: whether the file at `path`, as it is now, is the editor's draft (BR-45). */

@@ -117,6 +117,14 @@ Feature: Save drafts in Git mode
     Then the draft list is empty
     And no file was written
 
+  @BR-133 @SUC-15
+  Scenario: A discard that fails keeps the list and shows M-49
+    Given the draft list names "guide.adoc" as "saved"
+    And the backend answers the discard with "500 INTERNAL"
+    When the writer discards the draft of "guide.adoc" and confirms M-39
+    Then the editor shows M-49
+    And the draft list still names "guide.adoc"
+
   @BR-55 @BR-96 @SUC-13
   Scenario: A save interrupted after the record leaves no false draft
     Given the backend stopped after recording a pending entry for "guide.adoc" and before writing the file

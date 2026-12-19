@@ -1,6 +1,5 @@
-// UC-13, SUC-13, SUC-03-R3: git-mode-drafts.feature (#130) in a real browser against a Git-mode
-// backend. The steps on the draft list and the tree dot follow with #131, the publish dialog with
-// #132.
+// UC-13, SUC-13, SUC-03-R3, SUC-14, SUC-15: git-mode-drafts.feature (#130, #131) in a real browser
+// against a Git-mode backend. The steps on the publish dialog follow with #132.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { Buffer } from "node:buffer";
 import type { Page } from "playwright-core";
@@ -24,6 +23,8 @@ interface Opened {
 function withGit(
   fn: (o: Opened) => Promise<void>,
   prepare: (f: Fixture) => Promise<void> = () => Promise.resolve(),
+  /** Console errors the test expects: a refused save answers 409. */
+  expected = /status of 409/,
 ) {
   return withEditorPage(
     { "guide.adoc": GUIDE, "intro.adoc": INTRO, "notes.txt": NOTES },
@@ -33,7 +34,7 @@ function withGit(
       await page.waitForSelector("body[data-state=document]");
       await fn({ page, f, b });
       // A refused save answers 409, which the browser reports on the console.
-      assertEquals(problems.filter((p) => !/status of 409/.test(p)), []);
+      assertEquals(problems.filter((p) => !expected.test(p)), []);
     },
     async (f) => {
       f.git(f.clone, "add", ".");
@@ -83,6 +84,72 @@ async function recorded(f: Fixture): Promise<string[]> {
 }
 
 const read = (f: Fixture, path: string) => Deno.readTextFile(`${f.clone}/${path}`);
+
+/** BR-59: opens the Drafts list from the toolbar and returns its documents with their states. */
+async function draftList(page: Page): Promise<[string, string][]> {
+  if (!(await page.isVisible("#drafts-dialog"))) await page.click("#drafts");
+  await page.waitForSelector("#drafts-dialog[open]");
+  return await listed(page, "#drafts-list");
+}
+
+/** The entries of one list of the Drafts dialog, with their states (SUC-14 states). */
+function listed(page: Page, list: string): Promise<[string, string][]> {
+  return page.$$eval(
+    `${list} li`,
+    (items) =>
+      items.map((li) => [(li as HTMLElement).dataset.path!, (li as HTMLElement).dataset.state!]),
+  ) as Promise<[string, string][]>;
+}
+
+async function closeDrafts(page: Page) {
+  await page.click("#drafts-close");
+  await page.waitForFunction(() =>
+    !(document.getElementById("drafts-dialog") as HTMLDialogElement).open
+  );
+}
+
+/** BR-98: the documents the folder tree marks with the dot of a Git-mode draft. */
+async function dotted(page: Page): Promise<string[]> {
+  await page.keyboard.press("ControlOrMeta+o");
+  await page.waitForSelector("#tree-dialog[open]");
+  await page.waitForSelector("#tree [role=treeitem]");
+  const paths = await page.$$eval(
+    "#tree [role=treeitem]:has(.git-draft-mark) .name",
+    (names) => names.map((n) => n.textContent!),
+  );
+  await page.click("#tree-close");
+  return paths;
+}
+
+/** UC-13 6a: Discard draft on the list's row of `path`, then the confirmation M-39. */
+async function discardConfirmed(page: Page, path: string) {
+  await page.click(`#drafts-list li[data-path="${path}"] button[data-do=discard]`);
+  await page.waitForSelector("#discard-dialog[open]");
+  assertEquals(
+    await page.textContent("#discard-text"),
+    gitText("M-39", { path, branch: "main" }),
+  );
+  await page.click("#discard-ok");
+}
+
+/** Inserts the picture new.png from the computer into the first paragraph and saves the draft. */
+async function saveWithPicture(page: Page) {
+  await select(page, ["First paragraph.", 16]);
+  await page.selectOption('[data-control="insert"]', "picture");
+  await page.waitForSelector("#chooser-dialog[open]");
+  await page.setInputFiles("#chooser-file", {
+    name: "new.png",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(PNG),
+  });
+  await page.waitForSelector("#picture-dialog[open]");
+  await page.fill("#picture-description", "New");
+  await page.click('#picture-form button[type="submit"]');
+  await page.waitForFunction(() =>
+    !(document.getElementById("picture-dialog") as HTMLDialogElement).open
+  );
+  await saveDraft(page);
+}
 const paragraphs = (page: Page) => page.locator("p.editable").allTextContents();
 const status = (page: Page) => page.textContent("#status");
 
@@ -107,6 +174,14 @@ e2eTest(
         f.git(f.clone, "status", "--porcelain", "--untracked-files=all"),
         "M guide.adoc",
       );
+      // BR-59, BR-98: the draft list names it as saved, the tree marks it with a dot.
+      assertEquals(await draftList(page), [["guide.adoc", "saved"]]);
+      assertEquals(
+        await page.textContent('#drafts-list li[data-path="guide.adoc"] .draft-state'),
+        gitText("state-saved"),
+      );
+      await closeDrafts(page);
+      assertEquals(await dotted(page), ["guide.adoc"]);
     }),
 );
 
@@ -149,6 +224,8 @@ Deno.test({
           assertEquals((await paragraphs(page))[0], "First paragraph. More.");
           assertEquals(await read(f, "guide.adoc"), changed);
           assertEquals(await recorded(f), []);
+          assertEquals(await draftList(page), []);
+          assertEquals(await page.isVisible("#drafts-empty"), true);
         }, async (f) => {
           await Deno.writeTextFile(`${f.clone}/guide.adoc`, changed);
           stage(f);
@@ -196,6 +273,11 @@ e2eTest(
       assertEquals(await other.isVisible("#draft-label"), false);
       assertEquals(await read(f, "guide.adoc"), developers);
       assertEquals(await recorded(f), ["guide.adoc"]);
+      assertEquals(await draftList(other), [["guide.adoc", "changed-outside"]]);
+      assertEquals(
+        await other.textContent('#drafts-list li[data-path="guide.adoc"] .draft-state'),
+        gitText("state-changed-outside"),
+      );
     }),
 );
 
@@ -217,6 +299,7 @@ e2eTest(
       const third = await openElsewhere(page, b);
       assertEquals(await third.isVisible("#draft-label"), true);
       assertEquals(await third.locator("#message[data-message=M-37]").count(), 0);
+      assertEquals(await draftList(third), [["guide.adoc", "saved"]]);
     }),
 );
 
@@ -274,6 +357,7 @@ e2eTest(
       assertEquals(await read(f, "guide.adoc"), GUIDE);
       assertEquals(await read(f, "images/new.png"), "someone's file");
       assertEquals(await recorded(f), []);
+      assertEquals(await draftList(page), []);
     }),
 );
 
@@ -314,5 +398,190 @@ e2eTest(
       } finally {
         await wiki.stop();
       }
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: Discarding a draft restores the branch's version and keeps its pictures (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      await saveWithPicture(page);
+      const index = f.git(f.clone, "ls-files", "-s");
+      assertEquals(await draftList(page), [["guide.adoc", "saved"]]);
+      await discardConfirmed(page, "guide.adoc");
+      await page.waitForSelector('#unused-list li[data-path="images/new.png"]');
+      assertEquals(await read(f, "guide.adoc"), GUIDE);
+      // BR-105: no unsaved changes, so the editor shows the branch's version again.
+      await page.waitForFunction(() => document.querySelectorAll("figure.picture").length === 0);
+      assertEquals(await paragraphs(page), ["First paragraph.", "Second paragraph."]);
+      assertEquals(await page.isVisible("#draft-label"), false);
+      assertEquals(f.git(f.clone, "ls-files", "-s"), index);
+      // BR-107, BR-87: the picture stays and is listed under Unused pictures.
+      assertEquals(await listed(page, "#drafts-list"), []);
+      assertEquals(await listed(page, "#unused-list"), [["images/new.png", "saved"]]);
+      assertEquals(await page.textContent("#unused-heading"), gitText("unused-pictures"));
+      assertEquals(new Uint8Array(await Deno.readFile(`${f.clone}/images/new.png`)), PNG);
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: An unused picture can be discarded (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      await saveWithPicture(page);
+      await draftList(page);
+      await discardConfirmed(page, "guide.adoc");
+      await page.waitForSelector('#unused-list li[data-path="images/new.png"]');
+      // UC-13 6c: no confirmation for an unused picture.
+      await page.click('#unused-list li[data-path="images/new.png"] button[data-do=discard]');
+      await page.waitForSelector("#drafts-empty:not([hidden])");
+      assertEquals(await page.isVisible("#discard-dialog"), false);
+      assertEquals(await Deno.stat(`${f.clone}/images/new.png`).catch(() => null), null);
+      assertEquals(await listed(page, "#unused-list"), []);
+      assertEquals(await recorded(f), []);
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: A picture that a draft refers to cannot be discarded alone (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f, b }) => {
+      await saveWithPicture(page);
+      await draftList(page);
+      await discardConfirmed(page, "guide.adoc");
+      await page.waitForSelector('#unused-list li[data-path="images/new.png"]');
+      // Meanwhile another tab saves guide.adoc with the picture again: the list above is stale.
+      const url = `http://127.0.0.1:${b.port}/api/v1/document?path=guide.adoc`;
+      const headers = { authorization: `Bearer ${b.token}` };
+      const loaded = await (await fetch(url, { headers })).json();
+      const saved = await fetch(url, {
+        method: "PUT",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          baseRevision: loaded.revision,
+          content: GUIDE + "\nimage::new.png[New]\n",
+        }),
+      });
+      assertEquals(saved.status, 200);
+      await saved.body?.cancel();
+      const discarded = page.waitForResponse((r) => r.url().includes("/api/v1/draft?"));
+      await page.click('#unused-list li[data-path="images/new.png"] button[data-do=discard]');
+      assertEquals((await discarded).status(), 409);
+      // BR-106: the editor reloads only the list; the picture is in use now.
+      await page.waitForSelector('#drafts-list li[data-path="guide.adoc"]');
+      assertEquals(await listed(page, "#unused-list"), []);
+      assertEquals(new Uint8Array(await Deno.readFile(`${f.clone}/images/new.png`)), PNG);
+      assertEquals((await recorded(f)).sort(), ["guide.adoc", "images/new.png"]);
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: Discarding keeps a file that changed outside the editor (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f, b }) => {
+      const developers = await changedOutside(page, f);
+      const other = await openElsewhere(page, b);
+      await other.waitForSelector("#message[data-message=M-37]");
+      // M-37 offers Discard draft: the list opens with the confirmation for this document.
+      await other.click("#actions button[data-action=discard-draft]");
+      await other.waitForSelector("#discard-dialog[open]");
+      await other.click("#discard-ok");
+      await other.waitForSelector("#drafts-empty:not([hidden])");
+      assertEquals(await read(f, "guide.adoc"), developers);
+      assertEquals(await recorded(f), []);
+      assertEquals(await listed(other, "#drafts-list"), []);
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: A discard from a stale list changes nothing (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f, b }) => {
+      await typeAtEnd(page, " More.");
+      await saveDraft(page);
+      assertEquals(await draftList(page), [["guide.adoc", "saved"]]);
+      // The writer saves guide.adoc again in another tab.
+      const other = await openElsewhere(page, b);
+      await typeAtEnd(other, " Again.");
+      await saveDraft(other);
+      const second = await read(f, "guide.adoc");
+      assertStringIncludes(second, "More. Again.");
+      const discarded = page.waitForResponse((r) => r.url().includes("/api/v1/draft?"));
+      await discardConfirmed(page, "guide.adoc");
+      const answer = await discarded;
+      assertEquals(answer.status(), 409);
+      assertEquals((await answer.json()).code, "DRAFT_CHANGED");
+      assertEquals(await read(f, "guide.adoc"), second);
+      // BR-106: only the list is reloaded; the open document keeps its text.
+      assertEquals(await listed(page, "#drafts-list"), [["guide.adoc", "saved"]]);
+      assertEquals((await paragraphs(page))[0], "First paragraph. More.");
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: A draft whose file is gone is missing and can be discarded (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      await typeAtEnd(page, " More.");
+      await saveDraft(page);
+      await Deno.remove(`${f.clone}/guide.adoc`);
+      assertEquals(await draftList(page), [["guide.adoc", "missing"]]);
+      assertEquals(
+        await page.textContent('#drafts-list li[data-path="guide.adoc"] .draft-state'),
+        gitText("state-missing"),
+      );
+      assertEquals(
+        await page.isDisabled('#drafts-list li[data-path="guide.adoc"] button[data-do=open]'),
+        true,
+      );
+      await discardConfirmed(page, "guide.adoc");
+      await page.waitForSelector("#drafts-empty:not([hidden])");
+      assertEquals(await Deno.stat(`${f.clone}/guide.adoc`).catch(() => null), null);
+      assertEquals(await recorded(f), []);
+    }),
+);
+
+e2eTest(
+  `git-mode-drafts.feature: A discard that fails keeps the list and shows M-49 (${BROWSER})`,
+  () =>
+    withGit(
+      async ({ page, f }) => {
+        await typeAtEnd(page, " More.");
+        await saveDraft(page);
+        assertEquals(await draftList(page), [["guide.adoc", "saved"]]);
+        await page.route("**/api/v1/draft?**", (route) =>
+          route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ code: "INTERNAL", message: "x" }),
+          }));
+        await discardConfirmed(page, "guide.adoc");
+        await page.waitForSelector("#drafts-message[data-message=M-49]");
+        assertEquals(await page.textContent("#drafts-message"), gitText("M-49"));
+        assertEquals(await listed(page, "#drafts-list"), [["guide.adoc", "saved"]]);
+        assertEquals(await recorded(f), ["guide.adoc"]);
+      },
+      undefined,
+      /status of 500/,
+    ),
+);
+
+e2eTest(
+  `BR-59: the Drafts list opens from the folder tree and opens a document (${BROWSER})`,
+  () =>
+    withGit(async ({ page }) => {
+      await typeAtEnd(page, " More.");
+      await saveDraft(page);
+      await page.keyboard.press("ControlOrMeta+o");
+      await page.waitForSelector("#tree-dialog[open]");
+      await page.click("#tree-drafts");
+      await page.waitForSelector("#drafts-dialog[open]");
+      assertEquals(await page.isVisible("#tree-dialog"), false);
+      assertEquals(await listed(page, "#drafts-list"), [["guide.adoc", "saved"]]);
+      await page.click('#drafts-list li[data-path="guide.adoc"] button[data-do=open]');
+      await page.waitForFunction(() =>
+        !(document.getElementById("drafts-dialog") as HTMLDialogElement).open
+      );
+      assertEquals(await page.textContent("#path"), "guide.adoc");
     }),
 );

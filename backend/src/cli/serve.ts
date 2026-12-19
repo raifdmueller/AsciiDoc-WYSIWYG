@@ -137,7 +137,7 @@ async function listenUntilStopped(
 
 /**
  * The domain services over one working copy; image requests share one queue (SUC-10). In Git mode
- * saves go to the Draft Service and never commit (SUC-13); loads say whether a file is a draft.
+ * saves go to the Draft Service and never commit (SUC-13); loads say whether a file is a draft, and the drafts can be listed and discarded (SUC-14, SUC-15).
  */
 async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: string) => void) {
   const documents = new DocumentService(workingCopy);
@@ -154,7 +154,7 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
   } catch (e) {
     log(`draft record: not read: ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (mode === "wiki") return { documents, images, gitState };
+  if (mode === "wiki") return { documents, images, gitState, drafts: undefined };
   const drafts = new DraftService(workingCopy, store, log);
   const gitDocuments: Documents = {
     load: async (path) => {
@@ -169,7 +169,7 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
       return drafts.isBusy;
     },
   };
-  return { documents: gitDocuments, images, gitState };
+  return { documents: gitDocuments, images, gitState, drafts };
 }
 
 function listen(
@@ -177,7 +177,7 @@ function listen(
   token: string,
   mode: Mode,
   projectName: string,
-  { documents, images, gitState }: Awaited<ReturnType<typeof services>>,
+  { documents, images, gitState, drafts }: Awaited<ReturnType<typeof services>>,
   console: Console,
 ) {
   // The handler needs the real port for the Host check; with port 0 it is known only after binding.
@@ -192,6 +192,7 @@ function listen(
     assets: new FileAssets(),
     documents,
     images,
+    drafts,
     log: (line) => console.err(line),
   });
   const server = Deno.serve(

@@ -1,8 +1,10 @@
 /** API Client: implements the DocumentStore port with /api/v1. The only browser module that sees DTOs. */
 import type {
   ConflictDto,
+  DiscardResultDto,
   DocumentDto,
   DocumentListDto,
+  DraftListDto,
   ErrorDto,
   ImageListDto,
   NewFileCheckDto,
@@ -12,12 +14,16 @@ import type {
 } from "../../shared/api.ts";
 import {
   type Connection,
+  type DiscardOutcome,
   type DocumentStore,
+  type DraftsOutcome,
+  type DraftState,
   IMAGE_TYPES,
   type ImageListOutcome,
   type ImageOutcome,
   type ImageType,
   type InvalidFile,
+  type ListedDraft,
   type ListOutcome,
   type LoadOutcome,
   MAX_IMAGE_BYTES,
@@ -178,6 +184,42 @@ export class ApiClient implements DocumentStore {
   }
 
   /** SUC-06, SUC-10: a sorted list of paths under `items` of the answer. */
+  async drafts(): Promise<DraftsOutcome> {
+    const res = await this.get("/api/v1/drafts");
+    if (res === null) return { ok: false, reason: "unreachable" };
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
+    if (!res.ok) return { ok: false, reason: "failed" };
+    const dto = await json<DraftListDto>(res);
+    if (!Array.isArray(dto?.drafts) || dto.drafts.length > MAX_DRAFTS) {
+      return { ok: false, reason: "failed" };
+    }
+    const drafts: ListedDraft[] = [];
+    for (const d of dto.drafts) {
+      const draft = listedDraft(d);
+      if (draft === null) return { ok: false, reason: "failed" };
+      drafts.push(draft);
+    }
+    return { ok: true, drafts };
+  }
+
+  async discard(path: string, revision: string): Promise<DiscardOutcome> {
+    const query = `path=${encodeURIComponent(path)}&revision=${encodeURIComponent(revision)}`;
+    const res = await this.request(`/api/v1/draft?${query}`, { method: "DELETE" });
+    if (res === null) return { ok: false, reason: "unreachable" };
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: "rejected" };
+    if (res.ok) {
+      const dto = await json<DiscardResultDto>(res);
+      if (typeof dto?.restored !== "boolean") return { ok: false, reason: "failed" };
+      return { ok: true, restored: dto.restored };
+    }
+    const code = (await json<ErrorDto>(res))?.code;
+    // BR-106: the list the writer saw is out of date; the editor reloads only the list.
+    if (code === "NO_DRAFT" || code === "DRAFT_CHANGED" || code === "PICTURE_IN_USE") {
+      return { ok: false, reason: "stale" };
+    }
+    return { ok: false, reason: code === "BUSY" ? "busy" : "failed" };
+  }
+
   private async paths<T extends { truncated: boolean }>(
     url: string,
     items: (dto: T | null) => unknown,
@@ -217,6 +259,35 @@ export class ApiClient implements DocumentStore {
       return null;
     }
   }
+}
+
+/** At most 1,000 draft entries exist (VR-27). */
+const MAX_DRAFTS = 1000;
+const DRAFT_STATES: readonly string[] = ["saved", "changed-outside", "missing"];
+
+/** SUC-14: a draft entry from the backend, or null if it is not well formed (it is not trusted). */
+function listedDraft(dto: unknown): ListedDraft | null {
+  if (typeof dto !== "object" || dto === null) return null;
+  const d = dto as Record<string, unknown>;
+  const strings = (v: unknown) => Array.isArray(v) && v.every((p) => typeof p === "string");
+  if (
+    (d.kind !== "document" && d.kind !== "picture") || typeof d.path !== "string" ||
+    !DRAFT_STATES.includes(d.state as string) || typeof d.revision !== "string" ||
+    !REVISION.test(d.revision) || (d.branch !== null && typeof d.branch !== "string") ||
+    (d.pictures !== undefined && !strings(d.pictures)) ||
+    (d.unused !== undefined && typeof d.unused !== "boolean")
+  ) {
+    return null;
+  }
+  return {
+    kind: d.kind,
+    path: d.path,
+    state: d.state as DraftState,
+    revision: d.revision,
+    branch: d.branch as string | null,
+    pictures: d.kind === "document" ? [...(d.pictures as string[] | undefined ?? [])] : [],
+    unused: d.kind === "picture" && d.unused === true,
+  };
 }
 
 /** A `latest` from the backend, or null if it is missing or not well formed (it is not trusted). */

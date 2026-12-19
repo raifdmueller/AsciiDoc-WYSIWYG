@@ -6,8 +6,11 @@
  */
 import type {
   ConflictDto,
+  DiscardResultDto,
   DocumentDto,
   DocumentListDto,
+  DraftDto,
+  DraftListDto,
   ErrorCode,
   ErrorDto,
   GitStatusDto,
@@ -27,6 +30,7 @@ import {
   type SaveResult,
 } from "../domain/document-service.ts";
 import type { ImageListResult, ImageResult, NewFileResult } from "../domain/image-service.ts";
+import type { DiscardError, DiscardResult, DraftListResult } from "../domain/draft-service.ts";
 import type { GitState, NewFile } from "../domain/working-copy.ts";
 import type { Mode } from "../../../shared/mode.ts";
 import { checkAccess } from "./access.ts";
@@ -59,6 +63,12 @@ export interface Documents {
   list(): Promise<ListResult>;
   /** No further save fits into the queue (ARCH-12). */
   readonly isBusy: boolean;
+}
+
+/** The part of the Draft Service the HTTP API uses; only in Git mode (SUC-14, SUC-15). */
+export interface Drafts {
+  list(): Promise<DraftListResult>;
+  discard(path: string, revision: string): Promise<DiscardResult>;
 }
 
 /** The part of the Image Service the HTTP API uses (SUC-10). */
@@ -103,6 +113,8 @@ export interface HandlerConfig {
   assets: AssetSource;
   documents: Documents;
   images: Images;
+  /** SUC-14, SUC-15: Git mode only; without it the draft routes answer 404 NOT_FOUND. */
+  drafts?: Drafts;
   log: (line: string) => void;
   /** REQ-128; defaults to a budget of BODY_BUDGET_BYTES and the timeouts above. */
   body?: { budget?: BodyBudget; idleMs?: number; totalMs?: number };
@@ -174,6 +186,7 @@ export function createHandler(cfg: HandlerConfig): (req: Request) => Promise<Res
     if (url.pathname === "/api/v1/document" && req.method === "PUT") {
       return await save(req, url, cfg);
     }
+    if (url.pathname === "/api/v1/draft") return await discard(req, url, cfg);
     if (req.method !== "GET" && req.method !== "HEAD") {
       const allow = url.pathname === "/api/v1/document" ? "GET, PUT" : "GET";
       return error(405, "INVALID_REQUEST", "method not allowed", { allow });
@@ -380,6 +393,7 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
     return json(200, dto);
   }
   if (url.pathname === "/api/v1/documents") return await list(cfg);
+  if (url.pathname === "/api/v1/drafts") return await listDrafts(cfg);
   if (url.pathname === "/api/v1/images") return await listImages(cfg);
   if (url.pathname === "/api/v1/image") return await image(url, cfg);
   if (url.pathname === "/api/v1/new-file") return await newFile(url, cfg);
@@ -395,6 +409,72 @@ async function api(url: URL, cfg: HandlerConfig): Promise<Response> {
     return json(200, dto);
   }
   return error(404, "NOT_FOUND", "no such route");
+}
+
+const DISCARD_STATUS: Record<DiscardError, number> = {
+  INVALID_PATH: 400,
+  INVALID_REQUEST: 400,
+  NO_DRAFT: 404,
+  DRAFT_CHANGED: 409,
+  PICTURE_IN_USE: 409,
+  WORKING_COPY_NOT_READY: 409,
+  INTERNAL: 500,
+  BUSY: 503,
+};
+
+/** SUC-14; Git mode only. Logs the number of entries, never their paths. */
+async function listDrafts(cfg: HandlerConfig): Promise<Response> {
+  if (cfg.drafts === undefined) return error(404, "NOT_FOUND", "no such route");
+  const started = performance.now();
+  const result = await cfg.drafts.list();
+  const ms = Math.round(performance.now() - started);
+  if (!result.ok) {
+    const status = result.error === "WORKING_COPY_NOT_READY" ? 409 : 500;
+    cfg.log(`drafts ${status} ${result.error} ${ms}ms`);
+    if (result.detail) cfg.log(`drafts detail: ${result.detail}`);
+    return error(status, result.error, "drafts not listed");
+  }
+  cfg.log(`drafts 200 ${result.drafts.length} entries ${ms}ms`);
+  const dto: DraftListDto = {
+    drafts: result.drafts.map((d) => {
+      const draft: DraftDto = {
+        kind: d.kind,
+        path: d.path,
+        state: d.state,
+        revision: d.revision,
+        branch: d.branch,
+        savedAt: d.savedAt,
+      };
+      if (d.pictures !== undefined) draft.pictures = [...d.pictures];
+      if (d.unused !== undefined) draft.unused = d.unused;
+      return draft;
+    }),
+  };
+  return json(200, dto);
+}
+
+/** SUC-15; Git mode only. Logs one line per attempt with path, status, code and duration. */
+async function discard(req: Request, url: URL, cfg: HandlerConfig): Promise<Response> {
+  if (cfg.drafts === undefined) return error(404, "NOT_FOUND", "no such route");
+  if (req.method !== "DELETE") {
+    return error(405, "INVALID_REQUEST", "method not allowed", { allow: "DELETE" });
+  }
+  const started = performance.now();
+  const path = url.searchParams.get("path") ?? "";
+  const result = await cfg.drafts.discard(path, url.searchParams.get("revision") ?? "");
+  const status = result.ok ? 200 : DISCARD_STATUS[result.error];
+  const code = result.ok ? (result.restored ? "RESTORED" : "KEPT") : result.error;
+  const ms = Math.round(performance.now() - started);
+  cfg.log(`discard ${JSON.stringify(path)} ${status} ${code} ${ms}ms`);
+  if (!result.ok && result.detail) {
+    cfg.log(`discard ${JSON.stringify(path)} detail: ${result.detail}`);
+  }
+  if (!result.ok && result.error === "BUSY") {
+    return error(status, result.error, "draft not discarded", { "retry-after": "5" });
+  }
+  if (!result.ok) return error(status, result.error, "draft not discarded");
+  const dto: DiscardResultDto = { restored: result.restored };
+  return json(200, dto);
 }
 
 /** SUC-06; logs the number of paths, never the paths themselves. */

@@ -1,10 +1,13 @@
 // In-memory DocumentStore for Session tests (Chicago style).
 import type {
   Connection,
+  DiscardOutcome,
   DocumentStore,
   DraftMark,
+  DraftsOutcome,
   ImageListOutcome,
   ImageOutcome,
+  ListedDraft,
   ListOutcome,
   LoadOutcome,
   NewFile,
@@ -87,5 +90,42 @@ export class FakeStore implements DocumentStore {
     const answer = this.newFileAnswers.get(path);
     if (answer !== undefined) return Promise.resolve(answer);
     return Promise.resolve(this.images.has(path) || this.files.has(path) ? "taken" : "free");
+  }
+
+  /** SUC-14: the draft entries a Git-mode backend lists. */
+  draftList: ListedDraft[] = [];
+  /** SUC-14: set to make the list request fail. */
+  draftsFailure: Extract<DraftsOutcome, { ok: false }>["reason"] | null = null;
+  /** SUC-15: each discard request. */
+  discards: { path: string; revision: string }[] = [];
+  /** SUC-15: set to make the next discards fail. */
+  discardFailure: Extract<DiscardOutcome, { ok: false }>["reason"] | null = null;
+  /** SUC-15: the content a discarded document returns to (the branch's version). */
+  branchVersions = new Map<string, string>();
+
+  drafts(): Promise<DraftsOutcome> {
+    if (this.draftsFailure !== null) {
+      return Promise.resolve({ ok: false, reason: this.draftsFailure });
+    }
+    return Promise.resolve({ ok: true, drafts: this.draftList.map((d) => ({ ...d })) });
+  }
+
+  discard(path: string, revision: string): Promise<DiscardOutcome> {
+    this.discards.push({ path, revision });
+    if (this.discardFailure !== null) {
+      return Promise.resolve({ ok: false, reason: this.discardFailure });
+    }
+    const entry = this.draftList.find((d) => d.path === path && d.revision === revision);
+    if (entry === undefined) return Promise.resolve({ ok: false, reason: "stale" });
+    this.draftList = this.draftList.filter((d) => d !== entry);
+    this.draftMarks.delete(path);
+    const restored = entry.kind === "document" && entry.state === "saved";
+    if (restored) {
+      const branch = this.branchVersions.get(path);
+      if (branch === undefined) this.files.delete(path);
+      else this.files.set(path, branch);
+    }
+    if (entry.kind === "picture" && entry.state === "saved") this.images.delete(path);
+    return Promise.resolve({ ok: true, restored });
   }
 }

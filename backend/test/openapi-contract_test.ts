@@ -3,8 +3,11 @@ import { assertEquals } from "@std/assert";
 import type { Mode } from "../../shared/mode.ts";
 import {
   type ConflictDto,
+  type DiscardResultDto,
   type DocumentDto,
   type DocumentListDto,
+  type DraftDto,
+  type DraftListDto,
   ERROR_CODES,
   type ErrorDto,
   type GitStatusDto,
@@ -63,6 +66,21 @@ const DTOS: Record<string, { all: string[]; required: string[] }> = {
     truncated: true,
   }),
   NewFileCheck: dto<NewFileCheckDto>({ free: true, reason: true }, { free: true }),
+  DraftList: dto<DraftListDto>({ drafts: true }, { drafts: true }),
+  Draft: dto<DraftDto>(
+    {
+      kind: true,
+      path: true,
+      state: true,
+      revision: true,
+      branch: true,
+      savedAt: true,
+      pictures: true,
+      unused: true,
+    },
+    { kind: true, path: true, state: true, revision: true, branch: true, savedAt: true },
+  ),
+  DiscardResult: dto<DiscardResultDto>({ restored: true }, { restored: true }),
   Version: dto<VersionDto>({ content: true, revision: true }, { content: true, revision: true }),
   Error: dto<ErrorDto>({ code: true, message: true, path: true, reason: true }, {
     code: true,
@@ -266,6 +284,63 @@ Deno.test("SUC-13, SUC-03-R3: Git-mode save and load answers with a draft mark f
   const saved = await handler(call("/document?path=index.adoc", { method: "PUT", body }));
   assertEquals(
     validate(spec, responseSchema(spec, "/document", "put", 200)!, await saved.json()),
+    [],
+  );
+});
+
+Deno.test("SUC-14, SUC-15: the draft list and the discard answer fit their schemas", async () => {
+  const working = new FakeWorkingCopy(new Map());
+  const handler = createHandler({
+    port: PORT,
+    token: TOKEN,
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    assets: { get: () => Promise.resolve(null) },
+    documents: {
+      load: () => Promise.resolve({ ok: false, error: "NOT_FOUND" }),
+      save: () => Promise.resolve({ ok: false, error: "INTERNAL" }),
+      list: () => Promise.resolve({ ok: true, paths: [], truncated: false }),
+      isBusy: false,
+    },
+    images: new ImageService(working, new RequestQueue()),
+    drafts: {
+      list: () =>
+        Promise.resolve({
+          ok: true,
+          drafts: [
+            {
+              kind: "document",
+              path: "guide.adoc",
+              state: "changed-outside",
+              revision: REVISION,
+              branch: "main",
+              savedAt: "2026-12-19T10:00:00.000Z",
+              pictures: ["images/new.png"],
+            },
+            {
+              kind: "picture",
+              path: "images/new.png",
+              state: "missing",
+              revision: REVISION,
+              branch: null,
+              savedAt: "2026-12-19T10:00:00.000Z",
+              unused: false,
+            },
+          ],
+        }),
+      discard: () => Promise.resolve({ ok: true, restored: false }),
+    },
+    log: () => {},
+  });
+  const listed = await handler(call("/drafts"));
+  assertEquals(
+    validate(spec, responseSchema(spec, "/drafts", "get", 200)!, await listed.json()),
+    [],
+  );
+  const discarded = await handler(
+    call(`/draft?path=guide.adoc&revision=${REVISION}`, { method: "DELETE" }),
+  );
+  assertEquals(
+    validate(spec, responseSchema(spec, "/draft", "delete", 200)!, await discarded.json()),
     [],
   );
 });

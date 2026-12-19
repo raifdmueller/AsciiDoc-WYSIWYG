@@ -251,6 +251,10 @@ Wiki (with R3 drafts after a restart, D-R3-12): M-10 as in R0.
 |*Git:* These drafts were saved on {saved branch}, but {branch} is checked out now: {paths}. Switch back to {saved branch} to publish them, or discard them.
 |BR-89, `409 TARGET_CHANGED`
 
+|M-49
+|*Git:* The editor cannot show or discard your drafts right now. Please try again later.
+|BR-133
+
 |M-24, M-07 (changed)
 |Actions as in R2, plus "Hand over to a developer" (BR-76).
 |UC-15
@@ -272,7 +276,7 @@ Please merge this branch or tell me what to change.
 ----
 
 .Fixed labels added in R3
-`Publish`, `Publishing…`, `Drafts`, `Draft`, `Draft saved`, `Changed outside the editor`, `Discard draft`, `Message`, `Publish to a new branch`, `Branch name`, `Hand over to a developer`, `Note for a developer`, `Copy`, `Unused pictures`.
+`Publish`, `Publishing…`, `Drafts`, `Draft`, `Draft saved`, `Changed outside the editor`, `Discard draft`, `Discard`, `File missing`, `You have no drafts.`, `Message`, `Publish to a new branch`, `Branch name`, `Hand over to a developer`, `Note for a developer`, `Copy`, `Unused pictures`.
 
 [[interface-contract]]
 == Interface contract

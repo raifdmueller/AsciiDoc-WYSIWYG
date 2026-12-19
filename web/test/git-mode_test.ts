@@ -53,7 +53,18 @@ Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification
   const spec = await Deno.readTextFile(
     new URL("../../src/docs/spec/r3/06-supplementary.adoc", import.meta.url),
   );
-  for (const id of ["M-36", "M-37", "M-43-behind", "M-43-diverged", "M-44", "M-47"] as const) {
+  for (
+    const id of [
+      "M-36",
+      "M-37",
+      "M-39",
+      "M-43-behind",
+      "M-43-diverged",
+      "M-44",
+      "M-47",
+      "M-49",
+    ] as const
+  ) {
     assertStringIncludes(spec, GIT_MESSAGES[id], id);
   }
 });

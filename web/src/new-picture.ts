@@ -3,7 +3,7 @@
  * for a file. Pure: the document's path, its header `imagesdir`, its image targets and the
  * project's image files decide.
  */
-import { locatePicture } from "./picture-location.ts";
+import { locatePicture } from "../../shared/picture-location.ts";
 
 /**
  * VR-23 "folder for a new image": the header's `imagesdir`; else the folder of most of the

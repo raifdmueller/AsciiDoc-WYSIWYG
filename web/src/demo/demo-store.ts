@@ -5,7 +5,9 @@
  */
 import type {
   Connection,
+  DiscardOutcome,
   DocumentStore,
+  DraftsOutcome,
   ImageListOutcome,
   ImageOutcome,
   ImageType,
@@ -99,6 +101,16 @@ export class DemoStore implements DocumentStore {
   checkNewFile(path: string): Promise<NewFileCheck> {
     if (typeOf(path) === null) return Promise.resolve("invalid");
     return Promise.resolve(this.taken(path) ? "taken" : "free");
+  }
+
+  /** The demo runs in Wiki mode, which keeps no drafts in the working copy (SUC-14). */
+  drafts(): Promise<DraftsOutcome> {
+    return Promise.resolve({ ok: false, reason: "failed" });
+  }
+
+  /** The demo runs in Wiki mode, which keeps no drafts in the working copy (SUC-15). */
+  discard(_path: string, _revision: string): Promise<DiscardOutcome> {
+    return Promise.resolve({ ok: false, reason: "failed" });
   }
 
   /** A file or folder with the same comparison key exists (VR-24, simplified for the demo). */
