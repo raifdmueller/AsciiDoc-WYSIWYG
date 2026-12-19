@@ -4,6 +4,7 @@
  */
 import type {
   DocumentStore,
+  DraftMark,
   GitConnection,
   InvalidFile,
   LoadOutcome,
@@ -19,6 +20,7 @@ import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
 import type { MessageId } from "./messages.ts";
+import type { GitMessageId } from "./git-messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
 import { classifier } from "./model/classifier.ts";
 import { type Choice, type Conflict, merge, resolveConflicts } from "./model/merge.ts";
@@ -41,7 +43,8 @@ import { showsOnlyTitle, toViewBlocks, type ViewBlock } from "./view-model.ts";
 export type Action = "keep-copy" | "load-latest" | "restore" | "discard";
 
 export interface Notice {
-  message: MessageId;
+  /** A Git-mode message only comes from a Git-mode backend (BR-62). */
+  message: MessageId | GitMessageId;
   actions: Action[];
   /** The `{name}` of the message (M-27). */
   name?: string;
@@ -143,6 +146,8 @@ const SAVE_FAILURE: Record<SaveFailure, { notice: Notice; phase: Phase }> = {
   // The reason picks the message (INVALID_FILE).
   "invalid-file": { notice: { message: "M-09", actions: [] }, phase: "editing" },
   lfs: { notice: { message: "M-28", actions: [] }, phase: "editing" },
+  // BR-54: the text stays as unsaved changes; the message names the file (M-47).
+  "not-clean": { notice: { message: "M-47", actions: [] }, phase: "editing" },
 };
 
 /** SM-01 states beyond Clean and Dirty; all but "editing" keep the text read-only. */
@@ -238,6 +243,14 @@ export class Session {
   private projectName = "";
   /** SUC-02-R3: the Git state of a Git-mode backend; null in Wiki mode (BR-92). */
   private gitConnection: GitConnection | null = null;
+
+  /** SUC-03-R3: whether the open document is the editor's Git-mode draft. */
+  private draftMark: DraftMark = "none";
+
+  /** BR-58: the open document is a saved Git-mode draft. */
+  get isSavedDraft(): boolean {
+    return this.current !== null && this.draftMark === "saved";
+  }
 
   /** The Git state the backend reported at connect; null in Wiki mode. */
   get git(): GitConnection | null {
@@ -420,6 +433,9 @@ export class Session {
       if (outcome.reason === "invalid-file") {
         return { ok: false, notice: { message: INVALID_FILE[outcome.file], actions: [] } };
       }
+      if (outcome.reason === "not-clean") {
+        return { ok: false, notice: { ...failure.notice, name: doc.path } };
+      }
       return { ok: false, notice: failure.notice };
     }
     for (const f of files) this.storedFiles.add(f.path);
@@ -429,9 +445,13 @@ export class Session {
     this.current = this.document(doc.path, outcome.revision, sent, doc.shown, unwritten);
     this.drafts.delete(this.projectName, doc.path); // REQ-024
     const blocks = toViewBlocks(sent, this.current.blocks);
-    return this.current.shown === doc.shown
+    // BR-61: a Git-mode save that wrote a draft says so (M-36).
+    this.draftMark = outcome.draft === "saved" ? "saved" : this.draftMark;
+    const saved: Outcome = this.current.shown === doc.shown
       ? { ok: true, blocks, kept: true }
       : { ok: true, blocks };
+    if (outcome.draft === "saved") saved.notice = { message: "M-36", actions: [] };
+    return saved;
   }
 
   /**
@@ -802,6 +822,7 @@ export class Session {
     }
     const { content, revision } = outcome.document;
     this.current = this.document(path, revision, content);
+    this.draftMark = outcome.document.draft ?? "none";
     const view = toViewBlocks(content, this.current.blocks);
     const state: ViewState = {
       kind: "document",
@@ -817,6 +838,10 @@ export class Session {
       this.draft = draft;
       this.phase = "draft-offered";
       state.notice = { message: "M-13", actions: ["restore", "discard"] };
+    }
+    // BR-60: a Git-mode draft that changed outside the editor shows the file as it is, with M-37.
+    if (state.notice === undefined && this.draftMark === "changed-outside") {
+      state.notice = { message: "M-37", actions: [] };
     }
     return state;
   }

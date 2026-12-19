@@ -2,6 +2,7 @@
 import type {
   Connection,
   DocumentStore,
+  DraftMark,
   ImageListOutcome,
   ImageOutcome,
   ListOutcome,
@@ -9,11 +10,14 @@ import type {
   NewFile,
   NewFileCheck,
   SaveOutcome,
+  StoredDocument,
 } from "../src/document-store.ts";
 
 export class FakeStore implements DocumentStore {
   connection: Connection = { ok: true, projectName: "docs", mode: "wiki" };
   files = new Map<string, string>();
+  /** SUC-03-R3: the draft mark a Git-mode backend reports per path. */
+  draftMarks = new Map<string, DraftMark>();
   failures = new Map<string, Extract<LoadOutcome, { ok: false }>["reason"]>();
   loads: string[] = [];
   /** Each save; `files` only when it carried new files. */
@@ -33,10 +37,10 @@ export class FakeStore implements DocumentStore {
     if (failure) return Promise.resolve({ ok: false, reason: failure });
     const content = this.files.get(path);
     if (content === undefined) return Promise.resolve({ ok: false, reason: "not-found" });
-    return Promise.resolve({
-      ok: true,
-      document: { path, content, revision: "sha256:" + "0".repeat(64) },
-    });
+    const document: StoredDocument = { path, content, revision: "sha256:" + "0".repeat(64) };
+    const draft = this.draftMarks.get(path);
+    if (draft !== undefined) document.draft = draft;
+    return Promise.resolve({ ok: true, document });
   }
 
   list(): Promise<ListOutcome> {

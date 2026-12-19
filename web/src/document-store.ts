@@ -18,10 +18,15 @@ export type Connection =
   | { ok: true; projectName: string; mode: "git"; git: GitConnection }
   | { ok: false; reason: "unreachable" | "rejected" };
 
+/** SUC-03-R3: in Git mode, whether the file is the editor's draft. */
+export type DraftMark = "none" | "saved" | "changed-outside";
+
 export interface StoredDocument {
   path: string;
   content: string;
   revision: string;
+  /** Git mode only. */
+  draft?: DraftMark;
 }
 
 export type LoadOutcome =
@@ -44,7 +49,8 @@ export interface NewFile {
 export type InvalidFile = "name" | "content" | "duplicate" | "folder" | "ignored" | "attributes";
 
 export type SaveOutcome =
-  | { ok: true; revision: string }
+  /** `draft`: Git mode only, whether the saved file is a draft now (SUC-13). */
+  | { ok: true; revision: string; draft?: "none" | "saved" }
   /** A new file's name exists meanwhile; nothing was saved (BR-38: the editor renames, M-27). */
   | { ok: false; reason: "name-taken"; path: string }
   /** A new file failed a check; nothing was saved. */
@@ -61,6 +67,8 @@ export type SaveOutcome =
       | "too-large"
       /** Git LFS handles a new file's path (M-28). */
       | "lfs"
+      /** Git mode: a first draft of a file with uncommitted changes (BR-54, M-47). */
+      | "not-clean"
       | "failed";
   };
 

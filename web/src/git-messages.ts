@@ -6,6 +6,13 @@
  */
 export const GIT_MESSAGES = {
   "publish": "Publish ({count})",
+  "draft-label": "Draft",
+  "draft-saved": "Draft saved",
+  "M-36": "Draft saved. Publish when you are ready.",
+  "M-37":
+    "This file changed outside the editor after you saved your draft. You see the file as it is now; it will not be published. Save to make it your draft again, or discard the draft.",
+  "M-47":
+    "{path} has changes that are not committed yet, so the editor cannot save your draft over them. Ask the developer to commit or discard them; your text stays here.",
   "M-43-behind":
     "Your clone is behind {upstream}. The editor publishes on the latest version anyway; run `git pull` to update your files.",
   "M-43-diverged":
