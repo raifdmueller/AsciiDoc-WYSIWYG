@@ -5,6 +5,14 @@ All diagrams in chapters 3, 5 and 6 are generated from one model, `model/archite
 `model/architecture.drawio` shows the same model in draw.io and syncs back.
 The C4-PlantUML files in `generated/` are committed, so the documentation build needs no extra tool.
 
+The diagrams come from an unreleased build of Bausteinsicht. Release v1.2.1 writes them without title, legend and relation technology and rejects the committed sync state, so install the pinned build (it needs Go 1.26.12 or later). Once a release contains this build, its tag replaces the pseudo-version.
+
+.Install the pinned build
+[source,shell]
+----
+go install github.com/docToolchain/Bausteinsicht/cmd/bausteinsicht@v1.2.2-0.20261213202745-65b5d758c8e1
+----
+
 .Regenerate after changing the model
 [source,shell]
 ----
