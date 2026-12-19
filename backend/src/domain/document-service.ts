@@ -26,8 +26,11 @@ export const MAX_NEW_FILES_BYTES = 20 * 1024 * 1024;
 
 export type LoadError = "INVALID_PATH" | "NOT_FOUND" | "TOO_LARGE" | "UNSUPPORTED_ENCODING";
 
+/** SUC-03-R3: in Git mode, whether the file is the editor's draft. */
+export type DraftMark = "none" | "saved" | "changed-outside";
+
 export type LoadResult =
-  | { ok: true; path: string; content: string; revision: string }
+  | { ok: true; path: string; content: string; revision: string; draft?: DraftMark }
   | { ok: false; error: LoadError };
 
 export type SaveError =
@@ -45,6 +48,8 @@ export type SaveError =
   | "NAME_TAKEN"
   | "LFS"
   | "INVALID_FILE"
+  /** SUC-13, BR-54: a first draft of a file that is untracked or differs from `HEAD`. */
+  | "DOCUMENT_NOT_CLEAN"
   | "INTERNAL";
 
 /** SUC-11: why a new file was refused (`INVALID_FILE`). */
@@ -71,7 +76,15 @@ export type ListResult =
  * it; `detail` says why, for the log.
  */
 export type SaveResult =
-  | { ok: true; revision: string; unchanged: boolean; adopted?: false; detail?: string }
+  | {
+    ok: true;
+    revision: string;
+    unchanged: boolean;
+    adopted?: false;
+    detail?: string;
+    /** SUC-13: in Git mode, whether the saved file is a draft now. */
+    draft?: "none" | "saved";
+  }
   | {
     ok: false;
     error: SaveError;
@@ -440,10 +453,10 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
-function equal(a: Uint8Array, b: Uint8Array): boolean {
+export function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-function detailOf(e: unknown): string {
+export function detailOf(e: unknown): string {
   return e instanceof WorkingCopyFailure ? e.detail : e instanceof Error ? e.name : "unknown";
 }

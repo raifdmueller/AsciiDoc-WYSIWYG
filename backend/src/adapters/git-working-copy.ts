@@ -5,8 +5,10 @@ import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path
 import {
   type DocumentFile,
   type DocumentStatus,
+  type DraftingWorkingCopy,
   type FetchResult,
   type GitState,
+  type HeadState,
   type Incoming,
   NETWORK_TIMEOUT_MS,
   type NewFile,
@@ -30,7 +32,7 @@ interface Resolved {
   size: number;
 }
 
-export class GitWorkingCopy implements SavingWorkingCopy {
+export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
   constructor(
     private readonly git: GitCli,
     private readonly project: string,
@@ -94,9 +96,18 @@ export class GitWorkingCopy implements SavingWorkingCopy {
   }
 
   /** BR-84: where the clone lock lives, inside the Git directory so no worktree file appears. */
-  async cloneLockPath(): Promise<string> {
+  cloneLockPath(): Promise<string> {
+    return this.gitPath("asciidoc-wysiwyg/serve.lock");
+  }
+
+  /** BR-63: the draft record lives only under the Git directory. */
+  draftRecordPath(): Promise<string> {
+    return this.gitPath("asciidoc-wysiwyg/drafts.json");
+  }
+
+  private async gitPath(name: string): Promise<string> {
     const root = await this.root();
-    const r = await this.git.run(root, ["rev-parse", "--git-path", "asciidoc-wysiwyg/serve.lock"]);
+    const r = await this.git.run(root, ["rev-parse", "--git-path", name]);
     if (r.code !== 0) throw new WorkingCopyFailure(`git rev-parse --git-path failed: ${r.stderr}`);
     const path = r.stdout.replace(/\r?\n$/, "");
     return /^([A-Za-z]:)?[\\/]/.test(path) ? path : `${root}/${path}`;
@@ -185,6 +196,69 @@ export class GitWorkingCopy implements SavingWorkingCopy {
     const diff = await this.git.run(doc.root, ["diff", "--quiet", "HEAD", "--", doc.relative]);
     if (diff.code > 1) throw failure("diff", diff);
     return diff.code === 0 ? "clean" : "modified";
+  }
+
+  /** BR-54: tracked, and both the working-tree file and its index entry equal `HEAD`. */
+  async headState(path: string): Promise<HeadState> {
+    const doc = await this.resolve(
+      path,
+      (name) => hasDocumentExtension(name) || extensionType(name) !== null,
+    );
+    if (doc === null) return "untracked";
+    const tracked = await this.git.run(doc.root, [
+      "ls-files",
+      "--error-unmatch",
+      "--",
+      doc.relative,
+    ]);
+    if (tracked.code !== 0) return "untracked";
+    for (const args of [["HEAD"], ["--cached", "HEAD"]]) {
+      const diff = await this.git.run(doc.root, [
+        "diff",
+        "--quiet",
+        "--no-ext-diff",
+        "--no-textconv",
+        ...args,
+        "--",
+        doc.relative,
+      ]);
+      if (diff.code > 1) throw failure("diff", diff);
+      if (diff.code === 1) return "modified";
+    }
+    return "clean";
+  }
+
+  /**
+   * SUC-13 write: new files first, each with exclusive creation; then the document by temporary
+   * file and rename, only if it still holds `before`. Index, `HEAD` and remote stay untouched.
+   */
+  async writeDraft(
+    path: string,
+    before: Uint8Array,
+    after: Uint8Array,
+    files: readonly NewFile[],
+  ): Promise<"written" | "changed"> {
+    const doc = await this.resolveOrFail(path);
+    const created: string[] = [];
+    const undo = async () => {
+      for (const p of created.reverse()) await Deno.remove(p).catch(() => {});
+    };
+    try {
+      for (const f of files) {
+        const paths = await createNewFile(doc.root, f);
+        if (paths === null) throw new WorkingCopyFailure("a new file could not be created");
+        created.push(...paths);
+      }
+      if (!equalBytes(await Deno.readFile(doc.real), before)) {
+        await undo();
+        return "changed";
+      }
+      await writeAtomically(doc.real, after);
+      return "written";
+    } catch (e) {
+      await undo();
+      throw e;
+    }
   }
 
   async hasUnsharedCommits(): Promise<boolean> {

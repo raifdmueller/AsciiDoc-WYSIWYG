@@ -83,3 +83,33 @@ Deno.test("git-mode.feature: A lock left by a stopped backend is taken over", as
     await f.cleanup();
   }
 });
+
+Deno.test("SUC-13, SUC-03-R3: a Git-mode backend saves a draft, commits nothing and marks the load", async () => {
+  const f = await createFixture();
+  try {
+    const head = f.git(f.clone, "rev-parse", "HEAD");
+    const b = await startBackend(["serve", "--mode", "git", "--project", f.clone]);
+    try {
+      const auth = { authorization: `Bearer ${b.token}` };
+      const url = `http://127.0.0.1:${b.port}/api/v1/document?path=index.adoc`;
+      const loaded = await (await fetch(url, { headers: auth })).json();
+      assertEquals(loaded.draft, "none");
+      const content = "= Title\n\nA draft.\n";
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { ...auth, "content-type": "application/json" },
+        body: JSON.stringify({ baseRevision: loaded.revision, content }),
+      });
+      assertEquals([res.status, (await res.json()).draft], [200, "saved"]);
+      assertEquals(await Deno.readTextFile(`${f.clone}/index.adoc`), content);
+      assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
+      assertEquals(f.git(f.remote, "rev-parse", "main"), head);
+      assertEquals(f.git(f.clone, "status", "--porcelain"), "M index.adoc");
+      assertEquals((await (await fetch(url, { headers: auth })).json()).draft, "saved");
+    } finally {
+      await b.stop();
+    }
+  } finally {
+    await f.cleanup();
+  }
+});
