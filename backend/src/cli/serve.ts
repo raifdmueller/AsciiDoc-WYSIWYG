@@ -163,7 +163,8 @@ async function services(workingCopy: GitWorkingCopy, mode: Mode, log: (line: str
       const draft = await drafts.draftOf(path, new TextEncoder().encode(loaded.content));
       return { ...loaded, draft };
     },
-    save: (path, baseRevision, content, files) => drafts.save(path, baseRevision, content, files),
+    save: (path, baseRevision, content, files, mergedWith) =>
+      drafts.save(path, baseRevision, content, files, mergedWith),
     list: () => documents.list(),
     get isBusy() {
       return drafts.isBusy;

@@ -191,6 +191,11 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 |S, T
 |Text from the remote (the reason of a refused push) spoofs a message in the editor through control, format or bidirectional characters or markup (R3).
 |Browser Editor (from R3)
+
+|T-037
+|T
+|A client claims with `mergedWith` that a draft holds the latest version without merging it, so the next publish overwrites a developer's change (R3, #133).
+|Local Backend (from R3)
 |===
 
 Repudiation (R): a publish carries the identity of the clone's Git configuration, as every save since R0 does; the editor adds no identity of its own. The log of BR-82 records which paths and branch each publish and hand-over touched.
@@ -333,12 +338,17 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-036
 |SUC-16, BR-85, BR-121, BR-130
 
+|Accept `mergedWith` only for a document that has a draft, and only if it names the upstream tip of the last fetch; a stale or invented commit answers `400`. Whether the client merged is not checked (accepted risk below).
+|T-037
+|SUC-13, BR-113
+
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014
 |ADR-005
 |===
 
 Accepted risk:: Any process running as the writer's own user can read the working copy and the Git credentials anyway. The backend does not try to protect against it.
+Accepted risk (R3, T-037):: The backend cannot tell whether a client that sends `mergedWith` merged the draft. Only the token holder can send it, and the same token can already save any text; BR-49 protects the writer against an accident, not against the token holder.
 Accepted risk (R1):: Document paths appear in the browser history (REQ-070), which the browser may sync. Drafts are keyed by project folder name and path, so two projects with the same folder name on the same port share drafts; a draft is only applied if its revision fits (REQ-023).
 
 [[test-concept]]

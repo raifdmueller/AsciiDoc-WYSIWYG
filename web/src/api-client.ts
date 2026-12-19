@@ -95,9 +95,11 @@ export class ApiClient implements DocumentStore {
     baseRevision: string,
     content: string,
     files: readonly NewFile[] = [],
+    mergedWith?: string,
   ): Promise<SaveOutcome> {
     const body: SaveRequestDto = { baseRevision, content };
     if (files.length > 0) body.files = files.map((f) => ({ path: f.path, data: base64(f.bytes) }));
+    if (mergedWith !== undefined) body.mergedWith = mergedWith;
     const res = await this.request(`/api/v1/document?path=${encodeURIComponent(path)}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },

@@ -883,6 +883,37 @@ Deno.test("SUC-13, SUC-03-R3: the draft mark of a save and a load reaches the an
   assertEquals((await loaded.json()).draft, "changed-outside");
 });
 
+Deno.test("SUC-13, BR-113: mergedWith reaches the Draft Service in Git mode only", async () => {
+  const tip = "c".repeat(40);
+  const received: (string | undefined)[] = [];
+  const documents = {
+    load: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" as const }),
+    save: (_p: string, _b: string, _c: string, _f?: unknown, mergedWith?: string) => {
+      received.push(mergedWith);
+      return Promise.resolve({ ok: true as const, revision: "r2", unchanged: false });
+    },
+    list: () => Promise.resolve({ ok: true as const, paths: [], truncated: false }),
+    isBusy: false,
+  };
+  const body = async (extra: Record<string, unknown>) =>
+    JSON.stringify({ baseRevision: await INDEX_REVISION(), content: "= T\n", ...extra });
+  const git = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    documents,
+  });
+  assertEquals((await git.handler(put("index.adoc", await body({ mergedWith: tip })))).status, 200);
+  assertEquals((await git.handler(put("index.adoc", await body({})))).status, 200);
+  for (const wrong of [42, null, ["x"]]) {
+    const res = await git.handler(put("index.adoc", await body({ mergedWith: wrong })));
+    assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"], String(wrong));
+  }
+  assertEquals(received, [tip, undefined]);
+  const wiki = setup({ documents });
+  const res = await wiki.handler(put("index.adoc", await body({ mergedWith: tip })));
+  assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"]);
+  assertEquals(received, [tip, undefined]);
+});
+
 Deno.test("SUC-13, BR-54: DOCUMENT_NOT_CLEAN answers 409", async () => {
   const documents = {
     load: () => Promise.resolve({ ok: false as const, error: "NOT_FOUND" as const }),

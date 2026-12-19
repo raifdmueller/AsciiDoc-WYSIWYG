@@ -57,11 +57,13 @@ Feature: Publish drafts
     And the editor saves the merged draft and opens the publish dialog again with the same message
     And after the writer publishes again, "origin/main" holds both changes
 
-  @BR-70 @BR-76 @UC-11
+  @BR-70 @UC-11
   Scenario: Overlapping changes at publish lead to the choice per conflict
     Given a developer changed the same paragraph of "guide.adoc" and pushed it
     When the writer publishes both drafts
-    Then the editor shows M-24 for "guide.adoc" with "Hand over to a developer"
+    Then the editor shows M-24 for "guide.adoc"
+    When the writer keeps their version
+    Then the editor saves the draft and opens the publish dialog again
 
   @BR-69 @UC-14-4a
   Scenario: A branch that moved for another file between fetch and push is no conflict
@@ -200,6 +202,6 @@ Feature: Publish drafts
     Given the writer saved drafts of 12 documents
     And a developer changed all 12 documents and pushed them
     When the writer publishes all drafts
-    Then the editor merges 10 documents and publishes again
+    Then the editor merges 10 documents and the writer publishes again
     And then merges the remaining 2 documents
     And after the last publish "origin/main" holds the writer's 12 changes

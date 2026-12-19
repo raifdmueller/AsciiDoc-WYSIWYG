@@ -9,9 +9,10 @@ English; conversations with the product owner may be in German.
 - The editor is a WYSIWYG editor for AsciiDoc whose primary user is a non-technical writer; Git is
   the storage. Specifications live in `src/docs/spec/r<n>/`, architecture in
   `src/docs/architecture/` (arc42), reviews in `src/docs/reviews/`, the PRD in `src/docs/prd.adoc`.
-- Run `deno task traceability` before every commit. It checks that every scenario has a test or a
-  pending story, and, from R3 on, that every rule has a short name and exactly one "shall", every
-  scenario cites a rule, every rule has a scenario and every use-case extension has a scenario.
+- Run `deno task precommit` before every commit, the same checks CI runs first: formatting, lint,
+  type check and traceability. Traceability checks that every scenario has a test or a pending
+  story, and, from R3 on, that every rule has a short name and exactly one "shall", every scenario
+  cites a rule, every rule has a scenario and every use-case extension has a scenario.
 - Collect limits that AsciiDoc itself puts on the editor's goals in
   `src/docs/reports/asciidoc-limits.adoc`.
 - Git workflow: `main` → feature branch → commits → push → pull request. Conventional Commits that

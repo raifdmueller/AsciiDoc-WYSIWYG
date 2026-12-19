@@ -63,6 +63,7 @@ export interface Documents {
     baseRevision: string,
     content: string,
     files?: readonly NewFile[],
+    mergedWith?: string,
   ): Promise<SaveResult>;
   list(): Promise<ListResult>;
   /** No further save fits into the queue (ARCH-12). */
@@ -295,13 +296,17 @@ async function saveRequest(req: Request, path: string, cfg: HandlerConfig): Prom
       return { ok: false, error: "INVALID_REQUEST" };
     }
     if (!isSaveRequest(body)) return { ok: false, error: "INVALID_REQUEST" };
+    // SUC-13: only a draft save in Git mode knows `mergedWith`.
+    if (body.mergedWith !== undefined && cfg.status.mode !== "git") {
+      return { ok: false, error: "INVALID_REQUEST" };
+    }
     // SUC-11: only a body with new files may use the larger limit.
     if ((body.files?.length ?? 0) === 0 && declared > MAX_BODY_BYTES) {
       return { ok: false, error: "TOO_LARGE" };
     }
     const files = newFiles(body.files ?? []);
     if (files === null) return { ok: false, error: "INVALID_REQUEST" };
-    return await cfg.documents.save(path, body.baseRevision, body.content, files);
+    return await cfg.documents.save(path, body.baseRevision, body.content, files, body.mergedWith);
   } finally {
     budget.release(declared);
   }
@@ -312,9 +317,10 @@ const defaultBudget = new BodyBudget();
 /** The contract is closed (`additionalProperties: false`). */
 function isSaveRequest(body: unknown): body is SaveRequestDto {
   if (!isObject(body)) return false;
-  const keys = ["baseRevision", "content", "files"];
+  const keys = ["baseRevision", "content", "files", "mergedWith"];
   if (!Object.keys(body).every((k) => keys.includes(k))) return false;
   if (typeof body.baseRevision !== "string" || typeof body.content !== "string") return false;
+  if (body.mergedWith !== undefined && typeof body.mergedWith !== "string") return false;
   if (body.files === undefined) return true;
   return Array.isArray(body.files) &&
     body.files.every((f) =>

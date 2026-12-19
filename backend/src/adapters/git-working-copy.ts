@@ -203,6 +203,18 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return diff.code === 0 ? "clean" : "modified";
   }
 
+  /** SUC-13 `mergedWith`: no fetch; the remote-tracking branch as the last fetch left it. */
+  async upstreamTip(): Promise<string | null> {
+    const root = await this.root();
+    const r = await this.git.run(root, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "@{upstream}^{commit}",
+    ]);
+    return r.code === 0 ? r.stdout.trim() : null;
+  }
+
   /** BR-54: tracked, and both the working-tree file and its index entry equal `HEAD`. */
   async headState(path: string): Promise<HeadState> {
     const doc = await this.resolve(

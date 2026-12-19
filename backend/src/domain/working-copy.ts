@@ -186,6 +186,8 @@ export type HeadState = "clean" | "untracked" | "modified";
 export interface DraftingWorkingCopy extends WorkingCopy {
   headState(path: string): Promise<HeadState>;
   snapshot(): Promise<Snapshot>;
+  /** SUC-13 `mergedWith`: the commit of `@{upstream}` as the last fetch left it; null without one. */
+  upstreamTip(): Promise<string | null>;
   /**
    * SUC-13 write: each new file with exclusive creation, never through a link; then the document
    * through a temporary file in its folder, renamed over it only if it still holds `before`.

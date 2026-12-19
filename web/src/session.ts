@@ -3,6 +3,7 @@
  * Owns the editor states of SM-01 and decides which message and actions the writer sees.
  */
 import type {
+  ChangedDocument,
   DiscardOutcome,
   DocumentStore,
   DraftMark,
@@ -88,12 +89,16 @@ export interface ConflictView {
   theirs: ViewBlock[];
 }
 
-/** SM-03 Choosing: what the choice needs to build the merged text (BR-41). */
+/**
+ * SM-03 Choosing: what the choice needs to build the merged text (BR-41). At a publish (UC-14 3b)
+ * the base is the answer's and the chosen text is saved at once with `mergedWith` (BR-113).
+ */
 interface Choosing {
   doc: OpenDocument;
   sent: string;
   latest: StoredVersion;
   conflicts: Conflict[];
+  publish?: { base: string; mergedWith: string };
 }
 
 /** SM-03, BR-38: a target that names a renamed new file, and its new form. */
@@ -134,6 +139,8 @@ const INVALID_FILE: Record<InvalidFile, MessageId> = {
 
 /** REQ-119: a conflict that the writer resolves by hand, or that cannot be merged (M-07). */
 const CONFLICT: Notice = { message: "M-07", actions: ["keep-copy", "load-latest"] };
+/** UC-14 3b: a draft not merged at a publish stays a draft; there is no save to load over. */
+const NOT_MERGED: Notice = { message: "M-07", actions: ["keep-copy"] };
 /** BR-30, REQ-123: the text lives only in the editor, because its draft was not stored. */
 const DRAFT_LOST: Notice = { message: "M-20", actions: ["keep-copy"] };
 
@@ -228,7 +235,11 @@ const DRAFTS_MESSAGE: Record<
 };
 
 /** UC-14 step 6: the notice of a publish and, if the open document was reloaded, its view (BR-117). */
-export type PublishView = PublishNotice & { reloaded?: ViewState };
+/** `changed`: the drafts to merge before the next publish (UC-14 3b, BR-70). */
+export type PublishView = PublishNotice & {
+  reloaded?: ViewState;
+  changed?: readonly ChangedDocument[];
+};
 
 /** SM-02: the chosen document is open, or the writer stays on the current one, with a notice. */
 export type SwitchOutcome =
@@ -458,6 +469,7 @@ export class Session {
       this.publishing = false;
     }
     const view: PublishView = publishNotice(outcome, chosen, git);
+    if (outcome.kind === "changed-by-others") view.changed = outcome.documents;
     const doc = this.current;
     const reload = outcome.kind === "published" ||
       (outcome.kind === "draft-changed" && doc !== null && outcome.paths.includes(doc.path));
@@ -469,6 +481,83 @@ export class Session {
       }
     }
     return view;
+  }
+
+  /**
+   * BR-70, UC-14 3b: merges the open draft with the latest version of `changed`, on the base of the
+   * publish's answer (SUC-08). A clean merge is saved at once with `mergedWith` (BR-113); conflicts
+   * open the choice of UC-11 (M-24), and `chooseVersions` saves the chosen text the same way.
+   */
+  async mergeForPublish(changed: ChangedDocument): Promise<Outcome> {
+    const doc = this.current;
+    if (doc === null || doc.path !== changed.path || this.isReadOnly) {
+      return { ok: false, notice: { message: "M-09", actions: [] } };
+    }
+    // SUC-16 step 5: the latest version is gone or too large to merge.
+    if (changed.latest === undefined) return { ok: false, notice: NOT_MERGED };
+    const { commit, ...latest } = changed.latest;
+    const ours = doc.written;
+    const base = changed.base.content;
+    // REQ-074: read-only while merging, so nothing typed now is lost when the merged text replaces it.
+    this.saving = true;
+    let outcome: Awaited<ReturnType<typeof merge>> | null;
+    try {
+      outcome = await merge(
+        { base, ours, theirs: latest.content, revision: latest.revision },
+        this.reader,
+      ).catch(() => null);
+    } finally {
+      this.saving = false;
+    }
+    if (outcome !== null && !outcome.ok && outcome.reason === "conflicts") {
+      const views = this.conflictViews(ours, latest.content, outcome.conflicts);
+      if (views === null) return { ok: false, notice: NOT_MERGED };
+      this.choosing = {
+        doc,
+        sent: ours,
+        latest,
+        conflicts: outcome.conflicts,
+        publish: { base, mergedWith: commit },
+      };
+      this.phase = "choosing";
+      return { ok: false, notice: { message: "M-24", actions: ["keep-copy"] }, conflicts: views };
+    }
+    if (outcome === null || !outcome.ok) return { ok: false, notice: NOT_MERGED };
+    return await this.saveMerged(doc, outcome.merged, commit);
+  }
+
+  /** BR-113: the merged draft, saved against the file's revision with `mergedWith`; M-14. */
+  private async saveMerged(
+    doc: OpenDocument,
+    merged: string,
+    mergedWith: string,
+  ): Promise<Outcome> {
+    const files = this.filesToSend(doc);
+    this.saving = true;
+    let settled = () => {};
+    this.running = new Promise<void>((resolve) => settled = resolve);
+    let outcome: SaveOutcome;
+    try {
+      outcome = await this.store.save(doc.path, doc.revision, merged, files, mergedWith);
+    } finally {
+      this.saving = false;
+      settled();
+    }
+    if (!outcome.ok) {
+      const notice = outcome.reason === "conflict"
+        ? NOT_MERGED
+        : SAVE_FAILURE[outcome.reason].notice;
+      return { ok: false, notice };
+    }
+    for (const f of files) this.storedFiles.add(f.path);
+    this.current = this.document(doc.path, outcome.revision, merged);
+    this.drafts.delete(this.projectName, doc.path);
+    this.draftMark = "saved";
+    return {
+      ok: true,
+      blocks: toViewBlocks(merged, this.current.blocks),
+      notice: { message: "M-14", actions: [] },
+    };
   }
 
   /** BR-105: the open document can be replaced without losing anything. */
@@ -695,12 +784,12 @@ export class Session {
   async chooseVersions(choices: readonly Choice[]): Promise<Outcome | null> {
     const choosing = this.choosing;
     if (choosing === null) return null;
-    const { doc, sent, latest, conflicts } = choosing;
+    const { doc, sent, latest, conflicts, publish } = choosing;
     this.choosing = null;
     let outcome;
     try {
       outcome = resolveConflicts(
-        { base: doc.source, ours: sent, theirs: latest.content },
+        { base: publish?.base ?? doc.source, ours: sent, theirs: latest.content },
         conflicts,
         choices,
         this.reader,
@@ -709,19 +798,25 @@ export class Session {
       outcome = null;
     }
     if (outcome === null || !outcome.ok) {
-      this.phase = "conflict";
-      return { ok: false, notice: CONFLICT };
+      // At a publish the draft stays as it was; the next publish answers again (UC-14 3b).
+      this.phase = publish === undefined ? "conflict" : "editing";
+      return { ok: false, notice: publish === undefined ? CONFLICT : NOT_MERGED };
     }
     this.phase = "editing";
+    if (publish !== undefined) {
+      return await this.saveMerged(doc, outcome.merged, publish.mergedWith);
+    }
     return await this.adoptMerge(doc, latest, outcome.merged);
   }
 
   /** SM-03 Choosing -> Conflict (REQ-119, UC-11 3a): the writer cancels the choice. */
   cancelChoice(): Outcome | null {
     if (this.choosing === null) return null;
+    const atPublish = this.choosing.publish !== undefined;
     this.choosing = null;
-    this.phase = "conflict";
-    return { ok: false, notice: CONFLICT };
+    // At a publish the draft stays as it was and editable; nothing was saved (UC-14 3b).
+    this.phase = atPublish ? "editing" : "conflict";
+    return { ok: false, notice: atPublish ? NOT_MERGED : CONFLICT };
   }
 
   /**

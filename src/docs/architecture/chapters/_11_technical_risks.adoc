@@ -302,6 +302,18 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |medium
 |high
 |The editor reloads the open document after a publish when it can (no unsaved changes), so the window needs typing during a publish into a clone that is behind or diverged. #151, after #133.
+
+|R-50
+|A merged draft that took the latest version in every conflict equals the upstream's bytes. Reconciliation drops its entry (BR-97) while the clone's `HEAD` is still behind, so a further edit of that document answers M-47 until a developer updates the clone (ATAM A-03 of the #133 review).
+|medium
+|low
+|No text is lost and M-43 already says the clone is behind. #156.
+
+|R-51
+|The backend cannot tell whether a client that sends `mergedWith` merged the draft; a client that claims it without merging makes the next publish overwrite a developer's change (T-037; OWASP S-01 and ATAM A-01 of the #133 review).
+|low
+|high
+|Only a draft can carry `mergedWith`, and only with the tip of the last fetch. Only the token holder can send it, and the same token can already save any text; accepted residual risk.
 |===
 
 == Technical debt
@@ -343,6 +355,6 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Repaid in #70: the editor keeps the empty box, which the writer writes as a new box once it holds text; the keys and the undo history stay.
 
 |TD-09
-|The Session names no block kind, but it holds the new picture files of a document: pending and stored files, their draft and the rename after NAME_TAKEN. `session.ts` grew to 873 lines and `editor-app.ts` to 855 in R2 part 2 (ATAM A-07 of the R2 part-2 review).
-|#108: a pending-files collaborator owns adding, storing, renaming and sending new files, before R4 adds existing files to a save.
+|The Session names no block kind, but it holds the new picture files of a document: pending and stored files, their draft and the rename after NAME_TAKEN. `session.ts` grew to 873 lines and `editor-app.ts` to 855 in R2 part 2 (ATAM A-07 of the R2 part-2 review). With #133 they have 1,148 and 1,110 lines, and the merge round of a publish sits in the editor page (ATAM A-07 of the #133 review).
+|#108: a pending-files collaborator owns adding, storing, renaming and sending new files, before R4 adds existing files to a save. #158 moves the merge round into the Session.
 |===
