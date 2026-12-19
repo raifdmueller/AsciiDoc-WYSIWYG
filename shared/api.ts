@@ -76,6 +76,9 @@ export const ERROR_CODES = [
   "NO_DRAFT",
   "DRAFT_CHANGED",
   "PICTURE_IN_USE",
+  "NO_BRANCH",
+  "TARGET_CHANGED",
+  "NOT_A_DRAFT",
   "REMOTE_REJECTED",
   "REMOTE_UNREACHABLE",
   "BUSY",
@@ -151,4 +154,39 @@ export interface DraftListDto {
 /** SUC-15: the answer of DELETE /api/v1/draft. */
 export interface DiscardResultDto {
   restored: boolean;
+}
+
+/** SUC-16: the body of POST /api/v1/publish. */
+export interface PublishRequestDto {
+  message: string;
+  paths: string[];
+}
+
+/** SUC-16: the answer of a publish the remote accepted. */
+export interface PublishResultDto {
+  commit: string;
+  branch: string;
+  adopted: boolean;
+  /** Only if not adopted (SM-05). */
+  reason?: "behind" | "diverged";
+}
+
+/** SUC-16 step 5: a document the remote changed; `latest` is omitted if it is gone or too large. */
+export interface ChangedDocumentDto {
+  path: string;
+  base: VersionDto;
+  latest?: VersionDto & { commit: string };
+}
+
+/** SUC-16: an error of a publish, with the fields its code names. */
+export interface PublishErrorDto extends Omit<ErrorDto, "reason"> {
+  /** TARGET_CHANGED and DRAFT_CHANGED. */
+  paths?: string[];
+  /** TARGET_CHANGED: the current branch. */
+  branch?: string;
+  /** CHANGED_BY_OTHERS: at most 10 documents, `more` if there are more. */
+  documents?: ChangedDocumentDto[];
+  more?: boolean;
+  /** REMOTE_REJECTED: the remote's reason, cleaned (SUC-16 step 8). */
+  reason?: string;
 }

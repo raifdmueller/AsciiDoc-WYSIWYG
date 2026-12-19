@@ -3,9 +3,10 @@ import { hasDocumentExtension, isGitSegment } from "../../../shared/document-pat
 import { extensionType } from "../../../shared/image-type.ts";
 import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path.ts";
 import {
+  type Change,
   type DocumentFile,
   type DocumentStatus,
-  type DraftingWorkingCopy,
+  type FetchedTip,
   type FetchResult,
   type GitState,
   type HeadState,
@@ -14,12 +15,16 @@ import {
   type NewFile,
   type NewPathState,
   type PrepareResult,
+  type PublishingWorkingCopy,
+  type PublishTarget,
   type PushResult,
+  type PushTarget,
   type Readiness,
   type SavingWorkingCopy,
   type Snapshot,
   WorkingCopyFailure,
 } from "../domain/working-copy.ts";
+import { logged } from "../domain/publish.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
 import { writeFully } from "./write-fully.ts";
@@ -32,7 +37,7 @@ interface Resolved {
   size: number;
 }
 
-export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
+export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy {
   constructor(
     private readonly git: GitCli,
     private readonly project: string,
@@ -297,10 +302,15 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
   }
 
   async fetch(): Promise<FetchResult> {
-    const { remote } = await this.upstream();
+    return await this.fetchRemote();
+  }
+
+  /** Fetches the remote of `branchRef`'s upstream, or of the checked-out branch's. */
+  private async fetchRemote(branchRef?: string): Promise<FetchResult> {
+    const { remote } = await this.upstream(branchRef);
     const r = await this.git.run(
       await this.root(),
-      [...this.stallLimit(), "fetch", "--quiet", remote],
+      [...this.stallLimit(), "fetch", "--quiet", "--", remote],
       this.networkTimeoutMs,
     );
     if (r.code === 0) return "fetched";
@@ -421,53 +431,71 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
   }
 
   async prepareCommit(
-    path: string,
-    bytes: Uint8Array,
+    base: string,
+    changes: readonly Change[],
     message: string,
-    files: readonly NewFile[] = [],
   ): Promise<PrepareResult> {
-    const doc = await this.resolve(path); // SEC-09: again, right before building the commit
-    if (doc === null) return { kind: "not-found" };
-    const head = await this.git.run(doc.root, ["rev-parse", "--verify", "HEAD"]);
-    if (head.code !== 0) throw failure("rev-parse", head);
-    const parent = head.stdout.trim();
+    const root = await this.root();
+    // SEC-09: each document again, right before building the commit.
+    const documents: { relative: string; bytes: Uint8Array }[] = [];
+    for (const c of changes) {
+      if (c.kind !== "document") continue;
+      const doc = await this.resolve(c.path);
+      if (doc === null) return { kind: "not-found" };
+      documents.push({ relative: doc.relative, bytes: c.bytes });
+    }
+    const files = changes.filter((c) => c.kind === "new-file");
     // ADR-012: a temporary index in a private folder; the working tree and its index stay as they are.
     const folder = await Deno.makeTempDir({ prefix: "aw-save-" });
     const indexFile = `${folder}/index`;
     const run = (args: string[], input?: Uint8Array) =>
-      this.git.run(doc.root, args, undefined, { indexFile, input });
+      this.git.run(root, args, undefined, { indexFile, input });
     try {
-      const read = await run(["read-tree", parent]);
+      const read = await run(["read-tree", base]);
       if (read.code !== 0) throw failure("read-tree", read);
-      const entry = await run(["ls-files", "--stage", "-z", "--", doc.relative]);
-      const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
-      if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
-      // The attributes Git applies to the path, as `git add` would (S-03).
-      const blob = await run(["hash-object", "-w", `--path=${doc.relative}`, "--stdin"], bytes);
-      if (blob.code !== 0) {
-        // #87: a conversion of the path that the text cannot pass, such as an encoding.
-        const plain = await run(["hash-object", "--no-filters", "--stdin"], bytes);
-        if (plain.code === 0) return { kind: "filtered" };
-        throw failure("hash-object", blob);
+      for (const doc of documents) {
+        const stored = await this.storeDocument(root, run, doc.relative, doc.bytes);
+        if (stored !== null) return stored;
       }
-      // #87, T-013: the stored text is the sent text; only line ends may be normalized (REQ-130).
-      const stored = await this.git.runBytes(doc.root, ["cat-file", "blob", blob.stdout.trim()]);
-      if (stored.code !== 0) throw failure("cat-file", { ...stored, stdout: "" });
-      if (!storedAsSent(stored.stdout, bytes)) return { kind: "filtered" };
-      const update = await run([
-        "update-index",
-        "--cacheinfo",
-        `${mode},${blob.stdout.trim()},${doc.relative}`,
-      ]);
-      if (update.code !== 0) throw failure("update-index", update);
       const taken = await this.addNewFiles(run, files);
       if (taken !== null) return { kind: "taken", path: taken };
       const tree = await run(["write-tree"]);
       if (tree.code !== 0) throw failure("write-tree", tree);
-      return await this.commitTree(doc.root, tree.stdout.trim(), parent, message);
+      return await this.commitTree(root, tree.stdout.trim(), base, message);
     } finally {
       await Deno.remove(folder, { recursive: true }).catch(() => {});
     }
+  }
+
+  /** A document into the temporary index with the attributes of its path; null when stored. */
+  private async storeDocument(
+    root: string,
+    run: (args: string[], input?: Uint8Array) => Promise<GitResult>,
+    relative: string,
+    bytes: Uint8Array,
+  ): Promise<PrepareResult | null> {
+    const entry = await run(["ls-files", "--stage", "-z", "--", relative]);
+    const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
+    if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
+    // The attributes Git applies to the path, as `git add` would (S-03).
+    const blob = await run(["hash-object", "-w", `--path=${relative}`, "--stdin"], bytes);
+    if (blob.code !== 0) {
+      // #87: a conversion of the path that the text cannot pass, such as an encoding.
+      const plain = await run(["hash-object", "--no-filters", "--stdin"], bytes);
+      if (plain.code === 0) return { kind: "filtered" };
+      throw failure("hash-object", blob);
+    }
+    // #87, T-013: the stored text is the sent text; only line ends may be normalized (REQ-130).
+    const stored = await this.git.runBytes(root, ["cat-file", "blob", blob.stdout.trim()]);
+    if (stored.code !== 0) throw failure("cat-file", { ...stored, stdout: "" });
+    if (!storedAsSent(stored.stdout, bytes)) return { kind: "filtered" };
+    const update = await run([
+      "update-index",
+      "--cacheinfo",
+      `${mode},${blob.stdout.trim()},${relative}`,
+    ]);
+    if (update.code !== 0) throw failure("update-index", update);
+    return null;
   }
 
   /**
@@ -481,11 +509,13 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     if (files.length === 0) return null;
     const listed = await run(["ls-files", "-z"]);
     if (listed.code !== 0) throw failure("ls-files", listed);
-    const present = listed.stdout.split("\0").filter(Boolean);
+    // VR-24: by comparison key, so a name that differs only in case or form is taken too.
+    const present = listed.stdout.split("\0").filter(Boolean).map(comparisonKey);
     for (const f of files) {
-      const parts = f.path.split("/");
+      const key = comparisonKey(f.path);
+      const parts = key.split("/");
       const folders = new Set(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/")));
-      if (present.some((p) => p === f.path || p.startsWith(`${f.path}/`) || folders.has(p))) {
+      if (present.some((p) => p === key || p.startsWith(`${key}/`) || folders.has(p))) {
         return f.path;
       }
       const blob = await run(["hash-object", "-w", "--no-filters", "--stdin"], f.bytes);
@@ -511,15 +541,14 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
   ): Promise<PrepareResult> {
     const sign = await this.git.run(root, ["config", "--type=bool", "--get", "commit.gpgSign"]);
     const signed = sign.code === 0 && sign.stdout.trim() === "true";
-    const r = await this.git.run(root, [
-      "commit-tree",
-      tree,
-      "-p",
-      parent,
-      ...(signed ? ["-S"] : []),
-      "-m",
-      message,
-    ]);
+    // VR-25: the message through standard input, never as a command-line argument.
+    const r = await this.git.run(
+      root,
+      ["commit-tree", tree, "-p", parent, ...(signed ? ["-S"] : []), "-F", "-"],
+      undefined,
+      // BR-68: one line end at the end, as `git commit` and `-m` leave it.
+      { input: new TextEncoder().encode(`${message}\n`) },
+    );
     if (r.code === 0) return { kind: "prepared", commit: r.stdout.trim(), parent };
     if (/tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)) {
       return { kind: "no-identity" };
@@ -531,24 +560,41 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     throw failure("commit-tree", r);
   }
 
-  async push(commit: string): Promise<PushResult> {
-    const { remote, ref } = await this.upstream();
+  async push(commit: string, target: PushTarget): Promise<PushResult> {
+    const { remote, ref } = await this.upstream(
+      target.kind === "upstream" ? target.branch : undefined,
+    );
+    const refspec = target.kind === "upstream"
+      ? `${commit}:${ref}`
+      : `${commit}:refs/heads/${target.branch}`;
+    const lease = target.kind === "upstream"
+      ? []
+      : [`--force-with-lease=refs/heads/${target.branch}:`];
     const r = await this.git.run(
       await this.root(),
-      [...this.stallLimit(), "push", "--porcelain", remote, `${commit}:${ref}`],
+      [
+        ...this.stallLimit(),
+        // BR-131: no setting of the clone widens the push.
+        "-c",
+        "push.pushOption=",
+        "push",
+        "--porcelain",
+        "--no-follow-tags",
+        "--no-recurse-submodules",
+        "--no-signed",
+        "--no-verify",
+        ...lease,
+        // A remote name from the clone's configuration is never read as an option.
+        "--",
+        remote,
+        refspec,
+      ],
       this.networkTimeoutMs,
     );
-    if (r.code === 0) return "accepted";
+    if (r.code === 0) return { kind: "accepted" };
     this.log(`push failed: ${describe(r)}`);
-    if (r.timedOut) return "unreachable";
-    const line = r.stdout.split("\n").find((l) => l.startsWith("!")) ?? "";
-    if (line.includes("[remote rejected]")) return "rejected";
-    if (line.includes("[rejected]")) {
-      return /fetch first|non-fast-forward|stale info/.test(line) ? "outdated" : "rejected";
-    }
-    return /returned error: 403|permission to .* denied/i.test(r.stderr)
-      ? "rejected"
-      : "unreachable";
+    if (r.timedOut) return { kind: "unreachable" };
+    return pushOutcome(r.stdout, r.stderr, target);
   }
 
   async adopt(
@@ -657,6 +703,218 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     return true;
   }
 
+  async publishTarget(): Promise<PublishTarget | null> {
+    const state = await this.gitState();
+    if (state.branch === null || state.upstream === null) return null;
+    const { remote } = await this.upstream();
+    return remote === "." ? null : { branch: state.branch, upstream: state.upstream };
+  }
+
+  async fetchUpstream(target: PublishTarget): Promise<FetchedTip> {
+    const root = await this.root();
+    const ref = `refs/heads/${target.branch}`;
+    const named = await this.git.run(root, [
+      "for-each-ref",
+      "--format=%(upstream:short)",
+      ref,
+    ]);
+    if (named.code !== 0) throw failure("for-each-ref", named);
+    if (named.stdout.trim() !== target.upstream) return { kind: "target-changed" };
+    if (await this.fetchRemote(ref) === "unreachable") return { kind: "unreachable" };
+    const tip = await this.git.run(root, ["rev-parse", "--verify", `${target.branch}@{upstream}`]);
+    if (tip.code !== 0) throw failure("rev-parse", tip);
+    return { kind: "fetched", tip: tip.stdout.trim() };
+  }
+
+  async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
+    const r = await this.git.run(await this.root(), [
+      "merge-base",
+      "--is-ancestor",
+      ancestor,
+      descendant,
+    ]);
+    if (r.code === 0 || r.code === 1) return r.code === 0;
+    throw failure("merge-base", r);
+  }
+
+  async blobAt(commit: string, path: string): Promise<string | null> {
+    return (await this.entryAt(await this.root(), commit, path))?.blob ?? null;
+  }
+
+  async bytesAt(commit: string, path: string, maxBytes: number): Promise<DocumentFile> {
+    const root = await this.root();
+    const entry = await this.entryAt(root, commit, path);
+    if (entry === null) return { kind: "not-found" };
+    const size = await this.git.run(root, ["cat-file", "-s", entry.blob]);
+    if (size.code !== 0) throw failure("cat-file", size);
+    if (Number(size.stdout.trim()) > maxBytes) return { kind: "too-large" };
+    const blob = await this.git.runBytes(root, ["cat-file", "blob", entry.blob]);
+    if (blob.code !== 0) throw failure("cat-file", { ...blob, stdout: "" });
+    return { kind: "found", bytes: new Uint8Array(blob.stdout) };
+  }
+
+  async holds(commit: string, files: readonly Change[]): Promise<Set<string>> {
+    const held = new Set<string>();
+    if (files.length === 0) return held;
+    const root = await this.root();
+    const resolved = await this.git.run(root, ["rev-parse", "--verify", "--quiet", commit]);
+    // A branch without an upstream holds nothing there.
+    if (resolved.code !== 0) return held;
+    const blobs = new Map<string, string>();
+    for (const chunk of pathChunks(files.map((f) => f.path))) {
+      const r = await this.git.run(root, ["ls-tree", "-z", resolved.stdout.trim(), "--", ...chunk]);
+      if (r.code !== 0) throw failure("ls-tree", r);
+      for (const entry of r.stdout.split("\0")) {
+        const found = /^(?:100644|100755) blob ([0-9a-f]+)\t(.*)$/s.exec(entry);
+        if (found !== null) blobs.set(found[2], found[1]);
+      }
+    }
+    const format = await this.objectFormat(root);
+    for (const file of files) {
+      const blob = blobs.get(file.path);
+      if (blob !== undefined && blob === await blobId(format, file.bytes)) held.add(file.path);
+    }
+    return held;
+  }
+
+  /** `sha1` or `sha256`: how the clone names its objects; Git before 2.28 knows only `sha1`. */
+  private async objectFormat(root: string): Promise<"sha1" | "sha256"> {
+    const r = await this.git.run(root, ["rev-parse", "--show-object-format"]);
+    return r.code === 0 && r.stdout.trim() === "sha256" ? "sha256" : "sha1";
+  }
+
+  /** An exact regular-file entry of `path` in `commit` (SUC-16 step 5), else null. */
+  private async entryAt(
+    root: string,
+    commit: string,
+    path: string,
+  ): Promise<{ mode: string; blob: string } | null> {
+    const r = await this.git.run(root, ["ls-tree", "-z", commit, "--", path]);
+    if (r.code !== 0) throw failure("ls-tree", r);
+    const found = /^(100644|100755) blob ([0-9a-f]+)\t([^\0]*)\0/.exec(r.stdout);
+    return found !== null && found[3] === path ? { mode: found[1], blob: found[2] } : null;
+  }
+
+  async adoptPublish(
+    target: string,
+    head: string,
+    commit: string,
+    changes: readonly Change[],
+  ): Promise<"adopted" | "refused"> {
+    const root = await this.root();
+    const ref = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
+    if (ref.code !== 0) return "refused";
+    const branch = ref.stdout.trim();
+    if (branch !== `refs/heads/${target}`) {
+      this.log("adopt: another branch is checked out now");
+      return "refused";
+    }
+    const staged = await this.adoptablePaths(root, head, commit, changes);
+    if (staged === null) return "refused";
+    // Step 9b: compare and swap; update-ref refuses if the branch moved meanwhile.
+    const moved = await this.git.run(root, ["update-ref", "-m", "publish", branch, commit, head]);
+    if (moved.code !== 0) {
+      this.log(`adopt: branch moved: ${describe(moved)}`);
+      return "refused";
+    }
+    try {
+      // Step 9c: the change set into the index, then the two-tree merge on index and working tree.
+      await this.setIndexEntries(root, commit, staged);
+      const merge = await this.git.run(root, ["read-tree", "-m", "-u", head, commit]);
+      if (merge.code === 0) return "adopted";
+      this.log(`adopt: the merge refused: ${describe(merge)}`);
+    } catch (e) {
+      this.log(`adopt: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    // Step 9d: the branch back by compare and swap, and the staging back.
+    const back = await this.git.run(root, [
+      "update-ref",
+      "-m",
+      "undo publish",
+      branch,
+      head,
+      commit,
+    ]);
+    if (back.code !== 0) throw failure("update-ref", back);
+    await this.setIndexEntries(root, head, staged).catch((e) =>
+      this.log(`adopt: staging not taken back: ${e instanceof Error ? e.message : String(e)}`)
+    );
+    return "refused";
+  }
+
+  /**
+   * SUC-16 step 9a: every path that changes between `head` and `commit` is a regular file or
+   * absent, not behind a link, and either unchanged against `head` (index and working tree) or,
+   * for a path of the change set, holding exactly its bytes with the index unchanged. The paths of
+   * the change set that hold their bytes, to be staged; null if the clone cannot take the commit.
+   */
+  protected async adoptablePaths(
+    root: string,
+    head: string,
+    commit: string,
+    changes: readonly Change[],
+  ): Promise<string[] | null> {
+    const diff = await this.git.run(root, [
+      "diff",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      head,
+      commit,
+    ]);
+    if (diff.code !== 0) throw failure("diff", diff);
+    const changed = diff.stdout.split("\0").filter(Boolean);
+    if (changed.length === 0) return [];
+    for (const path of changed) {
+      if (!(await regularOrAbsent(root, path))) {
+        this.log("adopt: a changed path is not a regular file");
+        return null;
+      }
+    }
+    const status = await this.git.run(root, [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      // Ignored files are the developer's too (BR-120); with `all`, each file is listed.
+      "--ignored=traditional",
+      "--no-renames",
+      "--",
+      ...changed,
+    ]);
+    if (status.code !== 0) throw failure("status", status);
+    const bytesOf = new Map(changes.map((c) => [c.path, c.bytes]));
+    const staged: string[] = [];
+    for (const entry of status.stdout.split("\0").filter(Boolean)) {
+      const [x, path] = [entry[0], entry.slice(3)];
+      const bytes = bytesOf.get(path);
+      const indexUnchanged = x === " " || x === "?" || x === "!";
+      const file = await Deno.readFile(`${root}/${path}`).catch(() => null);
+      if (bytes === undefined || !indexUnchanged || !equalBytes(file, bytes)) {
+        this.log("adopt: the developer changed a path the commit changes");
+        return null;
+      }
+      staged.push(path);
+    }
+    return staged;
+  }
+
+  /** Sets the index entries of `paths` to their entries in `commit`, removing those it lacks. */
+  private async setIndexEntries(root: string, commit: string, paths: readonly string[]) {
+    for (const path of paths) {
+      const entry = await this.entryAt(root, commit, path);
+      const r = entry === null
+        ? await this.git.run(root, ["update-index", "--force-remove", "--", path])
+        : await this.git.run(root, [
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          `${entry.mode},${entry.blob},${path}`,
+        ]);
+      if (r.code !== 0) throw failure("update-index", r);
+    }
+  }
+
   /**
    * Fagan F-04: a killed `git` leaves its transport helper running. An HTTP(S) helper gives up by
    * itself once the transfer stalls for the network timeout. SSH helpers follow the user's SSH settings.
@@ -666,14 +924,19 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     return ["-c", "http.lowSpeedLimit=1", "-c", `http.lowSpeedTime=${seconds}`];
   }
 
-  private async upstream(): Promise<{ remote: string; ref: string }> {
+  /** The remote and remote branch of `branchRef`'s upstream, or of the checked-out branch's. */
+  private async upstream(branchRef?: string): Promise<{ remote: string; ref: string }> {
     const root = await this.root();
-    const branch = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
-    if (branch.code !== 0) throw failure("symbolic-ref", branch);
+    let local = branchRef;
+    if (local === undefined) {
+      const branch = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
+      if (branch.code !== 0) throw failure("symbolic-ref", branch);
+      local = branch.stdout.trim();
+    } else if (!local.startsWith("refs/heads/")) local = `refs/heads/${local}`;
     const r = await this.git.run(root, [
       "for-each-ref",
       "--format=%(upstream:remotename)%00%(upstream:remoteref)",
-      branch.stdout.trim(),
+      local,
     ]);
     const [remote, ref] = r.stdout.trim().split("\0");
     if (r.code !== 0 || !remote || !ref) throw failure("for-each-ref", r);
@@ -729,6 +992,25 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
  * SEC-07: credentials in URLs never reach the log; output is cut to a sane length. Everything up to
  * the last `@` of a URL is hidden, because a password may contain `@` or `/` (OWASP review F-3).
  */
+/** ADR-014: the outcome of a failed push from its `--porcelain` ref line (SUC-16 step 8). */
+export function pushOutcome(stdout: string, stderr: string, target: PushTarget): PushResult {
+  const line = stdout.split("\n").find((l) => l.startsWith("!")) ?? "";
+  const reason = /\((.*)\)\s*$/.exec(line)?.[1] ?? "";
+  if (target.kind === "new-branch" && /\[rejected\].*stale info|failed to update ref/.test(line)) {
+    return { kind: "taken" };
+  }
+  if (line.includes("[remote rejected]")) return { kind: "refused", reason };
+  if (line.includes("[rejected]")) {
+    return /fetch first|non-fast-forward|stale info/.test(line)
+      ? { kind: "moved" }
+      : { kind: "refused", reason };
+  }
+  if (/returned error: 403|permission to .* denied/i.test(stderr)) {
+    return { kind: "refused", reason: "" };
+  }
+  return { kind: "unreachable" };
+}
+
 export function redact(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1***@").trim().slice(0, 2000);
 }
@@ -804,11 +1086,26 @@ function equalBytes(a: Uint8Array | null, b: Uint8Array): boolean {
 }
 
 function describe(r: GitResult): string {
-  return r.timedOut ? "timed out" : `exit ${r.code}: ${redact(r.stderr).replaceAll("\n", " | ")}`;
+  // BR-130: what the remote writes reaches the log with its control characters escaped.
+  return r.timedOut
+    ? "timed out"
+    : `exit ${r.code}: ${logged(redact(r.stderr).replace(/\n+$/, "").replaceAll("\n", " | "))}`;
 }
 
 function failure(command: string, r: GitResult): WorkingCopyFailure {
   return new WorkingCopyFailure(`git ${command} failed (${describe(r)})`);
+}
+
+/** SUC-16 step 9a: no link on the way, and a regular file or nothing at `path`. */
+async function regularOrAbsent(root: string, path: string): Promise<boolean> {
+  const parts = path.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const info = await Deno.lstat(`${root}/${parts.slice(0, i).join("/")}`).catch(() => null);
+    if (info === null) return true;
+    if (info.isSymlink) return false;
+    if (i === parts.length ? !info.isFile : !info.isDirectory) return false;
+  }
+  return true;
 }
 
 async function realPathOrNull(p: string): Promise<string | null> {
@@ -881,4 +1178,32 @@ export function storedAsSent(stored: Uint8Array, sent: Uint8Array): boolean {
     if (sent[i] !== 0x0d || sent[i + 1] !== 0x0a) normalized.push(sent[i]);
   }
   return same(stored, Uint8Array.from(normalized));
+}
+
+/** The ID Git gives a blob with these bytes (`git hash-object`). */
+async function blobId(format: "sha1" | "sha256", bytes: Uint8Array): Promise<string> {
+  const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(header.length + bytes.length);
+  all.set(header);
+  all.set(bytes, header.length);
+  const digest = await crypto.subtle.digest(format === "sha1" ? "SHA-1" : "SHA-256", all);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Paths in groups that keep a command line short enough for Windows (32,767 characters). */
+function pathChunks(paths: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  let chunk: string[] = [];
+  let length = 0;
+  for (const path of paths) {
+    if (chunk.length > 0 && length + path.length > 16_000) {
+      chunks.push(chunk);
+      chunk = [];
+      length = 0;
+    }
+    chunk.push(path);
+    length += path.length + 3;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
 }

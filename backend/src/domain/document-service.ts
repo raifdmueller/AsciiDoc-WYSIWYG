@@ -9,7 +9,7 @@ import { comparisonKey, newFilePathProblem } from "../../../shared/new-file-path
 import { imageType } from "../../../shared/image-type.ts";
 import { tooManyPixels } from "../../../shared/image-size.ts";
 import { MAX_IMAGE_BYTES } from "./image-service.ts";
-import type { NewFile, SavingWorkingCopy, Snapshot } from "./working-copy.ts";
+import type { Change, NewFile, SavingWorkingCopy, Snapshot } from "./working-copy.ts";
 import { WorkingCopyFailure } from "./working-copy.ts";
 
 /** VR-05, decision 2026-12-16. */
@@ -399,13 +399,18 @@ export class DocumentService {
     bytes: Uint8Array,
     files: readonly NewFile[],
   ): Promise<SaveResult | "outdated"> {
-    const prepared = await wc.prepareCommit(path, bytes, `Update ${path}`, files);
+    const changes: Change[] = [
+      { kind: "document", path, bytes },
+      ...files.map((f) => ({ kind: "new-file" as const, path: f.path, bytes: f.bytes })),
+    ];
+    const prepared = await wc.prepareCommit(snapshot.head, changes, `Update ${path}`);
     if (prepared.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
     if (prepared.kind === "taken") return { ok: false, error: "NAME_TAKEN", path: prepared.path };
     if (prepared.kind !== "prepared") {
       return { ok: false, error: "WORKING_COPY_NOT_READY", detail: prepared.kind };
     }
-    if (prepared.parent !== snapshot.head) {
+    // Fagan F-02: a commit made meanwhile in the clone is neither pushed past nor dropped.
+    if ((await wc.snapshot()).head !== snapshot.head) {
       return {
         ok: false,
         error: "WORKING_COPY_NOT_READY",
@@ -429,12 +434,12 @@ export class DocumentService {
     commit: string,
     bytes: Uint8Array,
   ): Promise<SaveResult | "outdated"> {
-    const push = await wc.push(commit);
-    if (push === "accepted") {
+    const push = await wc.push(commit, { kind: "upstream" });
+    if (push.kind === "accepted") {
       return { ok: true, revision: await revisionOf(new Uint8Array(bytes)), unchanged: false };
     }
-    if (push === "outdated") return "outdated";
-    if (push === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
+    if (push.kind === "moved") return "outdated";
+    if (push.kind === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
     return { ok: false, error: "REMOTE_REJECTED" };
   }
 }

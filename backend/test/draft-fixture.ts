@@ -48,6 +48,8 @@ export interface Setup {
   service: DraftService;
   recordPath: string;
   base: string;
+  /** What the adapter and the service logged. */
+  lines: string[];
   /** HEAD, the index tree and the remote branch: what a draft save never changes (BR-47). */
   gitHeads(): string;
   record(): Promise<Record<string, unknown>[]>;
@@ -70,12 +72,14 @@ export async function withSetup(
     f.git(f.clone, "add", ".");
     f.git(f.clone, "commit", "--quiet", "-m", "add guide");
     f.git(f.clone, "push", "--quiet");
-    const wc = wrap(new GitWorkingCopy(git, f.clone));
+    const lines: string[] = [];
+    const wc = wrap(new GitWorkingCopy(git, f.clone, (l) => lines.push(l)));
     const recordPath = `${f.clone}/${
       f.git(f.clone, "rev-parse", "--git-path", "asciidoc-wysiwyg/drafts.json")
     }`;
-    const service = new DraftService(wc, new FileDraftStore(recordPath));
+    const service = new DraftService(wc, new FileDraftStore(recordPath), (l) => lines.push(l));
     await fn({
+      lines,
       f,
       wc,
       service,

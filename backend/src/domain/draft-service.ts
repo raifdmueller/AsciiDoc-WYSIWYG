@@ -30,7 +30,17 @@ import {
   saveInputProblem,
   type SaveResult,
 } from "./document-service.ts";
-import type { DraftingWorkingCopy, NewFile } from "./working-copy.ts";
+import type { Change, NewFile, PublishingWorkingCopy, PublishTarget } from "./working-copy.ts";
+import {
+  type ChangedDocument,
+  checkPublishRequest,
+  cleanReason,
+  logged,
+  MAX_CHANGED_DOCUMENTS,
+  overBudget,
+  type PublishRequest,
+  type PublishResult,
+} from "./publish.ts";
 
 const sha256 = async (bytes: Uint8Array) =>
   (await revisionOf(bytes as Uint8Array<ArrayBuffer>)).slice("sha256:".length);
@@ -68,12 +78,27 @@ export type DiscardResult =
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
 
+/** BR-82, BR-129, BR-130: paths, branch, commit and outcome; never message or content. */
+function publishLine(
+  paths: readonly string[],
+  branch: string | undefined,
+  result: PublishResult,
+): string {
+  const outcome = result.ok
+    ? `${result.commit} ${result.adopted ? "adopted" : `not adopted (${result.reason})`}`
+    : result.error === "REMOTE_REJECTED"
+    ? `${result.error} (${logged(result.reason)})`
+    : result.error;
+  const on = branch === undefined ? "" : ` on ${logged(branch)}`;
+  return `publish ${paths.map(logged).join(", ")}${on}: ${outcome}`;
+}
+
 export class DraftService {
   private queue: Promise<unknown> = Promise.resolve();
   private waiting = 0;
 
   constructor(
-    private readonly workingCopy: DraftingWorkingCopy,
+    private readonly workingCopy: PublishingWorkingCopy,
     private readonly store: DraftStore,
     private readonly log: (line: string) => void = () => {},
     private readonly now: () => Date = () => new Date(),
@@ -131,6 +156,284 @@ export class DraftService {
         return { ok: false, error: "INTERNAL", detail: detailOf(e) };
       }
     });
+  }
+
+  /**
+   * SUC-16: commits the chosen drafts and the pictures they refer to with the writer's message and
+   * pushes them to the upstream branch, behind every earlier save, list and discard (BR-75). Until
+   * the remote accepted, nothing in the clone or the record changes (BR-48).
+   */
+  publish(command: PublishRequest): Promise<PublishResult> {
+    const request = checkPublishRequest(command);
+    if ("ok" in request) return Promise.resolve(request);
+    if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
+    return this.enqueue(async () => {
+      let result: PublishResult;
+      const seen: { branch?: string } = {};
+      try {
+        result = await this.publishNow(request.paths, request.message, seen);
+      } catch (e) {
+        result = { ok: false, error: "INTERNAL", detail: detailOf(e) };
+      }
+      this.log(publishLine(request.paths, seen.branch, result));
+      return result;
+    });
+  }
+
+  private async publishNow(
+    paths: readonly string[],
+    message: string,
+    seen: { branch?: string },
+  ): Promise<PublishResult> {
+    const wc = this.workingCopy;
+    const entries = await this.reconciled();
+    if (entries === "linked") {
+      return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
+    }
+    const target = await wc.publishTarget();
+    if (target === null) return { ok: false, error: "NO_BRANCH" };
+    seen.branch = target.branch;
+    const chosen: DocumentEntry[] = [];
+    for (const path of paths) {
+      const entry = documentEntry(entries, path);
+      if (entry === undefined) return { ok: false, error: "NOT_A_DRAFT", path };
+      chosen.push(entry);
+    }
+    // Step 2, BR-89: drafts of another branch or upstream never go to this one.
+    const elsewhere = chosen.filter((e) =>
+      e.branch !== target.branch || e.upstream !== target.upstream
+    );
+    if (elsewhere.length > 0) {
+      return {
+        ok: false,
+        error: "TARGET_CHANGED",
+        paths: elsewhere.map((e) => e.path),
+        branch: target.branch,
+      };
+    }
+    const items = await this.changeSet(chosen, entries);
+    if (!Array.isArray(items)) return items;
+    const changes = items.map((i) => i.change);
+    const pushed = await this.commitAndPush(target, chosen, changes, message);
+    if (!pushed.ok) return pushed;
+    // The remote accepted (BR-81): from here on the publish counts.
+    // BR-107: a published picture another draft refers to stays in the working tree.
+    const shared = await this.picturesReferredBy(entries, items);
+    const adoption = await this.adopt(target.branch, pushed.commit, items, shared);
+    const published = new Set(items.map((i) => i.entry.path));
+    try {
+      if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
+        this.log("publish: draft record is a link; entries kept");
+      }
+    } catch (e) {
+      // BR-81: the publish counts; the next reconciliation drops the entries (BR-97).
+      this.log(`publish: entries not removed: ${detailOf(e)}`);
+    }
+    return { ok: true, commit: pushed.commit, branch: target.branch, ...adoption };
+  }
+
+  /**
+   * Step 3, BR-47: each chosen document and each picture entry it refers to, read once and checked
+   * against its entry; the commit is built from these bytes only.
+   */
+  private async changeSet(
+    chosen: readonly DocumentEntry[],
+    entries: readonly DraftEntry[],
+  ): Promise<Published[] | PublishResult> {
+    const pictureEntries = entries.filter((e): e is PictureEntry => e.kind === "picture");
+    const picturePaths = new Set(pictureEntries.map((e) => e.path));
+    const items: Published[] = [];
+    const changed: string[] = [];
+    const referred = new Set<string>();
+    // S-05: the budget holds while reading, so at most one file more than 64 MiB is in memory.
+    const tooLarge = () => overBudget(items.map((i) => i.change.bytes.length));
+    for (const entry of chosen) {
+      const bytes = await this.fileOf(entry);
+      if (bytes === null || await sha256(bytes) !== entry.sha256) {
+        changed.push(entry.path);
+        continue;
+      }
+      items.push({ entry, change: { kind: "document", path: entry.path, bytes } });
+      if (tooLarge()) return { ok: false, error: "TOO_LARGE" };
+      const text = new TextDecoder().decode(bytes);
+      for (const p of referencedPictures(entry.path, text, picturePaths)) referred.add(p);
+    }
+    for (const entry of pictureEntries.filter((e) => referred.has(e.path))) {
+      const bytes = await this.fileOf(entry);
+      if (bytes === null || await sha256(bytes) !== entry.sha256) {
+        changed.push(entry.path);
+        continue;
+      }
+      items.push({ entry, change: { kind: "new-file", path: entry.path, bytes } });
+      if (tooLarge()) return { ok: false, error: "TOO_LARGE" };
+    }
+    if (changed.length > 0) return { ok: false, error: "DRAFT_CHANGED", paths: changed };
+    return items;
+  }
+
+  /**
+   * Steps 4 to 8: fetch, check the remote's changes, commit on the fetched tip, push. A branch that
+   * moved is tried once more (BR-69); a lost answer counts if the remote has the commit.
+   */
+  private async commitAndPush(
+    target: PublishTarget,
+    chosen: readonly DocumentEntry[],
+    changes: readonly Change[],
+    message: string,
+  ): Promise<{ ok: true; commit: string } | PublishResult> {
+    const wc = this.workingCopy;
+    for (let attempt = 0;; attempt++) {
+      const fetched = await wc.fetchUpstream(target);
+      if (fetched.kind === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
+      if (fetched.kind === "target-changed") {
+        return {
+          ok: false,
+          error: "TARGET_CHANGED",
+          paths: chosen.map((e) => e.path),
+          branch: target.branch,
+        };
+      }
+      // BR-97: what the tip already holds is published, by an earlier publish whose end was lost.
+      const held = await wc.holds(fetched.tip, changes);
+      if (held.size === changes.length) return { ok: true, commit: fetched.tip };
+      const changedByOthers = await this.remoteChanges(
+        chosen.filter((e) => !held.has(e.path)),
+        fetched.tip,
+      );
+      if (changedByOthers !== null) return changedByOthers;
+      if (attempt === 2) return { ok: false, error: "BUSY" };
+      const rest = changes.filter((c) => !held.has(c.path));
+      const prepared = await wc.prepareCommit(fetched.tip, rest, message);
+      if (prepared.kind === "taken") return { ok: false, error: "NAME_TAKEN", path: prepared.path };
+      if (prepared.kind === "not-found") {
+        return { ok: false, error: "DRAFT_CHANGED", paths: chosen.map((e) => e.path) };
+      }
+      if (prepared.kind !== "prepared") {
+        return { ok: false, error: "WORKING_COPY_NOT_READY", detail: prepared.kind };
+      }
+      const pushed = await wc.push(prepared.commit, { kind: "upstream", branch: target.branch });
+      if (pushed.kind === "accepted") return { ok: true, commit: prepared.commit };
+      if (pushed.kind === "refused") {
+        return { ok: false, error: "REMOTE_REJECTED", reason: cleanReason(pushed.reason) };
+      }
+      if (pushed.kind === "unreachable") {
+        const again = await wc.fetchUpstream(target);
+        if (again.kind === "fetched" && await wc.isAncestor(prepared.commit, again.tip)) {
+          return { ok: true, commit: prepared.commit };
+        }
+        return { ok: false, error: "REMOTE_UNREACHABLE" };
+      }
+      if (pushed.kind !== "moved") return { ok: false, error: "INTERNAL", detail: pushed.kind };
+      // Moved: once more from the fetch; after the second move only the check of step 5 remains.
+    }
+  }
+
+  /** Step 5, BR-49: the chosen documents the remote changed since their base commit, else null. */
+  private async remoteChanges(
+    chosen: readonly DocumentEntry[],
+    tip: string,
+  ): Promise<PublishResult | null> {
+    const wc = this.workingCopy;
+    const changed: DocumentEntry[] = [];
+    for (const entry of chosen) {
+      const same = await wc.isAncestor(entry.baseCommit, tip) &&
+        await wc.blobAt(entry.baseCommit, entry.path) === await wc.blobAt(tip, entry.path);
+      if (!same) changed.push(entry);
+    }
+    if (changed.length === 0) return null;
+    const documents: ChangedDocument[] = [];
+    for (const entry of changed.slice(0, MAX_CHANGED_DOCUMENTS)) {
+      documents.push(await this.changedDocument(entry, tip));
+    }
+    return {
+      ok: false,
+      error: "CHANGED_BY_OTHERS",
+      documents,
+      more: changed.length > MAX_CHANGED_DOCUMENTS,
+    };
+  }
+
+  private async changedDocument(entry: DocumentEntry, tip: string): Promise<ChangedDocument> {
+    const wc = this.workingCopy;
+    const decode = (b: Uint8Array) => new TextDecoder().decode(b);
+    const base = await wc.bytesAt(entry.baseCommit, entry.path, MAX_DOCUMENT_BYTES);
+    const baseBytes = base.kind === "found" ? base.bytes : new Uint8Array();
+    const document: ChangedDocument = {
+      path: entry.path,
+      base: { content: decode(baseBytes), revision: await revisionOf(new Uint8Array(baseBytes)) },
+    };
+    const latest = await wc.bytesAt(tip, entry.path, MAX_DOCUMENT_BYTES);
+    if (latest.kind === "found") {
+      document.latest = {
+        content: decode(latest.bytes),
+        revision: await revisionOf(latest.bytes),
+        commit: tip,
+      };
+    }
+    return document;
+  }
+
+  /**
+   * Step 9, BR-119, BR-120: takes the commit over where that touches no change of the developer;
+   * otherwise each published file that still has its recorded bytes returns to `HEAD`.
+   */
+  private async adopt(
+    branch: string,
+    commit: string,
+    items: readonly Published[],
+    shared: ReadonlySet<string>,
+  ): Promise<{ adopted: boolean; reason?: "behind" | "diverged" }> {
+    const wc = this.workingCopy;
+    const changes = items.map((i) => i.change);
+    const restorable = items.filter((i) => !shared.has(i.entry.path));
+    try {
+      const head = (await wc.snapshot()).head;
+      if (!(await wc.isAncestor(head, commit))) {
+        await this.restorePublished(restorable);
+        return { adopted: false, reason: "diverged" };
+      }
+      if (await wc.adoptPublish(branch, head, commit, changes) === "adopted") {
+        return { adopted: true };
+      }
+    } catch (e) {
+      this.log(`publish: not adopted: ${detailOf(e)}`);
+    }
+    await this.restorePublished(restorable);
+    return { adopted: false, reason: "behind" };
+  }
+
+  /** The published pictures that a document draft outside the change set refers to. */
+  private async picturesReferredBy(
+    entries: readonly DraftEntry[],
+    items: readonly Published[],
+  ): Promise<Set<string>> {
+    const pictures = new Set(
+      items.filter((i) => i.entry.kind === "picture").map((i) => i.entry.path),
+    );
+    const published = new Set(items.map((i) => i.entry.path));
+    const shared = new Set<string>();
+    if (pictures.size === 0) return shared;
+    for (const entry of entries) {
+      if (entry.kind !== "document" || published.has(entry.path)) continue;
+      const bytes = await this.fileOf(entry);
+      if (bytes === null) continue;
+      const text = new TextDecoder().decode(bytes);
+      for (const p of referencedPictures(entry.path, text, pictures)) shared.add(p);
+    }
+    return shared;
+  }
+
+  /** D-R3-11: published files that still hold the published bytes return to `HEAD`. */
+  private async restorePublished(items: readonly Published[]) {
+    for (const { entry, change } of items) {
+      try {
+        if (!(await this.restore(entry, change.bytes))) {
+          this.log(`publish: ${logged(entry.path)} kept in the working tree`);
+        }
+      } catch (e) {
+        this.log(`publish: ${logged(entry.path)} not restored: ${detailOf(e)}`);
+      }
+    }
   }
 
   /** REQ-031: runs `task` after every earlier save, list and discard. */
@@ -409,8 +712,35 @@ export class DraftService {
       hashes.set(entry.path, file.kind === "found" ? await sha256(file.bytes) : null);
     }
     const result = reconcile(read.entries, (path) => hashes.get(path) ?? null);
-    if (result.changed && await this.store.write(result.entries) === "linked") return "linked";
-    return result.entries;
+    const published = await this.alreadyPublished(result.entries);
+    const entries = result.entries.filter((e) => !published.has(e.path));
+    if (published.size > 0) this.log(`draft record: ${published.size} entries published already`);
+    if (
+      (result.changed || published.size > 0) && await this.store.write(entries) === "linked"
+    ) return "linked";
+    return entries;
+  }
+
+  /**
+   * BR-97: the entries whose bytes the current branch already holds, in `HEAD` or in its upstream
+   * (a publish that ended before its entries were removed, or a draft saved back to its original).
+   * Only an entry whose file still has the recorded bytes counts.
+   */
+  private async alreadyPublished(entries: readonly DraftEntry[]): Promise<Set<string>> {
+    const files: Change[] = [];
+    for (const entry of entries) {
+      const bytes = await this.fileOf(entry);
+      if (bytes !== null && await sha256(bytes) === entry.sha256) {
+        files.push({
+          kind: entry.kind === "document" ? "document" : "new-file",
+          path: entry.path,
+          bytes,
+        });
+      }
+    }
+    if (files.length === 0) return new Set();
+    const wc = this.workingCopy;
+    return new Set([...await wc.holds("HEAD", files), ...await wc.holds("@{upstream}", files)]);
   }
 
   /** After a failed write the record goes back to what it was; a failure here leaves pending entries, which reconciliation drops. */
@@ -421,6 +751,12 @@ export class DraftService {
       this.log(`draft record not restored: ${detailOf(e)}`);
     }
   }
+}
+
+/** SUC-16 step 3: an entry of the change set with the bytes read for it, kept together. */
+interface Published {
+  entry: DraftEntry;
+  change: Change;
 }
 
 function documentEntry(entries: readonly DraftEntry[], path: string): DocumentEntry | undefined {

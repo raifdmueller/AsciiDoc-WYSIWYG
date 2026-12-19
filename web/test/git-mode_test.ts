@@ -63,6 +63,23 @@ Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification
       "M-44",
       "M-47",
       "M-49",
+      "M-38",
+      "M-40",
+      "M-41",
+      "M-42",
+      "M-48",
+      "publish-label",
+      "publishing",
+      "message",
+      "save-and-continue",
+      "publish-heading",
+      "at-most-100",
+      "none-chosen",
+      "first-line-empty",
+      "first-line-too-long",
+      "too-long",
+      "control-character",
+      "unpaired-surrogate",
     ] as const
   ) {
     assertStringIncludes(spec, GIT_MESSAGES[id], id);

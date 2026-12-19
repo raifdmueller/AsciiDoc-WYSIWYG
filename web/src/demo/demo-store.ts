@@ -15,6 +15,7 @@ import type {
   LoadOutcome,
   NewFile,
   NewFileCheck,
+  PublishOutcome,
   SaveOutcome,
 } from "../document-store.ts";
 import { sha256Revision } from "../model/merge.ts";
@@ -111,6 +112,11 @@ export class DemoStore implements DocumentStore {
   /** The demo runs in Wiki mode, which keeps no drafts in the working copy (SUC-15). */
   discard(_path: string, _revision: string): Promise<DiscardOutcome> {
     return Promise.resolve({ ok: false, reason: "failed" });
+  }
+
+  /** The demo runs in Wiki mode, which publishes nothing (SUC-16). */
+  publish(_paths: readonly string[], _message: string): Promise<PublishOutcome> {
+    return Promise.resolve({ kind: "failed" });
   }
 
   /** A file or folder with the same comparison key exists (VR-24, simplified for the demo). */

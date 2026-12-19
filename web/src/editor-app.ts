@@ -3,7 +3,7 @@ import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { LocalStorageDraftStore } from "./draft-store.ts";
-import type { DocumentStore, GitConnection } from "./document-store.ts";
+import type { DocumentStore, GitConnection, ListedDraft } from "./document-store.ts";
 import { gitControls } from "./git-mode.ts";
 import { GIT_MESSAGES, type GitMessageId, gitText } from "./git-messages.ts";
 import { ChooseDialog } from "./choose-dialog.ts";
@@ -49,6 +49,7 @@ import { mountContextMenu } from "./context-menu.ts";
 import { blockMenuCommand } from "./block-menu.ts";
 import { TreeDialog } from "./tree-dialog.ts";
 import { DraftsDialog } from "./drafts-dialog.ts";
+import { PublishDialog } from "./publish-dialog.ts";
 import type { ViewBlock } from "./view-model.ts";
 
 /** Starts the editor page with `store` and the launch parameters of the page address. */
@@ -263,6 +264,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   let editor: EditorView | null = null;
   /** BR-59: the *Drafts* dialog; it exists only in Git mode. */
   let draftsDialog: DraftsDialog | null = null;
+  /** BR-56: *Publish* shows the number of drafts; Wiki mode has no *Publish*. */
+  let refreshPublish: () => Promise<void> = () => Promise.resolve();
 
   /** UC-06: the Open dialog with the folder tree. */
   const tree = new TreeDialog({
@@ -651,18 +654,23 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
   /**
    * UC-12: *Publish*, *Drafts* and the Git notes exist only in Git mode, so a Wiki-mode page stays
-   * as in R2 (BR-56, BR-92). *Save* is never touched (BR-93). *Publish* counts drafts with #132;
-   * until then 0.
+   * as in R2 (BR-56, BR-92). *Save* is never touched by the status (BR-93), only by a running
+   * publish (BR-75).
    */
   function showGitControls(git: GitConnection | null) {
     if (git === null) return;
+    const connected: GitConnection = git;
     document.body.dataset.mode = "git";
     // BR-59: the *Drafts* list, from the toolbar and from the Open dialog.
     const dialog = new DraftsDialog({
       list: () => session.draftList(),
       discard: (entry) => session.discardEntry(entry),
       open: (path) => void openDocument(path, "tree"),
-      discarded: (state) => state === undefined ? showDraftLabel() : render(state),
+      discarded: (state) => {
+        if (state === undefined) showDraftLabel();
+        else render(state);
+        void refreshPublish();
+      },
       branch: () => git.branch ?? "",
     });
     draftsDialog = dialog;
@@ -689,7 +697,75 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     publish.type = "button";
     publish.textContent = controls.publishLabel;
     publish.disabled = !controls.publishEnabled;
+    publish.setAttribute("aria-haspopup", "dialog");
     el.copy.before(publish);
+    let drafts = 0;
+    /** BR-56, BR-75: the number of document drafts, or *Publishing…* while a publish runs. */
+    refreshPublish = async () => {
+      if (!session.isPublishing) {
+        const list = await session.draftList();
+        if (list.ok) drafts = list.documents.length;
+      }
+      const now = gitControls(git, drafts);
+      publish.textContent = session.isPublishing ? gitText("publishing") : now.publishLabel;
+      publish.disabled = session.isPublishing || !now.publishEnabled;
+    };
+    const publishDialog = new PublishDialog({
+      list: () => session.draftList(),
+      branch: () => git.branch ?? "",
+      publish: (chosen, message) => void publishNow(chosen, message),
+    });
+    // UC-14 trigger; BR-109: unsaved changes become a draft first, after M-38.
+    publish.addEventListener("click", async () => {
+      if (session.isPublishing) return;
+      if (session.isDirty) {
+        if (!(await publishDialog.askToSave())) return;
+        if (!(await saveNow())) return;
+      }
+      await publishDialog.show();
+    });
+
+    /** UC-14 steps 3 to 6: the publish runs while the text stays editable (BR-118). */
+    async function publishNow(chosen: ListedDraft[], message: string) {
+      // The notice stays until the outcome replaces it: an M-37 keeps its action, disabled (BR-75).
+      const pending = session.publish(chosen, message);
+      lockForPublish(true);
+      const view = await pending;
+      lockForPublish(false);
+      if (view.reloaded !== undefined) render(view.reloaded);
+      // A reloaded draft that changed outside the editor brings its own M-37 with its action.
+      if (view.reloaded?.kind !== "document" || view.reloaded.notice === undefined) {
+        notify(view.notice);
+      }
+      if (view.banner !== undefined) showBanner(view.banner);
+      showDraftLabel();
+      showDirty(session.isDirty);
+      await refreshPublish();
+    }
+
+    /** BR-75: *Save*, *Publish* and *Discard* wait while a publish runs. */
+    function lockForPublish(locked: boolean) {
+      void refreshPublish();
+      showDirty(session.isDirty);
+      dialog.lock(locked);
+      for (const button of el.actions.querySelectorAll<HTMLButtonElement>("button")) {
+        if (button.dataset.action === "discard-draft") button.disabled = locked;
+      }
+    }
+
+    /** BR-73, BR-80: the banner M-43 once the clone did not take a publish over. */
+    function showBanner(reason: "behind" | "diverged") {
+      const text = gitControls({ ...connected, workingCopy: reason }, drafts).banner!;
+      let banner = document.getElementById("git-M-43");
+      if (banner === null) {
+        banner = document.createElement("p");
+        banner.className = "hint";
+        banner.id = "git-M-43";
+        banner.dataset.message = "M-43";
+        document.querySelector("header")!.after(banner);
+      }
+      banner.textContent = text;
+    }
     const notes: HTMLElement[] = [];
     const texts = [["M-43", controls.banner], ["M-44", controls.publishExplanation]] as const;
     for (const [id, text] of texts) {
@@ -712,19 +788,21 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
       publish.title = controls.publishExplanation;
       publish.setAttribute("aria-describedby", "git-M-44");
     }
+    void refreshPublish();
   }
 
   /** Writes only what changes: each keystroke calls this, and every DOM write costs layout (REQ-082). */
   function showDirty(dirty: boolean) {
     const status = dirty ? "Unsaved changes" : "";
     if (el.status.textContent !== status) el.status.textContent = status;
-    el.save.disabled = !(dirty || session.canSave) || session.isReadOnly;
+    // BR-75: *Save* waits while a publish runs; the text stays editable (BR-118).
+    el.save.disabled = !(dirty || session.canSave) || session.isReadOnly || session.isPublishing;
     el.copy.hidden = !dirty || el.actions.querySelector('[data-action="keep-copy"]') !== null;
   }
 
   /** Shows a notice's message and its actions below it; undefined clears both. */
   function notify(notice: Notice | undefined) {
-    show(el.message, notice?.message, notice?.name);
+    show(el.message, notice?.message, notice?.name, notice?.values);
     el.actions.replaceChildren(...(notice?.actions ?? []).map((action) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -740,8 +818,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
    * SM-01 Saving: read-only text and "Saving…" (REQ-015); then "Saved" or a message (REQ-016,
    * REQ-017), or the merged text (SM-02 Merging, REQ-072).
    */
-  async function saveNow() {
-    if (!session.canSave || session.isReadOnly) return;
+  async function saveNow(): Promise<boolean> {
+    if (!session.canSave || session.isReadOnly) return false;
     notify(undefined);
     // The text is read-only while saving, which takes the focus away; the writer gets it back.
     const focused = editor?.hasFocus() ?? false;
@@ -751,7 +829,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     el.copy.hidden = true;
     refreshEditable();
     const view = await pending;
-    if (view === null) return;
+    if (view === null) return false;
     if (view.ok) {
       // BR-28: the editor stays, with its undo history, unless its blocks had to be read anew.
       if (view.kept === true) {
@@ -774,8 +852,9 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         el.status.textContent = draftSaved ? gitText("draft-saved") : "Saved";
       }
       showDraftLabel();
+      if (draftSaved) void refreshPublish();
       if (focused) editor?.focus();
-      return;
+      return !session.isDirty;
     }
     notify(view.notice);
     refreshEditable();
@@ -788,6 +867,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     }
     showDirty(session.isDirty);
     if (focused) editor?.focus();
+    return false;
   }
 
   /** UC-11: the choose dialog; its outcome is the merged text (M-14) or M-07 (REQ-118, REQ-119). */
@@ -947,18 +1027,30 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     document.body.dataset.state = state.kind;
   }
 
-  function show(target: HTMLElement, message: MessageId | GitMessageId | undefined, name?: string) {
+  function show(
+    target: HTMLElement,
+    message: MessageId | GitMessageId | undefined,
+    name?: string,
+    values?: Record<string, string>,
+  ) {
     if (message === undefined && target.hidden) return;
     target.hidden = message === undefined;
-    target.textContent = message === undefined ? "" : textOf(message, name);
+    target.textContent = message === undefined ? "" : textOf(message, name, values);
     if (message !== undefined) target.dataset.message = message;
     else delete target.dataset.message;
   }
 }
 
-/** BR-62: the text of a message from the catalogue it belongs to; `name` fills `{name}` or `{path}`. */
-function textOf(message: MessageId | GitMessageId, name?: string): string {
+/**
+ * BR-62: the text of a message from the catalogue it belongs to; `name` fills `{name}` or `{path}`,
+ * `values` the other placeholders of a Git-mode message.
+ */
+function textOf(
+  message: MessageId | GitMessageId,
+  name?: string,
+  values: Record<string, string> = {},
+): string {
   return message in GIT_MESSAGES
-    ? gitText(message as GitMessageId, { path: name ?? "" })
+    ? gitText(message as GitMessageId, { path: name ?? "", ...values })
     : messageText(message as MessageId, name);
 }

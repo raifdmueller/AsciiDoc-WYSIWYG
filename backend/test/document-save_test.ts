@@ -142,7 +142,7 @@ Deno.test("SUC-04 BR-08: an unreachable remote stops the save before or after th
     error: "REMOTE_UNREACHABLE",
   });
   const after = await setup();
-  after.wc.pushResults = ["unreachable"];
+  after.wc.pushResults = [{ kind: "unreachable" }];
   assertEquals(await after.service.save("guide.adoc", after.base, CHANGED), {
     ok: false,
     error: "REMOTE_UNREACHABLE",
@@ -153,13 +153,13 @@ Deno.test("SUC-04 BR-08: an unreachable remote stops the save before or after th
 
 Deno.test("SUC-04 REQ-034: an outdated push leaves nothing to undo and is retried once", async () => {
   const once = await setup();
-  once.wc.pushResults = ["outdated"];
+  once.wc.pushResults = [{ kind: "moved" }];
   assertEquals((await once.service.save("guide.adoc", once.base, CHANGED)).ok, true);
   assertEquals(once.wc.prepared.size, 2);
   assertEquals(once.wc.pushed, ["Update guide.adoc"]);
   assertEquals(once.wc.history.length, 2);
   const twice = await setup();
-  twice.wc.pushResults = ["outdated", "outdated"];
+  twice.wc.pushResults = [{ kind: "moved" }, { kind: "moved" }];
   assertEquals(await twice.service.save("guide.adoc", twice.base, CHANGED), {
     ok: false,
     error: "REMOTE_REJECTED",
@@ -170,7 +170,7 @@ Deno.test("SUC-04 REQ-034: an outdated push leaves nothing to undo and is retrie
 
 Deno.test("SUC-04 REQ-035, BR-42: a refused push leaves file and branch as they were", async () => {
   const { wc, base, service } = await setup();
-  wc.pushResults = ["rejected"];
+  wc.pushResults = [{ kind: "refused", reason: "" }];
   assertEquals(await service.save("guide.adoc", base, CHANGED), {
     ok: false,
     error: "REMOTE_REJECTED",
@@ -251,9 +251,15 @@ Deno.test("SUC-04 REQ-031: saves run one after the other in arrival order", asyn
 Deno.test("SUC-04 ARCH-12: the queue of waiting saves is bounded", async () => {
   const { wc, base, service } = await setup();
   let release!: () => void;
-  wc.beforePush = () => new Promise((r) => (release = r));
+  let reached!: () => void;
+  const atPush = new Promise<void>((r) => (reached = r));
+  wc.beforePush = () => {
+    reached();
+    return new Promise((r) => (release = r));
+  };
   const running = service.save("guide.adoc", base, CHANGED);
-  await new Promise((r) => setTimeout(r, 0));
+  // The running save holds the queue once it waits at the push, however loaded the machine is.
+  await atPush;
   const waiting = Array.from(
     { length: MAX_WAITING_SAVES },
     () => service.save("guide.adoc", base, CHANGED),
@@ -300,7 +306,7 @@ Deno.test("Fagan F-02: a commit by others right before ours is neither pushed no
 
 Deno.test("Fagan F-02: a commit by others during the push is kept and blocks the retry", async () => {
   const { wc, base, service } = await setup();
-  wc.pushResults = ["outdated"];
+  wc.pushResults = [{ kind: "moved" }];
   wc.beforePush = () => {
     wc.commitByOthers("colleague");
     wc.unshared = true;

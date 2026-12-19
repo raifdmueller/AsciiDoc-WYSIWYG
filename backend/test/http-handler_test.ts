@@ -6,7 +6,9 @@ import {
   type HandlerConfig,
   MAX_BODY_BYTES,
   MAX_BODY_WITH_FILES_BYTES,
+  MAX_PUBLISH_BODY_BYTES,
 } from "../src/http/handler.ts";
+import type { PublishResult } from "../src/domain/publish.ts";
 import { DocumentService } from "../src/domain/document-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
 
@@ -911,7 +913,11 @@ const LISTING = {
 Deno.test("SUC-14, SUC-15: Wiki mode has no draft routes", async () => {
   const { handler } = setup();
   for (
-    const [path, method] of [["/api/v1/drafts", "GET"], ["/api/v1/draft?path=a.adoc", "DELETE"]]
+    const [path, method] of [
+      ["/api/v1/drafts", "GET"],
+      ["/api/v1/draft?path=a.adoc", "DELETE"],
+      ["/api/v1/publish", "POST"],
+    ]
   ) {
     const res = await handler(request(path, { method }));
     assertEquals([res.status, await errorCode(res)], [404, "NOT_FOUND"], `${method} ${path}`);
@@ -936,6 +942,7 @@ Deno.test("SUC-14: GET /api/v1/drafts answers the list as DTOs", async () => {
           }],
         }),
       discard: () => Promise.resolve({ ok: true, restored: true }),
+      publish: () => Promise.resolve({ ok: false, error: "INTERNAL" }),
     },
   });
   const res = await handler(request("/api/v1/drafts"));
@@ -960,6 +967,7 @@ Deno.test("SUC-15: DELETE /api/v1/draft passes path and revision and maps every 
         seen.push([path, revision]);
         return Promise.resolve(answer);
       },
+      publish: () => Promise.resolve({ ok: false, error: "INTERNAL" }),
     },
   });
   const revision = "sha256:" + "c".repeat(64);
@@ -987,4 +995,119 @@ Deno.test("SUC-15: DELETE /api/v1/draft passes path and revision and maps every 
   res = await handler(request(url, { method: "POST" }));
   assertEquals([res.status, res.headers.get("allow")], [405, "DELETE"]);
   await res.body?.cancel();
+});
+
+/** A POST with a JSON body and its declared length; `length: null` leaves the header out. */
+function post(path: string, body: string, length: string | null = String(body.length)) {
+  const req = request(path, { method: "POST", origin: ORIGIN });
+  const headers = new Headers(req.headers);
+  headers.set("content-type", "application/json");
+  if (length !== null) headers.set("content-length", length);
+  return new Request(req.url, { method: "POST", headers, body });
+}
+
+Deno.test("SUC-16: POST /api/v1/publish passes the body and maps every answer", async () => {
+  const seen: unknown[] = [];
+  let answer: PublishResult = { ok: true, commit: "c1", branch: "main", adopted: true };
+  const { handler, log } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    drafts: {
+      list: () => Promise.resolve({ ok: true, drafts: [] }),
+      discard: () => Promise.resolve({ ok: true, restored: true }),
+      publish: (body) => {
+        seen.push(body);
+        return Promise.resolve(answer);
+      },
+    },
+  });
+  const body = JSON.stringify({ message: "Secret plan", paths: ["guide.adoc"] });
+  let res = await handler(post("/api/v1/publish", body));
+  assertEquals([res.status, await res.json()], [200, {
+    commit: "c1",
+    branch: "main",
+    adopted: true,
+  }]);
+  assertEquals(seen, [{ message: "Secret plan", paths: ["guide.adoc"] }]);
+  assertStringIncludes(log.join("\n"), "publish 200 ADOPTED");
+  assert(!log.join("\n").includes("Secret plan"), "BR-129: never the message");
+  answer = { ok: true, commit: "c1", branch: "main", adopted: false, reason: "diverged" };
+  res = await handler(post("/api/v1/publish", body));
+  assertEquals((await res.json()).reason, "diverged");
+  const cases: [PublishResult, number, Record<string, unknown>][] = [
+    [{ ok: false, error: "INVALID_REQUEST" }, 400, {}],
+    [{ ok: false, error: "NO_BRANCH" }, 409, {}],
+    [{ ok: false, error: "TARGET_CHANGED", paths: ["a.adoc"], branch: "release" }, 409, {
+      paths: ["a.adoc"],
+      branch: "release",
+    }],
+    [{ ok: false, error: "DRAFT_CHANGED", paths: ["a.adoc"] }, 409, { paths: ["a.adoc"] }],
+    [{ ok: false, error: "CHANGED_BY_OTHERS", documents: [], more: true }, 409, {
+      documents: [],
+      more: true,
+    }],
+    [{ ok: false, error: "NAME_TAKEN", path: "images/a.png" }, 409, { path: "images/a.png" }],
+    [{ ok: false, error: "WORKING_COPY_NOT_READY" }, 409, {}],
+    [{ ok: false, error: "TOO_LARGE" }, 413, {}],
+    [{ ok: false, error: "NOT_A_DRAFT", path: "notes.txt" }, 422, { path: "notes.txt" }],
+    [{ ok: false, error: "INTERNAL" }, 500, {}],
+    [{ ok: false, error: "REMOTE_REJECTED", reason: "protected" }, 502, { reason: "protected" }],
+    [{ ok: false, error: "REMOTE_UNREACHABLE" }, 503, {}],
+    [{ ok: false, error: "BUSY" }, 503, {}],
+  ];
+  for (const [result, status, fields] of cases) {
+    answer = result;
+    res = await handler(post("/api/v1/publish", body));
+    const json = await res.json();
+    const code = result.ok ? "" : result.error;
+    assertEquals([res.status, json.code], [status, code]);
+    for (const [key, value] of Object.entries(fields)) {
+      assertEquals(json[key], value, `${code} ${key}`);
+    }
+    if (code === "BUSY") assertEquals(res.headers.get("retry-after"), "5");
+  }
+});
+
+Deno.test("SUC-16: POST /api/v1/publish refuses a body before the Draft Service sees it", async () => {
+  let calls = 0;
+  const { handler } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    drafts: {
+      list: () => Promise.resolve({ ok: true, drafts: [] }),
+      discard: () => Promise.resolve({ ok: true, restored: true }),
+      publish: () => {
+        calls++;
+        return Promise.resolve({ ok: false, error: "INTERNAL" });
+      },
+    },
+  });
+  let res = await handler(post("/api/v1/publish", "{}", null));
+  assertEquals([res.status, await errorCode(res)], [411, "LENGTH_REQUIRED"]);
+  res = await handler(post("/api/v1/publish", "{}", String(MAX_PUBLISH_BODY_BYTES + 1)));
+  assertEquals([res.status, await errorCode(res)], [413, "TOO_LARGE"]);
+  res = await handler(post("/api/v1/publish", "{not json"));
+  assertEquals([res.status, await errorCode(res)], [400, "INVALID_REQUEST"]);
+  // The shape of the DTO, before the Draft Service sees a command (A-05); `branch` waits for #134.
+  for (
+    const body of [
+      null,
+      [],
+      {},
+      { message: "M" },
+      { message: 1, paths: ["guide.adoc"] },
+      { message: "M", paths: "guide.adoc" },
+      { message: "M", paths: [1] },
+      { message: "M", paths: ["guide.adoc"], branch: "asciidoc-editor/x" },
+    ]
+  ) {
+    res = await handler(post("/api/v1/publish", JSON.stringify(body)));
+    assertEquals(
+      [res.status, await errorCode(res)],
+      [400, "INVALID_REQUEST"],
+      JSON.stringify(body),
+    );
+  }
+  res = await handler(request("/api/v1/publish"));
+  assertEquals([res.status, res.headers.get("allow")], [405, "POST"]);
+  await res.body?.cancel();
+  assertEquals(calls, 0);
 });

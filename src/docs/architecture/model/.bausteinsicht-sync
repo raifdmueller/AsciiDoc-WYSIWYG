@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:f07a66749a14429c5ef648573ed0cb530f40cf57f8b830d5a4f6a8e269abe472",
-  "timestamp": "2026-12-19T01:30:32Z",
+  "checksum": "sha256:d81dc76de9f1f74ba3a6af307dbde0cb966e4d17d43e60ffdca8c80512503557",
+  "timestamp": "2026-12-19T14:03:34Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:496888f4ebb87732107522da63ed34dd9c1667ac0ee45e875d47a4010ddee645",
-  "drawio_hash": "sha256:3e532dd25b7933819abcbd88575ad7771158022b22e06bc6694fa07ad5282a5f",
+  "model_hash": "sha256:15f9d0e36ec07dd4432c8475c7e4c76dc5015c84c8fa659cb76b16ee3654ff94",
+  "drawio_hash": "sha256:e28b38055d3ab09e002614527ab758fa1b2ffe4f0d94c6c2a63c7d2530234d44",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -112,7 +112,7 @@
     },
     "editor.local-backend.draft-service": {
       "title": "Draft Service",
-      "description": "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record (SUC-13, SUC-03-R3, BR-45, BR-54, BR-55)",
+      "description": "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record; lists and discards drafts; publishes the chosen drafts as one commit on the current branch (SUC-13, SUC-14, SUC-15, SUC-16, SUC-03-R3, BR-45, BR-54, BR-55, BR-97)",
       "technology": "TypeScript",
       "kind": "component"
     },
@@ -314,7 +314,7 @@
       "from": "editor.local-backend.document-service",
       "to": "editor.local-backend.working-copy-adapter",
       "index": 22,
-      "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port it owns)",
+      "label": "list, read, write, fetch, commit, push, restore (through the WorkingCopy port)",
       "kind": "uses"
     },
     {
@@ -342,21 +342,21 @@
       "from": "editor.local-backend.http-api",
       "to": "editor.local-backend.draft-service",
       "index": 26,
-      "label": "load and save in Git mode (commands)",
+      "label": "load, save, list, discard and publish in Git mode (commands)",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.draft-service",
       "to": "editor.local-backend.working-copy-adapter",
       "index": 27,
-      "label": "head state, read, write the draft (through the DraftingWorkingCopy port it owns)",
+      "label": "head state, read, write the draft, fetch, commit, push, adopt (through the DraftingWorkingCopy and PublishingWorkingCopy ports)",
       "kind": "uses"
     },
     {
       "from": "editor.local-backend.draft-service",
       "to": "editor.local-backend.draft-store-adapter",
       "index": 28,
-      "label": "reads, writes the record (through the DraftStore port it owns)",
+      "label": "reads, writes the record (through the DraftStore port)",
       "kind": "uses"
     },
     {

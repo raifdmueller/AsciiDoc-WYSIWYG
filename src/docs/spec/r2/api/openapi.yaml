@@ -153,6 +153,71 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /publish:
+    post:
+      operationId: publishDrafts
+      summary: Commit chosen drafts and push them to the current branch, Git mode only (SUC-16)
+      description: >
+        One commit on the fetched tip of the upstream branch with the writer's message, holding exactly
+        the chosen drafts and the picture entries they refer to (BR-47). Nothing changes before the remote
+        accepted (BR-48). In Wiki mode 404 NOT_FOUND.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublishRequest" }
+      responses:
+        "200":
+          description: The remote accepted the commit; the entries of the published drafts are gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishResult" }
+        "400":
+          description: INVALID_REQUEST, the body or the message (VR-25) is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: >
+            NO_BRANCH (detached HEAD, no upstream, or the remote is the clone), TARGET_CHANGED (drafts of
+            another branch or upstream; paths, branch), DRAFT_CHANGED (paths), CHANGED_BY_OTHERS (documents,
+            more), NAME_TAKEN (path), WORKING_COPY_NOT_READY (attributes, signing).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
+        "411":
+          description: LENGTH_REQUIRED.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: TOO_LARGE, more than 100 paths or 64 MiB in the change set, or a body above 1 MiB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
+        "422":
+          description: NOT_A_DRAFT, a path without a document entry; path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
+        "500":
+          description: INTERNAL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
+        "502":
+          description: REMOTE_REJECTED, the remote refused the push; reason.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
+        "503":
+          description: REMOTE_UNREACHABLE, or BUSY (queue full, or the branch moved twice; Retry-After 5).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishError" }
   /draft:
     delete:
       operationId: discardDraft
@@ -427,6 +492,57 @@ components:
         restored:
           type: boolean
           description: True if the file returned to HEAD or the picture was removed; false if the file stayed as it was.
+    PublishRequest:
+      type: object
+      required: [message, paths]
+      additionalProperties: false
+      properties:
+        message: { type: string, description: VR-25 }
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string }
+          description: Document paths with a document entry, none twice by the comparison key of VR-24.
+    PublishResult:
+      type: object
+      required: [commit, branch, adopted]
+      properties:
+        commit: { type: string }
+        branch: { type: string }
+        adopted: { type: boolean, description: False if the clone could not take the commit over (BR-120). }
+        reason: { type: string, enum: [behind, diverged], description: Only if not adopted (SM-05). }
+    ChangedDocument:
+      type: object
+      required: [path, base]
+      properties:
+        path: { type: string }
+        base: { $ref: "#/components/schemas/Version" }
+        latest:
+          description: Omitted if the document is no longer there or too large.
+          allOf:
+            - $ref: "#/components/schemas/Version"
+            - type: object
+              required: [commit]
+              properties:
+                commit: { type: string }
+    PublishError:
+      type: object
+      required: [code, message]
+      description: An error of SUC-16; code as in Error, with the fields the code names.
+      properties:
+        code: { type: string }
+        message: { type: string }
+        path: { type: string, description: NAME_TAKEN and NOT_A_DRAFT. }
+        paths: { type: array, items: { type: string }, description: TARGET_CHANGED and DRAFT_CHANGED. }
+        branch: { type: string, description: "TARGET_CHANGED: the current branch." }
+        documents:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ChangedDocument" }
+          description: CHANGED_BY_OTHERS.
+        more: { type: boolean, description: "CHANGED_BY_OTHERS: more documents changed than listed." }
+        reason: { type: string, maxLength: 500, description: "REMOTE_REJECTED: the remote's reason, cleaned." }
     DocumentList:
       type: object
       required: [documents, truncated]
@@ -515,6 +631,9 @@ components:
             - NO_DRAFT
             - DRAFT_CHANGED
             - PICTURE_IN_USE
+            - NO_BRANCH
+            - TARGET_CHANGED
+            - NOT_A_DRAFT
             - UNSUPPORTED_MEDIA_TYPE
             - LENGTH_REQUIRED
             - REMOTE_REJECTED

@@ -6,6 +6,7 @@ import { GitCli } from "../src/adapters/git-cli.ts";
 import { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
 import { createFixture, type Fixture } from "./git-fixture.ts";
+import { prepareSave } from "./prepare-save.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const GUIDE = "= Guide\n\nOld text.\n";
@@ -73,7 +74,7 @@ function state(f: Fixture) {
 Deno.test("REQ-130: the message encoding is the one git commit writes", () =>
   withSetup(async (s) => {
     s.f.git(s.f.clone, "config", "i18n.commitEncoding", "ISO-8859-1");
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc");
     assert(commit.kind === "prepared");
     // The same change committed by git itself, in a throwaway branch.
     s.f.git(s.f.clone, "switch", "--quiet", "-c", "reference");
@@ -95,7 +96,7 @@ Deno.test("REQ-130: the document is stored with the attributes of its path, as g
     s.f.git(s.f.clone, "commit", "--quiet", "-m", "attributes");
     s.f.git(s.f.clone, "push", "--quiet");
     const crlf = CHANGED.replaceAll("\n", "\r\n");
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(crlf), "Update guide.adoc");
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(crlf), "Update guide.adoc");
     assert(commit.kind === "prepared");
     // In the repository the line ends are normalized, exactly as `git add` stores them.
     assertEquals(
@@ -116,7 +117,7 @@ Deno.test("#87, T-013: a save whose text an attribute would change is refused", 
   withSetup(async (s) => {
     withAttributes(s, "*.adoc ident");
     const text = "= Guide\n\nVersion $Id: 1234 $ of the guide.\n";
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(text), "Update guide.adoc");
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(text), "Update guide.adoc");
     assertEquals(commit.kind, "filtered");
     assertEquals(s.f.git(s.f.clone, "status", "--porcelain"), "");
   }));
@@ -124,14 +125,14 @@ Deno.test("#87, T-013: a save whose text an attribute would change is refused", 
 Deno.test("#87: an attribute that leaves the text as it is does not refuse the save", () =>
   withSetup(async (s) => {
     withAttributes(s, "*.adoc ident");
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc");
     assertEquals(commit.kind, "prepared");
   }));
 
 Deno.test("#87: a working-tree encoding the text cannot pass is refused, not an error", () =>
   withSetup(async (s) => {
     withAttributes(s, "*.adoc working-tree-encoding=UTF-16");
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc");
     assertEquals(commit.kind, "filtered");
   }));
 

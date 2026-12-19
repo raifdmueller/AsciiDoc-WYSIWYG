@@ -73,6 +73,15 @@ export interface NewFile {
   readonly bytes: Uint8Array;
 }
 
+/**
+ * ADR-014: one file of a commit, read once by the caller. A document replaces its entry and is
+ * stored with the attributes of its path; a new file is stored without filters and never replaces
+ * an entry (SUC-11).
+ */
+export type Change =
+  | { readonly kind: "document"; readonly path: string; readonly bytes: Uint8Array }
+  | { readonly kind: "new-file"; readonly path: string; readonly bytes: Uint8Array };
+
 export type NewPathState =
   | { kind: "free" }
   | { kind: "taken"; existing: string }
@@ -86,10 +95,7 @@ export interface Incoming {
   commits: number;
   touchesDocument: boolean;
 }
-/**
- * ADR-012: `commit` is the new commit, built off the working tree; `parent` the commit the branch
- * pointed to when it was built.
- */
+/** ADR-012: `commit` is the new commit, built off the working tree; `parent` its base commit. */
 export type PrepareResult =
   | { kind: "prepared"; commit: string; parent: string }
   /** SUC-11: the branch's tree already holds a new file's path or one of its folders. */
@@ -99,7 +105,24 @@ export type PrepareResult =
   | { kind: "no-identity" }
   | { kind: "signing-failed" }
   | { kind: "not-found" };
-export type PushResult = "accepted" | "outdated" | "rejected" | "unreachable";
+/**
+ * ADR-014: where a push goes. The upstream branch takes only a fast-forward; a new branch only
+ * if it does not exist yet (the lease on its absence, SUC-16 step 8). `branch` names the local
+ * branch whose upstream is meant, as a publish checked it (BR-89); without it, the checked-out one.
+ */
+export type PushTarget =
+  | { kind: "upstream"; branch?: string }
+  | { kind: "new-branch"; branch: string };
+/**
+ * ADR-014, from `--porcelain`: `moved` the branch moved (`[rejected]`), `taken` the new branch
+ * exists, `refused` the remote refused (`[remote rejected]`), with the raw text in parentheses.
+ */
+export type PushResult =
+  | { kind: "accepted" }
+  | { kind: "moved" }
+  | { kind: "taken" }
+  | { kind: "refused"; reason: string }
+  | { kind: "unreachable" };
 /** State before writing, for the restore of BR-08. */
 export interface Snapshot {
   head: string;
@@ -115,7 +138,22 @@ export class WorkingCopyFailure extends Error {
   }
 }
 
-export interface SavingWorkingCopy extends WorkingCopy {
+/** ADR-014: building and pushing a commit, for saves, publishes and hand-overs. */
+export interface CommittingWorkingCopy {
+  /**
+   * SUC-11 prepare, ADR-012, ADR-014: builds one commit with the changes on top of `base`, without
+   * touching the working tree, the index or the branch (BR-42). Identity, message encoding and
+   * signing as `git commit` (REQ-130). SEC-09: resolves each document's path again first.
+   */
+  prepareCommit(base: string, changes: readonly Change[], message: string): Promise<PrepareResult>;
+  /**
+   * Pushes exactly this commit (Fagan F-02: never whatever HEAD is by then) to the upstream's
+   * remote, with the flags of BR-131, so that no setting of the clone widens the push.
+   */
+  push(commit: string, target: PushTarget): Promise<PushResult>;
+}
+
+export interface SavingWorkingCopy extends WorkingCopy, CommittingWorkingCopy {
   /** SPEC-21: untracked or changed documents block a save (BR-11); a missing one is untracked. */
   documentStatus(path: string): Promise<DocumentStatus>;
   hasUnsharedCommits(): Promise<boolean>;
@@ -124,20 +162,6 @@ export interface SavingWorkingCopy extends WorkingCopy {
   incoming(path: string): Promise<Incoming>;
   fastForward(): Promise<boolean>;
   snapshot(): Promise<Snapshot>;
-  /**
-   * SUC-11 prepare, ADR-012: builds one commit with the document's new bytes on top of the branch,
-   * without touching the working tree, the index or the branch (BR-42). Identity, message encoding
-   * and signing as `git commit` (REQ-130). SEC-09: resolves the path again first. New files are
-   * stored without filters and added, never replacing an entry (SUC-11).
-   */
-  prepareCommit(
-    path: string,
-    bytes: Uint8Array,
-    message: string,
-    files?: readonly NewFile[],
-  ): Promise<PrepareResult>;
-  /** Pushes exactly this commit to the upstream branch (Fagan F-02: never whatever HEAD is by then). */
-  push(commit: string): Promise<PushResult>;
   /**
    * SUC-11 adopt, after the remote accepted `commit`: only if the document still holds `before` and
    * the branch still points at `parent`, moves the branch to `commit` and writes `after` with its
@@ -188,4 +212,51 @@ export interface DraftingWorkingCopy extends WorkingCopy {
   ): Promise<"written" | "changed">;
   /** SUC-15: removes the picture at `path` if it still holds `expected`; never through a link. */
   removePicture(path: string, expected: Uint8Array): Promise<"removed" | "changed">;
+}
+
+/** SUC-16 steps 1 and 2: the current branch and its upstream, as `gitState` names them. */
+export interface PublishTarget {
+  branch: string;
+  upstream: string;
+}
+
+/** `target-changed`: the branch no longer has the upstream the publish checked (BR-89). */
+export type FetchedTip =
+  | { kind: "fetched"; tip: string }
+  | { kind: "unreachable" }
+  | { kind: "target-changed" };
+
+/** SUC-16: the operations a publish needs besides those of a draft (ADR-014). */
+export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWorkingCopy {
+  /** SUC-16 step 1: null on a detached `HEAD`, without upstream, or if the remote is the clone (`.`). */
+  publishTarget(): Promise<PublishTarget | null>;
+  /**
+   * SUC-16 step 4: fetches the remote of the target's upstream, as `git fetch` does, and gives the
+   * upstream's tip. It goes by the target's branch, not by what is checked out now (BR-89).
+   */
+  fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
+  /** `merge-base --is-ancestor`. */
+  isAncestor(ancestor: string, descendant: string): Promise<boolean>;
+  /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
+  blobAt(commit: string, path: string): Promise<string | null>;
+  /**
+   * BR-97: the paths whose exact regular-file entry in `commit` (a commit ID or a revision such as
+   * `HEAD` or `@{upstream}`) has the given bytes; none if the revision does not exist.
+   */
+  holds(commit: string, files: readonly Change[]): Promise<Set<string>>;
+  /** The bytes of that blob; above `maxBytes` not read. */
+  bytesAt(commit: string, path: string, maxBytes: number): Promise<DocumentFile>;
+  /**
+   * SUC-16 step 9, after the remote accepted `commit`, whose ancestor `head` is: checks every path
+   * that changes between `head` and `commit`, moves the branch by compare and swap, stages the
+   * change set and merges `head` into `commit` on index and working tree; takes the move and the
+   * staging back if the merge refuses. `refused`: the clone keeps everything as it was; also when
+   * `branch` is no longer checked out.
+   */
+  adoptPublish(
+    branch: string,
+    head: string,
+    commit: string,
+    changes: readonly Change[],
+  ): Promise<"adopted" | "refused">;
 }

@@ -1053,3 +1053,47 @@ main {
 .drafts-list li[data-state="missing"] .draft-state {
   color: #9a6700;
 }
+/* BR-66, BR-67, BR-88, BR-89: the publish dialog of Git mode. */
+.publish-dialog {
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  width: min(40rem, 90vw);
+}
+.publish-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.publish-dialog #publish-list > li {
+  flex-wrap: wrap;
+}
+.publish-dialog #publish-list label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+}
+.publish-pictures {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0 0 0 1.75rem;
+  padding: 0;
+  color: #57606a;
+  font-size: 0.85rem;
+}
+.publish-dialog .publish-pictures li {
+  border-bottom: none;
+  padding: 0;
+}
+.publish-pictures[hidden],
+.publish-dialog p[hidden],
+.publish-dialog button[hidden] {
+  display: none;
+}
+.publish-dialog textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0.25rem 0;
+  font: inherit;
+}

@@ -1,8 +1,8 @@
 /**
  * The Git-mode catalogue (spec R3, chapter 6): texts only Git mode shows. Wiki mode takes its texts
  * from `messages.ts`; the editor builds the controls that show these texts only in Git mode, so
- * Wiki-mode pages carry no word of BR-06 (BR-44, BR-62). `{upstream}` and `{count}` stand for values
- * the editor fills in.
+ * Wiki-mode pages carry no word of BR-06 (BR-44, BR-62). Placeholders such as `{upstream}` or `{short commit}`
+ * stand for values the editor fills in.
  */
 export const GIT_MESSAGES = {
   "publish": "Publish ({count})",
@@ -32,11 +32,31 @@ export const GIT_MESSAGES = {
   "state-missing": "File missing",
   "M-44":
     "Publishing needs a branch that tracks a remote branch. Check one out, for example with `git switch main`, then reload this page.",
+  "M-38": "You have unsaved changes. Save them as a draft before publishing?",
+  "M-40": "Published to {branch} as {short commit}.",
+  "M-41":
+    'The remote refused the push to {branch}: "{reason}". You can publish to a new branch instead and ask a developer to merge it.',
+  "M-42":
+    "Published to {branch} as {short commit}. Your local clone could not be updated because it has changes of its own in the same files; run `git pull` when convenient.",
+  "M-48":
+    "These drafts were saved on {saved branch}, but {branch} is checked out now: {paths}. Switch back to {saved branch} to publish them, or discard them.",
+  "publish-label": "Publish",
+  "publishing": "Publishing…",
+  "publish-heading": "Publish to {branch}",
+  "message": "Message",
+  "save-and-continue": "Save and continue",
+  "at-most-100": "One publish takes at most 100 drafts. The others stay for the next publish.",
+  "none-chosen": "Choose at least one draft.",
+  "first-line-empty": "The first line of the message must not be empty or show only blanks.",
+  "first-line-too-long": "The first line of the message may have at most 100 characters.",
+  "too-long": "The message may have at most 10,000 characters.",
+  "control-character": "The message must not contain control characters.",
+  "unpaired-surrogate": "The message contains a character that cannot be stored.",
 } as const;
 
 export type GitMessageId = keyof typeof GIT_MESSAGES;
 
 /** The text of a Git-mode message with its placeholders filled in. */
 export function gitText(id: GitMessageId, values: Record<string, string> = {}): string {
-  return GIT_MESSAGES[id].replace(/\{(\w+)\}/g, (all, key: string) => values[key] ?? all);
+  return GIT_MESSAGES[id].replace(/\{(\w[\w ]*)\}/g, (all, key: string) => values[key] ?? all);
 }

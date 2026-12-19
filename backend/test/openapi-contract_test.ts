@@ -2,6 +2,7 @@
 import { assertEquals } from "@std/assert";
 import type { Mode } from "../../shared/mode.ts";
 import {
+  type ChangedDocumentDto,
   type ConflictDto,
   type DiscardResultDto,
   type DocumentDto,
@@ -14,18 +15,41 @@ import {
   type ImageListDto,
   type NewFileCheckDto,
   type NewFileDto,
+  type PublishErrorDto,
+  type PublishRequestDto,
+  type PublishResultDto,
   type SaveRequestDto,
   type SaveResultDto,
   type StatusDto,
   type VersionDto,
 } from "../../shared/api.ts";
 import { createHandler } from "../src/http/handler.ts";
+import type { PublishResult } from "../src/domain/publish.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
 import { ImageService, RequestQueue } from "../src/domain/image-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
 import { loadSpec, propertiesOf, resolve, responseSchema, validate } from "./openapi.ts";
 
 const spec = await loadSpec();
+
+/** SUC-16: one answer of each shape, with its status. */
+const PUBLISH_CASES: [number, PublishResult][] = [
+  [200, { ok: true, commit: "c".repeat(40), branch: "main", adopted: false, reason: "behind" }],
+  [409, { ok: false, error: "TARGET_CHANGED", paths: ["guide.adoc"], branch: "release" }],
+  [409, {
+    ok: false,
+    error: "CHANGED_BY_OTHERS",
+    documents: [{
+      path: "guide.adoc",
+      base: { content: "a", revision: "sha256:" + "a".repeat(64) },
+      latest: { content: "b", revision: "sha256:" + "b".repeat(64), commit: "d".repeat(40) },
+    }],
+    more: true,
+  }],
+  [422, { ok: false, error: "NOT_A_DRAFT", path: "notes.txt" }],
+  [502, { ok: false, error: "REMOTE_REJECTED", reason: "protected branch" }],
+];
+const publishAnswers = PUBLISH_CASES.map(([, answer]) => answer);
 
 /** The keys a DTO may carry and those it must carry; the compiler holds both lists to the type. */
 type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
@@ -34,6 +58,31 @@ function dto<T>(all: Record<keyof T, true>, required: Record<RequiredKeys<T>, tr
 }
 
 const DTOS: Record<string, { all: string[]; required: string[] }> = {
+  PublishRequest: dto<PublishRequestDto>({ message: true, paths: true }, {
+    message: true,
+    paths: true,
+  }),
+  PublishResult: dto<PublishResultDto>(
+    { commit: true, branch: true, adopted: true, reason: true },
+    { commit: true, branch: true, adopted: true },
+  ),
+  ChangedDocument: dto<ChangedDocumentDto>({ path: true, base: true, latest: true }, {
+    path: true,
+    base: true,
+  }),
+  PublishError: dto<PublishErrorDto>(
+    {
+      code: true,
+      message: true,
+      path: true,
+      paths: true,
+      branch: true,
+      documents: true,
+      more: true,
+      reason: true,
+    },
+    { code: true, message: true },
+  ),
   Status: dto<StatusDto>({ version: true, mode: true, project: true, git: true }, {
     version: true,
     mode: true,
@@ -328,6 +377,7 @@ Deno.test("SUC-14, SUC-15: the draft list and the discard answer fit their schem
           ],
         }),
       discard: () => Promise.resolve({ ok: true, restored: false }),
+      publish: () => Promise.resolve(publishAnswers.shift()!),
     },
     log: () => {},
   });
@@ -343,4 +393,14 @@ Deno.test("SUC-14, SUC-15: the draft list and the discard answer fit their schem
     validate(spec, responseSchema(spec, "/draft", "delete", 200)!, await discarded.json()),
     [],
   );
+  for (const [status] of PUBLISH_CASES) {
+    const body = JSON.stringify({ message: "M", paths: ["guide.adoc"] });
+    const res = await handler(call("/publish", { method: "POST", body }));
+    assertEquals(res.status, status);
+    assertEquals(
+      validate(spec, responseSchema(spec, "/publish", "post", status)!, await res.json()),
+      [],
+      String(status),
+    );
+  }
 });

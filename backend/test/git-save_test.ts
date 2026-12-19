@@ -3,8 +3,9 @@ import { assert, assertEquals } from "@std/assert";
 import { GitCli } from "../src/adapters/git-cli.ts";
 import { GitWorkingCopy, redact } from "../src/adapters/git-working-copy.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
-import type { PushResult } from "../src/domain/working-copy.ts";
+import type { PushResult, PushTarget } from "../src/domain/working-copy.ts";
 import { createFixture, type Fixture } from "./git-fixture.ts";
+import { prepareSave } from "./prepare-save.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const GUIDE = "= Guide\n\nOld text.\n";
@@ -183,12 +184,12 @@ class RacingWorkingCopy extends GitWorkingCopy {
   ) {
     super(git, clone, log);
   }
-  override async push(commit: string): Promise<PushResult> {
+  override async push(commit: string, target: PushTarget): Promise<PushResult> {
     if (!this.raced) {
       this.raced = true;
       await developerPushes(this.f(), "other.adoc", "Racing developer.\n");
     }
-    const r = await super.push(commit);
+    const r = await super.push(commit, target);
     this.results.push(r);
     return r;
   }
@@ -200,7 +201,7 @@ Deno.test("save-wiki-mode.feature: A race with another push is retried once (bac
   await withSetup(async (s) => {
     fixture = s.f;
     assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
-    assertEquals(racing.results, ["outdated", "accepted"]);
+    assertEquals(racing.results, [{ kind: "moved" }, { kind: "accepted" }]);
     assertEquals(
       s.f.git(s.f.remote, "log", "-2", "--format=%s", "main"),
       "Update guide.adoc\ndeveloper changes other.adoc",
@@ -348,7 +349,7 @@ Deno.test("OWASP review F-3: everything up to the last @ of a URL is hidden", ()
 
 /** Prepares the change of guide.adoc; asserts that it was prepared. */
 async function prepared(s: Setup) {
-  const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc");
+  const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc");
   assert(commit.kind === "prepared", commit.kind);
   return commit;
 }
@@ -419,7 +420,7 @@ Deno.test("Fagan F-02: push sends the named commit even if HEAD moved on", () =>
   withSetup(async (s) => {
     const commit = await prepared(s);
     s.f.git(s.f.clone, "commit", "--quiet", "--allow-empty", "-m", "colleague local commit");
-    assertEquals(await s.wc.push(commit.commit), "accepted");
+    assertEquals(await s.wc.push(commit.commit, { kind: "upstream" }), { kind: "accepted" });
     assertEquals(s.remoteHead(), commit.commit);
   }));
 
@@ -567,7 +568,7 @@ Deno.test("OWASP S-01, T-027: after a hand edit while the branch moved, the new 
   const files = [{ path: "images/new.png", bytes: png }];
   return withSetup(async (s) => {
     clone = s.f.clone;
-    const commit = await s.wc.prepareCommit("guide.adoc", enc(CHANGED), "Update guide.adoc", files);
+    const commit = await prepareSave(s.wc, "guide.adoc", enc(CHANGED), "Update guide.adoc", files);
     assert(commit.kind === "prepared", commit.kind);
     assertEquals(
       await s.wc.adopt("guide.adoc", commit.commit, commit.parent, enc(GUIDE), enc(CHANGED), files),
