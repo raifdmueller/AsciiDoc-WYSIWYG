@@ -38,6 +38,7 @@ import type {
 } from "./working-copy.ts";
 import { displayRemote, UNNAMED_REMOTE } from "./remote-display.ts";
 import { SaveQueue } from "./save-queue.ts";
+import type { HandoverDrafts } from "./handover.ts";
 import {
   type ChangedDocument,
   checkPublishRequest,
@@ -106,7 +107,7 @@ function publishLine(
   return `publish ${paths.map(logged).join(", ")}${on}: ${outcome ?? failed}`;
 }
 
-export class DraftService {
+export class DraftService implements HandoverDrafts {
   constructor(
     private readonly workingCopy: PublishingWorkingCopy,
     private readonly store: DraftStore,
@@ -511,6 +512,43 @@ export class DraftService {
       } catch (e) {
         this.log(`publish: ${logged(entry.path)} not restored: ${detailOf(e)}`);
       }
+    }
+  }
+
+  /**
+   * HandoverDrafts, D-R3-7: the base commit of the document's draft, or null. Runs inside the
+   * shared save queue, called by the hand-over only.
+   */
+  async baseCommitOf(path: string): Promise<string | null> {
+    const entries = await this.reconciled();
+    if (entries === "linked") return null;
+    return documentEntry(entries, path)?.baseCommit ?? null;
+  }
+
+  /**
+   * HandoverDrafts, BR-123: after a hand-over, the document's draft ends as SUC-15 ends it, if its
+   * file has the handed-over bytes; pictures stay (BR-107). A failure is logged, never answered:
+   * the branch is on the remote (BR-81). Runs inside the shared save queue.
+   */
+  async endHandedOver(path: string, bytes: Uint8Array): Promise<void> {
+    try {
+      const entries = await this.reconciled();
+      if (entries === "linked") return;
+      const entry = documentEntry(entries, path);
+      if (entry === undefined) return;
+      const file = await this.fileOf(entry);
+      if (file === null || !equal(file, bytes)) {
+        this.log(`handover: draft of ${logged(path)} kept, its file changed`);
+        return;
+      }
+      if (await sha256(file) === entry.sha256 && !(await this.restore(entry, file))) {
+        this.log(`handover: ${logged(path)} kept in the working tree`);
+      }
+      if (await this.store.write(entries.filter((e) => e !== entry)) === "linked") {
+        this.log("handover: draft record is a link; entry kept");
+      }
+    } catch (e) {
+      this.log(`handover: draft of ${logged(path)} not ended: ${detailOf(e)}`);
     }
   }
 

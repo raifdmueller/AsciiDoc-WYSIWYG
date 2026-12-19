@@ -55,7 +55,16 @@ export function slugOf(paths: readonly string[]): string {
 
 /** D-R3-4, BR-116: `asciidoc-editor/<yyyy-mm-dd>-<slug>`, from the second try with `-<n>`. */
 export function proposedBranchName(paths: readonly string[], day: Date, n = 1): string {
+  return `${BRANCH_PREFIX}${dated(paths, day, n)}`;
+}
+
+/** SUC-17 step 5, BR-51: `asciidoc-editor/handover/<yyyy-mm-dd>-<slug>`, then `-2`, `-3`. */
+export function handoverBranchName(path: string, day: Date, n = 1): string {
+  return `${BRANCH_PREFIX}handover/${dated([path], day, n)}`;
+}
+
+function dated(paths: readonly string[], day: Date, n: number): string {
   const two = (v: number) => String(v).padStart(2, "0");
   const date = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
-  return `${BRANCH_PREFIX}${date}-${slugOf(paths)}${n > 1 ? `-${n}` : ""}`;
+  return `${date}-${slugOf(paths)}${n > 1 ? `-${n}` : ""}`;
 }
