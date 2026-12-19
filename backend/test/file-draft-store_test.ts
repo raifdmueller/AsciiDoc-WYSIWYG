@@ -52,7 +52,8 @@ Deno.test("BR-100: a record or record folder behind a link is neither read nor w
     assertEquals([...Deno.readDirSync(`${dir}/elsewhere`)], []);
   }));
 
-Deno.test("BR-101: a write that stops before the rename leaves the old record", () =>
+// BR-101: the record of guide.adoc stays when the write of a new one stops before the rename.
+Deno.test("git-mode-drafts.feature: A draft record write that stops halfway leaves the old record (backend)", () =>
   withDir(async (dir) => {
     const path = `${dir}/asciidoc-wysiwyg/drafts.json`;
     const store = new FileDraftStore(path);

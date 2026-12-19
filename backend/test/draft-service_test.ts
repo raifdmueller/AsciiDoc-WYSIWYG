@@ -261,7 +261,8 @@ Deno.test("BR-90, BR-102: a picture name taken by someone else writes nothing", 
     assertEquals(await record(), []);
   }));
 
-Deno.test("BR-90, BR-103: a write that fails halfway leaves no picture, no temporary file and the old record", () =>
+// BR-90, BR-103: the write stops halfway, as on a full disk; INTERNAL becomes M-09 in the editor.
+Deno.test("git-mode-drafts.feature: A full disk writes nothing (backend: a write that fails halfway)", () =>
   withSetup(async ({ f, service, base, record }) => {
     // The second picture's folder is a file, so its creation fails after the first one was written.
     await Deno.writeTextFile(`${f.clone}/blocked`, "a file, not a folder");
@@ -271,7 +272,7 @@ Deno.test("BR-90, BR-103: a write that fails halfway leaves no picture, no tempo
       { path: "images/one.png", bytes: PNG },
       { path: "blocked/two.png", bytes: PNG },
     ]);
-    assertEquals(result.ok, false);
+    assertEquals(result.ok ? "" : result.error, "INTERNAL");
     assertEquals(await read(f, "guide.adoc"), GUIDE);
     assertEquals(f.git(f.clone, "status", "--porcelain", "--untracked-files=all"), "");
     assertEquals(await record(), []);
@@ -292,7 +293,8 @@ Deno.test("BR-100: a draft record behind a link is never followed", () =>
     assertEquals(await read(f, "guide.adoc"), GUIDE);
   }));
 
-Deno.test("BR-55, BR-95: a pending entry whose file lacks its bytes is dropped, and is no draft", () =>
+// BR-55, BR-95: the record is read anew for every request, as after a restart; the draft list follows with #131.
+Deno.test("git-mode-drafts.feature: A save interrupted after the record leaves no false draft (backend)", () =>
   withSetup(async ({ f, service, record, recordPath }) => {
     // A backend that stopped after recording, before writing the file.
     await Deno.mkdir(recordPath.slice(0, recordPath.lastIndexOf("/")), { recursive: true });
