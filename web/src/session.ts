@@ -9,6 +9,7 @@ import type {
   DraftMark,
   DraftsOutcome,
   GitConnection,
+  HandoverOutcome,
   InvalidFile,
   ListedDraft,
   LoadOutcome,
@@ -26,7 +27,7 @@ import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
 import { type PublishNotice, publishNotice, refusedNotice } from "./publish.ts";
 import { proposedBranchName } from "../../shared/branch-name.ts";
-import { refusedPublishNote } from "./developer-note.ts";
+import { handoverNote, refusedPublishNote } from "./developer-note.ts";
 import type { MessageId } from "./messages.ts";
 import type { GitMessageId } from "./git-messages.ts";
 import type { Block, FinalSequence, Reader } from "./model/document.ts";
@@ -55,7 +56,9 @@ export type Action =
   | "discard"
   | "discard-draft"
   | "new-branch"
-  | "cancel";
+  | "cancel"
+  /** UC-15, BR-76: in M-07 and M-24. */
+  | "hand-over";
 
 export interface Notice {
   /** A Git-mode message only comes from a Git-mode backend (BR-62). */
@@ -110,6 +113,14 @@ interface Choosing {
   publish?: { base: string; mergedWith: string };
 }
 
+/**
+ * UC-15: after a hand-over, M-45 and the note for a developer (BR-77); the editor loads the latest
+ * version when the writer closes the note (BR-78). A failed hand-over keeps the text (BR-91).
+ */
+export type HandoverView =
+  | { ok: true; notice: Notice; note: string }
+  | { ok: false; notice: Notice };
+
 /** SM-03, BR-38: a target that names a renamed new file, and its new form. */
 export interface Renamed {
   target: string;
@@ -146,10 +157,15 @@ const INVALID_FILE: Record<InvalidFile, MessageId> = {
   duplicate: "M-09",
 };
 
-/** REQ-119: a conflict that the writer resolves by hand, or that cannot be merged (M-07). */
-const CONFLICT: Notice = { message: "M-07", actions: ["keep-copy", "load-latest"] };
+/**
+ * REQ-119: a conflict that the writer resolves by hand, or that cannot be merged (M-07). BR-76:
+ * M-07 and M-24 offer the hand-over; `offered` takes it away where the status forbids it.
+ */
+const CONFLICT: Notice = { message: "M-07", actions: ["keep-copy", "load-latest", "hand-over"] };
 /** UC-14 3b: a draft not merged at a publish stays a draft; there is no save to load over. */
-const NOT_MERGED: Notice = { message: "M-07", actions: ["keep-copy"] };
+const NOT_MERGED: Notice = { message: "M-07", actions: ["keep-copy", "hand-over"] };
+/** UC-11, REQ-117: the choice per conflict. */
+const CHOOSE: Notice = { message: "M-24", actions: ["keep-copy", "hand-over"] };
 /** BR-30, REQ-123: the text lives only in the editor, because its draft was not stored. */
 const DRAFT_LOST: Notice = { message: "M-20", actions: ["keep-copy"] };
 
@@ -600,7 +616,7 @@ export class Session {
       return { ok: false, notice: { message: "M-09", actions: [] } };
     }
     // SUC-16 step 5: the latest version is gone or too large to merge.
-    if (changed.latest === undefined) return { ok: false, notice: NOT_MERGED };
+    if (changed.latest === undefined) return { ok: false, notice: this.offered(NOT_MERGED) };
     const { commit, ...latest } = changed.latest;
     const ours = doc.written;
     const base = changed.base.content;
@@ -617,7 +633,7 @@ export class Session {
     }
     if (outcome !== null && !outcome.ok && outcome.reason === "conflicts") {
       const views = this.conflictViews(ours, latest.content, outcome.conflicts);
-      if (views === null) return { ok: false, notice: NOT_MERGED };
+      if (views === null) return { ok: false, notice: this.offered(NOT_MERGED) };
       this.choosing = {
         doc,
         sent: ours,
@@ -626,9 +642,9 @@ export class Session {
         publish: { base, mergedWith: commit },
       };
       this.phase = "choosing";
-      return { ok: false, notice: { message: "M-24", actions: ["keep-copy"] }, conflicts: views };
+      return { ok: false, notice: this.offered(CHOOSE), conflicts: views };
     }
-    if (outcome === null || !outcome.ok) return { ok: false, notice: NOT_MERGED };
+    if (outcome === null || !outcome.ok) return { ok: false, notice: this.offered(NOT_MERGED) };
     return await this.saveMerged(doc, outcome.merged, commit);
   }
 
@@ -651,7 +667,7 @@ export class Session {
     }
     if (!outcome.ok) {
       const notice = outcome.reason === "conflict"
-        ? NOT_MERGED
+        ? this.offered(NOT_MERGED)
         : SAVE_FAILURE[outcome.reason].notice;
       return { ok: false, notice };
     }
@@ -778,7 +794,7 @@ export class Session {
       if (outcome.reason === "not-clean") {
         return { ok: false, notice: { ...failure.notice, name: doc.path } };
       }
-      return { ok: false, notice: failure.notice };
+      return { ok: false, notice: this.offered(failure.notice) };
     }
     for (const f of files) this.storedFiles.add(f.path);
     // REQ-016: the saved source becomes the loaded one, with its revision as the new base. BR-28:
@@ -821,11 +837,7 @@ export class Session {
       if (views === null) return null;
       this.choosing = { doc, sent, latest, conflicts: outcome.conflicts };
       this.phase = "choosing";
-      return {
-        ok: false,
-        notice: { message: "M-24", actions: ["keep-copy"] },
-        conflicts: views,
-      };
+      return { ok: false, notice: this.offered(CHOOSE), conflicts: views };
     }
     if (outcome === null || !outcome.ok) return null;
     return await this.adoptMerge(doc, latest, outcome.merged);
@@ -906,7 +918,7 @@ export class Session {
     if (outcome === null || !outcome.ok) {
       // At a publish the draft stays as it was; the next publish answers again (UC-14 3b).
       this.phase = publish === undefined ? "conflict" : "editing";
-      return { ok: false, notice: publish === undefined ? CONFLICT : NOT_MERGED };
+      return { ok: false, notice: this.offered(publish === undefined ? CONFLICT : NOT_MERGED) };
     }
     this.phase = "editing";
     if (publish !== undefined) {
@@ -922,7 +934,95 @@ export class Session {
     this.choosing = null;
     // At a publish the draft stays as it was and editable; nothing was saved (UC-14 3b).
     this.phase = atPublish ? "editing" : "conflict";
-    return { ok: false, notice: atPublish ? NOT_MERGED : CONFLICT };
+    return { ok: false, notice: this.offered(atPublish ? NOT_MERGED : CONFLICT) };
+  }
+
+  /** BR-76: *Hand over to a developer* only while the status allows a publish. */
+  private get handOverAllowed(): boolean {
+    const git = this.gitConnection;
+    return git === null || git.publish === "possible";
+  }
+
+  /** BR-76: the notice without *Hand over to a developer* where the status forbids it. */
+  private offered(notice: Notice): Notice {
+    if (this.handOverAllowed) return notice;
+    return { ...notice, actions: notice.actions.filter((a) => a !== "hand-over") };
+  }
+
+  /**
+   * UC-15 steps 1 to 3: the writer's version of the open document goes to a new branch (SUC-17):
+   * the text the choice was about (M-24), or the text of M-07, on the revision the writer started
+   * from, with the new pictures no save stored. Read-only meanwhile and afterwards, until the
+   * writer closes the note and the latest version loads (BR-78). A failure keeps the text and ends
+   * an open choice as *Cancel* would (BR-91, BR-126).
+   */
+  async handOver(): Promise<HandoverView> {
+    const doc = this.current;
+    if (doc === null || !this.handOverAllowed) {
+      return { ok: false, notice: { message: "M-09", actions: [] } };
+    }
+    // BR-126: while another request runs, the message keeps the copy and the choices.
+    if (this.saving || this.switching || this.publishing) {
+      return { ok: false, notice: { message: "M-09", actions: this.afterFailedHandOver() } };
+    }
+    const choosing = this.choosing;
+    // The text the choice is about: read-only since the conflict, so the one the editor shows.
+    const content = doc.written;
+    const files = this.filesToSend(doc);
+    this.saving = true;
+    let settled = () => {};
+    this.running = new Promise<void>((resolve) => settled = resolve);
+    let outcome: HandoverOutcome;
+    try {
+      outcome = await this.store.handover(doc.path, doc.revision, content, files);
+    } finally {
+      this.saving = false;
+      settled();
+    }
+    this.choosing = null;
+    if (outcome.kind !== "handed-over") {
+      const atPublish = choosing?.publish !== undefined;
+      if (choosing !== null) this.phase = atPublish ? "editing" : "conflict";
+      const message = outcome.kind === "unreachable" ? "M-08" : "M-09";
+      return { ok: false, notice: { message, actions: this.afterFailedHandOver() } };
+    }
+    // The new branch holds the text now; nothing is typed until the latest version is shown.
+    this.phase = "conflict";
+    const note = handoverNote({
+      documents: [doc.path],
+      branch: outcome.branch,
+      remote: outcome.remote,
+      commit: outcome.commit,
+      parentFound: outcome.parentFound,
+    });
+    // BR-44: Wiki mode names no branch outside the note.
+    const notice: Notice = this.gitConnection === null
+      ? { message: "M-45", actions: [] }
+      : { message: "M-45-git", actions: [], values: { branch: outcome.branch } };
+    return { ok: true, notice, note };
+  }
+
+  /** BR-126: the actions of M-08 or M-09 after a hand-over that did not happen. */
+  private afterFailedHandOver(): Action[] {
+    return this.phase === "conflict"
+      ? ["keep-copy", "load-latest", "hand-over"]
+      : ["keep-copy", "hand-over"];
+  }
+
+  /**
+   * BR-78, BR-125: the writer closed the note; the latest version replaces the handed-over text,
+   * whose unsaved changes and new pictures the branch holds now.
+   */
+  async afterHandOver(): Promise<
+    { ok: true; state: ViewState } | { ok: false; notice: Notice } | null
+  > {
+    const latest = await this.loadLatest();
+    // Until the latest version shows, the pictures stay with the text the writer may copy.
+    if (latest?.ok) {
+      this.pendingFiles = [];
+      this.storedFiles = new Set();
+    }
+    return latest;
   }
 
   /**

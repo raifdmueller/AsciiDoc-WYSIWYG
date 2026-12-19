@@ -179,6 +179,22 @@ export type PublishOutcome =
       | "failed";
   };
 
+/**
+ * SUC-17, UC-15: the outcome of a hand-over. `unreachable`: the connection or the remote failed
+ * (M-08); `failed`: any other refusal (M-09). The editor keeps the text in both (BR-91).
+ */
+export type HandoverOutcome =
+  | {
+    kind: "handed-over";
+    branch: string;
+    commit: string;
+    /** False: the branch starts from the latest version (M-46). */
+    parentFound: boolean;
+    /** The remote by the allow-list of T-029. */
+    remote: string;
+  }
+  | { kind: "unreachable" | "failed" };
+
 export interface DocumentStore {
   connect(): Promise<Connection>;
   load(path: string): Promise<LoadOutcome>;
@@ -207,4 +223,11 @@ export interface DocumentStore {
   discard(path: string, revision: string): Promise<DiscardOutcome>;
   /** SUC-16, Git mode: commits the chosen document drafts with `message` and pushes them. */
   publish(paths: readonly string[], message: string, branch?: string): Promise<PublishOutcome>;
+  /** SUC-17, both modes: puts `content`, written against `baseRevision`, on a new branch. */
+  handover(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files?: readonly NewFile[],
+  ): Promise<HandoverOutcome>;
 }

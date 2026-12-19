@@ -158,7 +158,7 @@ Deno.test("SM-02: a save that ends in a conflict keeps the writer on the documen
   release();
   assertEquals(await saving, {
     ok: false,
-    notice: { message: "M-07", actions: ["keep-copy", "load-latest"] },
+    notice: { message: "M-07", actions: ["keep-copy", "load-latest", "hand-over"] },
   });
   assertEquals(await switching, { kind: "stayed" });
   assertEquals(shownPath(session), "README.adoc");

@@ -25,7 +25,6 @@ import {
   type DraftMark,
   equal,
   MAX_DOCUMENT_BYTES,
-  MAX_WAITING_SAVES,
   revisionOf,
   saveInputProblem,
   type SaveResult,
@@ -38,6 +37,8 @@ import type {
   PushTarget,
 } from "./working-copy.ts";
 import { displayRemote, UNNAMED_REMOTE } from "./remote-display.ts";
+import { SaveQueue } from "./save-queue.ts";
+import type { HandoverDrafts } from "./handover.ts";
 import {
   type ChangedDocument,
   checkPublishRequest,
@@ -106,20 +107,18 @@ function publishLine(
   return `publish ${paths.map(logged).join(", ")}${on}: ${outcome ?? failed}`;
 }
 
-export class DraftService {
-  private queue: Promise<unknown> = Promise.resolve();
-  private waiting = 0;
-
+export class DraftService implements HandoverDrafts {
   constructor(
     private readonly workingCopy: PublishingWorkingCopy,
     private readonly store: DraftStore,
     private readonly log: (line: string) => void = () => {},
     private readonly now: () => Date = () => new Date(),
+    private readonly queue: SaveQueue = new SaveQueue(),
   ) {}
 
   /** ARCH-12: no further save fits into the queue. */
   get isBusy(): boolean {
-    return this.waiting >= MAX_WAITING_SAVES;
+    return this.queue.isBusy;
   }
 
   /**
@@ -267,7 +266,7 @@ export class DraftService {
   /** T-029: the remote by its allow-list; a failure to read it never undoes the publish (BR-81). */
   private async remoteName(target: PublishTarget): Promise<string> {
     try {
-      const url = await this.workingCopy.remoteUrl(target);
+      const url = await this.workingCopy.remoteUrl(target.branch);
       return url === null ? UNNAMED_REMOTE : displayRemote(url);
     } catch (e) {
       this.log(`publish: remote not read: ${detailOf(e)}`);
@@ -401,7 +400,7 @@ export class DraftService {
   ): Promise<boolean> {
     const wc = this.workingCopy;
     if (branch !== undefined) {
-      const tip = await wc.remoteBranchTip(target, branch);
+      const tip = await wc.remoteBranchTip(branch, target.branch);
       return tip.kind === "found" && tip.tip === commit;
     }
     const again = await wc.fetchUpstream(target);
@@ -516,15 +515,75 @@ export class DraftService {
     }
   }
 
+  /**
+   * HandoverDrafts, D-R3-7: the base commit of the document's draft, or null. Runs inside the
+   * shared save queue, called by the hand-over only.
+   */
+  async baseCommitOf(path: string): Promise<string | null> {
+    const entries = await this.reconciled();
+    if (entries === "linked") return null;
+    return documentEntry(entries, path)?.baseCommit ?? null;
+  }
+
+  /**
+   * HandoverDrafts, SUC-17 step 2: the picture entries `bytes` (the handed-over text of `path`)
+   * refers to, read from their files. A picture whose file has other bytes than its entry is left
+   * out and logged (BR-46). Runs inside the shared save queue.
+   */
+  async picturesFor(path: string, bytes: Uint8Array): Promise<NewFile[]> {
+    const entries = await this.reconciled();
+    if (entries === "linked") return [];
+    const pictureEntries = entries.filter((e): e is PictureEntry => e.kind === "picture");
+    if (pictureEntries.length === 0) return [];
+    const referred = new Set(
+      referencedPictures(
+        path,
+        new TextDecoder().decode(bytes),
+        new Set(pictureEntries.map((e) => e.path)),
+      ),
+    );
+    const pictures: NewFile[] = [];
+    for (const entry of pictureEntries.filter((e) => referred.has(e.path))) {
+      const file = await this.fileOf(entry);
+      if (file === null || await sha256(file) !== entry.sha256) {
+        this.log(`handover: ${logged(entry.path)} left out, its file changed`);
+        continue;
+      }
+      pictures.push({ path: entry.path, bytes: file });
+    }
+    return pictures;
+  }
+
+  /**
+   * HandoverDrafts, BR-123: after a hand-over, the document's draft ends as SUC-15 ends it, if its
+   * file still has the recorded bytes (BR-46); pictures stay (BR-107). A failure is logged, never
+   * answered: the branch is on the remote (BR-81). Runs inside the shared save queue.
+   */
+  async endHandedOver(path: string): Promise<void> {
+    try {
+      const entries = await this.reconciled();
+      if (entries === "linked") return;
+      const entry = documentEntry(entries, path);
+      if (entry === undefined) return;
+      const file = await this.fileOf(entry);
+      if (file === null || await sha256(file) !== entry.sha256) {
+        this.log(`handover: draft of ${logged(path)} kept, its file changed`);
+        return;
+      }
+      if (!(await this.restore(entry, file))) {
+        this.log(`handover: ${logged(path)} kept in the working tree`);
+      }
+      if (await this.store.write(entries.filter((e) => e !== entry)) === "linked") {
+        this.log("handover: draft record is a link; entry kept");
+      }
+    } catch (e) {
+      this.log(`handover: draft of ${logged(path)} not ended: ${detailOf(e)}`);
+    }
+  }
+
   /** REQ-031: runs `task` after every earlier save, list and discard. */
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    this.waiting++;
-    const run = this.queue.then(() => {
-      this.waiting--;
-      return task();
-    });
-    this.queue = run.catch(() => {});
-    return run;
+    return this.queue.run(task);
   }
 
   private async discardNow(path: string, revision: string): Promise<DiscardResult> {

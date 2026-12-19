@@ -5,6 +5,7 @@ import type {
   DocumentStore,
   DraftMark,
   DraftsOutcome,
+  HandoverOutcome,
   ImageListOutcome,
   ImageOutcome,
   ListedDraft,
@@ -118,6 +119,12 @@ export class FakeStore implements DocumentStore {
   publishResults: PublishOutcome[] = [];
   /** SUC-16: runs before a publish answers, e.g. to hold it open. */
   beforePublish: () => Promise<void> = () => Promise.resolve();
+  /** SUC-17: each hand-over request. */
+  handovers: { path: string; baseRevision: string; content: string; files: NewFile[] }[] = [];
+  /** SUC-17: the answers of the next hand-overs; without one, the hand-over succeeds. */
+  handoverResults: HandoverOutcome[] = [];
+  /** SUC-17: runs before a hand-over answers, e.g. to hold it open. */
+  beforeHandover: () => Promise<void> = () => Promise.resolve();
   /** SUC-15: the content a discarded document returns to (the branch's version). */
   branchVersions = new Map<string, string>();
 
@@ -151,6 +158,23 @@ export class FakeStore implements DocumentStore {
       commit: `c${this.publishes.length}`,
       branch: "main",
       adopted: true,
+    };
+  }
+
+  async handover(
+    path: string,
+    baseRevision: string,
+    content: string,
+    files: readonly NewFile[] = [],
+  ): Promise<HandoverOutcome> {
+    this.handovers.push({ path, baseRevision, content, files: [...files] });
+    await this.beforeHandover();
+    return this.handoverResults.shift() ?? {
+      kind: "handed-over",
+      branch: `asciidoc-editor/handover/2026-12-19-index`,
+      commit: "abcdef1234567890",
+      parentFound: true,
+      remote: "git.example/team/docs.git",
     };
   }
 

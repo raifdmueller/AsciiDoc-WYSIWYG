@@ -60,7 +60,7 @@ Deno.test("REQ-017, SPEC-07: failed saves keep the text and show the mapped noti
     ["unreachable", "M-08", [], false],
     ["failed", "M-09", [], false],
     ["too-large", "M-12", [], false],
-    ["conflict", "M-07", ["keep-copy", "load-latest"], true],
+    ["conflict", "M-07", ["keep-copy", "load-latest", "hand-over"], true],
     ["rejected", "M-03", ["keep-copy"], true],
     ["not-found", "M-02", ["keep-copy"], true],
   ] as const;

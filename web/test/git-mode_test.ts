@@ -82,9 +82,7 @@ Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification
       "unpaired-surrogate",
       "new-branch",
       "branch-name",
-      "developer-note",
-      "copy",
-      "close",
+      "M-45-git",
       "branch-taken",
       "branch-prefix",
       "branch-too-long",
@@ -99,6 +97,15 @@ Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification
     ] as const
   ) {
     assertStringIncludes(spec, GIT_MESSAGES[id], id);
+  }
+});
+
+Deno.test("BR-44, BR-77: the texts both modes show with a hand-over are those of the R3 specification", async () => {
+  const spec = await Deno.readTextFile(
+    new URL("../../src/docs/spec/r3/_06-supplementary.adoc", import.meta.url),
+  );
+  for (const id of ["M-45", "hand-over", "developer-note", "copy", "close"] as const) {
+    assertStringIncludes(spec, MESSAGES[id], id);
   }
 });
 

@@ -9,6 +9,7 @@ import {
   type FetchedTip,
   type FetchResult,
   type GitState,
+  type HandoverWorkingCopy,
   type HeadState,
   type Incoming,
   NETWORK_TIMEOUT_MS,
@@ -20,11 +21,14 @@ import {
   type PushResult,
   type PushTarget,
   type Readiness,
+  type RemoteBranchTip,
   type SavingWorkingCopy,
+  type SearchLimit,
   type Snapshot,
   WorkingCopyFailure,
 } from "../domain/working-copy.ts";
 import { logged } from "../domain/publish.ts";
+import { MAX_DOCUMENT_BYTES, revisionOf } from "../domain/document-service.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
 import { writeFully } from "./write-fully.ts";
@@ -37,7 +41,8 @@ interface Resolved {
   size: number;
 }
 
-export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy {
+export class GitWorkingCopy
+  implements SavingWorkingCopy, PublishingWorkingCopy, HandoverWorkingCopy {
   constructor(
     private readonly git: GitCli,
     private readonly project: string,
@@ -423,16 +428,7 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     });
     if (ignored.code === 0) return { kind: "refused", reason: "ignored" };
     if (ignored.code !== 1) throw failure("check-ignore", ignored);
-    const attr = await this.git.run(
-      root,
-      ["check-attr", "--stdin", "-z", "filter", "text", "eol", "ident", "working-tree-encoding"],
-      undefined,
-      { input },
-    );
-    if (attr.code !== 0) throw failure("check-attr", attr);
-    const fields = attr.stdout.split("\0");
-    const values = new Map<string, string>();
-    for (let i = 0; i + 2 < fields.length; i += 3) values.set(fields[i + 1], fields[i + 2]);
+    const values = await this.attributes(root, path);
     if (values.get("filter") === "lfs") return { kind: "lfs" };
     for (const [name, value] of values) {
       if (value !== "unspecified" && !(name === "text" && value === "unset")) {
@@ -440,6 +436,21 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
       }
     }
     return { kind: "free" };
+  }
+
+  /** The attributes that change a file's bytes on checkout, as `check-attr` gives them for `path`. */
+  private async attributes(root: string, path: string): Promise<Map<string, string>> {
+    const attr = await this.git.run(
+      root,
+      ["check-attr", "--stdin", "-z", "filter", "text", "eol", "ident", "working-tree-encoding"],
+      undefined,
+      { input: new TextEncoder().encode(`${path}\0`) },
+    );
+    if (attr.code !== 0) throw failure("check-attr", attr);
+    const fields = attr.stdout.split("\0");
+    const values = new Map<string, string>();
+    for (let i = 0; i + 2 < fields.length; i += 3) values.set(fields[i + 1], fields[i + 2]);
+    return values;
   }
 
   async prepareCommit(
@@ -487,8 +498,10 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     bytes: Uint8Array,
   ): Promise<PrepareResult | null> {
     const entry = await run(["ls-files", "--stage", "-z", "--", relative]);
+    if (entry.code !== 0) throw failure("ls-files", entry);
     const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
-    if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
+    // The base commit no longer has the document, for example after a developer removed it.
+    if (mode === undefined) return { kind: "not-found" };
     // The attributes Git applies to the path, as `git add` would (S-03).
     const blob = await run(["hash-object", "-w", `--path=${relative}`, "--stdin"], bytes);
     if (blob.code !== 0) {
@@ -524,12 +537,7 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     // VR-24: by comparison key, so a name that differs only in case or form is taken too.
     const present = listed.stdout.split("\0").filter(Boolean).map(comparisonKey);
     for (const f of files) {
-      const key = comparisonKey(f.path);
-      const parts = key.split("/");
-      const folders = new Set(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/")));
-      if (present.some((p) => p === key || p.startsWith(`${key}/`) || folders.has(p))) {
-        return f.path;
-      }
+      if (takenBy(present, f.path)) return f.path;
       const blob = await run(["hash-object", "-w", "--no-filters", "--stdin"], f.bytes);
       if (blob.code !== 0) throw failure("hash-object", blob);
       const add = await run([
@@ -539,7 +547,7 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
         `100644,${blob.stdout.trim()},${f.path}`,
       ]);
       if (add.code !== 0) throw failure("update-index", add);
-      present.push(f.path);
+      present.push(comparisonKey(f.path));
     }
     return null;
   }
@@ -747,11 +755,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return r.code === 0 && r.stdout.trim() === name;
   }
 
-  async remoteBranchTip(
-    target: PublishTarget,
-    branch: string,
-  ): Promise<{ kind: "found"; tip: string } | { kind: "absent" } | { kind: "unreachable" }> {
-    const { remote } = await this.upstream(target.branch);
+  async remoteBranchTip(branch: string, from?: string): Promise<RemoteBranchTip> {
+    const { remote } = await this.upstream(from);
     const ref = `refs/heads/${branch}`;
     const r = await this.git.run(
       await this.root(),
@@ -767,8 +772,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return line === undefined ? { kind: "absent" } : { kind: "found", tip: line.split("\t")[0] };
   }
 
-  async remoteUrl(target: PublishTarget): Promise<string | null> {
-    const { remote } = await this.upstream(target.branch);
+  async remoteUrl(from?: string): Promise<string | null> {
+    const { remote } = await this.upstream(from);
     const root = await this.root();
     for (const key of ["pushurl", "url"]) {
       // Raw config, never `remote get-url`: that expands `insteadOf` rules (T-029).
@@ -828,6 +833,70 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
       if (blob !== undefined && blob === await blobId(format, file.bytes)) held.add(file.path);
     }
     return held;
+  }
+
+  async commitWithRevision(
+    tip: string,
+    path: string,
+    revision: string,
+    limit: SearchLimit,
+  ): Promise<string | null> {
+    const deadline = Date.now() + limit.ms;
+    const left = () => deadline - Date.now();
+    if (left() <= 0) return null;
+    const root = await this.root();
+    const log = await this.git.run(
+      root,
+      ["log", `--max-count=${limit.commits}`, "--format=%H", tip, "--", path],
+      left(),
+    );
+    if (log.timedOut) return null;
+    if (log.code !== 0) throw failure("log", log);
+    const commits = log.stdout.split("\n").filter(Boolean);
+    if (commits.length === 0 || left() <= 0) return null;
+    const listed = await this.git.run(
+      root,
+      ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+      left(),
+      { input: new TextEncoder().encode(commits.map((c) => `${c}:${path}\n`).join("")) },
+    );
+    if (listed.timedOut) return null;
+    if (listed.code !== 0) throw failure("cat-file", listed);
+    const blobs = listed.stdout.split("\n");
+    // A filter driver runs a program for each blob: such a file is compared as stored, so it
+    // rarely matches and the search falls back to the tip (UC-15 2b).
+    const driver = (await this.attributes(root, path)).get("filter") ?? "unspecified";
+    const asCheckout = driver === "unspecified" || driver === "unset";
+    const matches = new Map<string, boolean>();
+    for (const [i, commit] of commits.entries()) {
+      const found = /^([0-9a-f]+) blob (\d+)$/.exec(blobs[i] ?? "");
+      if (found === null || Number(found[2]) > MAX_DOCUMENT_BYTES) continue;
+      let match = matches.get(found[1]);
+      if (match === undefined) {
+        if (left() <= 0) return null;
+        const read = await this.git.runBytes(
+          root,
+          asCheckout
+            ? ["cat-file", "--filters", `--path=${path}`, found[1]]
+            : ["cat-file", "blob", found[1]],
+          left(),
+        );
+        if (read.timedOut) return null;
+        if (read.code !== 0) throw failure("cat-file", { ...read, stdout: "" });
+        match = await revisionOf(new Uint8Array(read.stdout)) === revision;
+        matches.set(found[1], match);
+      }
+      if (match) return commit;
+    }
+    return null;
+  }
+
+  async takenIn(commit: string, files: readonly NewFile[]): Promise<string | null> {
+    if (files.length === 0) return null;
+    const r = await this.git.run(await this.root(), ["ls-tree", "-r", "-z", "--name-only", commit]);
+    if (r.code !== 0) throw failure("ls-tree", r);
+    const present = r.stdout.split("\0").filter(Boolean).map(comparisonKey);
+    return files.find((f) => takenBy(present, f.path))?.path ?? null;
   }
 
   /** `sha1` or `sha256`: how the clone names its objects; Git before 2.28 knows only `sha1`. */
@@ -1235,6 +1304,17 @@ export function storedAsSent(stored: Uint8Array, sent: Uint8Array): boolean {
 }
 
 /** The ID Git gives a blob with these bytes (`git hash-object`). */
+/**
+ * VR-24: whether one of the tree's entries (`present`, by comparison key) is `path` itself, lies
+ * inside it as a folder, or is a file where one of its folders goes.
+ */
+function takenBy(present: readonly string[], path: string): boolean {
+  const key = comparisonKey(path);
+  const parts = key.split("/");
+  const folders = new Set(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/")));
+  return present.some((p) => p === key || p.startsWith(`${key}/`) || folders.has(p));
+}
+
 async function blobId(format: "sha1" | "sha256", bytes: Uint8Array): Promise<string> {
   const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
   const all = new Uint8Array(header.length + bytes.length);

@@ -326,6 +326,24 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |low
 |Proposed names have no extra `/`, so the next number resolves a conflict with them; the drafts stay. #162.
+
+|R-54
+|One save queue serializes saves, publishes and hand-overs of a clone (REQ-031). A hand-over holds it for a fetch, a parent search of up to 5 seconds, up to three pushes and an `ls-remote`, each network call up to 30 seconds; behind a slow remote the writer's saves wait, and the ninth answers `503 BUSY` (ATAM S1 of the #135 review).
+|medium
+|medium
+|Every network call has its timeout, so the wait ends; the text stays in the browser meanwhile (REQ-021). #169 decides whether the hand-over needs the queue for its network steps and adds a quality scenario with a measure.
+
+|R-55
+|The parent search of D-R3-7 (`git log -- <path>`, no `--follow`) misses the writer's start after a rename, beyond 200 commits or after 5 seconds; the branch then starts from the tip and shows the whole document as changed (ATAM S2 of the #135 review).
+|medium
+|low
+|The fallback is safe and says so in the note (M-46); the developer still has the writer's text. A file larger than a document may be is skipped, a filter driver never runs (T-027).
+
+|R-56
+|The hand-over's parent search and new-file check (`commitWithRevision`, `takenIn`) read Git objects of the clone; a hosted store in R6 has no clone (ATAM R-5 of the #135 review).
+|low
+|medium
+|The editor port carries only `handover(path, baseRevision, content, files)` and its outcome; an R6 store answers it with its host's API, as spike S-3 found for the publish (ADR-014).
 |===
 
 == Technical debt

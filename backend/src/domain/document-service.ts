@@ -18,8 +18,8 @@ export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_MERGE_BYTES = 2 * 1024 * 1024;
 /** REQ-079: the document list holds at most this many paths. */
 export const MAX_LISTED_DOCUMENTS = 10_000;
-/** ARCH-12: saves waiting behind the running one. */
-export const MAX_WAITING_SAVES = 8;
+import { SaveQueue } from "./save-queue.ts";
+export { MAX_WAITING_SAVES } from "./save-queue.ts";
 /** SUC-11, REQ-111: new files of one save, and their bytes together. */
 export const MAX_NEW_FILES = 20;
 export const MAX_NEW_FILES_BYTES = 20 * 1024 * 1024;
@@ -95,8 +95,17 @@ export type SaveResult =
     reason?: InvalidFileReason;
   };
 
+/** SUC-11 step 1: what a refused save input answers, before anything is read or queued. */
+export interface InputProblem {
+  ok: false;
+  error: "INVALID_PATH" | "INVALID_REQUEST" | "TOO_LARGE" | "INVALID_FILE";
+  /** `INVALID_FILE`: the new file the answer is about, and why. */
+  path?: string;
+  reason?: InvalidFileReason;
+}
+
 /** SUC-11 step 1: the new files of a save are valid as a whole, or the first problem. */
-export function newFilesProblem(files: readonly NewFile[]): SaveResult | null {
+export function newFilesProblem(files: readonly NewFile[]): InputProblem | null {
   if (files.length > MAX_NEW_FILES) return { ok: false, error: "INVALID_REQUEST" };
   let total = 0;
   for (const f of files) {
@@ -128,29 +137,30 @@ export function saveInputProblem(
   baseRevision: string,
   bytes: Uint8Array,
   files: readonly NewFile[],
-): SaveResult | null {
+): InputProblem | null {
   if (!checkDocumentPath(path).ok) return { ok: false, error: "INVALID_PATH" };
   if (!REVISION.test(baseRevision)) return { ok: false, error: "INVALID_REQUEST" };
   if (bytes.length > MAX_DOCUMENT_BYTES) return { ok: false, error: "TOO_LARGE" };
   return newFilesProblem(files);
 }
 
-function invalidFile(path: string, reason: InvalidFileReason): SaveResult {
+function invalidFile(path: string, reason: InvalidFileReason): InputProblem {
   return { ok: false, error: "INVALID_FILE", path, reason };
 }
 
 const REVISION = /^sha256:[0-9a-f]{64}$/;
 
 export class DocumentService {
-  private queue: Promise<unknown> = Promise.resolve();
-  private waiting = 0;
   private listing = false;
 
-  constructor(private readonly workingCopy: SavingWorkingCopy) {}
+  constructor(
+    private readonly workingCopy: SavingWorkingCopy,
+    private readonly queue: SaveQueue = new SaveQueue(),
+  ) {}
 
   /** ARCH-12: no further save fits into the queue; checked before the request body is read. */
   get isBusy(): boolean {
-    return this.waiting >= MAX_WAITING_SAVES;
+    return this.queue.isBusy;
   }
 
   async load(path: string): Promise<LoadResult> {
@@ -212,13 +222,7 @@ export class DocumentService {
     const invalid = saveInputProblem(path, baseRevision, bytes, files);
     if (invalid !== null) return Promise.resolve(invalid);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
-    this.waiting++;
-    const run = this.queue.then(() => {
-      this.waiting--;
-      return this.saveNow(path, baseRevision, bytes, files);
-    });
-    this.queue = run.catch(() => {});
-    return run;
+    return this.queue.run(() => this.saveNow(path, baseRevision, bytes, files));
   }
 
   private async saveNow(

@@ -226,21 +226,22 @@ Decision:: OQ-R3-3, D-R3-7, D-R3-13
 
 === Processing
 
-. Access checks, `Content-Length`, budget and validation as SUC-11. Without a current branch and upstream, or with the clone itself as remote: `409 NO_BRANCH`.
-. Fetch the upstream branch.
+. Access checks, `Content-Length`, budget and validation as SUC-11; a full save queue answers `503 BUSY` before the body is read.
+. *Check new paths* as SUC-11 in the working copy: readiness, ignored files, attributes, LFS (`WORKING_COPY_NOT_READY`, `INVALID_FILE`, `LFS`). A picture the working tree already holds is no reason to refuse, because the commit does not touch the working tree.
+. In Git mode, *add the draft's pictures*: each picture entry that `content` refers to, as SUC-16 step 3 reads it, unless a sent file has its comparison key. A picture whose file has other bytes than its entry is left out and logged (BR-46). More than 64 MiB in all: `413 TOO_LARGE`.
+. Without a current branch and upstream, or with the clone itself as remote: `409 NO_BRANCH`. *Fetch* the upstream branch; a branch that no longer tracks that upstream: `409 NO_BRANCH`.
 . *Find the parent (D-R3-7):*
 .. in Git mode, if the document has a draft entry whose base commit is an ancestor of the fetched tip: that base commit;
-.. otherwise walk the commits of the upstream branch that touched `path`, newest first, at most 200 and for at most 5 seconds. A commit is the parent if its blob for `path` has the blob ID that the bytes of `baseRevision` get without filters (`hash-object --no-filters`), when no attribute applies to `path`; else if the blob, read as a checkout would write it (`cat-file --filters`), has the revision `baseRevision`;
+.. otherwise walk the commits of the upstream branch that touched `path`, newest first, at most 200 and for at most 5 seconds. A commit is the parent if its blob for `path`, read as a checkout would write it (`cat-file --filters --path`), has the revision `baseRevision`. A blob larger than the document limit is skipped, each distinct blob is read once, and where a `filter` driver applies to `path` the blob is read raw, because a driver is a program the editor does not run (T-027). A revision cannot be compared with a blob ID: `baseRevision` is the SHA-256 of the bytes the writer loaded, a blob ID hashes a header with the bytes;
 .. if none is found, the parent is the tip and `parentFound` is `false`.
-. *Check new paths* as SUC-11 against the parent and against the tip.
-. *Name* the branch `asciidoc-editor/handover/<yyyy-mm-dd>-<slug>` (VR-26, D-R3-4).
-. *Prepare* one commit on the parent as SUC-16 step 7, with the message `Writer's version of <path>`.
-. *Push* to the new branch with the flags and the lease of SUC-16 step 8; if the name was taken, try `-2`, `-3`; after three taken names `503 BUSY`.
-. In Git mode, discard the document's draft as SUC-15 does, if the file has the bytes of `content` (BR-51).
+. *Check the new files* against the parent and against the tip: a tree that holds a file of the same comparison key with other bytes refuses with `409 NAME_TAKEN`; a tree that holds the same bytes at the same path is no conflict, and the commit leaves out a file the parent already holds.
+. *Prepare* one commit on the parent as SUC-16 step 7, with the message `Writer's version of <path>`. If the parent no longer holds `path`, for example after a developer removed it, the document goes in as a new file, without the attributes of its path (UC-15 2b).
+. *Push* to `asciidoc-editor/handover/<yyyy-mm-dd>-<slug>` (VR-26, D-R3-4) with the flags and the lease of SUC-16 step 8; if the name was taken, try `-2`, `-3`; after three taken names `503 BUSY`. A name `git check-ref-format --branch` refuses: `400 INVALID_REQUEST`. A lost answer counts if `ls-remote` shows the branch at this commit.
+. In Git mode, *end the document's draft* as SUC-15 does, if its file still has the recorded bytes (BR-123, BR-46), also when `content` is newer than the file; the picture entries stay (BR-107). If the file changed meanwhile, the draft stays and the log says so. A draft that cannot end is logged; the hand-over still answers `200`, because the branch exists.
 . Answer `200` with `{ "branch", "commit", "parentFound", "remote" }`. `remote` is the push URL as configured, read raw with `git config remote.<name>.pushurl` or `remote.<name>.url` (never `git remote get-url`, which expands `insteadOf` rules that may carry credentials), and shown by an allow-list: for `https` and `ssh` URLs host and path only; for `user@host:path` the part `host:path`; for a local path the words "a local folder" (T-029).
 
-Nothing in the working tree, the index or the local branches changes, apart from step 8.
+Nothing in the working tree, the index or the local branches changes, apart from step 9.
 
 === Errors
 
-As SUC-16 for `INVALID_REQUEST`, `NO_BRANCH`, `REMOTE_REJECTED`, `REMOTE_UNREACHABLE`, `BUSY`, `WORKING_COPY_NOT_READY`, plus SUC-11's `TOO_LARGE`, `INVALID_FILE`, `LFS`, `NAME_TAKEN`. The editor keeps the text in every case (UC-15 extension 2a).
+As SUC-16 for `INVALID_REQUEST`, `NO_BRANCH`, `REMOTE_REJECTED`, `REMOTE_UNREACHABLE`, `BUSY`, `WORKING_COPY_NOT_READY`, plus SUC-11's `INVALID_PATH`, `LENGTH_REQUIRED`, `TOO_LARGE`, `INVALID_FILE`, `LFS`, `NAME_TAKEN`, and `500 INTERNAL` for an unexpected failure. The checks run in the order of the steps, so the first problem decides the answer. The editor keeps the text in every case (UC-15 extension 2a).

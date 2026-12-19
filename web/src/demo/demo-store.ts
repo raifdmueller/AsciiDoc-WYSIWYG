@@ -8,6 +8,7 @@ import type {
   DiscardOutcome,
   DocumentStore,
   DraftsOutcome,
+  HandoverOutcome,
   ImageListOutcome,
   ImageOutcome,
   ImageType,
@@ -116,6 +117,16 @@ export class DemoStore implements DocumentStore {
 
   /** The demo runs in Wiki mode, which publishes nothing (SUC-16). */
   publish(_paths: readonly string[], _message: string, _branch?: string): Promise<PublishOutcome> {
+    return Promise.resolve({ kind: "failed" });
+  }
+
+  /** The demo has no remote, so a hand-over fails and the text stays (SUC-17, BR-91). */
+  handover(
+    _path: string,
+    _baseRevision: string,
+    _content: string,
+    _files?: readonly NewFile[],
+  ): Promise<HandoverOutcome> {
     return Promise.resolve({ kind: "failed" });
   }
 

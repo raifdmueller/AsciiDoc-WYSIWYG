@@ -3,6 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import {
   BRANCH_PREFIX,
   branchNameProblem,
+  handoverBranchName,
   MAX_BRANCH_NAME,
   proposedBranchName,
   slugOf,
@@ -75,6 +76,18 @@ Deno.test("D-R3-4: the proposal carries the date and, from the second try, a num
   assertEquals(proposedBranchName(["guide.adoc"], day, 2), "asciidoc-editor/2026-01-05-guide-2");
 });
 
+Deno.test("SUC-17 step 5: a hand-over branch lies under handover/, from the second try numbered", () => {
+  const day = new Date(2026, 0, 5, 23, 59);
+  assertEquals(
+    handoverBranchName("docs/index.adoc", day),
+    "asciidoc-editor/handover/2026-01-05-index",
+  );
+  assertEquals(
+    handoverBranchName("index.adoc", day, 3),
+    "asciidoc-editor/handover/2026-01-05-index-3",
+  );
+});
+
 Deno.test("VR-26, invariant: every proposal passes the check, whatever the file names", () => {
   const names = [
     "guide.adoc",
@@ -92,9 +105,16 @@ Deno.test("VR-26, invariant: every proposal passes the check, whatever the file 
   ];
   for (const name of names) {
     for (const n of [1, 2, 3, 99]) {
-      const proposal = proposedBranchName([`docs/${name}`], new Date(2026, 11, 31), n);
-      assertEquals(branchNameProblem(proposal), null, proposal);
-      assert(proposal.length <= MAX_BRANCH_NAME, proposal);
+      const day = new Date(2026, 11, 31);
+      for (
+        const proposal of [
+          proposedBranchName([`docs/${name}`], day, n),
+          handoverBranchName(`docs/${name}`, day, n),
+        ]
+      ) {
+        assertEquals(branchNameProblem(proposal), null, proposal);
+        assert(proposal.length <= MAX_BRANCH_NAME, proposal);
+      }
     }
   }
 });

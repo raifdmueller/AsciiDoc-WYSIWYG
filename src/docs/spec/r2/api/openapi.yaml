@@ -222,6 +222,76 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublishError" }
+  /handover:
+    post:
+      operationId: handOver
+      summary: Put the writer's version of one document on a new branch for a developer, both modes (SUC-17)
+      description: >
+        One commit with the writer's version on the commit the writer started from (D-R3-7), or on the
+        fetched tip if that commit is not found, pushed to a new branch under asciidoc-editor/handover/
+        (BR-51). Existing branches, and in Wiki mode the working tree, stay unchanged (BR-122); in Git mode
+        the document's draft ends if its file has the handed-over bytes (BR-123). Body budget and limits
+        as PUT /document.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HandoverRequest" }
+      responses:
+        "200":
+          description: The remote has the new branch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverResult" }
+        "400":
+          description: INVALID_PATH, or INVALID_REQUEST (the body or a base64 value is invalid).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: NOT_FOUND, the document is not in the clone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "409":
+          description: >
+            NO_BRANCH (detached HEAD, no upstream, or the remote is the clone), NAME_TAKEN (path), LFS (path),
+            WORKING_COPY_NOT_READY (attributes, signing, identity).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "411":
+          description: LENGTH_REQUIRED.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "413":
+          description: TOO_LARGE, as PUT /document.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "422":
+          description: INVALID_FILE, a new file was refused; path and reason.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "500":
+          description: INTERNAL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "502":
+          description: REMOTE_REJECTED, the remote refused the push; reason.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
+        "503":
+          description: REMOTE_UNREACHABLE, or BUSY (queue full, or three branch names taken; Retry-After 5).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HandoverError" }
   /draft:
     delete:
       operationId: discardDraft
@@ -565,6 +635,43 @@ components:
           description: CHANGED_BY_OTHERS.
         more: { type: boolean, description: "CHANGED_BY_OTHERS: more documents changed than listed." }
         reason: { type: string, maxLength: 500, description: "REMOTE_REJECTED: the remote's reason, cleaned." }
+    HandoverRequest:
+      type: object
+      required: [path, baseRevision, content]
+      additionalProperties: false
+      properties:
+        path: { type: string, description: "VR-01 to VR-03." }
+        baseRevision:
+          $ref: "#/components/schemas/Revision"
+          description: The revision the writer's text started from.
+        content: { type: string }
+        files:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/NewFile" }
+          description: New image files, as in PUT /document (SUC-11).
+    HandoverResult:
+      type: object
+      required: [branch, commit, parentFound, remote]
+      properties:
+        branch: { type: string }
+        commit: { type: string }
+        parentFound:
+          type: boolean
+          description: False if the commit the writer started from was not found; the branch starts from the tip (M-46).
+        remote: { type: string, description: The remote by the allow-list of T-029. }
+    HandoverError:
+      type: object
+      required: [code, message]
+      description: An error of SUC-17; code as in Error, with the fields the code names.
+      properties:
+        code: { type: string }
+        message: { type: string }
+        path: { type: string, description: NAME_TAKEN, LFS and INVALID_FILE. }
+        reason:
+          type: string
+          maxLength: 500
+          description: "INVALID_FILE: why the file was refused; REMOTE_REJECTED: the remote's reason, cleaned."
     DocumentList:
       type: object
       required: [documents, truncated]

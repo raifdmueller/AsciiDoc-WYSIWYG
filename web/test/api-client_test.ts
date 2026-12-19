@@ -641,3 +641,57 @@ Deno.test("SUC-16, ADR-014: every publish answer maps to its outcome; one that i
     kind: "unreachable",
   });
 });
+
+Deno.test("SUC-17: handover posts path, base revision, content and pictures as JSON", async () => {
+  let url = "";
+  let init: RequestInit | undefined;
+  const fetchFn: typeof fetch = (input, i) => {
+    url = String(input);
+    init = i;
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({ branch: "b", commit: "c", parentFound: false, remote: "a local folder" }),
+        { status: 200 },
+      ),
+    );
+  };
+  const files = [{ path: "images/a.png", bytes: new Uint8Array([1, 2, 3]) }];
+  assertEquals(await new ApiClient("tok", fetchFn).handover("index.adoc", "r1", "Text", files), {
+    kind: "handed-over",
+    branch: "b",
+    commit: "c",
+    parentFound: false,
+    remote: "a local folder",
+  });
+  assertEquals([url, init?.method], ["/api/v1/handover", "POST"]);
+  assertEquals(JSON.parse(String(init?.body)), {
+    path: "index.adoc",
+    baseRevision: "r1",
+    content: "Text",
+    files: [{ path: "images/a.png", data: "AQID" }],
+  });
+});
+
+Deno.test("SUC-17, BR-126: a failed hand-over is unreachable (M-08) or failed (M-09)", async () => {
+  const handover = (fetchFn: typeof fetch) =>
+    new ApiClient("tok", fetchFn).handover("index.adoc", "r1", "Text");
+  assertEquals(await handover(() => Promise.reject(new TypeError("down"))), {
+    kind: "unreachable",
+  });
+  assertEquals(await handover(respond(503, { code: "REMOTE_UNREACHABLE", message: "x" })), {
+    kind: "unreachable",
+  });
+  for (
+    const [status, body] of [
+      [503, { code: "BUSY", message: "x" }],
+      [502, { code: "REMOTE_REJECTED", message: "x", reason: "protected" }],
+      [409, { code: "NO_BRANCH", message: "x" }],
+      [500, { code: "INTERNAL", message: "x" }],
+      [401, { code: "UNAUTHORIZED", message: "x" }],
+      // An answer that is not ours.
+      [200, { branch: "b" }],
+    ] as const
+  ) {
+    assertEquals(await handover(respond(status, body)), { kind: "failed" }, JSON.stringify(body));
+  }
+});

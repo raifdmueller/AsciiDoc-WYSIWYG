@@ -1,4 +1,7 @@
-/** Message catalogue (spec R0 to R2, chapter 7). Only these texts reach the writer (BR-06). */
+/**
+ * Message catalogue (spec R0 to R2, chapter 7, and the texts R3 shows in Wiki mode). Only these
+ * texts reach the writer in Wiki mode (BR-06, BR-44).
+ */
 export const MESSAGES = {
   "M-01": "The editor cannot reach the document server. Please ask your administrator to start it.",
   "M-02": "This document cannot be found.",
@@ -52,6 +55,12 @@ export const MESSAGES = {
   "M-33": "A description cannot contain { or } or line breaks. Please use plain words.",
   "M-34": "This table cannot grow any further in the editor. Please ask a developer to split it.",
   "M-35": "This box has a title or a link target that will be lost. Remove the box anyway?",
+  // R3 (chapter 6): the hand-over shows these in both modes (BR-44, BR-76, BR-77).
+  "M-45": "Your version is stored safely for a developer. Please send them the note below.",
+  "hand-over": "Hand over to a developer",
+  "developer-note": "Note for a developer",
+  "copy": "Copy",
+  "close": "Close",
 } as const;
 
 export type MessageId = keyof typeof MESSAGES;

@@ -12,6 +12,9 @@ import {
   ERROR_CODES,
   type ErrorDto,
   type GitStatusDto,
+  type HandoverErrorDto,
+  type HandoverRequestDto,
+  type HandoverResultDto,
   type ImageListDto,
   type NewFileCheckDto,
   type NewFileDto,
@@ -25,6 +28,7 @@ import {
 } from "../../shared/api.ts";
 import { createHandler } from "../src/http/handler.ts";
 import type { PublishResult } from "../src/domain/publish.ts";
+import type { HandoverResult } from "../src/domain/handover.ts";
 import { DocumentService, revisionOf } from "../src/domain/document-service.ts";
 import { ImageService, RequestQueue } from "../src/domain/image-service.ts";
 import { FakeWorkingCopy } from "./fake-working-copy.ts";
@@ -51,6 +55,23 @@ const PUBLISH_CASES: [number, PublishResult][] = [
 ];
 const publishAnswers = PUBLISH_CASES.map(([, answer]) => answer);
 
+/** SUC-17: one answer of each shape, with its status. */
+const HANDOVER_CASES: [number, HandoverResult][] = [
+  [200, {
+    ok: true,
+    branch: "asciidoc-editor/handover/2026-12-19-guide",
+    commit: "c".repeat(40),
+    parentFound: false,
+    remote: "a local folder",
+  }],
+  [404, { ok: false, error: "NOT_FOUND" }],
+  [409, { ok: false, error: "NAME_TAKEN", path: "images/a.png" }],
+  [411, { ok: false, error: "LENGTH_REQUIRED" }],
+  [422, { ok: false, error: "INVALID_FILE", path: "images/a.png", reason: "ignored" }],
+  [502, { ok: false, error: "REMOTE_REJECTED", remoteReason: "protected" }],
+  [503, { ok: false, error: "BUSY" }],
+];
+
 /** The keys a DTO may carry and those it must carry; the compiler holds both lists to the type. */
 type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
 function dto<T>(all: Record<keyof T, true>, required: Record<RequiredKeys<T>, true>) {
@@ -65,6 +86,18 @@ const DTOS: Record<string, { all: string[]; required: string[] }> = {
   PublishResult: dto<PublishResultDto>(
     { commit: true, branch: true, adopted: true, reason: true, remote: true },
     { commit: true, branch: true, adopted: true },
+  ),
+  HandoverRequest: dto<HandoverRequestDto>(
+    { path: true, baseRevision: true, content: true, files: true },
+    { path: true, baseRevision: true, content: true },
+  ),
+  HandoverResult: dto<HandoverResultDto>(
+    { branch: true, commit: true, parentFound: true, remote: true },
+    { branch: true, commit: true, parentFound: true, remote: true },
+  ),
+  HandoverError: dto<HandoverErrorDto>(
+    { code: true, message: true, path: true, reason: true },
+    { code: true, message: true },
   ),
   ChangedDocument: dto<ChangedDocumentDto>({ path: true, base: true, latest: true }, {
     path: true,
@@ -404,6 +437,34 @@ Deno.test("SUC-14, SUC-15: the draft list and the discard answer fit their schem
     assertEquals(res.status, status);
     assertEquals(
       validate(spec, responseSchema(spec, "/publish", "post", status)!, await res.json()),
+      [],
+      String(status),
+    );
+  }
+});
+
+Deno.test("SUC-17: every hand-over answer fits its schema", async () => {
+  const answers = HANDOVER_CASES.map(([, answer]) => answer);
+  const handler = createHandler({
+    port: PORT,
+    token: TOKEN,
+    status: { version: "0.1.0", mode: "wiki", projectName: "my-docs" },
+    assets: { get: () => Promise.resolve(null) },
+    documents: new DocumentService(new FakeWorkingCopy(new Map())),
+    images: new ImageService(new FakeWorkingCopy(new Map()), new RequestQueue()),
+    handovers: { isBusy: false, handover: () => Promise.resolve(answers.shift()!) },
+    log: () => {},
+  });
+  const body: HandoverRequestDto = {
+    path: "guide.adoc",
+    baseRevision: "sha256:" + "a".repeat(64),
+    content: "x",
+  };
+  for (const [status] of HANDOVER_CASES) {
+    const res = await handler(call("/handover", { method: "POST", body: JSON.stringify(body) }));
+    assertEquals(res.status, status);
+    assertEquals(
+      validate(spec, responseSchema(spec, "/handover", "post", status)!, await res.json()),
       [],
       String(status),
     );

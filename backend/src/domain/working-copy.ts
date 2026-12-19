@@ -104,6 +104,7 @@ export type PrepareResult =
   | { kind: "filtered" }
   | { kind: "no-identity" }
   | { kind: "signing-failed" }
+  /** A document is missing in the working tree, or the base commit does not hold it. */
   | { kind: "not-found" };
 /**
  * ADR-014: where a push goes. The upstream branch takes only a fast-forward; a new branch only
@@ -152,6 +153,61 @@ export interface CommittingWorkingCopy {
    * remote, with the flags of BR-131, so that no setting of the clone widens the push.
    */
   push(commit: string, target: PushTarget): Promise<PushResult>;
+}
+
+/** The tip of a branch on the remote, by `ls-remote`. */
+export type RemoteBranchTip =
+  | { kind: "found"; tip: string }
+  | { kind: "absent" }
+  | { kind: "unreachable" };
+
+/**
+ * SUC-16 with `branch`, SUC-17: new branches on the remote, in both modes. `from` names the local
+ * branch whose upstream's remote is meant, as a publish checked it (BR-89); without it, the
+ * checked-out branch.
+ */
+export interface BranchingWorkingCopy extends CommittingWorkingCopy {
+  /** VR-26: whether `git check-ref-format --branch` accepts the name. */
+  branchNameValid(name: string): Promise<boolean>;
+  /** UC-14 5c, lost answer of a push to a new branch: the branch's tip on the remote. */
+  remoteBranchTip(branch: string, from?: string): Promise<RemoteBranchTip>;
+  /**
+   * T-029: the push URL of the remote as configured, read raw (`remote.<name>.pushurl`, else
+   * `remote.<name>.url`), never expanded by `insteadOf`; null if neither is set.
+   */
+  remoteUrl(from?: string): Promise<string | null>;
+}
+
+/** SUC-17 step 3, D-R3-7: how far the search for the commit the writer started from goes. */
+export interface SearchLimit {
+  commits: number;
+  ms: number;
+}
+
+/** SUC-17: the operations a hand-over needs, in both modes; nothing in the clone changes. */
+export interface HandoverWorkingCopy
+  extends
+    BranchingWorkingCopy,
+    Pick<WorkingCopy, "readiness" | "checkNewPath">,
+    Pick<PublishingWorkingCopy, "publishTarget" | "fetchUpstream" | "isAncestor" | "holds"> {
+  /**
+   * SUC-17 step 3b: of the commits reachable from `tip` that touched `path`, newest first, at most
+   * `limit.commits` and for at most `limit.ms`, the first whose file has the revision `revision`,
+   * read as a checkout would write it; read as stored where a `filter` driver applies, which is
+   * never run (T-027). A file larger than a document may be is skipped. Null if none is found
+   * within the limit.
+   */
+  commitWithRevision(
+    tip: string,
+    path: string,
+    revision: string,
+    limit: SearchLimit,
+  ): Promise<string | null>;
+  /**
+   * SUC-17 step 4, SUC-11: the first new file whose path, or one of whose folders, the tree of
+   * `commit` holds, by comparison key (VR-24); else null.
+   */
+  takenIn(commit: string, files: readonly NewFile[]): Promise<string | null>;
 }
 
 export interface SavingWorkingCopy extends WorkingCopy, CommittingWorkingCopy {
@@ -230,7 +286,7 @@ export type FetchedTip =
   | { kind: "target-changed" };
 
 /** SUC-16: the operations a publish needs besides those of a draft (ADR-014). */
-export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWorkingCopy {
+export interface PublishingWorkingCopy extends DraftingWorkingCopy, BranchingWorkingCopy {
   /** SUC-16 step 1: null on a detached `HEAD`, without upstream, or if the remote is the clone (`.`). */
   publishTarget(): Promise<PublishTarget | null>;
   /**
@@ -238,21 +294,6 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWo
    * upstream's tip. It goes by the target's branch, not by what is checked out now (BR-89).
    */
   fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
-  /** SUC-16 step 1, VR-26: whether `git check-ref-format --branch` accepts the name. */
-  branchNameValid(name: string): Promise<boolean>;
-  /**
-   * SUC-16 step 8, lost answer of a push to a new branch: the branch's tip on the remote of the
-   * target's upstream, by `ls-remote`; `absent` if the remote has no such branch.
-   */
-  remoteBranchTip(
-    target: PublishTarget,
-    branch: string,
-  ): Promise<{ kind: "found"; tip: string } | { kind: "absent" } | { kind: "unreachable" }>;
-  /**
-   * T-029: the push URL of the target's remote as configured, read raw (`remote.<name>.pushurl`,
-   * else `remote.<name>.url`), never expanded by `insteadOf`; null if neither is set.
-   */
-  remoteUrl(target: PublishTarget): Promise<string | null>;
   /** `merge-base --is-ancestor`. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */

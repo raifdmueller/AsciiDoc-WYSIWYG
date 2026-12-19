@@ -17,6 +17,8 @@ export interface ChooseElements {
   copy: HTMLButtonElement;
   use: HTMLButtonElement;
   cancel: HTMLButtonElement;
+  /** UC-15, BR-76: *Hand over to a developer*, shown only where M-24 offers it. */
+  handOver: HTMLButtonElement;
 }
 
 export interface ChooseHandlers {
@@ -25,6 +27,8 @@ export interface ChooseHandlers {
   onCopy(): void;
   onChoose(choices: Choice[]): void;
   onCancel(): void;
+  /** UC-15: the writer hands the version over instead of choosing. */
+  onHandOver(): void;
 }
 
 const SIDES: { side: Choice; title: string; label: string }[] = [
@@ -48,6 +52,7 @@ export class ChooseDialog {
       handlers?.onChoose(choices as Choice[]);
     });
     el.cancel.addEventListener("click", () => this.close()?.onCancel());
+    el.handOver.addEventListener("click", () => this.close()?.onHandOver());
     // Escape: the browser would close the dialog; it cancels the choice instead.
     el.dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
@@ -60,8 +65,9 @@ export class ChooseDialog {
   }
 
   /** UC-11 step 1: one entry per conflict, mine on the left, theirs on the right. */
-  open(conflicts: readonly ConflictView[], handlers: ChooseHandlers): void {
+  open(conflicts: readonly ConflictView[], handlers: ChooseHandlers, handOver = false): void {
     this.clear();
+    this.el.handOver.hidden = !handOver;
     this.handlers = handlers;
     this.choices = conflicts.map(() => null);
     this.el.list.replaceChildren(...conflicts.map((c, i) => this.entry(c, i, conflicts.length)));
