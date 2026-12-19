@@ -10,7 +10,8 @@ import {
   type InvalidFileReason,
   saveInputProblem,
 } from "./document-service.ts";
-import { cleanReason, logged } from "./publish.ts";
+import { comparisonKey } from "../../../shared/new-file-path.ts";
+import { cleanReason, logged, overBudget } from "./publish.ts";
 import { displayRemote, UNNAMED_REMOTE } from "./remote-display.ts";
 import type { SaveQueue } from "./save-queue.ts";
 import type { HandoverWorkingCopy, NewFile, PublishTarget, SearchLimit } from "./working-copy.ts";
@@ -65,8 +66,16 @@ export type HandoverResult =
 export interface HandoverDrafts {
   /** The base commit of the document's draft entry, or null without one. */
   baseCommitOf(path: string): Promise<string | null>;
-  /** SUC-15 for the document's draft, if its file has `bytes`; never undoes the hand-over. */
-  endHandedOver(path: string, bytes: Uint8Array): Promise<void>;
+  /**
+   * SUC-17 step 2, as SUC-16 step 3: the picture entries the handed-over text refers to, read from
+   * their files; a picture whose file has other bytes than its entry is left out (BR-46).
+   */
+  picturesFor(path: string, bytes: Uint8Array): Promise<NewFile[]>;
+  /**
+   * BR-123: SUC-15 for the document's draft, if its file still has the recorded bytes (BR-46);
+   * pictures stay (BR-107). Never undoes the hand-over.
+   */
+  endHandedOver(path: string): Promise<void>;
 }
 
 /** The mode the hand-over serves; only Git mode has drafts (ADR-014). */
@@ -111,9 +120,13 @@ export class HandoverService {
 
   private async handoverNow(request: HandoverRequest, bytes: Uint8Array): Promise<HandoverResult> {
     const wc = this.workingCopy;
-    const { path, files } = request;
-    const local = await this.localFileProblem(files);
+    const { path } = request;
+    const local = await this.localFileProblem(request.files);
     if (local !== null) return local;
+    const files = await this.withDraftPictures(path, bytes, request.files);
+    if (overBudget([bytes.length, ...files.map((f) => f.bytes.length)])) {
+      return { ok: false, error: "TOO_LARGE" };
+    }
     const target = await wc.publishTarget();
     if (target === null) return { ok: false, error: "NO_BRANCH" };
     const fetched = await wc.fetchUpstream(target);
@@ -125,11 +138,24 @@ export class HandoverService {
     const taken = await this.takenFile(files, parent, tip);
     if (taken !== null) return { ok: false, error: "NAME_TAKEN", path: taken };
     const held = await wc.holds(parent, files.map((f) => ({ kind: "new-file", ...f })));
-    const changes = [
-      { kind: "document" as const, path, bytes },
-      ...files.filter((f) => !held.has(f.path)).map((f) => ({ kind: "new-file" as const, ...f })),
-    ];
-    const prepared = await wc.prepareCommit(parent, changes, `Writer's version of ${path}`);
+    const added = files.filter((f) => !held.has(f.path)).map((f) => ({
+      kind: "new-file" as const,
+      ...f,
+    }));
+    const message = `Writer's version of ${path}`;
+    let prepared = await wc.prepareCommit(
+      parent,
+      [{ kind: "document", path, bytes }, ...added],
+      message,
+    );
+    if (prepared.kind === "not-found") {
+      // UC-15 2b: the parent no longer has the document; the writer's version comes back as new.
+      prepared = await wc.prepareCommit(
+        parent,
+        [{ kind: "new-file", path, bytes }, ...added],
+        message,
+      );
+    }
     if (prepared.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
     if (prepared.kind === "taken") return { ok: false, error: "NAME_TAKEN", path: prepared.path };
     if (prepared.kind !== "prepared") {
@@ -138,7 +164,7 @@ export class HandoverService {
     const pushed = await this.pushToNewBranch(target, path, prepared.commit);
     if (!pushed.ok) return pushed;
     // The remote has the branch (BR-81): from here on the hand-over counts.
-    await this.drafts?.endHandedOver(path, bytes);
+    await this.endDraft(path);
     return {
       ok: true,
       branch: pushed.branch,
@@ -146,6 +172,18 @@ export class HandoverService {
       parentFound: found !== null,
       remote: await this.remoteName(target),
     };
+  }
+
+  /** Step 2: the request's new files, then the draft's pictures no sent file replaces. */
+  private async withDraftPictures(
+    path: string,
+    bytes: Uint8Array,
+    sent: readonly NewFile[],
+  ): Promise<readonly NewFile[]> {
+    if (this.drafts === null) return sent;
+    const keys = new Set(sent.map((f) => comparisonKey(f.path)));
+    const stored = await this.drafts.picturesFor(path, bytes);
+    return [...sent, ...stored.filter((f) => !keys.has(comparisonKey(f.path)))];
   }
 
   /** SUC-11 "check new paths", the checks of the clone: ignored, attributes, LFS, folders. */
@@ -225,6 +263,15 @@ export class HandoverService {
       return { ok: false, error: "INTERNAL", detail: pushed.kind };
     }
     return { ok: false, error: "BUSY", detail: "three branch names taken" };
+  }
+
+  /** BR-123 after the push: a draft that cannot end never undoes the hand-over (BR-81). */
+  private async endDraft(path: string): Promise<void> {
+    try {
+      await this.drafts?.endHandedOver(path);
+    } catch (e) {
+      this.log(`handover: draft of ${logged(path)} not ended: ${detailOf(e)}`);
+    }
   }
 
   /** T-029: the remote by its allow-list; a failure to read it never undoes the hand-over. */

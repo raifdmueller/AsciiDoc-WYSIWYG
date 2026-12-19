@@ -526,22 +526,51 @@ export class DraftService implements HandoverDrafts {
   }
 
   /**
-   * HandoverDrafts, BR-123: after a hand-over, the document's draft ends as SUC-15 ends it, if its
-   * file has the handed-over bytes; pictures stay (BR-107). A failure is logged, never answered:
-   * the branch is on the remote (BR-81). Runs inside the shared save queue.
+   * HandoverDrafts, SUC-17 step 2: the picture entries `bytes` (the handed-over text of `path`)
+   * refers to, read from their files. A picture whose file has other bytes than its entry is left
+   * out and logged (BR-46). Runs inside the shared save queue.
    */
-  async endHandedOver(path: string, bytes: Uint8Array): Promise<void> {
+  async picturesFor(path: string, bytes: Uint8Array): Promise<NewFile[]> {
+    const entries = await this.reconciled();
+    if (entries === "linked") return [];
+    const pictureEntries = entries.filter((e): e is PictureEntry => e.kind === "picture");
+    if (pictureEntries.length === 0) return [];
+    const referred = new Set(
+      referencedPictures(
+        path,
+        new TextDecoder().decode(bytes),
+        new Set(pictureEntries.map((e) => e.path)),
+      ),
+    );
+    const pictures: NewFile[] = [];
+    for (const entry of pictureEntries.filter((e) => referred.has(e.path))) {
+      const file = await this.fileOf(entry);
+      if (file === null || await sha256(file) !== entry.sha256) {
+        this.log(`handover: ${logged(entry.path)} left out, its file changed`);
+        continue;
+      }
+      pictures.push({ path: entry.path, bytes: file });
+    }
+    return pictures;
+  }
+
+  /**
+   * HandoverDrafts, BR-123: after a hand-over, the document's draft ends as SUC-15 ends it, if its
+   * file still has the recorded bytes (BR-46); pictures stay (BR-107). A failure is logged, never
+   * answered: the branch is on the remote (BR-81). Runs inside the shared save queue.
+   */
+  async endHandedOver(path: string): Promise<void> {
     try {
       const entries = await this.reconciled();
       if (entries === "linked") return;
       const entry = documentEntry(entries, path);
       if (entry === undefined) return;
       const file = await this.fileOf(entry);
-      if (file === null || !equal(file, bytes)) {
+      if (file === null || await sha256(file) !== entry.sha256) {
         this.log(`handover: draft of ${logged(path)} kept, its file changed`);
         return;
       }
-      if (await sha256(file) === entry.sha256 && !(await this.restore(entry, file))) {
+      if (!(await this.restore(entry, file))) {
         this.log(`handover: ${logged(path)} kept in the working tree`);
       }
       if (await this.store.write(entries.filter((e) => e !== entry)) === "linked") {

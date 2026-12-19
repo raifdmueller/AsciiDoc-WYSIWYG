@@ -498,8 +498,10 @@ export class GitWorkingCopy
     bytes: Uint8Array,
   ): Promise<PrepareResult | null> {
     const entry = await run(["ls-files", "--stage", "-z", "--", relative]);
+    if (entry.code !== 0) throw failure("ls-files", entry);
     const mode = /^(\d{6}) /.exec(entry.stdout)?.[1];
-    if (entry.code !== 0 || mode === undefined) throw failure("ls-files", entry);
+    // The base commit no longer has the document, for example after a developer removed it.
+    if (mode === undefined) return { kind: "not-found" };
     // The attributes Git applies to the path, as `git add` would (S-03).
     const blob = await run(["hash-object", "-w", `--path=${relative}`, "--stdin"], bytes);
     if (blob.code !== 0) {
@@ -864,7 +866,7 @@ export class GitWorkingCopy
     // A filter driver runs a program for each blob: such a file is compared as stored, so it
     // rarely matches and the search falls back to the tip (UC-15 2b).
     const driver = (await this.attributes(root, path)).get("filter") ?? "unspecified";
-    const filtered = driver === "unspecified" || driver === "unset";
+    const asCheckout = driver === "unspecified" || driver === "unset";
     const matches = new Map<string, boolean>();
     for (const [i, commit] of commits.entries()) {
       const found = /^([0-9a-f]+) blob (\d+)$/.exec(blobs[i] ?? "");
@@ -874,7 +876,7 @@ export class GitWorkingCopy
         if (left() <= 0) return null;
         const read = await this.git.runBytes(
           root,
-          filtered
+          asCheckout
             ? ["cat-file", "--filters", `--path=${path}`, found[1]]
             : ["cat-file", "blob", found[1]],
           left(),

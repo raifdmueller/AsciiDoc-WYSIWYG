@@ -104,6 +104,7 @@ export type PrepareResult =
   | { kind: "filtered" }
   | { kind: "no-identity" }
   | { kind: "signing-failed" }
+  /** A document is missing in the working tree, or the base commit does not hold it. */
   | { kind: "not-found" };
 /**
  * ADR-014: where a push goes. The upstream branch takes only a fast-forward; a new branch only
@@ -191,9 +192,10 @@ export interface HandoverWorkingCopy
     Pick<PublishingWorkingCopy, "publishTarget" | "fetchUpstream" | "isAncestor" | "holds"> {
   /**
    * SUC-17 step 3b: of the commits reachable from `tip` that touched `path`, newest first, at most
-   * `limit.commits` and for at most `limit.ms`, the first whose file has the revision `revision`:
-   * read as stored when no attribute applies to `path`, else as a checkout would write it. Null if
-   * none is found within the limit.
+   * `limit.commits` and for at most `limit.ms`, the first whose file has the revision `revision`,
+   * read as a checkout would write it; read as stored where a `filter` driver applies, which is
+   * never run (T-027). A file larger than a document may be is skipped. Null if none is found
+   * within the limit.
    */
   commitWithRevision(
     tip: string,

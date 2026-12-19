@@ -335,16 +335,95 @@ Deno.test("UC-15, BR-51, BR-123: in Git mode the branch starts from the draft's 
     assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
   }));
 
-Deno.test("BR-123: a draft whose file holds other bytes than the handed-over text stays", () =>
+Deno.test("BR-123, BR-46: the draft ends while its file has the recorded bytes, also when the hand-over sent more", () =>
   withSetup(async (s) => {
     const { service, drafts } = s.git();
     assert((await drafts.save("index.adoc", await rev("Alpha.\n"), "Alpha mine.\n")).ok);
-    ok(await service.handover(await mine({ content: "Alpha merged.\n" })));
-    assertEquals(Deno.readTextFileSync(`${s.f.clone}/index.adoc`), "Alpha mine.\n");
+    // The writer typed on after the save, then merged at a publish: the text is newer than the file.
+    ok(await service.handover(await mine({ content: "Alpha mine, merged.\n" })));
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/index.adoc`), "Alpha.\n");
+    const list = await drafts.list();
+    assert(list.ok);
+    assertEquals(list.drafts, []);
+  }));
+
+Deno.test("BR-46: a draft whose file someone changed outside the editor stays", () =>
+  withSetup(async (s) => {
+    const { service, drafts } = s.git();
+    assert((await drafts.save("index.adoc", await rev("Alpha.\n"), "Alpha mine.\n")).ok);
+    Deno.writeTextFileSync(`${s.f.clone}/index.adoc`, "Alpha outside.\n");
+    ok(await service.handover(await mine({ content: "Alpha outside.\n" })));
+    assertEquals(Deno.readTextFileSync(`${s.f.clone}/index.adoc`), "Alpha outside.\n");
     const list = await drafts.list();
     assert(list.ok);
     assertEquals(list.drafts.map((d) => d.path), ["index.adoc"]);
     assert(s.lines.some((l) => l.includes("draft of index.adoc kept")));
+  }));
+
+Deno.test("BR-51, BR-107: the pictures of the draft go with the hand-over and stay as entries", () =>
+  withSetup(async (s) => {
+    const { service, drafts } = s.git();
+    const text = "Alpha mine.\n\nimage::images/a.png[]\n";
+    const files = [{ path: "images/a.png", bytes: PNG }];
+    assert((await drafts.save("index.adoc", await rev("Alpha.\n"), text, files)).ok);
+    // The picture is stored; the editor sends only pictures no save has stored.
+    const result = ok(await service.handover(await mine({ content: text })));
+    const shown = s.f.git(s.f.remote, "ls-tree", "-r", "--name-only", result.branch);
+    assertEquals(shown.split("\n").sort(), ["images/a.png", "index.adoc"]);
+    const blob = s.f.git(s.f.remote, "rev-parse", `${result.branch}:images/a.png`);
+    assertEquals(blob, s.f.git(s.f.clone, "hash-object", "--no-filters", "images/a.png"));
+    const list = await drafts.list();
+    assert(list.ok);
+    assertEquals(list.drafts.map((d) => [d.path, d.unused]), [["images/a.png", true]]);
+  }));
+
+Deno.test("BR-46: a draft picture changed outside the editor is left out of the hand-over", () =>
+  withSetup(async (s) => {
+    const { service, drafts } = s.git();
+    const text = "Alpha mine.\n\nimage::images/a.png[]\n";
+    const files = [{ path: "images/a.png", bytes: PNG }];
+    assert((await drafts.save("index.adoc", await rev("Alpha.\n"), text, files)).ok);
+    Deno.writeFileSync(`${s.f.clone}/images/a.png`, new Uint8Array([...PNG, 0]));
+    const result = ok(await service.handover(await mine({ content: text })));
+    assertEquals(s.f.git(s.f.remote, "ls-tree", "-r", "--name-only", result.branch), "index.adoc");
+    assert(s.lines.some((l) => l.includes("images/a.png left out, its file changed")));
+  }));
+
+Deno.test("UC-15 2b: a document the latest version no longer has is handed over as a new file", () =>
+  withSetup(async (s) => {
+    const other = `${s.f.dir}/delete`;
+    s.f.git(s.f.dir, "clone", "--quiet", s.f.remote, other);
+    s.f.git(other, "rm", "--quiet", "index.adoc");
+    s.f.git(other, "-c", "user.name=D", "-c", "user.email=d@x", "commit", "--quiet", "-m", "rm");
+    s.f.git(other, "push", "--quiet");
+    const result = ok(await s.wiki().handover(await mine({ baseRevision: await rev("Never.\n") })));
+    assertEquals(result.parentFound, false);
+    assertEquals(s.f.git(s.f.remote, "show", `${result.branch}:index.adoc`), "Alpha mine.");
+  }));
+
+Deno.test("BR-123: a draft that cannot end still answers the hand-over", () =>
+  withSetup(async (s) => {
+    const { drafts } = s.git();
+    assert((await drafts.save("index.adoc", await rev("Alpha.\n"), "Alpha mine.\n")).ok);
+    const failing = {
+      baseCommitOf: (p: string) => drafts.baseCommitOf(p),
+      picturesFor: (p: string, b: Uint8Array) => drafts.picturesFor(p, b),
+      endHandedOver: () => Promise.reject(new Error("disk full")),
+    };
+    const service = new HandoverService(s.wc, s.queue, { mode: "git", drafts: failing }, () => {});
+    ok(await service.handover(await mine()));
+  }));
+
+Deno.test("ARCH-12: a hand-over that finds the shared queue full answers BUSY", () =>
+  withSetup(async (s) => {
+    const { service } = s.git();
+    let release = () => {};
+    const gate = new Promise<void>((r) => release = r);
+    const waiting = Array.from({ length: 9 }, () => s.queue.run(() => gate));
+    const result = await service.handover(await mine());
+    assertEquals(result, { ok: false, error: "BUSY" });
+    release();
+    await Promise.all(waiting);
   }));
 
 Deno.test("ARCH-12: the hand-over waits behind the saves of the same queue", () =>
