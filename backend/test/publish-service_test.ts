@@ -1,0 +1,387 @@
+// SUC-16, UC-14: the Draft Service publishes drafts against a real `git` with a local bare remote.
+import { assert, assertEquals, assertFalse } from "@std/assert";
+import { FileDraftStore } from "../src/adapters/file-draft-store.ts";
+import type { GitWorkingCopy } from "../src/adapters/git-working-copy.ts";
+import { revisionOf } from "../src/domain/document-service.ts";
+import { DraftService } from "../src/domain/draft-service.ts";
+import { cleanReason, logged, overBudget } from "../src/domain/publish.ts";
+import { CHANGED, enc, GUIDE, PNG, read, type Setup, withSetup } from "./draft-fixture.ts";
+import type { Fixture } from "./git-fixture.ts";
+
+const INTRO = "= Intro\n";
+/** The fixture of the running test, for push hooks set up before it exists. */
+let fixture: Fixture | undefined;
+const INTRO_CHANGED = "= Intro\n\nMore.\n";
+
+/** Saves drafts of guide.adoc and intro.adoc (the background of publish.feature). */
+async function saveBoth(s: Setup) {
+  assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
+  assert((await s.service.save("intro.adoc", await revisionOf(enc(INTRO)), INTRO_CHANGED)).ok);
+}
+
+/** Another clone changes `path` and pushes. */
+function developerPushes(f: Fixture, path: string, text: string) {
+  const other = `${f.dir}/dev-${crypto.randomUUID()}`;
+  f.git(f.dir, "clone", "--quiet", f.remote, other);
+  Deno.writeTextFileSync(`${other}/${path}`, text);
+  f.git(other, "add", path);
+  f.git(other, "-c", "user.name=Dev", "-c", "user.email=d@x", "commit", "--quiet", "-m", "dev");
+  f.git(other, "push", "--quiet", "origin", "HEAD:main");
+}
+
+/** What a failed publish must leave as it was (BR-48): branch, index, files, record, remote. */
+async function untouched(s: Setup) {
+  const [head, tree, remote] = s.gitHeads().split(" ");
+  return {
+    head,
+    tree,
+    remote,
+    guide: await read(s.f, "guide.adoc"),
+    intro: await read(s.f, "intro.adoc"),
+    record: JSON.stringify(await s.record()),
+  };
+}
+
+/** Runs `before` ahead of each push the service makes. */
+function beforeEachPush(before: (n: number) => void) {
+  return (wc: GitWorkingCopy) => {
+    const push = wc.push.bind(wc);
+    let n = 0;
+    wc.push = (commit, target) => {
+      before(n++);
+      return push(commit, target);
+    };
+    return wc;
+  };
+}
+
+const remoteLog = (f: Fixture, n: number) =>
+  f.git(f.remote, "log", `-${n}`, "--format=%s", "main").split("\n");
+
+Deno.test("publish.feature: The chosen drafts become one commit on the branch (backend)", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    await Deno.writeTextFile(`${s.f.clone}/notes.txt`, "notes\n");
+    s.f.git(s.f.clone, "add", "notes.txt");
+    const result = await s.service.publish({
+      message: "Explain the setup",
+      paths: ["guide.adoc"],
+    });
+    assert(result.ok, JSON.stringify(result));
+    assertEquals(result.adopted, true);
+    assertEquals(result.branch, "main");
+    assertEquals(remoteLog(s.f, 1), ["Explain the setup"]);
+    assertEquals(s.f.git(s.f.remote, "rev-parse", "main"), result.commit);
+    assertEquals(
+      s.f.git(s.f.remote, "diff", "--name-only", `${result.commit}~1`, result.commit),
+      "guide.adoc",
+    );
+    assertEquals(s.f.git(s.f.clone, "diff", "--cached", "--name-only"), "notes.txt");
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), result.commit);
+    const list = await s.service.list();
+    assert(list.ok);
+    assertEquals(list.drafts.map((d) => d.path), ["intro.adoc"]);
+  }));
+
+Deno.test("publish.feature: A publish brings along the pictures the chosen documents refer to (backend)", () =>
+  withSetup(async (s) => {
+    const guide = `${CHANGED}\nimage::images/a.png[]\n`;
+    const intro = `${INTRO}\nimage::images/b.png[]\n`;
+    assert(
+      (await s.service.save("guide.adoc", s.base, guide, [{ path: "images/a.png", bytes: PNG }]))
+        .ok,
+    );
+    assert(
+      (await s.service.save("intro.adoc", await revisionOf(enc(INTRO)), intro, [
+        { path: "images/b.png", bytes: PNG },
+      ])).ok,
+    );
+    const result = await s.service.publish({ message: "Pictures", paths: ["guide.adoc"] });
+    assert(result.ok, JSON.stringify(result));
+    assertEquals(
+      s.f.git(s.f.remote, "diff", "--name-only", `${result.commit}~1`, result.commit).split("\n"),
+      ["guide.adoc", "images/a.png"],
+    );
+    // The picture's bytes exactly, without a text filter.
+    assertEquals(
+      s.f.git(s.f.remote, "rev-parse", `${result.commit}:images/a.png`),
+      s.f.git(s.f.clone, "hash-object", "--no-filters", "images/a.png"),
+    );
+    const list = await s.service.list();
+    assert(list.ok);
+    assertEquals(list.drafts.map((d) => d.path), ["images/b.png", "intro.adoc"]);
+  }));
+
+Deno.test("publish.feature: Drafts saved on another branch are not published there (backend)", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const before = await s.record();
+    s.f.git(s.f.clone, "checkout", "--quiet", "-b", "release", "--track", "origin/main");
+    assertEquals(await s.service.publish({ message: "M", paths: ["guide.adoc", "intro.adoc"] }), {
+      ok: false,
+      error: "TARGET_CHANGED",
+      paths: ["guide.adoc", "intro.adoc"],
+      branch: "release",
+    });
+    assertEquals(await s.record(), before);
+  }));
+
+Deno.test("publish.feature: A branch that moved for another file between fetch and push is no conflict (backend)", () =>
+  withSetup(
+    async (s) => {
+      fixture = s.f;
+      await saveBoth(s);
+      const result = await s.service.publish({
+        message: "Writer",
+        paths: ["guide.adoc", "intro.adoc"],
+      });
+      assert(result.ok, JSON.stringify(result));
+      assertEquals(remoteLog(s.f, 2), ["Writer", "dev"]);
+      assertEquals(await read(s.f, "other.adoc"), "= Other\n");
+    },
+    beforeEachPush((n) => {
+      if (n === 0) developerPushes(fixture!, "other.adoc", "= Other\n");
+    }),
+  ));
+
+Deno.test("publish.feature: A branch that keeps moving answers busy (backend)", () =>
+  withSetup(
+    async (s) => {
+      fixture = s.f;
+      await saveBoth(s);
+      const before = await untouched(s);
+      const result = await s.service.publish({ message: "W", paths: ["guide.adoc", "intro.adoc"] });
+      assertEquals(result, { ok: false, error: "BUSY" });
+      // Only the developers moved the remote, once before each of the two pushes.
+      assertEquals({ ...(await untouched(s)), remote: "" }, { ...before, remote: "" });
+      assertEquals(remoteLog(s.f, 3), ["dev", "dev", "add guide"]);
+    },
+    beforeEachPush((n) => developerPushes(fixture!, `other-${n}.adoc`, "= Other\n")),
+  ));
+
+Deno.test("publish.feature: An unreachable remote changes nothing (backend)", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const before = await untouched(s);
+    s.f.git(s.f.clone, "remote", "set-url", "origin", `${s.f.dir}/gone.git`);
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc", "intro.adoc"] });
+    assertEquals(result, { ok: false, error: "REMOTE_UNREACHABLE" });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("publish.feature: A failing signature changes nothing (backend)", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    s.f.git(s.f.clone, "config", "commit.gpgSign", "true");
+    s.f.git(s.f.clone, "config", "gpg.program", "false");
+    const before = await untouched(s);
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc", "intro.adoc"] });
+    assertEquals(result, {
+      ok: false,
+      error: "WORKING_COPY_NOT_READY",
+      detail: "signing-failed",
+    });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("publish.feature: A push whose answer is lost counts as done if the remote has the commit (backend)", () =>
+  withSetup(
+    async (s) => {
+      await saveBoth(s);
+      const result = await s.service.publish({
+        message: "Lost answer",
+        paths: ["guide.adoc", "intro.adoc"],
+      });
+      assert(result.ok, JSON.stringify(result));
+      assertEquals(remoteLog(s.f, 1), ["Lost answer"]);
+      const list = await s.service.list();
+      assert(list.ok);
+      assertEquals(list.drafts, []);
+    },
+    (wc) => {
+      const push = wc.push.bind(wc);
+      wc.push = async (commit, target) => {
+        await push(commit, target);
+        return { kind: "unreachable" };
+      };
+      return wc;
+    },
+  ));
+
+Deno.test("publish.feature: A clone that cannot take the commit over is behind (backend)", () =>
+  withSetup(async (s) => {
+    assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
+    developerPushes(s.f, "intro.adoc", "= Intro\n\nBy a colleague.\n");
+    await Deno.writeTextFile(`${s.f.clone}/intro.adoc`, "= Intro\n\nUncommitted.\n");
+    const head = s.f.git(s.f.clone, "rev-parse", "HEAD");
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc"] });
+    assert(result.ok, JSON.stringify(result));
+    assertEquals([result.adopted, result.reason], [false, "behind"]);
+    assertEquals(s.f.git(s.f.remote, "rev-parse", "main"), result.commit);
+    assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
+    assertEquals(await read(s.f, "intro.adoc"), "= Intro\n\nUncommitted.\n");
+    assertEquals(await read(s.f, "guide.adoc"), GUIDE, "back to HEAD (BR-120)");
+    const list = await s.service.list();
+    assert(list.ok);
+    assertEquals(list.drafts, []);
+    // Once the developer's own change is out of the way, a pull brings the writer's text.
+    s.f.git(s.f.clone, "stash", "--quiet");
+    s.f.git(s.f.clone, "pull", "--quiet", "--ff-only");
+    assertEquals(await read(s.f, "guide.adoc"), CHANGED);
+  }));
+
+Deno.test("publish.feature: Local commits of the developer never go out with a publish (backend)", () =>
+  withSetup(async (s) => {
+    assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
+    const tip = s.f.git(s.f.remote, "rev-parse", "main");
+    s.f.git(s.f.clone, "commit", "--quiet", "--allow-empty", "-m", "local");
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc"] });
+    assert(result.ok, JSON.stringify(result));
+    assertEquals([result.adopted, result.reason], [false, "diverged"]);
+    assertEquals(s.f.git(s.f.remote, "rev-parse", `${result.commit}~1`), tip);
+    assertEquals(remoteLog(s.f, 2), ["W", "add guide"]);
+    assertEquals(await read(s.f, "guide.adoc"), GUIDE);
+  }));
+
+Deno.test("publish.feature: A draft changed outside the editor is not published (backend)", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    await Deno.writeTextFile(`${s.f.clone}/guide.adoc`, "= Guide\n\nBy the developer.\n");
+    const before = await untouched(s);
+    assertEquals(await s.service.publish({ message: "W", paths: ["guide.adoc"] }), {
+      ok: false,
+      error: "DRAFT_CHANGED",
+      paths: ["guide.adoc"],
+    });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("publish.feature: A path without a draft is refused (backend)", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const before = await untouched(s);
+    assertEquals(await s.service.publish({ message: "W", paths: ["notes.txt"] }), {
+      ok: false,
+      error: "NOT_A_DRAFT",
+      path: "notes.txt",
+    });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("publish.feature: A publish is logged without message, content or credentials (backend)", async () => {
+  const lines: string[] = [];
+  await withSetup(async (s) => {
+    await saveBoth(s);
+    const service = new DraftService(s.wc, new FileDraftStore(s.recordPath), (l) => lines.push(l));
+    const result = await service.publish({ message: "Secret plan", paths: ["guide.adoc"] });
+    assert(result.ok);
+    const line = lines.find((l) => l.startsWith("publish "))!;
+    assertEquals(line, `publish guide.adoc on main: ${result.commit} adopted`);
+    s.f.git(s.f.clone, "remote", "set-url", "origin", "https://ann:hunter2@127.0.0.1:9/x.git");
+    await service.publish({ message: "Secret plan", paths: ["intro.adoc"] });
+    const all = lines.join("\n");
+    for (const secret of ["Secret plan", "New text", "More.", "hunter2"]) {
+      assertFalse(all.includes(secret), secret);
+    }
+    assert(all.includes("publish intro.adoc: REMOTE_UNREACHABLE"), all);
+  });
+});
+
+Deno.test("BR-49: a document the remote changed since its base answers CHANGED_BY_OTHERS", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    developerPushes(s.f, "guide.adoc", "= Guide\n\nBy a colleague.\n");
+    const before = await untouched(s);
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc", "intro.adoc"] });
+    assert(!result.ok && result.error === "CHANGED_BY_OTHERS", JSON.stringify(result));
+    assertEquals(result.more, false);
+    assertEquals(result.documents.map((d) => d.path), ["guide.adoc"]);
+    const [doc] = result.documents;
+    assertEquals(doc.base, { content: GUIDE, revision: await revisionOf(enc(GUIDE)) });
+    assertEquals(doc.latest?.content, "= Guide\n\nBy a colleague.\n");
+    assertEquals(doc.latest?.commit, s.f.git(s.f.remote, "rev-parse", "main"));
+    assertEquals({ ...(await untouched(s)), remote: "" }, { ...before, remote: "" });
+  }));
+
+Deno.test("BR-46: a picture changed outside the editor is not published", () =>
+  withSetup(async (s) => {
+    const guide = `${CHANGED}\nimage::images/a.png[]\n`;
+    assert(
+      (await s.service.save("guide.adoc", s.base, guide, [{ path: "images/a.png", bytes: PNG }]))
+        .ok,
+    );
+    await Deno.writeFile(`${s.f.clone}/images/a.png`, new Uint8Array([1, 2, 3]));
+    const before = await untouched(s);
+    assertEquals(await s.service.publish({ message: "W", paths: ["guide.adoc"] }), {
+      ok: false,
+      error: "DRAFT_CHANGED",
+      paths: ["images/a.png"],
+    });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("BR-49: a remote history that no longer contains the base counts as changed", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    // Same tree, other commit: the base is no ancestor of the tip although no blob differs.
+    const other = `${s.f.dir}/rewriter`;
+    s.f.git(s.f.dir, "clone", "--quiet", s.f.remote, other);
+    s.f.git(
+      other,
+      "-c",
+      "user.name=D",
+      "-c",
+      "user.email=d@x",
+      "commit",
+      "-q",
+      "--amend",
+      "-m",
+      "x",
+    );
+    s.f.git(other, "push", "--quiet", "--force", "origin", "HEAD:main");
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc"] });
+    assertEquals(result.ok ? "ok" : result.error, "CHANGED_BY_OTHERS");
+  }));
+
+Deno.test("BR-71: a refused push answers REMOTE_REJECTED with the cleaned reason", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const hook = `${s.f.remote}/hooks/pre-receive`;
+    await Deno.writeTextFile(hook, "#!/bin/sh\nexit 1\n");
+    await Deno.chmod(hook, 0o755);
+    const before = await untouched(s);
+    assertEquals(await s.service.publish({ message: "W", paths: ["guide.adoc"] }), {
+      ok: false,
+      error: "REMOTE_REJECTED",
+      reason: "pre-receive hook declined",
+    });
+    assertEquals(await untouched(s), before);
+  }));
+
+Deno.test("VR-25: an invalid message or request is refused before anything runs", () =>
+  withSetup(async (s) => {
+    for (const body of [null, {}, { message: "", paths: ["guide.adoc"] }, { message: "M" }]) {
+      const r = await s.service.publish(body);
+      assertEquals(r.ok ? "ok" : r.error, "INVALID_REQUEST", JSON.stringify(body));
+    }
+    const twice = await s.service.publish({ message: "M", paths: ["guide.adoc", "Guide.adoc"] });
+    assertEquals(twice.ok ? "ok" : twice.error, "INVALID_REQUEST");
+    const many = Array.from({ length: 101 }, (_, i) => `d${i}.adoc`);
+    assertEquals(await s.service.publish({ message: "M", paths: many }), {
+      ok: false,
+      error: "TOO_LARGE",
+    });
+  }));
+
+Deno.test("#107: a change set of more than 100 paths or 64 MiB is too large", () => {
+  assertFalse(overBudget(Array(100).fill(1)));
+  assert(overBudget(Array(101).fill(1)));
+  assertFalse(overBudget([64 * 1024 * 1024]));
+  assert(overBudget([64 * 1024 * 1024, 1]));
+});
+
+Deno.test("SUC-16 step 8: the reason loses control and format characters and is cut at 500", () => {
+  assertEquals(cleanReason("protected\u202e\u001b[31m branch\u2028"), "protected[31m branch");
+  assertEquals([...cleanReason("😀".repeat(600))].length, 500);
+  assertEquals(logged("a\u001bb\u202e"), "a\\u001bb\\u202e");
+});

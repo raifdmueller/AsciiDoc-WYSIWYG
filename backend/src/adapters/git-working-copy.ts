@@ -533,15 +533,13 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
   ): Promise<PrepareResult> {
     const sign = await this.git.run(root, ["config", "--type=bool", "--get", "commit.gpgSign"]);
     const signed = sign.code === 0 && sign.stdout.trim() === "true";
-    const r = await this.git.run(root, [
-      "commit-tree",
-      tree,
-      "-p",
-      parent,
-      ...(signed ? ["-S"] : []),
-      "-m",
-      message,
-    ]);
+    // VR-25: the message through standard input, never as a command-line argument.
+    const r = await this.git.run(
+      root,
+      ["commit-tree", tree, "-p", parent, ...(signed ? ["-S"] : []), "-F", "-"],
+      undefined,
+      { input: new TextEncoder().encode(message) },
+    );
     if (r.code === 0) return { kind: "prepared", commit: r.stdout.trim(), parent };
     if (/tell me who you are|empty ident|unable to auto-detect|identity unknown/i.test(r.stderr)) {
       return { kind: "no-identity" };
