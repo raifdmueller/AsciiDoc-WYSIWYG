@@ -6,7 +6,7 @@ import {
   type Change,
   type DocumentFile,
   type DocumentStatus,
-  type DraftingWorkingCopy,
+  type FetchedTip,
   type FetchResult,
   type GitState,
   type HeadState,
@@ -15,6 +15,8 @@ import {
   type NewFile,
   type NewPathState,
   type PrepareResult,
+  type PublishingWorkingCopy,
+  type PublishTarget,
   type PushResult,
   type PushTarget,
   type Readiness,
@@ -34,7 +36,7 @@ interface Resolved {
   size: number;
 }
 
-export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
+export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy {
   constructor(
     private readonly git: GitCli,
     private readonly project: string,
@@ -690,6 +692,172 @@ export class GitWorkingCopy implements SavingWorkingCopy, DraftingWorkingCopy {
     return true;
   }
 
+  async publishTarget(): Promise<PublishTarget | null> {
+    const state = await this.gitState();
+    if (state.branch === null || state.upstream === null) return null;
+    const { remote } = await this.upstream();
+    return remote === "." ? null : { branch: state.branch, upstream: state.upstream };
+  }
+
+  async fetchUpstream(): Promise<FetchedTip> {
+    if (await this.fetch() === "unreachable") return { kind: "unreachable" };
+    const tip = await this.git.run(await this.root(), ["rev-parse", "--verify", "@{upstream}"]);
+    if (tip.code !== 0) throw failure("rev-parse", tip);
+    return { kind: "fetched", tip: tip.stdout.trim() };
+  }
+
+  async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
+    const r = await this.git.run(await this.root(), [
+      "merge-base",
+      "--is-ancestor",
+      ancestor,
+      descendant,
+    ]);
+    if (r.code === 0 || r.code === 1) return r.code === 0;
+    throw failure("merge-base", r);
+  }
+
+  async blobAt(commit: string, path: string): Promise<string | null> {
+    return (await this.entryAt(await this.root(), commit, path))?.blob ?? null;
+  }
+
+  async bytesAt(commit: string, path: string, maxBytes: number): Promise<DocumentFile> {
+    const root = await this.root();
+    const entry = await this.entryAt(root, commit, path);
+    if (entry === null) return { kind: "not-found" };
+    const size = await this.git.run(root, ["cat-file", "-s", entry.blob]);
+    if (size.code !== 0) throw failure("cat-file", size);
+    if (Number(size.stdout.trim()) > maxBytes) return { kind: "too-large" };
+    const blob = await this.git.runBytes(root, ["cat-file", "blob", entry.blob]);
+    if (blob.code !== 0) throw failure("cat-file", { ...blob, stdout: "" });
+    return { kind: "found", bytes: new Uint8Array(blob.stdout) };
+  }
+
+  /** An exact regular-file entry of `path` in `commit` (SUC-16 step 5), else null. */
+  private async entryAt(
+    root: string,
+    commit: string,
+    path: string,
+  ): Promise<{ mode: string; blob: string } | null> {
+    const r = await this.git.run(root, ["ls-tree", "-z", commit, "--", path]);
+    if (r.code !== 0) throw failure("ls-tree", r);
+    const found = /^(100644|100755) blob ([0-9a-f]+)\t([^\0]*)\0/.exec(r.stdout);
+    return found !== null && found[3] === path ? { mode: found[1], blob: found[2] } : null;
+  }
+
+  async adoptPublish(
+    head: string,
+    commit: string,
+    changes: readonly Change[],
+  ): Promise<"adopted" | "refused"> {
+    const root = await this.root();
+    const ref = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
+    if (ref.code !== 0) return "refused";
+    const branch = ref.stdout.trim();
+    const staged = await this.adoptablePaths(root, head, commit, changes);
+    if (staged === null) return "refused";
+    // Step 9b: compare and swap; update-ref refuses if the branch moved meanwhile.
+    const moved = await this.git.run(root, ["update-ref", "-m", "publish", branch, commit, head]);
+    if (moved.code !== 0) {
+      this.log(`adopt: branch moved: ${describe(moved)}`);
+      return "refused";
+    }
+    try {
+      // Step 9c: the change set into the index, then the two-tree merge on index and working tree.
+      await this.setIndexEntries(root, commit, staged);
+      const merge = await this.git.run(root, ["read-tree", "-m", "-u", head, commit]);
+      if (merge.code === 0) return "adopted";
+      this.log(`adopt: the merge refused: ${describe(merge)}`);
+    } catch (e) {
+      this.log(`adopt: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    // Step 9d: the branch back by compare and swap, and the staging back.
+    const back = await this.git.run(root, [
+      "update-ref",
+      "-m",
+      "undo publish",
+      branch,
+      head,
+      commit,
+    ]);
+    if (back.code !== 0) throw failure("update-ref", back);
+    await this.setIndexEntries(root, head, staged).catch((e) =>
+      this.log(`adopt: staging not taken back: ${e instanceof Error ? e.message : String(e)}`)
+    );
+    return "refused";
+  }
+
+  /**
+   * SUC-16 step 9a: every path that changes between `head` and `commit` is a regular file or
+   * absent, not behind a link, and either unchanged against `head` (index and working tree) or,
+   * for a path of the change set, holding exactly its bytes with the index unchanged. The paths of
+   * the change set that hold their bytes, to be staged; null if the clone cannot take the commit.
+   */
+  protected async adoptablePaths(
+    root: string,
+    head: string,
+    commit: string,
+    changes: readonly Change[],
+  ): Promise<string[] | null> {
+    const diff = await this.git.run(root, [
+      "diff",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      head,
+      commit,
+    ]);
+    if (diff.code !== 0) throw failure("diff", diff);
+    const changed = diff.stdout.split("\0").filter(Boolean);
+    if (changed.length === 0) return [];
+    for (const path of changed) {
+      if (!(await regularOrAbsent(root, path))) {
+        this.log("adopt: a changed path is not a regular file");
+        return null;
+      }
+    }
+    const status = await this.git.run(root, [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--no-renames",
+      "--",
+      ...changed,
+    ]);
+    if (status.code !== 0) throw failure("status", status);
+    const bytesOf = new Map(changes.map((c) => [c.path, c.bytes]));
+    const staged: string[] = [];
+    for (const entry of status.stdout.split("\0").filter(Boolean)) {
+      const [x, path] = [entry[0], entry.slice(3)];
+      const bytes = bytesOf.get(path);
+      const indexUnchanged = x === " " || x === "?";
+      const file = await Deno.readFile(`${root}/${path}`).catch(() => null);
+      if (bytes === undefined || !indexUnchanged || !equalBytes(file, bytes)) {
+        this.log("adopt: the developer changed a path the commit changes");
+        return null;
+      }
+      staged.push(path);
+    }
+    return staged;
+  }
+
+  /** Sets the index entries of `paths` to their entries in `commit`, removing those it lacks. */
+  private async setIndexEntries(root: string, commit: string, paths: readonly string[]) {
+    for (const path of paths) {
+      const entry = await this.entryAt(root, commit, path);
+      const r = entry === null
+        ? await this.git.run(root, ["update-index", "--force-remove", "--", path])
+        : await this.git.run(root, [
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          `${entry.mode},${entry.blob},${path}`,
+        ]);
+      if (r.code !== 0) throw failure("update-index", r);
+    }
+  }
+
   /**
    * Fagan F-04: a killed `git` leaves its transport helper running. An HTTP(S) helper gives up by
    * itself once the transfer stalls for the network timeout. SSH helpers follow the user's SSH settings.
@@ -861,6 +1029,18 @@ function describe(r: GitResult): string {
 
 function failure(command: string, r: GitResult): WorkingCopyFailure {
   return new WorkingCopyFailure(`git ${command} failed (${describe(r)})`);
+}
+
+/** SUC-16 step 9a: no link on the way, and a regular file or nothing at `path`. */
+async function regularOrAbsent(root: string, path: string): Promise<boolean> {
+  const parts = path.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const info = await Deno.lstat(`${root}/${parts.slice(0, i).join("/")}`).catch(() => null);
+    if (info === null) return true;
+    if (info.isSymlink) return false;
+    if (i === parts.length ? !info.isFile : !info.isDirectory) return false;
+  }
+  return true;
 }
 
 async function realPathOrNull(p: string): Promise<string | null> {

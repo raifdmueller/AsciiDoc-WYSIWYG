@@ -135,15 +135,8 @@ export class WorkingCopyFailure extends Error {
   }
 }
 
-export interface SavingWorkingCopy extends WorkingCopy {
-  /** SPEC-21: untracked or changed documents block a save (BR-11); a missing one is untracked. */
-  documentStatus(path: string): Promise<DocumentStatus>;
-  hasUnsharedCommits(): Promise<boolean>;
-  fetch(): Promise<FetchResult>;
-  /** Commits on the remote branch that the local branch lacks, and whether any changes the document. */
-  incoming(path: string): Promise<Incoming>;
-  fastForward(): Promise<boolean>;
-  snapshot(): Promise<Snapshot>;
+/** ADR-014: building and pushing a commit, for saves, publishes and hand-overs. */
+export interface CommittingWorkingCopy {
   /**
    * SUC-11 prepare, ADR-012, ADR-014: builds one commit with the changes on top of `base`, without
    * touching the working tree, the index or the branch (BR-42). Identity, message encoding and
@@ -155,6 +148,17 @@ export interface SavingWorkingCopy extends WorkingCopy {
    * remote, with the flags of BR-131, so that no setting of the clone widens the push.
    */
   push(commit: string, target: PushTarget): Promise<PushResult>;
+}
+
+export interface SavingWorkingCopy extends WorkingCopy, CommittingWorkingCopy {
+  /** SPEC-21: untracked or changed documents block a save (BR-11); a missing one is untracked. */
+  documentStatus(path: string): Promise<DocumentStatus>;
+  hasUnsharedCommits(): Promise<boolean>;
+  fetch(): Promise<FetchResult>;
+  /** Commits on the remote branch that the local branch lacks, and whether any changes the document. */
+  incoming(path: string): Promise<Incoming>;
+  fastForward(): Promise<boolean>;
+  snapshot(): Promise<Snapshot>;
   /**
    * SUC-11 adopt, after the remote accepted `commit`: only if the document still holds `before` and
    * the branch still points at `parent`, moves the branch to `commit` and writes `after` with its
@@ -205,4 +209,37 @@ export interface DraftingWorkingCopy extends WorkingCopy {
   ): Promise<"written" | "changed">;
   /** SUC-15: removes the picture at `path` if it still holds `expected`; never through a link. */
   removePicture(path: string, expected: Uint8Array): Promise<"removed" | "changed">;
+}
+
+/** SUC-16 steps 1 and 2: the current branch and its upstream, as `gitState` names them. */
+export interface PublishTarget {
+  branch: string;
+  upstream: string;
+}
+
+export type FetchedTip = { kind: "fetched"; tip: string } | { kind: "unreachable" };
+
+/** SUC-16: the operations a publish needs besides those of a draft (ADR-014). */
+export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWorkingCopy {
+  /** SUC-16 step 1: null on a detached `HEAD`, without upstream, or if the remote is the clone (`.`). */
+  publishTarget(): Promise<PublishTarget | null>;
+  /** SUC-16 step 4: fetches the upstream's remote, as `git fetch` does, and gives the upstream's tip. */
+  fetchUpstream(): Promise<FetchedTip>;
+  /** `merge-base --is-ancestor`. */
+  isAncestor(ancestor: string, descendant: string): Promise<boolean>;
+  /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
+  blobAt(commit: string, path: string): Promise<string | null>;
+  /** The bytes of that blob; above `maxBytes` not read. */
+  bytesAt(commit: string, path: string, maxBytes: number): Promise<DocumentFile>;
+  /**
+   * SUC-16 step 9, after the remote accepted `commit`, whose ancestor `head` is: checks every path
+   * that changes between `head` and `commit`, moves the branch by compare and swap, stages the
+   * change set and merges `head` into `commit` on index and working tree; takes the move and the
+   * staging back if the merge refuses. `refused`: the clone keeps everything as it was.
+   */
+  adoptPublish(
+    head: string,
+    commit: string,
+    changes: readonly Change[],
+  ): Promise<"adopted" | "refused">;
 }
