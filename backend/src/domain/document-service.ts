@@ -109,6 +109,19 @@ export function newFilesProblem(files: readonly NewFile[]): SaveResult | null {
   return null;
 }
 
+/** SUC-04, SUC-11, SUC-13 step 1: the checks of a save request that need no file access. */
+export function saveInputProblem(
+  path: string,
+  baseRevision: string,
+  bytes: Uint8Array,
+  files: readonly NewFile[],
+): SaveResult | null {
+  if (!checkDocumentPath(path).ok) return { ok: false, error: "INVALID_PATH" };
+  if (!REVISION.test(baseRevision)) return { ok: false, error: "INVALID_REQUEST" };
+  if (bytes.length > MAX_DOCUMENT_BYTES) return { ok: false, error: "TOO_LARGE" };
+  return newFilesProblem(files);
+}
+
 function invalidFile(path: string, reason: InvalidFileReason): SaveResult {
   return { ok: false, error: "INVALID_FILE", path, reason };
 }
@@ -182,15 +195,8 @@ export class DocumentService {
     content: string,
     files: readonly NewFile[] = [],
   ): Promise<SaveResult> {
-    if (!checkDocumentPath(path).ok) return Promise.resolve({ ok: false, error: "INVALID_PATH" });
-    if (!REVISION.test(baseRevision)) {
-      return Promise.resolve({ ok: false, error: "INVALID_REQUEST" });
-    }
     const bytes = new TextEncoder().encode(content);
-    if (bytes.length > MAX_DOCUMENT_BYTES) {
-      return Promise.resolve({ ok: false, error: "TOO_LARGE" });
-    }
-    const invalid = newFilesProblem(files);
+    const invalid = saveInputProblem(path, baseRevision, bytes, files);
     if (invalid !== null) return Promise.resolve(invalid);
     if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     this.waiting++;

@@ -154,3 +154,24 @@ export interface SavingWorkingCopy extends WorkingCopy {
     files?: readonly NewFile[],
   ): Promise<boolean>;
 }
+
+/** BR-54: whether a file may start a draft. `modified`: its working-tree file or index entry differs from `HEAD`. */
+export type HeadState = "clean" | "untracked" | "modified";
+
+/** SUC-13: the operations the Draft Service needs in Git mode; index, `HEAD` and remote never change. */
+export interface DraftingWorkingCopy extends WorkingCopy {
+  headState(path: string): Promise<HeadState>;
+  snapshot(): Promise<Snapshot>;
+  /**
+   * SUC-13 write: each new file with exclusive creation, never through a link; then the document
+   * through a temporary file in its folder, renamed over it only if it still holds `before`.
+   * `changed`: it held other bytes. After `changed` or a failure, the new files of this call are
+   * removed again and the document is as it was.
+   */
+  writeDraft(
+    path: string,
+    before: Uint8Array,
+    after: Uint8Array,
+    files: readonly NewFile[],
+  ): Promise<"written" | "changed">;
+}
