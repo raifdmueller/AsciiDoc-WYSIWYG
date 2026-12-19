@@ -30,7 +30,7 @@ import {
   saveInputProblem,
   type SaveResult,
 } from "./document-service.ts";
-import type { Change, NewFile, PublishingWorkingCopy } from "./working-copy.ts";
+import type { Change, NewFile, PublishingWorkingCopy, PublishTarget } from "./working-copy.ts";
 import {
   type ChangedDocument,
   checkPublishRequest,
@@ -196,10 +196,15 @@ export class DraftService {
     }
     const changeSet = await this.changeSet(chosen, entries);
     if (!("changes" in changeSet)) return changeSet;
-    const pushed = await this.commitAndPush(chosen, changeSet.changes, message);
+    const pushed = await this.commitAndPush(target, chosen, changeSet.changes, message);
     if (!pushed.ok) return pushed;
     // The remote accepted (BR-81): from here on the publish counts.
-    const adoption = await this.adopt(pushed.commit, changeSet.changes, changeSet.published);
+    const adoption = await this.adopt(
+      target.branch,
+      pushed.commit,
+      changeSet.changes,
+      changeSet.published,
+    );
     const published = new Set(changeSet.published.map((e) => e.path));
     if (await this.store.write(entries.filter((e) => !published.has(e.path))) === "linked") {
       this.log("publish: draft record is a link; entries kept");
@@ -251,14 +256,23 @@ export class DraftService {
    * moved is tried once more (BR-69); a lost answer counts if the remote has the commit.
    */
   private async commitAndPush(
+    target: PublishTarget,
     chosen: readonly DocumentEntry[],
     changes: readonly Change[],
     message: string,
   ): Promise<{ ok: true; commit: string } | PublishResult> {
     const wc = this.workingCopy;
     for (let attempt = 0;; attempt++) {
-      const fetched = await wc.fetchUpstream();
+      const fetched = await wc.fetchUpstream(target);
       if (fetched.kind === "unreachable") return { ok: false, error: "REMOTE_UNREACHABLE" };
+      if (fetched.kind === "target-changed") {
+        return {
+          ok: false,
+          error: "TARGET_CHANGED",
+          paths: chosen.map((e) => e.path),
+          branch: target.branch,
+        };
+      }
       const changedByOthers = await this.remoteChanges(chosen, fetched.tip);
       if (changedByOthers !== null) return changedByOthers;
       if (attempt === 2) return { ok: false, error: "BUSY" };
@@ -270,13 +284,13 @@ export class DraftService {
       if (prepared.kind !== "prepared") {
         return { ok: false, error: "WORKING_COPY_NOT_READY", detail: prepared.kind };
       }
-      const pushed = await wc.push(prepared.commit, { kind: "upstream" });
+      const pushed = await wc.push(prepared.commit, { kind: "upstream", branch: target.branch });
       if (pushed.kind === "accepted") return { ok: true, commit: prepared.commit };
       if (pushed.kind === "refused") {
         return { ok: false, error: "REMOTE_REJECTED", reason: cleanReason(pushed.reason) };
       }
       if (pushed.kind === "unreachable") {
-        const again = await wc.fetchUpstream();
+        const again = await wc.fetchUpstream(target);
         if (again.kind === "fetched" && await wc.isAncestor(prepared.commit, again.tip)) {
           return { ok: true, commit: prepared.commit };
         }
@@ -337,6 +351,7 @@ export class DraftService {
    * otherwise each published file that still has its recorded bytes returns to `HEAD`.
    */
   private async adopt(
+    branch: string,
     commit: string,
     changes: readonly Change[],
     published: readonly DraftEntry[],
@@ -348,7 +363,9 @@ export class DraftService {
         await this.restorePublished(changes, published);
         return { adopted: false, reason: "diverged" };
       }
-      if (await wc.adoptPublish(head, commit, changes) === "adopted") return { adopted: true };
+      if (await wc.adoptPublish(branch, head, commit, changes) === "adopted") {
+        return { adopted: true };
+      }
     } catch (e) {
       this.log(`publish: not adopted: ${detailOf(e)}`);
     }

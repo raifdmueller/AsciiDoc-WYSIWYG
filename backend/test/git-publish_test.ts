@@ -51,13 +51,15 @@ function developerPushes(f: Fixture, path: string, text: string) {
 
 /** Steps 4, 7 and 8: fetch, commit the change set on the fetched tip, push to the upstream. */
 async function publish(wc: GitWorkingCopy, changes: Change[]) {
-  const fetched = await wc.fetchUpstream();
+  const fetched = await wc.fetchUpstream(MAIN);
   assert(fetched.kind === "fetched");
   const prepared = await wc.prepareCommit(fetched.tip, changes, "Explain the setup");
   assert(prepared.kind === "prepared", prepared.kind);
   assertEquals(await wc.push(prepared.commit, { kind: "upstream" }), { kind: "accepted" });
   return { commit: prepared.commit, head: (await wc.snapshot()).head };
 }
+
+const MAIN = { branch: "main", upstream: "origin/main" };
 
 const draftOfGuide: Change = { kind: "document", path: "guide.adoc", bytes: enc(DRAFT) };
 
@@ -73,7 +75,7 @@ Deno.test("BR-119: an accepted publish is taken over where it touches no change 
     const { commit, head } = await publish(wc, [draftOfGuide, picture]);
     assert(await wc.isAncestor(head, commit));
 
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide, picture]), "adopted");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide, picture]), "adopted");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), commit);
     assertEquals(f.git(f.clone, "diff", "--cached", "--name-only"), "notes.txt");
     assertEquals(f.git(f.clone, "status", "--porcelain"), "M  notes.txt");
@@ -88,11 +90,39 @@ Deno.test("BR-120: a change of the developer in a path the commit changes keeps 
     await Deno.writeTextFile(`${f.clone}/other.adoc`, "= Other\n\nUncommitted.\n");
     const { commit, head } = await publish(wc, [draftOfGuide]);
 
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
     assertEquals(f.git(f.clone, "diff", "--cached", "--name-only"), "");
     assertEquals(await Deno.readTextFile(`${f.clone}/other.adoc`), "= Other\n\nUncommitted.\n");
     assertEquals(await Deno.readTextFile(`${f.clone}/guide.adoc`), DRAFT);
+  }));
+
+Deno.test("BR-120: an ignored file of the developer in a path the commit adds is not overwritten", () =>
+  withClone(async (f, wc) => {
+    await Deno.writeTextFile(`${f.clone}/guide.adoc`, DRAFT);
+    developerPushes(f, "private.adoc", "= Private\n\nFrom the remote.\n");
+    await Deno.writeTextFile(`${f.clone}/.git/info/exclude`, "private.adoc\n");
+    await Deno.writeTextFile(`${f.clone}/private.adoc`, "the developer's ignored notes\n");
+    const { commit, head } = await publish(wc, [draftOfGuide]);
+
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
+    assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
+    assertEquals(
+      await Deno.readTextFile(`${f.clone}/private.adoc`),
+      "the developer's ignored notes\n",
+    );
+  }));
+
+Deno.test("BR-119: a published picture in an ignored folder is taken over", () =>
+  withClone(async (f, wc) => {
+    await Deno.writeTextFile(`${f.clone}/.git/info/exclude`, "images/\n");
+    await Deno.mkdir(`${f.clone}/images`);
+    await Deno.writeFile(`${f.clone}/images/a.png`, PNG);
+    developerPushes(f, "other.adoc", "= Other\n\nBy a colleague.\n");
+    const picture: Change = { kind: "new-file", path: "images/a.png", bytes: PNG };
+    const { commit, head } = await publish(wc, [picture]);
+    assertEquals(await wc.adoptPublish("main", head, commit, [picture]), "adopted");
+    assertEquals(f.git(f.clone, "rev-parse", "HEAD"), commit);
   }));
 
 Deno.test("BR-120: a published file the developer staged meanwhile is not taken over", () =>
@@ -100,7 +130,7 @@ Deno.test("BR-120: a published file the developer staged meanwhile is not taken 
     await Deno.writeTextFile(`${f.clone}/guide.adoc`, DRAFT);
     const { commit, head } = await publish(wc, [draftOfGuide]);
     f.git(f.clone, "add", "guide.adoc");
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
   }));
 
@@ -109,7 +139,7 @@ Deno.test("BR-46: a published file edited after the change set was read is not t
     await Deno.writeTextFile(`${f.clone}/guide.adoc`, DRAFT);
     const { commit, head } = await publish(wc, [draftOfGuide]);
     await Deno.writeTextFile(`${f.clone}/guide.adoc`, "= Guide\n\nEdited meanwhile.\n");
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
     assertEquals(
       await Deno.readTextFile(`${f.clone}/guide.adoc`),
@@ -123,7 +153,7 @@ Deno.test("SUC-16 step 9b: a branch that moved meanwhile is not moved", () =>
     const { commit, head } = await publish(wc, [draftOfGuide]);
     f.git(f.clone, "commit", "--quiet", "--allow-empty", "-m", "a local commit");
     const local = f.git(f.clone, "rev-parse", "HEAD");
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), local);
   }));
 
@@ -134,7 +164,7 @@ Deno.test("SUC-16 step 9a: a link in a path the commit changes stops the adoptio
     await Deno.mkdir(`${f.dir}/elsewhere`);
     await Deno.symlink(`${f.dir}/elsewhere`, `${f.clone}/linked`);
     const { commit, head } = await publish(wc, [draftOfGuide]);
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
     assertEquals([...Deno.readDirSync(`${f.dir}/elsewhere`)], []);
     assertEquals(reflog(f), ["docs"], "the branch never moved");
@@ -155,7 +185,7 @@ Deno.test("SUC-16 step 9d: a merge that refuses takes the branch move and the st
     await Deno.symlink(`${f.dir}/elsewhere`, `${f.clone}/linked`);
     const { commit, head } = await publish(wc, [draftOfGuide]);
     const unchecked = new UncheckedWorkingCopy(git, f.clone, () => {});
-    assertEquals(await unchecked.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await unchecked.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
     assertEquals(f.git(f.clone, "diff", "--cached", "--name-only"), "");
     assertEquals([...Deno.readDirSync(`${f.dir}/elsewhere`)], []);
@@ -175,7 +205,7 @@ Deno.test("SUC-16 step 9d: a failing merge takes the branch move back", () =>
     const { commit, head } = await publish(wc, [draftOfGuide]);
     // Another Git process holds the index: staging and merge fail after the branch moved.
     await Deno.writeTextFile(`${f.clone}/.git/index.lock`, "");
-    assertEquals(await wc.adoptPublish(head, commit, [draftOfGuide]), "refused");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
     await Deno.remove(`${f.clone}/.git/index.lock`);
     assertEquals(f.git(f.clone, "rev-parse", "HEAD"), head);
     assertEquals(f.git(f.clone, "diff", "--cached", "--name-only"), "");
@@ -197,7 +227,7 @@ Deno.test("SUC-16 step 1: the publish target is the branch and its upstream, nev
 Deno.test("SUC-16 step 4: an unreachable remote answers unreachable", () =>
   withClone(async (f, wc) => {
     f.git(f.clone, "remote", "set-url", "origin", `${f.dir}/gone.git`);
-    assertEquals(await wc.fetchUpstream(), { kind: "unreachable" });
+    assertEquals(await wc.fetchUpstream(MAIN), { kind: "unreachable" });
   }));
 
 Deno.test("SUC-16 step 5: blobs only for exact regular-file entries", () =>
@@ -220,4 +250,49 @@ Deno.test("SUC-16 step 5: blobs only for exact regular-file entries", () =>
     assertEquals(await wc.bytesAt(head, "guide.adoc", 3), { kind: "too-large" });
     assertEquals(await wc.isAncestor(head, head), true);
     assertEquals(await wc.isAncestor(head, f.git(f.clone, "rev-parse", "HEAD~1")), false);
+  }));
+
+Deno.test("BR-131, T-033: a remote name that looks like an option is never read as one", () =>
+  withClone(async (f, wc) => {
+    const marker = `${f.dir}/PWNED`;
+    const name = `--upload-pack=touch ${marker}`;
+    f.git(f.clone, "config", `remote.${name}.url`, f.remote);
+    f.git(f.clone, "config", `remote.${name}.fetch`, "+refs/heads/*:refs/remotes/pwn/*");
+    f.git(f.clone, "config", "branch.main.remote", name);
+    f.git(f.clone, "fetch", "--quiet", "--", name);
+    await Deno.writeTextFile(`${f.clone}/guide.adoc`, DRAFT);
+    const target = await wc.publishTarget();
+    assert(target !== null);
+    const fetched = await wc.fetchUpstream(target);
+    assert(fetched.kind === "fetched", fetched.kind);
+    const prepared = await wc.prepareCommit(fetched.tip, [draftOfGuide], "Explain the setup");
+    assert(prepared.kind === "prepared");
+    assertEquals(
+      await wc.push(prepared.commit, { kind: "upstream", branch: "main" }),
+      { kind: "accepted" },
+    );
+    assertEquals(await Deno.stat(marker).then(() => true, () => false), false);
+    assertEquals(f.git(f.remote, "rev-parse", "main"), prepared.commit);
+  }));
+
+Deno.test("BR-89: the fetch goes by the checked target, not by the branch checked out now", () =>
+  withClone(async (f, wc) => {
+    f.git(f.clone, "push", "--quiet", "origin", "main:release");
+    developerPushes(f, "other.adoc", "= Other\n\nOn main.\n");
+    f.git(f.clone, "switch", "--quiet", "--track", "-c", "rel", "origin/release");
+    const fetched = await wc.fetchUpstream(MAIN);
+    assertEquals(fetched, { kind: "fetched", tip: f.git(f.remote, "rev-parse", "main") });
+    // An upstream that changed since the check is not the target any more.
+    f.git(f.clone, "branch", "--quiet", "--set-upstream-to", "origin/release", "main");
+    assertEquals(await wc.fetchUpstream(MAIN), { kind: "target-changed" });
+  }));
+
+Deno.test("BR-89: a commit is not taken over while another branch is checked out", () =>
+  withClone(async (f, wc) => {
+    await Deno.writeTextFile(`${f.clone}/guide.adoc`, DRAFT);
+    const { commit, head } = await publish(wc, [draftOfGuide]);
+    f.git(f.clone, "switch", "--quiet", "-c", "other");
+    assertEquals(await wc.adoptPublish("main", head, commit, [draftOfGuide]), "refused");
+    assertEquals(f.git(f.clone, "rev-parse", "other"), head);
+    assertEquals(f.git(f.clone, "rev-parse", "main"), head);
   }));

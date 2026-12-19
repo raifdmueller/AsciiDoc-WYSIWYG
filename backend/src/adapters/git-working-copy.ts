@@ -301,10 +301,15 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
   }
 
   async fetch(): Promise<FetchResult> {
-    const { remote } = await this.upstream();
+    return await this.fetchRemote();
+  }
+
+  /** Fetches the remote of `branchRef`'s upstream, or of the checked-out branch's. */
+  private async fetchRemote(branchRef?: string): Promise<FetchResult> {
+    const { remote } = await this.upstream(branchRef);
     const r = await this.git.run(
       await this.root(),
-      [...this.stallLimit(), "fetch", "--quiet", remote],
+      [...this.stallLimit(), "fetch", "--quiet", "--", remote],
       this.networkTimeoutMs,
     );
     if (r.code === 0) return "fetched";
@@ -552,7 +557,9 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
   }
 
   async push(commit: string, target: PushTarget): Promise<PushResult> {
-    const { remote, ref } = await this.upstream();
+    const { remote, ref } = await this.upstream(
+      target.kind === "upstream" ? target.branch : undefined,
+    );
     const refspec = target.kind === "upstream"
       ? `${commit}:${ref}`
       : `${commit}:refs/heads/${target.branch}`;
@@ -573,6 +580,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
         "--no-signed",
         "--no-verify",
         ...lease,
+        // A remote name from the clone's configuration is never read as an option.
+        "--",
         remote,
         refspec,
       ],
@@ -697,9 +706,18 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return remote === "." ? null : { branch: state.branch, upstream: state.upstream };
   }
 
-  async fetchUpstream(): Promise<FetchedTip> {
-    if (await this.fetch() === "unreachable") return { kind: "unreachable" };
-    const tip = await this.git.run(await this.root(), ["rev-parse", "--verify", "@{upstream}"]);
+  async fetchUpstream(target: PublishTarget): Promise<FetchedTip> {
+    const root = await this.root();
+    const ref = `refs/heads/${target.branch}`;
+    const named = await this.git.run(root, [
+      "for-each-ref",
+      "--format=%(upstream:short)",
+      ref,
+    ]);
+    if (named.code !== 0) throw failure("for-each-ref", named);
+    if (named.stdout.trim() !== target.upstream) return { kind: "target-changed" };
+    if (await this.fetchRemote(ref) === "unreachable") return { kind: "unreachable" };
+    const tip = await this.git.run(root, ["rev-parse", "--verify", `${target.branch}@{upstream}`]);
     if (tip.code !== 0) throw failure("rev-parse", tip);
     return { kind: "fetched", tip: tip.stdout.trim() };
   }
@@ -744,6 +762,7 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
   }
 
   async adoptPublish(
+    target: string,
     head: string,
     commit: string,
     changes: readonly Change[],
@@ -752,6 +771,10 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     const ref = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
     if (ref.code !== 0) return "refused";
     const branch = ref.stdout.trim();
+    if (branch !== `refs/heads/${target}`) {
+      this.log("adopt: another branch is checked out now");
+      return "refused";
+    }
     const staged = await this.adoptablePaths(root, head, commit, changes);
     if (staged === null) return "refused";
     // Step 9b: compare and swap; update-ref refuses if the branch moved meanwhile.
@@ -819,6 +842,8 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
       "--porcelain=v1",
       "-z",
       "--untracked-files=all",
+      // Ignored files are the developer's too (BR-120); with `all`, each file is listed.
+      "--ignored=traditional",
       "--no-renames",
       "--",
       ...changed,
@@ -829,7 +854,7 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     for (const entry of status.stdout.split("\0").filter(Boolean)) {
       const [x, path] = [entry[0], entry.slice(3)];
       const bytes = bytesOf.get(path);
-      const indexUnchanged = x === " " || x === "?";
+      const indexUnchanged = x === " " || x === "?" || x === "!";
       const file = await Deno.readFile(`${root}/${path}`).catch(() => null);
       if (bytes === undefined || !indexUnchanged || !equalBytes(file, bytes)) {
         this.log("adopt: the developer changed a path the commit changes");
@@ -865,14 +890,19 @@ export class GitWorkingCopy implements SavingWorkingCopy, PublishingWorkingCopy 
     return ["-c", "http.lowSpeedLimit=1", "-c", `http.lowSpeedTime=${seconds}`];
   }
 
-  private async upstream(): Promise<{ remote: string; ref: string }> {
+  /** The remote and remote branch of `branchRef`'s upstream, or of the checked-out branch's. */
+  private async upstream(branchRef?: string): Promise<{ remote: string; ref: string }> {
     const root = await this.root();
-    const branch = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
-    if (branch.code !== 0) throw failure("symbolic-ref", branch);
+    let local = branchRef;
+    if (local === undefined) {
+      const branch = await this.git.run(root, ["symbolic-ref", "-q", "HEAD"]);
+      if (branch.code !== 0) throw failure("symbolic-ref", branch);
+      local = branch.stdout.trim();
+    } else if (!local.startsWith("refs/heads/")) local = `refs/heads/${local}`;
     const r = await this.git.run(root, [
       "for-each-ref",
       "--format=%(upstream:remotename)%00%(upstream:remoteref)",
-      branch.stdout.trim(),
+      local,
     ]);
     const [remote, ref] = r.stdout.trim().split("\0");
     if (r.code !== 0 || !remote || !ref) throw failure("for-each-ref", r);

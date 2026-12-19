@@ -385,3 +385,34 @@ Deno.test("SUC-16 step 8: the reason loses control and format characters and is 
   assertEquals([...cleanReason("😀".repeat(600))].length, 500);
   assertEquals(logged("a\u001bb\u202e"), "a\\u001bb\\u202e");
 });
+
+Deno.test("BR-89, SUC-16 step 2: a branch switch during the publish never sends the drafts elsewhere", () =>
+  withSetup(
+    async (s) => {
+      fixture = s.f;
+      s.f.git(s.f.clone, "push", "--quiet", "origin", "main:release");
+      s.f.git(s.f.clone, "branch", "--quiet", "--track", "rel", "origin/release");
+      const release = s.f.git(s.f.remote, "rev-parse", "release");
+      assert((await s.service.save("guide.adoc", s.base, CHANGED)).ok);
+      const result = await s.service.publish({ message: "Explain", paths: ["guide.adoc"] });
+      assert(result.ok, JSON.stringify(result));
+      assertEquals(result.branch, "main");
+      assertEquals(s.f.git(s.f.remote, "rev-parse", "main"), result.commit);
+      assertEquals(s.f.git(s.f.remote, "rev-parse", "release"), release);
+      assertEquals(s.f.git(s.f.clone, "rev-parse", "rel"), release);
+      // The checked-out branch is not the target: the clone does not take the commit over.
+      assertEquals(result.adopted, false);
+    },
+    (wc) => {
+      const fetchUpstream = wc.fetchUpstream.bind(wc);
+      let switched = false;
+      wc.fetchUpstream = (...args) => {
+        if (!switched) {
+          switched = true;
+          fixture!.git(fixture!.clone, "switch", "--quiet", "rel");
+        }
+        return fetchUpstream(...args);
+      };
+      return wc;
+    },
+  ));

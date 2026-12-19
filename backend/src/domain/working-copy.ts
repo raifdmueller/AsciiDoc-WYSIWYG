@@ -107,9 +107,12 @@ export type PrepareResult =
   | { kind: "not-found" };
 /**
  * ADR-014: where a push goes. The upstream branch takes only a fast-forward; a new branch only
- * if it does not exist yet (the lease on its absence, SUC-16 step 8).
+ * if it does not exist yet (the lease on its absence, SUC-16 step 8). `branch` names the local
+ * branch whose upstream is meant, as a publish checked it (BR-89); without it, the checked-out one.
  */
-export type PushTarget = { kind: "upstream" } | { kind: "new-branch"; branch: string };
+export type PushTarget =
+  | { kind: "upstream"; branch?: string }
+  | { kind: "new-branch"; branch: string };
 /**
  * ADR-014, from `--porcelain`: `moved` the branch moved (`[rejected]`), `taken` the new branch
  * exists, `refused` the remote refused (`[remote rejected]`), with the raw text in parentheses.
@@ -217,14 +220,21 @@ export interface PublishTarget {
   upstream: string;
 }
 
-export type FetchedTip = { kind: "fetched"; tip: string } | { kind: "unreachable" };
+/** `target-changed`: the branch no longer has the upstream the publish checked (BR-89). */
+export type FetchedTip =
+  | { kind: "fetched"; tip: string }
+  | { kind: "unreachable" }
+  | { kind: "target-changed" };
 
 /** SUC-16: the operations a publish needs besides those of a draft (ADR-014). */
 export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWorkingCopy {
   /** SUC-16 step 1: null on a detached `HEAD`, without upstream, or if the remote is the clone (`.`). */
   publishTarget(): Promise<PublishTarget | null>;
-  /** SUC-16 step 4: fetches the upstream's remote, as `git fetch` does, and gives the upstream's tip. */
-  fetchUpstream(): Promise<FetchedTip>;
+  /**
+   * SUC-16 step 4: fetches the remote of the target's upstream, as `git fetch` does, and gives the
+   * upstream's tip. It goes by the target's branch, not by what is checked out now (BR-89).
+   */
+  fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
   /** `merge-base --is-ancestor`. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
@@ -235,9 +245,11 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, CommittingWo
    * SUC-16 step 9, after the remote accepted `commit`, whose ancestor `head` is: checks every path
    * that changes between `head` and `commit`, moves the branch by compare and swap, stages the
    * change set and merges `head` into `commit` on index and working tree; takes the move and the
-   * staging back if the merge refuses. `refused`: the clone keeps everything as it was.
+   * staging back if the merge refuses. `refused`: the clone keeps everything as it was; also when
+   * `branch` is no longer checked out.
    */
   adoptPublish(
+    branch: string,
     head: string,
     commit: string,
     changes: readonly Change[],
