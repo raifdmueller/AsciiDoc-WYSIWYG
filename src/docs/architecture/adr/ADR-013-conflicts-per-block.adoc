@@ -1,7 +1,7 @@
 = ADR-013: A conflict is a range of whole blocks, a whole box or a whole table; the merge is turn-based
 
 [horizontal]
-Status:: Proposed, 2026-12-20, after the model was built in R2 (#78) and used at a publish in R3 (#133)
+Status:: Accepted (product owner, 2026-12-20); proposed the same day, after the model was built in R2 (#78) and used at a publish in R3 (#133)
 Date:: 2026-12-20
 Evidence:: Issue #109 (R2 part-2 epic review, ATAM A-09, A-13); SUC-08 in R2, BR-41, D-R2-13; BR-113 to BR-115 (R3); `web/src/model/merge.ts`
 Amends:: ADR-009 (merge in the editor, block by block), which predates conflicts

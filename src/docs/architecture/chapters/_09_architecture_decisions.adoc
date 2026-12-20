@@ -69,7 +69,7 @@ Each decision is a Nygard ADR with a three-point Pugh matrix (−1, 0, +1 agains
 
 |link:adr/ADR-013-conflicts-per-block.adoc[ADR-013]
 |A conflict is a range of whole blocks, a whole box or a whole table; the merge is turn-based.
-|Proposed
+|Accepted (product owner, 2026-12-20)
 |SUC-08 in R2, `merge.ts` (#78, #133)
 
 |link:adr/ADR-014-storage-port-for-git-mode.adoc[ADR-014]
