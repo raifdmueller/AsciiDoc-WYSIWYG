@@ -135,7 +135,12 @@ e2eTest(
     const big = "Alpha.\n\n....\n" + line.repeat(3 * 1024 * 1024 / 100) + "....\n";
     return withIndex(big, async (page) => {
       await typeAtEnd(page, 0, " mine");
-      await waitForUnsavedChanges(page, (drafts) => drafts.length === 1, 10_000);
+      // The last keystroke must be stored, not only the first: a reload drops a write still queued.
+      await waitForUnsavedChanges(
+        page,
+        (drafts) => drafts.length === 1 && drafts[0].content.startsWith("Alpha. mine\n"),
+        10_000,
+      );
       assert(await page.isHidden("#message"));
       await page.reload();
       await page.waitForSelector("#message[data-message=M-13]", { timeout: 30_000 });
