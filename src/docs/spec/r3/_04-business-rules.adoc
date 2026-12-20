@@ -361,6 +361,11 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 |If the clone cannot take an accepted publish over, then the backend shall return the published files to `HEAD` where they still have the recorded bytes.
 |UC-14 5b; D-R3-11; from BR-81
 
+|[[BR-134]]BR-134
+|Typing during a publish builds on it
+|When the writer saves a document that a publish to the upstream put into a commit the clone did not take over, and the editor kept its published text with unsaved changes, the editor shall send that commit as `mergedWith` (SUC-13).
+|UC-14 5b; D-R3-11; Fagan F-03 of #132; #151; from BR-118
+
 |[[BR-85]]BR-85
 |Remote text is text
 |The editor shall show every text that comes from the remote or the clone (the remote's reason, branch and path names, the remote in the note) as text, never as markup.
