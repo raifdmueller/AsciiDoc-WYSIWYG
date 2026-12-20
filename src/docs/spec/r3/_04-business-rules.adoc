@@ -61,6 +61,11 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 |Stale lock
 |When the backend starts and the process named in the lock of the clone no longer runs, the backend shall take the lock over.
 |SUC-01-R3; from BR-84
+
+|[[BR-137]]BR-137
+|The lock is no link
+|If the lock file of the clone or its folder is a symbolic link, then the backend shall refuse to start with exit code 2 and name the lock file, without opening or writing it.
+|SUC-01-R3; T-035; like BR-100; security re-check of epic #137 (S-04), because the lock file receives the process ID
 |===
 
 == Drafts
@@ -86,23 +91,28 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 
 |[[BR-54]]BR-54
 |A draft starts from a clean file
-|If the writer saves a document that has no draft entry yet, and Git does not track it or its file or index entry differs from `HEAD`, then the backend shall answer `409 DOCUMENT_NOT_CLEAN` without writing anything.
-|D-R3-10; UC-13 3b; SUC-13 step 2
+|If the writer saves a document that has no draft entry yet, and Git does not track it, its path is or passes through a symbolic link, its file or index entry differs from `HEAD`, or its index entry is marked assume-unchanged or skip-worktree, then the backend shall answer `409 DOCUMENT_NOT_CLEAN` without writing anything.
+|D-R3-10; UC-13 3b; SUC-13 step 2; the marks since the R3 epic review (F-03), because `git diff` does not look at a file with such a mark; the link since its security re-check (S-06), because the draft would change the link's target
 
 |[[BR-55]]BR-55
 |Reconcile before acting
-|Before it lists, publishes or discards drafts, the backend shall reconcile the draft record with the files without writing a file.
+|Before it lists, publishes or discards drafts, the backend shall reconcile the draft record with the files, writing no file but the record and the files BR-120 returns to `HEAD`.
 |UC-14 5c; SUC-13, SUC-14; Fagan F-12, F-13
 
 |[[BR-96]]BR-96
 |Pending entries
-|When it reconciles a pending entry, the backend shall keep it as an entry if its file has the recorded bytes, and drop it otherwise.
-|SUC-13; from BR-55
+|When it reconciles a pending entry, the backend shall keep it as an entry if its file has the recorded bytes, and otherwise put back the entry it replaced, or drop it if it replaced none.
+|SUC-13; from BR-55; the entry it replaced since the R3 epic review (F-01)
 
 |[[BR-97]]BR-97
 |Published entries
 |When it reconciles an entry whose bytes the current branch already holds, the backend shall drop the entry as published.
 |UC-14 5c; from BR-55
+
+|[[BR-138]]BR-138
+|A full queue refuses list and publish at once
+|If the save queue is full, then the backend shall answer a request for the draft list or a publish with `503 BUSY` before it reads the record or the request body.
+|SUC-14, SUC-16; ARCH-12; ATAM A-01 and Fagan S-06 of the epic #137 review, because both wait in the queue of the saves
 
 |[[BR-58]]BR-58
 |Draft label
@@ -348,8 +358,8 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 
 |[[BR-81]]BR-81
 |A publish counts when the remote accepted
-|When the remote accepted a publish, the backend shall remove the entries of the published drafts.
-|UC-14 5; BR-48
+|When the remote accepted a publish, the backend shall remove the entries of the published drafts and answer success, even if a later step such as reading another draft fails.
+|UC-14 5; BR-48; the later steps since the R3 epic review (F-06)
 
 |[[BR-119]]BR-119
 |Adopt where safe
@@ -358,8 +368,8 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 
 |[[BR-120]]BR-120
 |Not adopted, files return
-|If the clone cannot take an accepted publish over, then the backend shall return the published files to `HEAD` where they still have the recorded bytes.
-|UC-14 5b; D-R3-11; from BR-81
+|If the clone cannot take an accepted publish over, or a reconciliation finds published files whose bytes the upstream holds and `HEAD` does not, then the backend shall return these files to `HEAD` where they still have the recorded bytes.
+|UC-14 5b; D-R3-11; from BR-81; the reconciliation since the R3 epic review (F-02), for a backend stopped between push and adoption
 
 |[[BR-134]]BR-134
 |Typing during a publish builds on it
@@ -502,6 +512,11 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 |The backend shall run every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`.
 |T-033; #44; from BR-83
 
+|[[BR-136]]BR-136
+|No submodules
+|The backend shall run every fetch with `--no-recurse-submodules` and every Git call with `submodule.recurse` and `fetch.recurseSubmodules` set to `false`.
+|T-033; from BR-83; security re-check of epic #137 (S-03), because a submodule has its own configuration, which BR-132 does not check
+
 |[[BR-132]]BR-132
 |Only known settings
 |If the working copy's own Git configuration (scopes local and worktree) holds a key that VR-28 does not allow, then the backend shall refuse to start, or refuse the save or the call to the remote, and name the key.
@@ -509,6 +524,6 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 
 |[[BR-135]]BR-135
 |No remote inside the clone
-|If a `url` or `pushurl` of a remote in the working copy's own Git configuration is a local path that leads into the working copy or its Git directory, then the backend shall refuse to start, or refuse the call to the remote, and name the key.
+|If a `url` or `pushurl` of a remote in the working copy's own Git configuration is a local path or `file://` URL (read as Git reads it: `%XX` decoded, a host ignored) that leads into the working copy or its Git directory, then the backend shall refuse to start, or refuse the call to the remote, and name the key.
 |T-033; extends BR-83, because Git runs the hooks of a local remote without the backend's `core.hooksPath`; security re-check of #136
 |===

@@ -174,7 +174,7 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 
 |T-033
 |T, E
-|Settings of the clone widen a push (`push.followTags`, `push.recurseSubmodules`, push options) or run code (hooks), so a publish sends more than the chosen drafts or executes a program (R3).
+|Settings of the clone widen a push (`push.followTags`, `push.recurseSubmodules`, push options) or run code (hooks, a hook key such as `gc.recentObjectsHook`, a submodule's own configuration, a remote that is the clone itself, also written as a percent-encoded `file://` URL), so a publish sends more than the chosen drafts or executes a program (R3).
 |Local Backend (from R3)
 
 |T-034
@@ -184,7 +184,7 @@ Method:: STRIDE per element of the level-1 view (chapter 5). Mitigations see cha
 
 |T-035
 |T
-|Two backends on the same clone write the same draft record or file, so one overwrites the other's draft (R3).
+|Two backends on the same clone write the same draft record or file, so one overwrites the other's draft; or a lock file that is a link makes the backend overwrite a file elsewhere (R3).
 |Local Backend (from R3)
 
 |T-036
@@ -262,11 +262,11 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-012
 |VR-05, REQ-031
 
-|Run every `git` command with hooks disabled (`core.hooksPath` set to an empty directory), `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`; resolve `git` to an absolute path at start-up and remove inherited `GIT_*` variables.
+|Run every `git` command with hooks disabled (`core.hooksPath` set to an empty directory), `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`; resolve `git` to an absolute path at start-up and remove inherited `GIT_*` variables. This also drops variables that harden Git, such as `GIT_ALLOW_PROTOCOL`; a team that needs them sets the matching key in the global configuration (`protocol.allow`).
 |T-013
 |REQ-041
 
-|Refuse to start, and refuse a save, if the working copy's own configuration holds a key that is not on the allow-list of VR-28 (R3, BR-132, #44). Up to R2 a deny-list named the keys that run a program (filters, diff and merge drivers, SSH and proxy commands, credential helpers, signing programs, remote commands), redirect a remote or include further files; the R1 review found two keys it missed (R-27). The allow-list passes whole sections without such keys and single keys of mixed sections; a test compares it with VR-28. The machine's system and global configuration stay trusted: they belong to the person who starts the editor. Repositories that rely on a local filter, such as Git LFS installed with `--local`, must move that setting to the global configuration (decision 2026-12-16).
+|Refuse to start, and refuse a save, if the working copy's own configuration holds a key that is not on the allow-list of VR-28 (R3, BR-132, #44). Up to R2 a deny-list named the keys that run a program (filters, diff and merge drivers, SSH and proxy commands, credential helpers, signing programs, remote commands), redirect a remote or include further files; the R1 review found two keys it missed (R-27). The allow-list passes whole sections that only describe output, identity or branches, refuses in them every key whose name ends in a program, hook, URL, file or folder word, and lists the keys of every other section one by one; a test compares it with VR-28. Until the epic #137 review it passed `fetch`, `gc`, `index`, `init`, `maintenance` and `pack` as whole sections, which let `gc.recentObjectsHook` run a program and `fetch.bundleURI` reach a URL. The machine's system and global configuration stay trusted: they belong to the person who starts the editor. Repositories that rely on a local filter, such as Git LFS installed with `--local`, must move that setting to the global configuration (decision 2026-12-16).
 |T-013
 |REQ-047
 
@@ -314,7 +314,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-030
 |VR-25, VR-26, BR-50, SUC-16, SUC-17
 
-|A document becomes a draft only from a clean, tracked file; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation never writes a file.
+|A document becomes a draft only from a clean, tracked file that is no link and carries no assume-unchanged or skip-worktree mark; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation writes the draft record and, after a backend stopped between push and adoption, returns a published file that only the upstream holds to `HEAD` (BR-120); a pending entry whose write never happened puts back the entry it replaced (BR-96).
 |T-031
 |BR-54, BR-55, SUC-13, SUC-16, D-R3-11
 
@@ -322,17 +322,17 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-032
 |SUC-16, M-48
 
-|Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings. Hooks off reaches only the backend's own Git: for a remote that is a local path, Git starts the receiving side without the setting and runs that repository's hooks. So a remote inside the clone or its Git directory is refused (BR-135), and the configuration is checked again before every call to the remote (BR-132), not only at start.
+|Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings. Hooks off reaches only the backend's own Git: for a remote that is a local path, Git starts the receiving side without the setting and runs that repository's hooks. So a remote inside the clone or its Git directory is refused (BR-135), read as Git reads it (`%XX` decoded, a host ignored), and the configuration is checked again before every call to the remote (BR-132), not only at start. A submodule has its own configuration, which the check does not read, so no Git call recurses into submodules (BR-136).
 |T-033
-|BR-83, BR-131, BR-132, BR-135, #44, #136
+|BR-83, BR-131, BR-132, BR-135, BR-136, #44, #136, #137
 
 |Every branch the editor creates starts with `asciidoc-editor/`; teams can exclude the prefix from their pipelines.
 |T-034
 |VR-26, D-R3-4
 
-|An operating-system lock on a file under the Git directory lets one backend serve a clone; a second start in either mode exits with code 2 and names the process that holds it.
+|An operating-system lock on a file under the Git directory lets one backend serve a clone; a second start in either mode exits with code 2 and names the process that holds it. A lock file or folder that is a link is refused before it is opened.
 |T-035
-|BR-84
+|BR-84, BR-137
 
 |Take the reason only from the push's own ref line, cut it to 500 characters, remove characters of the categories Cc, Cf, Zl and Zp; the editor shows it as text, never as markup.
 |T-036

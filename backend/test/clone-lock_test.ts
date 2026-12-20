@@ -48,3 +48,24 @@ Deno.test("BR-94: a lock file that no running process holds is taken over", () =
       await lock.release();
     }
   }));
+
+Deno.test("epic-review-r3.feature: A lock file that is a link stops the start", async (t) => {
+  for (const linked of ["file", "folder"]) {
+    await t.step(linked, () =>
+      withDir(async (dir) => {
+        const target = `${dir}/elsewhere`;
+        await Deno.mkdir(target);
+        await Deno.writeTextFile(`${target}/serve.lock`, "keep me");
+        await Deno.mkdir(`${dir}/git`);
+        if (linked === "folder") {
+          await Deno.symlink(target, `${dir}/git/asciidoc-wysiwyg`);
+        } else {
+          await Deno.mkdir(`${dir}/git/asciidoc-wysiwyg`);
+          await Deno.symlink(`${target}/serve.lock`, `${dir}/git/asciidoc-wysiwyg/serve.lock`);
+        }
+        const lock = await acquireCloneLock(`${dir}/git/asciidoc-wysiwyg/serve.lock`);
+        assertEquals(lock, { ok: false, linked: true });
+        assertEquals(await Deno.readTextFile(`${target}/serve.lock`), "keep me");
+      }));
+  }
+});

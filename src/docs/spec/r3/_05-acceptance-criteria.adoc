@@ -39,3 +39,10 @@ include::features/hand-over.feature[]
 ----
 include::features/fixes-r3.feature[]
 ----
+
+== Drafts survive a stopped backend; the clone's own settings stay harmless
+
+[source,gherkin]
+----
+include::features/epic-review-r3.feature[]
+----

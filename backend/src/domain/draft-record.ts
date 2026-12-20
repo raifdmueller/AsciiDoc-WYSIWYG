@@ -27,6 +27,20 @@ export interface DocumentEntry extends EntryBase {
   baseCommit: string;
   /** `<remote>/<branch>` at the time; null without an upstream. */
   upstream: string | null;
+  /**
+   * BR-96: on a pending entry, the confirmed entry it replaces. If the write never happened, the
+   * reconciliation puts this entry back, so a stopped save keeps the earlier draft.
+   */
+  previous?: PreviousEntry;
+}
+
+/** The fields of a confirmed document entry that a pending entry for the same path replaced. */
+export interface PreviousEntry {
+  sha256: string;
+  branch: string | null;
+  upstream: string | null;
+  baseCommit: string;
+  time: string;
 }
 
 export interface PictureEntry extends EntryBase {
@@ -93,7 +107,36 @@ function readEntry(value: unknown): DraftEntry | string {
   if (e.upstream !== null && (typeof e.upstream !== "string" || !isUpstream(e.upstream))) {
     return `invalid upstream: ${e.path}`;
   }
-  return { kind: "document", ...base, baseCommit: e.baseCommit, upstream: e.upstream };
+  const entry: DocumentEntry = {
+    kind: "document",
+    ...base,
+    baseCommit: e.baseCommit,
+    upstream: e.upstream,
+  };
+  if (e.previous === undefined) return entry;
+  const previous = e.pending === true ? readPrevious(e.previous) : null;
+  if (previous === null) return `invalid previous: ${e.path}`;
+  return { ...entry, previous };
+}
+
+/** BR-96: the replaced entry a pending document entry carries; null if any field fails VR-27. */
+function readPrevious(value: unknown): PreviousEntry | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const p = value as Record<string, unknown>;
+  if (typeof p.sha256 !== "string" || !SHA256.test(p.sha256)) return null;
+  if (p.branch !== null && (typeof p.branch !== "string" || !isBranchName(p.branch))) return null;
+  if (p.upstream !== null && (typeof p.upstream !== "string" || !isUpstream(p.upstream))) {
+    return null;
+  }
+  if (typeof p.baseCommit !== "string" || !COMMIT.test(p.baseCommit)) return null;
+  if (typeof p.time !== "string" || Number.isNaN(Date.parse(p.time))) return null;
+  return {
+    sha256: p.sha256,
+    branch: p.branch,
+    upstream: p.upstream,
+    baseCommit: p.baseCommit,
+    time: p.time,
+  };
 }
 
 /** VR-27: the valid entries of a record file; a file that fails as a whole counts as no drafts. */
@@ -153,8 +196,9 @@ export interface Reconciled {
 }
 
 /**
- * BR-55: a pending entry becomes a normal entry if its file has the recorded bytes, and goes
- * otherwise. `hashOf` gives the SHA-256 of a file, or null if there is none. No file is written.
+ * BR-55, BR-96: a pending entry becomes a normal entry if its file has the recorded bytes.
+ * Otherwise the entry it replaced comes back, or, if it replaced none, it goes. `hashOf` gives the
+ * SHA-256 of a file, or null if there is none. No file is written.
  */
 export function reconcile(
   entries: readonly DraftEntry[],
@@ -168,7 +212,12 @@ export function reconcile(
       continue;
     }
     changed = true;
-    if (hashOf(entry.path) === entry.sha256) kept.push({ ...entry, pending: false });
+    const { previous, ...current } = entry as DocumentEntry;
+    if (hashOf(entry.path) === entry.sha256) {
+      kept.push({ ...current, pending: false } as DraftEntry);
+    } else if (previous !== undefined) {
+      kept.push({ ...current, ...previous, pending: false } as DraftEntry);
+    }
   }
   return { entries: kept, changed };
 }

@@ -16,6 +16,7 @@ import { FileDraftStore } from "../adapters/file-draft-store.ts";
 import { GitWorkingCopy } from "../adapters/git-working-copy.ts";
 import { foundLine } from "../domain/draft-record.ts";
 import { DraftService } from "../domain/draft-service.ts";
+import { logged } from "../domain/publish.ts";
 import { HandoverService } from "../domain/handover.ts";
 import { SaveQueue } from "../domain/save-queue.ts";
 import { createHandler, type Documents } from "../http/handler.ts";
@@ -89,7 +90,13 @@ async function startWithGit(
     return invalidDoc(options.doc, console);
   }
   // BR-84, BR-94: one backend per clone; the OS frees the lock of a stopped process.
-  const lock = await acquireCloneLock(await workingCopy.cloneLockPath());
+  const lockPath = await workingCopy.cloneLockPath();
+  const lock = await acquireCloneLock(lockPath);
+  if (!lock.ok && "linked" in lock) {
+    // BR-137: the path is the clone's own; escaped like every name the backend prints (BR-130).
+    console.err(`error: ${project} lock is a symbolic link: ${logged(lockPath)}`);
+    return 2;
+  }
   if (!lock.ok) {
     const holder = lock.holder === null
       ? "another backend"

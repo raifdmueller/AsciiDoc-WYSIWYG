@@ -158,7 +158,7 @@ Deno.test("UC-14 5c: a lost answer whose commit never arrived changes nothing", 
     },
   ));
 
-Deno.test("BR-75: saves and discards wait behind a running publish; a full queue answers BUSY", () => {
+Deno.test("epic-review-r3.feature: A full queue refuses the draft list (BR-75: saves, discards and publishes too)", () => {
   let open = () => {};
   const gate = new Promise<void>((resolve) => open = resolve);
   return withSetup(
@@ -193,6 +193,8 @@ Deno.test("BR-75: saves and discards wait behind a running publish; a full queue
         ok: false,
         error: "BUSY",
       });
+      // BR-138: the list waits in the same queue, so it is refused too (ATAM A-01).
+      assertEquals(await s.service.list(), { ok: false, error: "BUSY" });
       open();
       assert((await publishing).ok);
       await Promise.all(saves);

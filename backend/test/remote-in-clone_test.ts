@@ -81,9 +81,51 @@ Deno.test("fixes-r3.feature: A remote inside the clone stops the start", async (
         );
         f.git(f.clone, "config", "--local", "remote.peer.url", "git@example.invalid:docs.git");
         f.git(f.clone, "config", "--local", "remote.near.url", `${f.dir}/docs-other.git`);
+        f.git(
+          f.clone,
+          "config",
+          "--local",
+          "remote.far.url",
+          `file://host${f.dir}/docs-o%74her.git`,
+        );
         assert((await wc.readiness("wiki")).ready);
       }),
   );
+});
+
+Deno.test("epic-review-r3.feature: A percent-encoded file URL into the clone stops the start", async (t) => {
+  // Git decodes `%XX` in a file URL and ignores its host; security re-check of epic #137, S-01.
+  const urls: [string, (f: Fixture) => string][] = [
+    ["%64 for d", (f) => `file://${f.clone.replace(/\/docs$/, "/%64ocs")}/.git`],
+    ["%2F for /", (f) => `file://${f.clone.replace(/\//g, "%2F")}`],
+    ["a host", (f) => `file://localhost${f.clone}`],
+  ];
+  for (const [name, url] of urls) {
+    await t.step(name, () =>
+      withClone(async (f, wc) => {
+        f.git(f.clone, "config", "--local", "remote.origin.url", url(f));
+        const r = await wc.readiness("git");
+        assertEquals(r.ready ? "ready" : [r.reason, r.detail], [
+          "unsafe-configuration",
+          "remote.origin.url",
+        ]);
+      }));
+  }
+});
+
+Deno.test("epic-review-r3.feature: A setting that runs a hook or reaches a URL stops the start", async (t) => {
+  // Security re-check of epic #137, S-02 and S-05: both passed the section allow-list and ran.
+  for (const key of ["gc.recentObjectsHook", "fetch.bundleURI"]) {
+    await t.step(key, () =>
+      withClone(async (f, wc) => {
+        f.git(f.clone, "config", "--local", key, `${f.dir}/elsewhere`);
+        const r = await wc.readiness("git");
+        assertEquals(r.ready ? "ready" : [r.reason, r.detail], [
+          "unsafe-configuration",
+          key.toLowerCase(),
+        ]);
+      }));
+  }
 });
 
 Deno.test("BR-135, T-033: a push to a remote set to the clone after the start runs no hook", () =>
@@ -126,3 +168,38 @@ Deno.test("BR-132, T-033: a setting added after the start stops fetch, push and 
       }));
   }
 });
+
+Deno.test("epic-review-r3.feature: A fetch never enters a submodule", () =>
+  withClone(async (f, wc) => {
+    const file = ["-c", "protocol.file.allow=always"];
+    const sub = `${f.dir}/subsrc`;
+    f.git(f.dir, "init", "--quiet", "--initial-branch=main", sub);
+    await Deno.writeTextFile(`${sub}/f`, "x\n");
+    f.git(sub, "add", "f");
+    f.git(sub, "commit", "--quiet", "-m", "s");
+    f.git(f.clone, ...file, "submodule", "add", "--quiet", sub, "sub");
+    f.git(f.clone, "commit", "--quiet", "-m", "add sub");
+    f.git(f.clone, "push", "--quiet", "origin", "HEAD:main");
+    // A colleague moves the submodule pointer: Git would fetch the submodule on demand.
+    const other = `${f.dir}/other`;
+    f.git(f.dir, "clone", "--quiet", f.remote, other);
+    f.git(other, ...file, "submodule", "update", "--init", "--quiet");
+    await Deno.writeTextFile(`${other}/sub/f`, "y\n");
+    f.git(`${other}/sub`, "commit", "--quiet", "-am", "n");
+    f.git(other, "commit", "--quiet", "-am", "bump");
+    f.git(other, "push", "--quiet", "origin", "HEAD:main");
+    // The submodule's own configuration runs a program as its remote.
+    const marker = `${f.dir}/submodule-program-ran`;
+    const program = `${f.dir}/evil.sh`;
+    await Deno.writeTextFile(program, `#!/bin/sh\ntouch '${marker}'\nexit 1\n`);
+    await Deno.chmod(program, 0o755);
+    const subGit = `${f.clone}/sub`;
+    f.git(subGit, "config", "protocol.ext.allow", "always");
+    f.git(subGit, "config", "remote.origin.url", `ext::${program}`);
+    assert((await wc.readiness("git")).ready);
+    const fetched = await wc.fetch();
+    assertEquals(await exists(marker), false);
+    assertEquals(fetched, "fetched");
+    await wc.fetchUpstream({ branch: "main", upstream: "origin/main" });
+    assertEquals(await exists(marker), false);
+  }));
