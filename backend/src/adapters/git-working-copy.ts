@@ -792,7 +792,14 @@ export class GitWorkingCopy
       descendant,
     ]);
     if (r.code === 0 || r.code === 1) return r.code === 0;
+    // A commit the clone does not have is nobody's ancestor (BR-134); anything else is a failure.
+    if (!(await this.isCommit(ancestor)) || !(await this.isCommit(descendant))) return false;
     throw failure("merge-base", r);
+  }
+
+  private async isCommit(id: string): Promise<boolean> {
+    const r = await this.git.run(await this.root(), ["cat-file", "-e", `${id}^{commit}`]);
+    return r.code === 0;
   }
 
   async blobAt(commit: string, path: string): Promise<string | null> {

@@ -51,6 +51,9 @@ import {
   type PublishResult,
 } from "./publish.ts";
 
+/** A full commit ID, SHA-1 or SHA-256, as `git rev-parse` writes it. */
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 const sha256 = async (bytes: Uint8Array) =>
   (await revisionOf(bytes as Uint8Array<ArrayBuffer>)).slice("sha256:".length);
 
@@ -679,18 +682,12 @@ export class DraftService implements HandoverDrafts {
   ): Promise<SaveResult> {
     const wc = this.workingCopy;
     try {
-      // SUC-13: only the upstream tip of the last fetch. The backend cannot tell whether the client
-      // merged; it trusts the token holder here as with any save (T-037).
-      if (mergedWith !== undefined && await wc.upstreamTip() !== mergedWith) {
-        return { ok: false, error: "INVALID_REQUEST" };
-      }
       const entries = await this.reconciled();
       if (entries === "linked") {
         return { ok: false, error: "WORKING_COPY_NOT_READY", detail: "draft record is a link" };
       }
       const entry = documentEntry(entries, path);
-      // SUC-13: only a draft can have been merged at a publish; a first save has nothing to merge.
-      if (mergedWith !== undefined && entry === undefined) {
+      if (mergedWith !== undefined && !(await this.mayBuildOn(entry, path, base, mergedWith))) {
         return { ok: false, error: "INVALID_REQUEST" };
       }
       // BR-54: a draft starts from a file that equals HEAD in the working tree and the index.
@@ -700,7 +697,9 @@ export class DraftService implements HandoverDrafts {
       const disk = await wc.readDocument(path, MAX_DOCUMENT_BYTES);
       if (disk.kind === "not-found") return { ok: false, error: "NOT_FOUND" };
       if (disk.kind === "too-large") return { ok: false, error: "CHANGED_ON_DISK" };
-      if (await revisionOf(disk.bytes) !== base) return this.changedOnDisk(path);
+      // BR-134: a text built on a published commit started from that commit, not from the file.
+      const fromPublished = mergedWith !== undefined && entry === undefined;
+      if (!fromPublished && await revisionOf(disk.bytes) !== base) return this.changedOnDisk(path);
       if (equal(disk.bytes, bytes) && files.length === 0) {
         return await this.unchanged(entries, entry, path, bytes, mergedWith);
       }
@@ -758,6 +757,28 @@ export class DraftService implements HandoverDrafts {
     } catch (e) {
       return { ok: false, error: "INTERNAL", detail: detailOf(e) };
     }
+  }
+
+  /**
+   * SUC-13 `mergedWith`. For a draft: the upstream tip of the last fetch (BR-113). For a document
+   * without one: a commit the upstream holds, and the editor's text started from the document as
+   * that commit has it (BR-134). The backend cannot tell whether the client merged; it trusts the
+   * token holder here as with any save (T-037).
+   */
+  private async mayBuildOn(
+    entry: DocumentEntry | undefined,
+    path: string,
+    base: string,
+    mergedWith: string,
+  ): Promise<boolean> {
+    const wc = this.workingCopy;
+    const tip = await wc.upstreamTip();
+    if (tip === null) return false;
+    if (entry !== undefined) return tip === mergedWith;
+    // A commit ID only: never a revision expression or an option for git.
+    if (!COMMIT_ID.test(mergedWith) || !(await wc.isAncestor(mergedWith, tip))) return false;
+    const then = await wc.bytesAt(mergedWith, path, MAX_DOCUMENT_BYTES);
+    return then.kind === "found" && await revisionOf(then.bytes) === base;
   }
 
   /**
