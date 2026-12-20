@@ -74,6 +74,11 @@ export class GitCli {
       `core.hooksPath=${this.emptyHooksDir}`,
       "-c",
       "core.fsmonitor=false",
+      // BR-136: a submodule has its own configuration, which BR-132 does not check.
+      "-c",
+      "submodule.recurse=false",
+      "-c",
+      "fetch.recurseSubmodules=false",
       ...(options.literalPathspecs === false ? [] : ["--literal-pathspecs"]),
     ];
     // ADR-012: the one environment override a call may set.

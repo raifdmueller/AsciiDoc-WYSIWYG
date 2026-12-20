@@ -486,6 +486,11 @@ const DISCARD_STATUS: Record<DiscardError, number> = {
   BUSY: 503,
 };
 
+const LIST_DRAFTS_STATUS: Record<
+  Extract<DraftListResult, { ok: false }>["error"],
+  number
+> = { WORKING_COPY_NOT_READY: 409, INTERNAL: 500, BUSY: 503 };
+
 /** SUC-14; Git mode only. Logs the number of entries, never their paths. */
 async function listDrafts(cfg: HandlerConfig): Promise<Response> {
   if (cfg.drafts === undefined) return error(404, "NOT_FOUND", "no such route");
@@ -493,10 +498,11 @@ async function listDrafts(cfg: HandlerConfig): Promise<Response> {
   const result = await cfg.drafts.list();
   const ms = Math.round(performance.now() - started);
   if (!result.ok) {
-    const status = result.error === "WORKING_COPY_NOT_READY" ? 409 : 500;
+    const status = LIST_DRAFTS_STATUS[result.error];
     cfg.log(`drafts ${status} ${result.error} ${ms}ms`);
     if (result.detail) cfg.log(`drafts detail: ${result.detail}`);
-    return error(status, result.error, "drafts not listed");
+    const extra: Record<string, string> = result.error === "BUSY" ? { "retry-after": "5" } : {};
+    return error(status, result.error, "drafts not listed", extra);
   }
   cfg.log(`drafts 200 ${result.drafts.length} entries ${ms}ms`);
   const dto: DraftListDto = {
@@ -583,6 +589,10 @@ async function publish(req: Request, cfg: HandlerConfig): Promise<Response> {
   if (cfg.drafts === undefined) return error(404, "NOT_FOUND", "no such route");
   if (req.method !== "POST") {
     return error(405, "INVALID_REQUEST", "method not allowed", { allow: "POST" });
+  }
+  // BR-138, ARCH-12: a full queue answers before the body is read, as a save does (OWASP F-5).
+  if (cfg.documents.isBusy) {
+    return error(503, "BUSY", "drafts not published", { "retry-after": "5" });
   }
   const started = performance.now();
   const header = req.headers.get("content-length");

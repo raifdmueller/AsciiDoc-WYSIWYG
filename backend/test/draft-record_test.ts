@@ -36,12 +36,21 @@ const picture = (path: string): DraftEntry => ({
   pending: false,
 });
 
+const PREVIOUS = {
+  sha256: "f".repeat(64),
+  branch: "old",
+  upstream: "origin/old",
+  baseCommit: "b".repeat(40),
+  time: "2026-12-18T10:00:00.000Z",
+};
+
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 
 Deno.test("VR-27: a written record reads back to the same entries", () => {
   const entries = [
     doc("guide.adoc"),
     doc("docs/intro.adoc", { branch: null, upstream: null, pending: true }),
+    doc("docs/next.adoc", { pending: true, previous: PREVIOUS }),
     picture("images/new.png"),
   ];
   assertEquals(parseRecord(writeRecord(entries)), { entries, problems: [] });
@@ -79,6 +88,13 @@ Deno.test("VR-27: an entry that fails is ignored and named; the others stay", ()
     ["baseCommit short", { ...good, baseCommit: "c".repeat(39) }],
     ["time", { ...good, time: "yesterday" }],
     ["pending", { ...good, pending: "no" }],
+    ["previous on a confirmed entry", { ...good, previous: PREVIOUS }],
+    ["previous sha256", { ...good, pending: true, previous: { ...PREVIOUS, sha256: "x" } }],
+    ["previous baseCommit", { ...good, pending: true, previous: { ...PREVIOUS, baseCommit: "" } }],
+    ["previous branch", { ...good, pending: true, previous: { ...PREVIOUS, branch: "-f" } }],
+    ["previous upstream", { ...good, pending: true, previous: { ...PREVIOUS, upstream: "x" } }],
+    ["previous time", { ...good, pending: true, previous: { ...PREVIOUS, time: "now" } }],
+    ["previous not an object", { ...good, pending: true, previous: [] }],
     ["array", []],
     ["null", null],
   ];
@@ -136,6 +152,18 @@ Deno.test("BR-55: a pending entry is confirmed when its file has its bytes, drop
   const result = reconcile([confirmed, lost, { ...gone, pending: true }, kept], (p) => hashes[p]);
   assertEquals(result, { entries: [{ ...confirmed, pending: false }, kept], changed: true });
   assertEquals(reconcile([kept], (p) => hashes[p]), { entries: [kept], changed: false });
+});
+
+Deno.test("BR-96: a pending entry whose file lacks its bytes puts back the entry it replaced", () => {
+  const replacing = doc("a.adoc", { pending: true, previous: PREVIOUS });
+  const back = doc("a.adoc", { ...PREVIOUS });
+  // Whatever the file holds, unless it has the new bytes: the earlier draft, other bytes, no file.
+  for (const hash of [PREVIOUS.sha256, "e".repeat(64), null]) {
+    assertEquals(reconcile([replacing], () => hash), { entries: [back], changed: true }, `${hash}`);
+  }
+  const done = reconcile([replacing], () => SHA).entries;
+  assertEquals(done, [doc("a.adoc")]);
+  assertEquals("previous" in done[0], false);
 });
 
 Deno.test("BR-45: a file is the editor's draft only while its bytes match the entry", () => {

@@ -260,9 +260,12 @@ export class GitWorkingCopy
     return r.code === 0 ? r.stdout.trim() : null;
   }
 
-  /** BR-54: tracked, and both the working-tree file and its index entry equal `HEAD`. */
+  /**
+   * BR-54: tracked, and both the working-tree file and its index entry equal `HEAD`. A path that is
+   * or passes through a symbolic link counts as untracked: its draft would change another file.
+   */
   async headState(path: string): Promise<HeadState> {
-    const doc = await this.resolve(
+    const doc = await this.unlinked(
       path,
       (name) => hasDocumentExtension(name) || extensionType(name) !== null,
     );
@@ -274,6 +277,11 @@ export class GitWorkingCopy
       doc.relative,
     ]);
     if (tracked.code !== 0) return "untracked";
+    // `git diff` trusts an index entry marked assume-unchanged (tag in lower case) or skip-worktree
+    // (tag `S`) and does not look at the file, so a change the developer hid that way stays unseen.
+    const tags = await this.git.run(doc.root, ["ls-files", "-v", "-z", "--", doc.relative]);
+    if (tags.code !== 0) throw failure("ls-files", { ...tags, stdout: "" });
+    if (tags.stdout.split("\0").some((line) => /^([a-z]|S) /.test(line))) return "modified";
     for (const args of [["HEAD"], ["--cached", "HEAD"]]) {
       const diff = await this.git.run(doc.root, [
         "diff",
@@ -367,7 +375,7 @@ export class GitWorkingCopy
     const { remote } = await this.checkedRemote(branchRef);
     const r = await this.git.run(
       await this.root(),
-      [...this.stallLimit(), "fetch", "--quiet", "--", remote],
+      [...this.stallLimit(), "fetch", "--quiet", "--no-recurse-submodules", "--", remote],
       this.networkTimeoutMs,
     );
     if (r.code === 0) return "fetched";
@@ -1280,8 +1288,22 @@ async function regularOrAbsent(root: string, path: string): Promise<boolean> {
 
 /** BR-135: the path of a remote URL that Git reads as a local folder, or null for a network URL. */
 function localRemotePath(url: string): string | null {
-  if (/^file:\/\//i.test(url)) return url.slice("file://".length);
+  if (/^file:\/\//i.test(url)) {
+    // Git decodes `%XX` in a URL and ignores a host before the path (security re-check, S-01).
+    const rest = percentDecoded(url.slice("file://".length));
+    const slash = rest.indexOf("/");
+    return slash <= 0 ? rest : rest.slice(slash);
+  }
   return /:\/\//.test(url) || !isLocalPath(url) ? null : url;
+}
+
+/** `%XX` sequences as bytes, read as UTF-8; anything else, a broken sequence too, stays. */
+function percentDecoded(text: string): string {
+  return text.replace(/(%[0-9a-fA-F]{2})+/g, (run) => {
+    const bytes = new Uint8Array(run.length / 3);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(run.slice(i * 3 + 1, i * 3 + 3), 16);
+    return new TextDecoder().decode(bytes);
+  });
 }
 
 /** The real path of `p`: its longest existing ancestor resolved through links, the rest appended. */

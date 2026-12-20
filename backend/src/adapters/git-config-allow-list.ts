@@ -5,7 +5,11 @@
  * elsewhere or pull in more configuration, today or in a later Git version.
  */
 
-/** Sections without a single key that runs a program or reaches elsewhere. */
+/**
+ * Sections whose keys only describe output, identity or branches. Sections that also hold a hook,
+ * a URL or a file (`gc.recentObjectsHook`, `fetch.bundleURI`, `init.templateDir`) are listed key by
+ * key below instead (security re-check of epic #137, S-02).
+ */
 export const SAFE_SECTIONS = new Set([
   "advice",
   // Git never lets an alias replace a built-in command, and the backend runs only built-ins.
@@ -18,16 +22,10 @@ export const SAFE_SECTIONS = new Set([
   "column",
   "committer",
   "feature",
-  "fetch",
-  "gc",
   "gui",
   "i18n",
-  "index",
-  "init",
   "lfs",
   "log",
-  "maintenance",
-  "pack",
   "pull",
   "rerere",
   "status",
@@ -40,7 +38,7 @@ export const SAFE_SECTIONS = new Set([
  * `lfs.customtransfer.<name>.path` in a section that is otherwise harmless.
  */
 export const PROGRAM_LIKE =
-  /(command|cmd|program|helper|driver|textconv|clean|smudge|process|editor|pager|askpass|proxy|insteadof|path|update|pack|allow|worktree|external)$/;
+  /(command|cmd|program|helper|driver|textconv|clean|smudge|process|editor|pager|askpass|proxy|insteadof|path|update|pack|allow|worktree|external|hook|url|uri|file|dir)$/;
 
 /** Single keys of sections that also hold dangerous ones; `*` is any subsection. */
 export const SAFE_KEYS: Record<string, string[]> = {
@@ -93,6 +91,7 @@ export const SAFE_KEYS: Record<string, string[]> = {
     "skipdefaultupdate",
     "skipfetchall",
   ],
+  // BR-136: every call sets `submodule.recurse` and `fetch.recurseSubmodules` to false.
   submodule: ["recurse"],
   "submodule.*": ["url", "active", "branch", "fetchrecursesubmodules", "ignore", "shallow"],
   commit: ["gpgsign", "template", "cleanup", "status", "verbose"],
@@ -118,6 +117,53 @@ export const SAFE_KEYS: Record<string, string[]> = {
     "indentheuristic",
     "colormoved",
     "submodule",
+  ],
+  fetch: [
+    "prune",
+    "prunetags",
+    "parallel",
+    "output",
+    "showforcedupdates",
+    "writecommitgraph",
+    "negotiationalgorithm",
+    "fsckobjects",
+    "unpacklimit",
+  ],
+  gc: [
+    "auto",
+    "autodetach",
+    "autopacklimit",
+    "packrefs",
+    "pruneexpire",
+    "reflogexpire",
+    "reflogexpireunreachable",
+    "writecommitgraph",
+    "aggressivedepth",
+    "aggressivewindow",
+    "bigpackthreshold",
+    "cruftpacks",
+    "logexpiry",
+    "rerereresolved",
+    "rerereunresolved",
+    "worktreepruneexpire",
+  ],
+  index: ["version", "threads", "sparse", "skiphash"],
+  init: ["defaultbranch"],
+  maintenance: ["auto", "strategy"],
+  "maintenance.*": ["enabled", "schedule", "auto"],
+  pack: [
+    "threads",
+    "window",
+    "windowmemory",
+    "depth",
+    "compression",
+    "deltacachesize",
+    "deltacachelimit",
+    "usebitmaps",
+    "usesparse",
+    "writebitmaphashcache",
+    "packsizelimit",
+    "indexversion",
   ],
   // BR-131: every push overrides these.
   push: ["default", "autosetupremote", "followtags", "gpgsign", "recursesubmodules", "pushoption"],

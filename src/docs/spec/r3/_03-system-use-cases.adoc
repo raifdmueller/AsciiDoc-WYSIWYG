@@ -14,7 +14,7 @@ Every Git call of R3 goes through the Git adapter of R0 with hooks switched off 
 |===
 |Check |Wiki mode |Git mode
 
-|Another backend serves this clone (BR-84)
+|Another backend serves this clone (BR-84); the lock file or its folder is a link (BR-137)
 |Stop, exit code 2
 |Stop, exit code 2
 
@@ -35,7 +35,7 @@ Every Git call of R3 goes through the Git adapter of R0 with hooks switched off 
 |Start; the draft records decide which changes are drafts (BR-45)
 |===
 
-The lock of BR-84 is an operating-system lock on the file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, in both modes; the file holds the process ID that the refusal names. The operating system frees the lock when its process ends, however it ends, so the next start takes it over (BR-94). The file stays after a stop: removing it would let one process lock the removed file while another creates a new one. At start in either mode the backend logs how many draft entries it found (D-R3-12).
+The lock of BR-84 is an operating-system lock on the file `asciidoc-wysiwyg/serve.lock` under `git rev-parse --git-path`, in both modes; the file holds the process ID that the refusal names, so a lock file or folder that is a link is refused before it is opened (BR-137). The operating system frees the lock when its process ends, however it ends, so the next start takes it over (BR-94). The file stays after a stop: removing it would let one process lock the removed file while another creates a new one. At start in either mode the backend logs how many draft entries it found (D-R3-12).
 
 [[SUC-02-R3]]
 == SUC-02 in R3: GET /api/v1/status
@@ -83,16 +83,16 @@ As SUC-11 (`baseRevision`, `content`, `files`), with one optional field:
 === Processing
 
 . Access checks, `Content-Length`, budget and validation as SUC-11 step 1.
-. *Clean check (D-R3-10, BR-54):* if the document has no draft entry yet, the file must be tracked, and its working-tree bytes and its index entry must equal `HEAD`; else `409 DOCUMENT_NOT_CLEAN` and nothing is written.
+. *Clean check (D-R3-10, BR-54):* if the document has no draft entry yet, the file must be tracked and reached without a symbolic link, its working-tree bytes and its index entry must equal `HEAD`, and its index entry must not be marked assume-unchanged or skip-worktree; else `409 DOCUMENT_NOT_CLEAN` and nothing is written.
 . *Disk check:* if the file's revision differs from `baseRevision`, answer `409 CHANGED_ON_DISK` with `latest` (the file as it is now), as SUC-04. A save with `mergedWith` and no draft entry skips this check: its `baseRevision` names the document in that commit, which the validation checked (BR-134).
 . *Unchanged:* if `content` equals the file and `files` is empty, the save writes nothing. If the entry was `changed-outside`, it is recorded again for the file as it is now, with `HEAD` as its base commit (SM-04). With `mergedWith`, the entry's base commit becomes `mergedWith` all the same: the writer kept the draft's text in every conflict (BR-113). Answer `200` with `unchanged: true`.
 . *Check new paths* as SUC-11, against `HEAD`, the index and the working tree, without a fetch: no taken name by the comparison key of VR-24, no link among the folders, not ignored, no Git LFS, no attributes that would convert the bytes (#87). A path that holds a picture entry of the editor with exactly the same bytes counts as stored, not as taken.
-. *Record first:* write the new entries to the record file (VR-27) through a temporary file and a rename, marked `pending` with the SHA-256 of the bytes about to be written. Each document entry holds path, SHA-256, the base commit (`mergedWith` if given; else the base of an existing entry; else `HEAD`), the branch and upstream at the time, and the time; each picture entry holds path, SHA-256, branch and time.
+. *Record first:* write the new entries to the record file (VR-27) through a temporary file and a rename, marked `pending` with the SHA-256 of the bytes about to be written. Each document entry holds path, SHA-256, the base commit (`mergedWith` if given; else the base of an existing entry; else `HEAD`), the branch and upstream at the time, and the time; each picture entry holds path, SHA-256, branch and time. A document entry that replaces a confirmed one holds that entry as `previous` (BR-96).
 . *Write:* each new picture with exclusive creation, never through a link; then the document to a temporary file in its folder, renamed over the old file only if the file still has the bytes the disk check read. If the rename finds other bytes, the pictures written by this request are removed again, the pending entries are dropped, and the answer is `409 CHANGED_ON_DISK`.
-. *Confirm* the entries (drop `pending`) and answer `200` with the new revision and `draft: "saved"`.
+. *Confirm* the entries (drop `pending` and `previous`) and answer `200` with the new revision and `draft: "saved"`.
 
 The index, `HEAD` and the remote never change. A failure before the rename leaves the document unchanged; pictures of this request are removed.
-A pending entry found later is reconciled: it becomes a normal entry if the file has its bytes, and is dropped otherwise (BR-55).
+A pending entry found later is reconciled: it becomes a normal entry if the file has its bytes; otherwise the entry it replaced comes back, or, if it replaced none, it is dropped (BR-55, BR-96).
 
 === Errors
 
@@ -122,7 +122,7 @@ Answer `200` with `{ "drafts": [ { "kind", "path", "state", "revision", "branch"
 * `pictures` (documents only) lists the picture entries the document refers to (VR-23), read from the file as it is. The backend reads only the document's own image macros; a target with an attribute and an included file are not followed (AL-16 in the AsciiDoc limits report).
 * `unused` (pictures only) is `true` if no document entry refers to the picture.
 
-The backend reconciles the entries first (BR-55). An entry whose path fails VR-01 to VR-03 or VR-24 is left out and logged (T-028). In Wiki mode the answer is `404 NOT_FOUND`.
+The backend reconciles the entries first (BR-55, BR-96, BR-97); a published file that the upstream holds and `HEAD` does not returns to `HEAD` (BR-120). A full save queue answers `503 BUSY` (BR-138). An entry whose path fails VR-01 to VR-03 or VR-24 is left out and logged (T-028). In Wiki mode the answer is `404 NOT_FOUND`.
 
 [[SUC-15]]
 == SUC-15: DELETE /api/v1/draft?path=<path>&revision=<revision>
@@ -164,7 +164,7 @@ Decision:: OQ-R3-1, D-R3-11, D-R3-14, ADR-012, spike S-11
 
 === Processing
 
-. Access checks and validation. In Wiki mode: `404 NOT_FOUND`. Without a current branch and upstream: `409 NO_BRANCH`. A `branch` that fails VR-26, or that `git check-ref-format --branch` refuses: `400 INVALID_REQUEST`.
+. Access checks and validation. In Wiki mode: `404 NOT_FOUND`. A full save queue answers `503 BUSY` before the body is read (BR-138). Without a current branch and upstream: `409 NO_BRANCH`. A `branch` that fails VR-26, or that `git check-ref-format --branch` refuses: `400 INVALID_REQUEST`.
 . *Target check:* every chosen entry must have been saved on the current branch with the current upstream; else `409 TARGET_CHANGED` with `paths` and `branch` (M-48).
 . *Change set:* read each chosen file once into memory; its SHA-256 must equal its entry, else `409 DRAFT_CHANGED` with `paths`. Add the picture entries the chosen documents refer to (VR-23); each is read once and checked the same way. The commit is built from these buffers only (hash, blob and check from the same bytes). At most 100 paths and 64 MiB in all; else `413 TOO_LARGE`, answered as soon as the files read so far pass the limit, without reading the rest.
 . *Fetch* the upstream branch (`503 REMOTE_UNREACHABLE` if it fails); like `git fetch`, this moves the remote-tracking branch of the clone. The remote must not be `.` (the clone itself); else `409 NO_BRANCH`.

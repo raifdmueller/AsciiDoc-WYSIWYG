@@ -44,6 +44,7 @@ const FEATURE_DIRS: Record<string, string[]> = {
     "publish.feature",
     "hand-over.feature",
     "fixes-r3.feature",
+    "epic-review-r3.feature",
   ],
 };
 const FEATURES = Object.values(FEATURE_DIRS).flat();

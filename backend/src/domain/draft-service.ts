@@ -17,6 +17,7 @@ import {
   type DraftState,
   type DraftStore,
   type PictureEntry,
+  type PreviousEntry,
   reconcile,
   stateOf,
 } from "./draft-record.ts";
@@ -72,7 +73,7 @@ export interface DraftListing {
 
 export type DraftListResult =
   | { ok: true; drafts: DraftListing[] }
-  | { ok: false; error: "WORKING_COPY_NOT_READY" | "INTERNAL"; detail?: string };
+  | { ok: false; error: "WORKING_COPY_NOT_READY" | "INTERNAL" | "BUSY"; detail?: string };
 
 export type DiscardError =
   | "INVALID_PATH"
@@ -142,8 +143,12 @@ export class DraftService implements HandoverDrafts {
     return this.enqueue(() => this.saveNow(path, baseRevision, bytes, files, mergedWith));
   }
 
-  /** SUC-14: the drafts, reconciled first (BR-55), sorted by path; behind every earlier save. */
+  /**
+   * SUC-14: the drafts, reconciled first (BR-55), sorted by path; behind every earlier save. A full
+   * queue refuses the list too (BR-138), so polling clients cannot pile up waiting requests.
+   */
   list(): Promise<DraftListResult> {
+    if (this.isBusy) return Promise.resolve({ ok: false, error: "BUSY" });
     return this.enqueue(async () => {
       try {
         const entries = await this.reconciled();
@@ -484,7 +489,11 @@ export class DraftService implements HandoverDrafts {
     return { adopted: false, reason: "behind" };
   }
 
-  /** The published pictures that a document draft outside the change set refers to. */
+  /**
+   * The published pictures that a document draft outside the change set refers to. It runs after
+   * the push, so a failure must not undo the publish (BR-81): every published picture then counts
+   * as shared and stays in the working tree, which loses nothing.
+   */
   private async picturesReferredBy(
     entries: readonly DraftEntry[],
     items: readonly Published[],
@@ -495,12 +504,17 @@ export class DraftService implements HandoverDrafts {
     const published = new Set(items.map((i) => i.entry.path));
     const shared = new Set<string>();
     if (pictures.size === 0) return shared;
-    for (const entry of entries) {
-      if (entry.kind !== "document" || published.has(entry.path)) continue;
-      const bytes = await this.fileOf(entry);
-      if (bytes === null) continue;
-      const text = new TextDecoder().decode(bytes);
-      for (const p of referencedPictures(entry.path, text, pictures)) shared.add(p);
+    try {
+      for (const entry of entries) {
+        if (entry.kind !== "document" || published.has(entry.path)) continue;
+        const bytes = await this.fileOf(entry);
+        if (bytes === null) continue;
+        const text = new TextDecoder().decode(bytes);
+        for (const p of referencedPictures(entry.path, text, pictures)) shared.add(p);
+      }
+    } catch (e) {
+      this.log(`publish: pictures kept, drafts not read: ${detailOf(e)}`);
+      return pictures;
     }
     return shared;
   }
@@ -718,6 +732,7 @@ export class DraftService implements HandoverDrafts {
         baseCommit: mergedWith ?? entry?.baseCommit ?? head,
         time,
         pending: true,
+        ...(entry === undefined ? {} : { previous: previousOf(entry) }),
       }];
       for (const f of toWrite) {
         const picture: PictureEntry = {
@@ -747,7 +762,7 @@ export class DraftService implements HandoverDrafts {
         await this.restoreRecord(entries);
         return await this.changedOnDisk(path);
       }
-      await this.store.write([...others, ...added.map((e) => ({ ...e, pending: false }))]);
+      await this.store.write([...others, ...added.map(confirmed)]);
       return {
         ok: true,
         revision: await revisionOf(bytes as Uint8Array<ArrayBuffer>),
@@ -891,29 +906,55 @@ export class DraftService implements HandoverDrafts {
     if (
       (result.changed || published.size > 0) && await this.store.write(entries) === "linked"
     ) return "linked";
+    await this.returnPublished(result.entries, published);
     return entries;
   }
 
   /**
    * BR-97: the entries whose bytes the current branch already holds, in `HEAD` or in its upstream
-   * (a publish that ended before its entries were removed, or a draft saved back to its original).
-   * Only an entry whose file still has the recorded bytes counts.
+   * (a publish that ended before its entries were removed, or a draft saved back to its original),
+   * each with the bytes its file has. Only an entry whose file still has the recorded bytes counts.
    */
-  private async alreadyPublished(entries: readonly DraftEntry[]): Promise<Set<string>> {
-    const files: Change[] = [];
+  private async alreadyPublished(entries: readonly DraftEntry[]): Promise<Map<string, Published>> {
+    const items: Published[] = [];
     for (const entry of entries) {
       const bytes = await this.fileOf(entry);
       if (bytes !== null && await sha256(bytes) === entry.sha256) {
-        files.push({
-          kind: entry.kind === "document" ? "document" : "new-file",
-          path: entry.path,
-          bytes,
-        });
+        const kind = entry.kind === "document" ? "document" : "new-file";
+        items.push({ entry, change: { kind, path: entry.path, bytes } });
       }
     }
-    if (files.length === 0) return new Set();
+    if (items.length === 0) return new Map();
     const wc = this.workingCopy;
-    return new Set([...await wc.holds("HEAD", files), ...await wc.holds("@{upstream}", files)]);
+    const files = items.map((i) => i.change);
+    const held = new Set([
+      ...await wc.holds("HEAD", files),
+      ...await wc.holds("@{upstream}", files),
+    ]);
+    return new Map(items.filter((i) => held.has(i.entry.path)).map((i) => [i.entry.path, i]));
+  }
+
+  /**
+   * BR-120 after a stop between push and adoption: a published file that `HEAD` does not hold yet
+   * returns to `HEAD`, so the developer's pull and the writer's next save find a clean file. The
+   * upstream keeps the bytes. A picture that a remaining draft refers to stays (BR-107).
+   */
+  private async returnPublished(
+    entries: readonly DraftEntry[],
+    published: ReadonlyMap<string, Published>,
+  ): Promise<void> {
+    if (published.size === 0) return;
+    const items = [...published.values()];
+    let inHead: Set<string>;
+    try {
+      inHead = await this.workingCopy.holds("HEAD", items.map((i) => i.change));
+    } catch (e) {
+      this.log(`draft record: published files kept: ${detailOf(e)}`);
+      return;
+    }
+    const upstreamOnly = items.filter((i) => !inHead.has(i.entry.path));
+    const shared = await this.picturesReferredBy(entries, upstreamOnly);
+    await this.restorePublished(upstreamOnly.filter((i) => !shared.has(i.entry.path)));
   }
 
   /** After a failed write the record goes back to what it was; a failure here leaves pending entries, which reconciliation drops. */
@@ -930,6 +971,18 @@ export class DraftService implements HandoverDrafts {
 interface Published {
   entry: DraftEntry;
   change: Change;
+}
+
+/** BR-96: what a pending entry keeps of the confirmed entry it replaces. */
+function previousOf(entry: DocumentEntry): PreviousEntry {
+  const { sha256, branch, upstream, baseCommit, time } = entry;
+  return { sha256, branch, upstream, baseCommit, time };
+}
+
+/** SUC-13 confirm: the entry without `pending`, and without the entry it replaced. */
+function confirmed(entry: DraftEntry): DraftEntry {
+  const { previous: _, ...rest } = entry as DocumentEntry;
+  return { ...rest, pending: false } as DraftEntry;
 }
 
 function documentEntry(entries: readonly DraftEntry[], path: string): DocumentEntry | undefined {

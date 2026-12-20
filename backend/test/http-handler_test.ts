@@ -680,6 +680,40 @@ Deno.test("OWASP review F-5: a full save queue answers 503 BUSY before reading t
   assert(!bodyRead);
 });
 
+Deno.test("epic-review-r3.feature: A full queue refuses a publish before reading it", async () => {
+  // Fagan suspicion S-06 of the epic #137 review: the publish read its body first.
+  let bodyRead = false;
+  const busy = {
+    load: () => Promise.reject(new Error("unused")),
+    save: () => Promise.reject(new Error("unused")),
+    list: () => Promise.reject(new Error("unused")),
+    isBusy: true,
+  };
+  const { handler } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    documents: busy,
+    drafts: {
+      list: () => Promise.reject(new Error("unused")),
+      discard: () => Promise.reject(new Error("unused")),
+      publish: () => Promise.reject(new Error("must not be called")),
+    },
+  });
+  const stream = new ReadableStream({
+    pull(c) {
+      bodyRead = true;
+      c.enqueue(new TextEncoder().encode("{}"));
+      c.close();
+    },
+  }, { highWaterMark: 0 });
+  const r = post("/api/v1/publish", "{}");
+  const res = await handler(
+    new Request(r.url, { method: "POST", headers: r.headers, body: stream }),
+  );
+  assertEquals([res.status, await errorCode(res)], [503, "BUSY"]);
+  assertEquals(res.headers.get("retry-after"), "5");
+  assert(!bodyRead);
+});
+
 /** A body that sends `chunks`, one every `everyMs`, then never ends; records whether it was read. */
 function slowBody(chunks: string[], everyMs: number) {
   const state = { read: false, cancelled: false };
@@ -983,6 +1017,20 @@ Deno.test("SUC-14: GET /api/v1/drafts answers the list as DTOs", async () => {
   assertEquals(body.drafts[0], LISTING);
   assertEquals(body.drafts[1].branch, null);
   assertEquals(body.drafts[1].unused, false);
+});
+
+Deno.test("BR-138, SUC-14: GET /api/v1/drafts answers a full queue with 503 BUSY", async () => {
+  const { handler } = setup({
+    status: { version: "0.1.0", mode: "git", projectName: "my-docs" },
+    drafts: {
+      list: () => Promise.resolve({ ok: false, error: "BUSY" }),
+      discard: () => Promise.resolve({ ok: true, restored: true }),
+      publish: () => Promise.resolve({ ok: false, error: "INTERNAL" }),
+    },
+  });
+  const res = await handler(request("/api/v1/drafts"));
+  assertEquals([res.status, await errorCode(res)], [503, "BUSY"]);
+  assertEquals(res.headers.get("retry-after"), "5");
 });
 
 Deno.test("SUC-15: DELETE /api/v1/draft passes path and revision and maps every error", async () => {
