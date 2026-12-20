@@ -148,6 +148,17 @@ Feature: Publish drafts
     And "guide.adoc" has the bytes of "HEAD" in the project folder
     And after "git pull" "guide.adoc" has the writer's bytes
 
+  @BR-134 @BR-118 @UC-14-5b
+  Scenario: Typing during a publish the clone cannot take over keeps the published change
+    Given a developer changed "other.adoc" and pushed it
+    And the developer has an uncommitted change to "other.adoc" in the project folder
+    And the remote takes a while to answer
+    When the writer publishes "guide.adoc" and types in it while the publish runs
+    And the editor shows M-42
+    And the writer saves
+    Then the draft of "guide.adoc" holds the published text and the typing
+    And the next publish sends only the typing
+
   @BR-47 @SM-05
   Scenario: Local commits of the developer never go out with a publish
     Given the clone's branch has a commit that is not on "origin/main"

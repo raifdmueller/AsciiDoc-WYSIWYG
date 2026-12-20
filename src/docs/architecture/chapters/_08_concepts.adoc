@@ -338,9 +338,9 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-036
 |SUC-16, BR-85, BR-121, BR-130
 
-|Accept `mergedWith` only for a document that has a draft, and only if it names the upstream tip of the last fetch; a stale or invented commit answers `400`. Whether the client merged is not checked (accepted risk below).
+|Accept `mergedWith` for a document that has a draft only if it names the upstream tip of the last fetch. For a document without one (BR-134), accept only a full commit ID that the upstream tip contains, whose version of the document has `baseRevision`, and only for a file that equals `HEAD` (BR-54); it never reaches `git` as an option or revision expression. A stale or invented commit answers `400`. Whether the client merged is not checked (accepted risk below).
 |T-037
-|SUC-13, BR-113
+|SUC-13, BR-113, BR-134
 
 |Build release binaries in CI from a locked dependency set (`deno.lock`); publish SHA-256 checksums with every release. Code signing is open (chapter 11, R-09).
 |T-014

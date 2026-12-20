@@ -250,6 +250,10 @@ Deno.test("SUC-16 step 5: blobs only for exact regular-file entries", () =>
     assertEquals(await wc.bytesAt(head, "guide.adoc", 3), { kind: "too-large" });
     assertEquals(await wc.isAncestor(head, head), true);
     assertEquals(await wc.isAncestor(head, f.git(f.clone, "rev-parse", "HEAD~1")), false);
+    // BR-134: a commit the clone does not have is nobody's ancestor.
+    assertEquals(await wc.isAncestor("0".repeat(40), head), false);
+    const blob = f.git(f.clone, "rev-parse", "HEAD:guide.adoc");
+    assertEquals(await wc.isAncestor(blob, head), false);
   }));
 
 Deno.test("BR-131, T-033: a remote name that looks like an option is never read as one", () =>

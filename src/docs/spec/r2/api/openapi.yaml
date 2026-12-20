@@ -521,9 +521,11 @@ components:
         mergedWith:
           type: string
           description: >
-            Git mode only (SUC-13, UC-14 3b): the commit of the latest version the editor merged the draft with,
-            as a publish's CHANGED_BY_OTHERS named it. It must be the upstream tip of the last fetch, and the document
-            must have a draft; it becomes the draft's base commit. Otherwise, and in Wiki mode, 400 INVALID_REQUEST.
+            Git mode only (SUC-13): the commit the text builds on; it becomes the draft's base commit. For a
+            document with a draft (UC-14 3b), the latest version the editor merged the draft with, as a publish's
+            CHANGED_BY_OTHERS named it; it must be the upstream tip of the last fetch. For a document without one
+            (UC-14 5b, BR-134), the commit of a publish the clone did not take over; the upstream tip must contain
+            it, and baseRevision names the document in it. Otherwise, and in Wiki mode, 400 INVALID_REQUEST.
     SaveResult:
       type: object
       required: [revision, unchanged]

@@ -301,7 +301,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |After a publish that the clone did not take over, the published files return to `HEAD`. Text the writer typed during the publish is based on the draft, and the next save can merge the published change away (Fagan F-03 of the #132 review).
 |medium
 |high
-|The editor reloads the open document after a publish when it can (no unsaved changes), so the window needs typing during a publish into a clone that is behind or diverged. #151, after #133.
+|The editor reloads the open document after a publish when it can (no unsaved changes), so the window needs typing during a publish into a clone that is behind or diverged. Closed by #151: the next save sends the published commit as `mergedWith`, and the draft builds on it (BR-134). What stays open: if that save fails as M-09 (the upstream lost the commit, or the save queue was full), the editor forgets the commit, and a later save merges as before.
 
 |R-50
 |A merged draft that took the latest version in every conflict equals the upstream's bytes. Reconciliation drops its entry (BR-97) while the clone's `HEAD` is still behind, so a further edit of that document answers M-47 until a developer updates the clone (ATAM A-03 of the #133 review).

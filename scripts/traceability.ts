@@ -99,10 +99,16 @@ function citationProblems(
       }
     });
   }
-  // A rule row: ID, name, one EARS statement with exactly one "shall", source.
+  // A rule row: ID, name, one EARS statement with exactly one "shall", source. An ID names one rule.
+  const ids = new Set<string>();
   for (
-    const [, id, name, rule] of rules.matchAll(/^\|\[\[(BR-\d+)\]\]BR-\d+\n\|(.*)\n\|(.*)\n/gm)
+    const [, id, label, name, rule] of rules.matchAll(
+      /^\|\[\[(BR-\d+)\]\](BR-\d+)\n\|(.*)\n\|(.*)\n/gm,
+    )
   ) {
+    if (ids.has(id)) problems.push(`rule ID used twice: ${id}`);
+    ids.add(id);
+    if (label !== id) problems.push(`rule anchor and label differ: ${id} ${label}`);
     if (!tags.has(`@${id}`)) problems.push(`rule has no scenario: ${id}`);
     if (name.trim() === "") problems.push(`rule has no name: ${id}`);
     const shalls = rule.match(/\bshall\b/g)?.length ?? 0;

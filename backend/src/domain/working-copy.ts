@@ -294,7 +294,7 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, BranchingWor
    * upstream's tip. It goes by the target's branch, not by what is checked out now (BR-89).
    */
   fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
-  /** `merge-base --is-ancestor`. */
+  /** `merge-base --is-ancestor`; false if the clone lacks either commit. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
   blobAt(commit: string, path: string): Promise<string | null>;

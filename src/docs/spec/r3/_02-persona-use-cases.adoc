@@ -270,6 +270,7 @@ Success guarantees (postconditions)::
 
 5b. The push succeeded but the clone could not take the commit over (the developer changed a file that the commit also changes):::
 . The publish counts as done (BR-48). The published files return to the version of `HEAD` (D-R3-11); the developer's changes stay. The editor shows M-42; the clone is *behind* (SM-05) until the developer pulls (BR-73).
+. Text the writer typed in a published document while the publish ran stays unsaved. Its next save builds on the published commit, so the draft keeps the published change (BR-134).
 
 5c. The answer to the push does not arrive in time:::
 . The backend fetches once more. If the remote holds the commit, the publish counts as done as in step 5; otherwise as extension 3c. Drafts whose bytes already sit on the branch are treated as published wherever they are found later (BR-55).
