@@ -72,6 +72,23 @@ jobs:
         if: needs.select.outputs.e2e != ''
         run: deno task test:e2e:only ${{ needs.select.outputs.e2e }}
 
+  # Retro of #136: every commit of a pull request type-checks, not only the last one.
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ env.DENO_VERSION }}
+      - name: Type check each earlier commit
+        run: >-
+          deno run --allow-run --allow-read --allow-write --allow-env
+          scripts/check-commits.ts "origin/${{ github.base_ref }}"
+
   browsers:
     # The acceptance criteria of #6 ask for Chromium, Firefox and WebKit; the test job covers Chromium.
     needs: [select, test]
