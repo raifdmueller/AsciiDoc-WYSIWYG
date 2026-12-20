@@ -305,6 +305,48 @@ e2eTest(
 );
 
 e2eTest(
+  `publish.feature: Typing during a publish the clone cannot take over keeps the published change (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      await typeAtEnd(page, " Mine.");
+      await saveDraft(page);
+      await publishCounts(page, 1);
+      await choosePublish(page);
+      await page.click("#publish-ok");
+      await page.waitForFunction(
+        (text) => document.getElementById("publish")!.textContent === text,
+        gitText("publishing"),
+      );
+      // BR-118: the writer types on while the remote takes its time. The first click after the
+      // dialog places no caret (#175), so the test clicks into another paragraph first.
+      await page.locator("p.editable").nth(1).click();
+      await typeAtEnd(page, " Typed.");
+      assertEquals(await page.textContent("#status"), "Unsaved changes");
+      await page.waitForSelector("#message[data-message=M-42]", { timeout: 15_000 });
+      assertEquals(await read(f, "guide.adoc"), GUIDE);
+      // BR-134: the save builds on the published commit, so it neither undoes nor conflicts.
+      await saveDraft(page);
+      const typed = GUIDE.replace("First paragraph.", "$& Mine. Typed.");
+      assertEquals(await read(f, "guide.adoc"), typed);
+      await publishCounts(page, 1);
+      await choosePublish(page);
+      await confirmPublish(page, "M-42");
+      assertEquals(f.git(f.remote, "show", "main:guide.adoc") + "\n", typed);
+    }, {
+      prepare: async (f) => {
+        await developerPushes(f, { "other.adoc": OTHER + "\nPushed by the developer.\n" });
+        await Deno.writeTextFile(
+          `${f.clone}/other.adoc`,
+          OTHER + "\nThe developer's local change.\n",
+        );
+        const hook = `${f.remote}/hooks/pre-receive`;
+        await Deno.writeTextFile(hook, "#!/bin/sh\nsleep 2\n");
+        await Deno.chmod(hook, 0o755);
+      },
+    }),
+);
+
+e2eTest(
   `publish.feature: Save, Publish and Discard wait while a publish runs (${BROWSER})`,
   () =>
     withGit(async ({ page }) => {

@@ -217,6 +217,11 @@ export interface OpenDocument {
   written: string;
   /** Writes edits into `base` (REQ-082). */
   writer: SourceWriter;
+  /**
+   * BR-134: the commit a publish the clone did not take over put `source` into; the next save
+   * sends it as `mergedWith`, so that the draft builds on the published version.
+   */
+  publishedIn?: string;
 }
 
 /** UC-01 step 4: whether the edit was taken over (REQ-075) and whether the document is unsaved. */
@@ -587,7 +592,30 @@ export class Session {
     const view: PublishView = publishNotice(outcome, chosen, git);
     if (outcome.kind === "changed-by-others") view.changed = outcome.documents;
     if (note !== undefined) view.note = note;
-    return await this.reloadAfter(outcome, view);
+    await this.reloadAfter(outcome, view);
+    this.rememberPublished(outcome, chosen, view);
+    return view;
+  }
+
+  /**
+   * BR-134: a publish to the upstream that the clone did not take over leaves the file at `HEAD`.
+   * If the open document kept the published text with unsaved changes, it remembers the commit.
+   */
+  private rememberPublished(
+    outcome: PublishOutcome,
+    chosen: readonly ListedDraft[],
+    view: PublishView,
+  ): void {
+    const doc = this.current;
+    // Only a publish to the upstream that the clone did not take over has a reason.
+    if (
+      doc === null || view.reloaded !== undefined || outcome.kind !== "published" ||
+      outcome.reason === undefined
+    ) return;
+    const published = chosen.some((d) =>
+      d.kind === "document" && d.path === doc.path && d.revision === doc.revision
+    );
+    if (published) doc.publishedIn = outcome.commit;
   }
 
   /** BR-117: after a publish the open document is read again where that loses nothing. */
@@ -773,8 +801,9 @@ export class Session {
     let merged: Outcome | null = null;
     // REQ-113: the new files the document refers to and no save stored yet.
     const files = this.filesToSend(doc);
+    const mergedWith = doc.publishedIn;
     try {
-      outcome = await this.store.save(doc.path, doc.revision, sent, files);
+      outcome = await this.store.save(doc.path, doc.revision, sent, files, mergedWith);
       // SM-02 Merging: still read-only and "Saving…" (REQ-074).
       if (!outcome.ok && outcome.reason === "conflict" && outcome.latest !== undefined) {
         merged = await this.mergeWith(doc, sent, outcome.latest);
@@ -784,6 +813,8 @@ export class Session {
       settled();
     }
     if (merged !== null) return merged;
+    // BR-134: a refused commit (the upstream lost it, say) is not sent again.
+    if (!outcome.ok && outcome.reason === "failed") delete doc.publishedIn;
     if (!outcome.ok) {
       const failure = SAVE_FAILURE[outcome.reason];
       this.phase = failure.phase;

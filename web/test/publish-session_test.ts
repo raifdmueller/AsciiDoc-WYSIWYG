@@ -1,7 +1,7 @@
 // UC-14: the Session publishes the chosen drafts (SUC-16), locks Save and Discard meanwhile while the
 // text stays editable (BR-75, BR-118), and reloads the open document afterwards (BR-117).
 import { assert, assertEquals } from "@std/assert";
-import type { ListedDraft } from "../src/document-store.ts";
+import type { ListedDraft, PublishOutcome } from "../src/document-store.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
 import { textEdits } from "./runs.ts";
@@ -252,4 +252,81 @@ Deno.test("BR-75: a publish to a new branch locks Save like every publish", asyn
   release();
   await pending;
   assertEquals(session.isPublishing, false);
+});
+
+/** The revision FakeStore loads every document with. */
+const LOADED = "sha256:" + "0".repeat(64);
+const COMMIT = "c".repeat(40);
+const BEHIND = {
+  kind: "published",
+  commit: COMMIT,
+  branch: "main",
+  adopted: false,
+  reason: "behind",
+} as const;
+
+/** A publish of `chosen` answering `outcome`, while the writer types in guide.adoc (BR-118). */
+async function typedDuring(outcome: PublishOutcome, chosen: ListedDraft[]) {
+  const opened_ = await opened();
+  const { store, session } = opened_;
+  store.publishResults.push(outcome);
+  const release = hold(store);
+  const pending = session.publish(chosen, "Explain");
+  assert(session.edit(textEdits([[1, "First paragraph. More. Typed."]])).accepted);
+  release();
+  assertEquals((await pending).reloaded, undefined);
+  return opened_;
+}
+
+Deno.test("BR-134, UC-14 5b: after a publish the clone did not take over, the next save builds on the published commit", async () => {
+  const { store, session } = await typedDuring(BEHIND, [entry("guide.adoc", { revision: LOADED })]);
+  assert((await session.save())?.ok);
+  assertEquals(store.saves.at(-1), {
+    path: "guide.adoc",
+    baseRevision: LOADED,
+    content: "= Guide\n\nFirst paragraph. More. Typed.\n",
+    mergedWith: COMMIT,
+  });
+  // Once saved, the draft has its own base: later saves send no commit.
+  assert(session.edit(textEdits([[1, "First paragraph. More. Typed. Again."]])).accepted);
+  assert((await session.save())?.ok);
+  assertEquals(store.saves.at(-1)?.mergedWith, undefined);
+});
+
+Deno.test("BR-134: only a publish of the open text on the upstream gives the next save a commit", async () => {
+  const cases: [string, PublishOutcome, ListedDraft[]][] = [
+    ["adopted", { ...BEHIND, adopted: true, reason: undefined }, [
+      entry("guide.adoc", { revision: LOADED }),
+    ]],
+    ["new branch", { ...BEHIND, reason: undefined, remote: "h/p" }, [
+      entry("guide.adoc", { revision: LOADED }),
+    ]],
+    ["other document", BEHIND, [entry("intro.adoc", { revision: LOADED })]],
+    ["other text", BEHIND, [entry("guide.adoc")]],
+  ];
+  for (const [name, outcome, chosen] of cases) {
+    const { store, session } = await typedDuring(outcome, chosen);
+    assert((await session.save())?.ok, name);
+    assertEquals(store.saves.at(-1)?.mergedWith, undefined, name);
+  }
+});
+
+Deno.test("BR-134: a save the backend refuses with the commit is sent without it next time", async () => {
+  const { store, session } = await typedDuring(BEHIND, [entry("guide.adoc", { revision: LOADED })]);
+  store.saveOutcome = { ok: false, reason: "failed" };
+  assertEquals((await session.save())?.notice?.message, "M-09");
+  assertEquals(store.saves.at(-1)?.mergedWith, COMMIT);
+  store.saveOutcome = { ok: true, revision: "sha256:" + "1".repeat(64) };
+  assert((await session.save())?.ok);
+  assertEquals(store.saves.at(-1)?.mergedWith, undefined);
+});
+
+Deno.test("BR-134, BR-117: a document reloaded after the publish starts from the file, without a commit", async () => {
+  const { store, session } = await opened();
+  store.publishResults.push(BEHIND);
+  const view = await session.publish([entry("guide.adoc", { revision: LOADED })], "Explain");
+  assertEquals(view.reloaded?.kind, "document");
+  assert(session.edit(textEdits([[1, "First paragraph. More. Later."]])).accepted);
+  assert((await session.save())?.ok);
+  assertEquals(store.saves.at(-1)?.mergedWith, undefined);
 });
