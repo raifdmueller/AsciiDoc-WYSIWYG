@@ -79,6 +79,8 @@ e2eTest(
       await page.click("[data-action=discard]");
       assert(await page.isHidden("#actions"));
       assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "true");
+      // The delete is an IndexedDB transaction; a reload before it commits may keep the draft (R-59).
+      await waitForDrafts(page, (drafts) => drafts.length === 0);
       await reload(page);
       assert(await page.isHidden("#message"));
       assertEquals(await storedDrafts(page), {});

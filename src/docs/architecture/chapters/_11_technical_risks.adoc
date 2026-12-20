@@ -356,6 +356,12 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |low
 |The new editor arrives with a new backend, and every backend start makes a new access token, so the R2 tab's next save fails and the writer opens the new editor link. The R3 editor closes its database on `versionchange`, so a later upgrade is not blocked this way.
+
+|R-59
+|Since #83 deleting a draft is an IndexedDB transaction, no longer a synchronous localStorage call. If the tab closes or reloads right after a save or *Discard*, before the transaction commits, the draft stays (seen in CI for a reload within milliseconds).
+|low
+|low
+|Nothing is lost. After a save the leftover draft equals the loaded text and is deleted unasked when the document opens again (REQ-022); after *Discard* the writer is offered it once more and discards it again.
 |===
 
 == Technical debt
