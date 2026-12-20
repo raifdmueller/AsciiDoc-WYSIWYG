@@ -1031,13 +1031,18 @@ export class Session {
     if (doc === null || draft === null || this.phase !== "draft-offered") return null;
     const other = draft.baseRevision !== doc.revision;
     if (other && draft.baseText === undefined) return this.outdated();
+    if (other) {
+      // No second decision on the draft meanwhile (restore, discard). REQ-074: read-only and no
+      // switch while merging, so the merged text replaces nothing typed.
+      this.draft = null;
+      return await this.lock.run("merging", () => this.mergeDraft(doc, draft, draft.baseText!));
+    }
     const files = await this.drafts.filesOf(this.projectName, doc.path, draft);
     // The writer may have decided otherwise while the files were read.
     if (this.current !== doc || this.draft !== draft) return null;
     this.pending.restore(files);
     this.draft = null;
     this.phase = "editing";
-    if (other) return await this.mergeDraft(doc, draft, draft.baseText!);
     this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     return { ok: true, blocks: toViewBlocks(draft.content, this.current.blocks) };
   }
@@ -1055,24 +1060,27 @@ export class Session {
    * meanwhile. A merge that fails offers the draft as outdated (M-07).
    */
   private async mergeDraft(loaded: OpenDocument, draft: Draft, baseText: string): Promise<Outcome> {
-    let mine: OpenDocument;
+    let mine: OpenDocument | null = null;
     try {
       mine = { ...this.document(loaded.path, draft.baseRevision, draft.content), source: baseText };
     } catch {
-      mine = loaded;
+      // A draft the reader cannot read is offered as outdated.
     }
     const latest = { revision: loaded.revision, content: loaded.source };
-    const merged = mine === loaded ? null : await this.mergeWith(mine, draft.content, latest);
+    this.pending.restore(await this.drafts.filesOf(this.projectName, loaded.path, draft));
+    const merged = mine === null ? null : await this.mergeWith(mine, draft.content, latest);
     if (merged === null) {
       this.pending.clear();
       this.draft = draft;
       return this.outdated();
     }
-    if (!merged.ok && merged.conflicts !== undefined) {
-      this.current = mine;
-      return { ...merged, blocks: toViewBlocks(draft.content, mine.blocks) };
+    if (merged.ok) {
+      this.phase = "editing";
+      return merged;
     }
-    return merged;
+    // SM-03 Choosing: the writer sees their own text while choosing.
+    this.current = mine;
+    return { ...merged, blocks: toViewBlocks(draft.content, mine!.blocks) };
   }
 
   /** REQ-024: the writer discards the offered draft and edits the loaded version. */

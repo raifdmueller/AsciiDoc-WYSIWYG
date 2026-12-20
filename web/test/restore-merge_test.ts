@@ -128,3 +128,17 @@ Deno.test("BR-53, REQ-073: unsaved changes that cannot be merged are offered as 
   assertEquals(session.files, []);
   assert(session.isReadOnly);
 });
+
+Deno.test("BR-53, REQ-074: while unsaved changes are merged, the document stays and nothing is typed", async () => {
+  const { store, session } = await offered(mine("Alpha.\n\nBeta mine.\n\nGamma.\n"));
+  store.files.set("other.adoc", "Other.\n");
+  const restoring = session.restoreDraft();
+  assert(session.isReadOnly);
+  assertEquals(await session.switchTo("other.adoc"), { kind: "stayed" });
+  // A second decision meanwhile changes nothing.
+  session.discardDraft();
+  assertEquals(await session.restoreDraft(), null);
+  assert((await restoring)?.ok);
+  assertEquals(session.openDocument!.written, "Alpha dev.\n\nBeta mine.\n\nGamma.\n");
+  assertEquals(store.loads, ["index.adoc"]);
+});
