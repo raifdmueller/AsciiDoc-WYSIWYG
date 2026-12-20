@@ -658,6 +658,8 @@ Deno.test("BR-97, QS-30: a backend killed between push and adoption leaves no dr
       // The remote and the clone's tracking branch have the commit; the clone was not adopted.
       assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
       assertEquals(await listed(s), ["intro.adoc"]);
+      // QS-30: the next status reports the clone behind its upstream, never diverged.
+      assertEquals((await s.wc.gitState()).workingCopy, "behind");
     },
     (wc) => {
       const push = wc.push.bind(wc);
