@@ -32,6 +32,9 @@ English; conversations with the product owner may be in German.
   every commit of a pull request, and every test for every commit of main; a newer commit of the
   same pull request cancels the older run.
 - Before the epic review and before a merge, run `deno task test` (sequential, as CI does).
+- Start no agent or script that runs backends (a reviewer's attacks, a demo recording) while local
+  browser or backend tests run: their backends compete for the same machine and make timing-bound
+  tests fail.
 - A local run of the whole browser suite leaves out `e2e/keystroke-latency_test.ts` in WebKit. There
   the latency is only reported, and the file took 27 of the 37 minutes of a run; CI still runs it.
 
@@ -197,10 +200,9 @@ When an epic's stories are done, run the review on your own, without asking. Do 
 the pull request, or before calling an open one ready. A new release's specification gets the same
 review before its stories are created.
 
-1. Start three reviewers in parallel, once the local browser runs have finished: the security
-   reviewer's backends compete for the same machine and make timing-bound tests fail. Each uses a
-   different model than the author and a fresh context. Each works read-only and gets the code and
-   the specification, never the author's assessment:
+1. Start three reviewers in parallel, once the local browser runs have finished (see "Test runs
+   during development"). Each uses a different model than the author and a fresh context. Each works
+   read-only and gets the code and the specification, never the author's assessment:
    - **Code:** Fagan inspection against the specification (BR, SUC, SM, features). Covers data-loss
      paths, concurrency, error handling, and tests that would pass despite a bug.
    - **Security:** OWASP Top 10, with attacks actually run against a local backend on `127.0.0.1`

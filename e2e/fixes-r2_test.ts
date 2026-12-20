@@ -183,7 +183,7 @@ e2eTest(
       await page.keyboard.press("End");
       await page.keyboard.type(" Mine.");
       // The typed text is stored as a draft; then the draft store is full.
-      await waitForUnsavedChanges(page, (drafts) => drafts.length === 1, 5_000);
+      await waitForUnsavedChanges(page, [" Mine."], 5_000);
       await refuseStoring(page);
       await page.click("#save");
       await page.waitForSelector("#message[data-message=M-20]");

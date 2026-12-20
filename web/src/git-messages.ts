@@ -41,6 +41,8 @@ export const GIT_MESSAGES = {
     "Published to {branch} as {short commit}. Your local clone could not be updated because it has changes of its own in the same files; run `git pull` when convenient.",
   "M-48":
     "These drafts were saved on {saved branch}, but {branch} is checked out now: {paths}. Switch back to {saved branch} to publish them, or discard them.",
+  "M-50":
+    "Your clone has commits that are not on {upstream} and change {paths}. Ask a developer to push them first; your drafts stay here.",
   "publish-label": "Publish",
   "publishing": "Publishing…",
   "publish-heading": "Publish to {branch}",

@@ -39,7 +39,7 @@ export type PublishResult =
     remote?: string;
   }
   | { ok: false; error: "TARGET_CHANGED"; paths: string[]; branch: string }
-  | { ok: false; error: "DRAFT_CHANGED"; paths: string[] }
+  | { ok: false; error: "DRAFT_CHANGED" | "LOCAL_COMMITS"; paths: string[] }
   | { ok: false; error: "CHANGED_BY_OTHERS"; documents: ChangedDocument[]; more: boolean }
   | { ok: false; error: "NOT_A_DRAFT" | "NAME_TAKEN"; path: string }
   | { ok: false; error: "REMOTE_REJECTED"; reason: string }

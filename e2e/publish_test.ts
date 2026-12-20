@@ -272,6 +272,31 @@ e2eTest(
 );
 
 e2eTest(
+  `publish.feature: Unpushed local commits on a drafted document stop the publish (${BROWSER})`,
+  () =>
+    withGit(async ({ page, f }) => {
+      // BR-139, UC-14 3d, M-50 (#182): the developer's commit is not on the remote.
+      await publishCounts(page, 1);
+      const remote = f.git(f.remote, "rev-parse", "main");
+      await choosePublish(page);
+      await confirmPublish(page, "M-50");
+      assertEquals(
+        await page.textContent("#message"),
+        gitText("M-50", { upstream: "origin/main", paths: "guide.adoc" }),
+      );
+      assertEquals(f.git(f.remote, "rev-parse", "main"), remote);
+      await publishCounts(page, 1);
+    }, {
+      prepare: async (f) => {
+        await Deno.writeTextFile(`${f.clone}/guide.adoc`, GUIDE + "\nThe developer's commit.\n");
+        f.git(f.clone, "commit", "-q", "-am", "local");
+      },
+      drafts: (b) => draft(b, "guide.adoc", GUIDE + "\nThe developer's commit.\n\nMine.\n"),
+      expected: /status of 409/,
+    }),
+);
+
+e2eTest(
   `publish.feature: A clone that cannot take the commit over is behind (${BROWSER})`,
   () =>
     withGit(async ({ page, f }) => {

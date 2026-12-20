@@ -68,6 +68,7 @@ Deno.test("BR-62: the Git-mode catalogue holds the texts of the R3 specification
       "M-41",
       "M-42",
       "M-48",
+      "M-50",
       "publish-label",
       "publishing",
       "message",

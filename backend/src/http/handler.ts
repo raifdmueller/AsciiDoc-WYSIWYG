@@ -555,6 +555,7 @@ const PUBLISH_STATUS: Record<Exclude<PublishResult, { ok: true }>["error"], numb
   NO_BRANCH: 409,
   TARGET_CHANGED: 409,
   DRAFT_CHANGED: 409,
+  LOCAL_COMMITS: 409,
   CHANGED_BY_OTHERS: 409,
   NAME_TAKEN: 409,
   BRANCH_TAKEN: 409,

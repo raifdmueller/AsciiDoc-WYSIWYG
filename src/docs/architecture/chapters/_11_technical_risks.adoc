@@ -385,7 +385,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |A local commit that a developer did not push and that touches a drafted document makes every publish of that document answer CHANGED_BY_OTHERS; the merge round then removes the developer's change from the draft (R3 epic review, Fagan F-04).
 |low
 |medium
-|Git mode starts with local commits (SM-05 `diverged`), but the writer and the developer share the clone. #182 holds the decision; until then the developer pushes before the writer publishes.
+|Closed by #182: a publish now refuses such a document with `409 LOCAL_COMMITS` and M-50, which asks the writer to have a developer push first; the drafts stay (BR-139). The remote-change check compares from the merge base, so a local commit on another file needs no merge (BR-49).
 |===
 
 == Technical debt

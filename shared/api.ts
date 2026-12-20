@@ -80,6 +80,7 @@ export const ERROR_CODES = [
   "PICTURE_IN_USE",
   "NO_BRANCH",
   "TARGET_CHANGED",
+  "LOCAL_COMMITS",
   "NOT_A_DRAFT",
   "BRANCH_TAKEN",
   "REMOTE_REJECTED",
@@ -187,7 +188,7 @@ export interface ChangedDocumentDto {
 
 /** SUC-16: an error of a publish, with the fields its code names. */
 export interface PublishErrorDto extends Omit<ErrorDto, "reason"> {
-  /** TARGET_CHANGED and DRAFT_CHANGED. */
+  /** TARGET_CHANGED, DRAFT_CHANGED and LOCAL_COMMITS (BR-139). */
   paths?: string[];
   /** TARGET_CHANGED: the current branch. */
   branch?: string;

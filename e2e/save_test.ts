@@ -179,10 +179,10 @@ e2eTest(
   () =>
     withGuide(async (page) => {
       await typeAtEnd(page, " Saved.");
-      await waitForUnsavedChanges(page, (drafts) => drafts.length === 1);
+      await waitForUnsavedChanges(page, [" Saved."]);
       await page.click("#save");
       await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
-      await waitForUnsavedChanges(page, (drafts) => drafts.length === 0);
+      await waitForUnsavedChanges(page, []);
       await page.reload();
       await page.waitForSelector("body[data-state=document]");
       assert(await page.isHidden("#message"));

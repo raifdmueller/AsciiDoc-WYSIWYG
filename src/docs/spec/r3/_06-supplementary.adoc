@@ -259,6 +259,10 @@ Wiki (with R3 drafts after a restart, D-R3-12): M-10 as in R0.
 |*Git:* The editor cannot show or discard your drafts right now. Please try again later.
 |BR-133
 
+|M-50
+|*Git:* Your clone has commits that are not on {upstream} and change {paths}. Ask a developer to push them first; your drafts stay here.
+|BR-139, `409 LOCAL_COMMITS`
+
 |M-24, M-07 (changed)
 |Actions as in R2, plus "Hand over to a developer" (BR-76).
 |UC-15

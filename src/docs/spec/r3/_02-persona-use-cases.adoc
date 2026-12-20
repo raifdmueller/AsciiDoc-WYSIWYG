@@ -258,6 +258,10 @@ Success guarantees (postconditions)::
 3c. The remote cannot be reached:::
 . Nothing changes; the editor shows M-08 and keeps every draft.
 
+3d. A developer committed a change to a chosen document and did not push it:::
+. The backend answers `409 LOCAL_COMMITS` with the documents concerned; nothing is committed or pushed (BR-139).
+. The editor shows M-50 and keeps every draft. Once a developer pushed the commits, the writer publishes again.
+
 4a. Someone pushed to the branch between the fetch and the push (`[rejected]`):::
 . The backend fetches again and repeats steps 3 and 4 once; then it answers `409 CHANGED_BY_OTHERS` as in 3b if the documents changed, else `503 BUSY` (BR-69).
 
@@ -312,6 +316,12 @@ endif
 if (a chosen file differs from its entry?) then (yes)
   |Editor|
   :Show M-37 for it; nothing committed;
+  stop
+endif
+|Backend|
+if (commits not on the remote changed a chosen document?) then (yes)
+  |Editor|
+  :Show M-50, keep drafts;
   stop
 endif
 |Backend|

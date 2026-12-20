@@ -37,19 +37,44 @@ export async function storedUnsavedChanges(
   });
 }
 
-/** Waits until the stored drafts satisfy `ready` (REQ-021: within a second of the last change). */
+/**
+ * What one stored draft must hold: text its content contains, a pattern its content matches, or a
+ * check of the whole entry (for the base text, say).
+ */
+export type ExpectedDraft = string | RegExp | ((draft: StoredUnsavedChanges) => boolean);
+
+/**
+ * Waits until exactly `expected.length` drafts are stored and each expectation matches one of them
+ * (REQ-021: within a second of the last change). Each draft is named by what it must hold, so a
+ * test cannot go on after the first write of a series instead of the last (retro of #136).
+ */
 export async function waitForUnsavedChanges(
   page: Page,
-  ready: (drafts: StoredUnsavedChanges[]) => boolean,
+  expected: readonly ExpectedDraft[],
   timeout = 1_000,
 ): Promise<StoredUnsavedChanges[]> {
   const end = Date.now() + timeout;
   for (;;) {
     const drafts = Object.values(await storedUnsavedChanges(page));
-    if (ready(drafts)) return drafts;
+    if (matches(drafts, expected)) return drafts;
     if (Date.now() > end) throw new Error(`drafts not as expected: ${JSON.stringify(drafts)}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+}
+
+/** True if there are as many drafts as expectations and each expectation takes another draft. */
+export function matches(
+  drafts: readonly StoredUnsavedChanges[],
+  expected: readonly ExpectedDraft[],
+): boolean {
+  if (drafts.length !== expected.length) return false;
+  const free = [...drafts];
+  return expected.every((e) => {
+    const i = free.findIndex((d) =>
+      typeof e === "string" ? d.content.includes(e) : e instanceof RegExp ? e.test(d.content) : e(d)
+    );
+    return i >= 0 && free.splice(i, 1).length === 1;
+  });
 }
 
 /** Stores a draft as an earlier visit left it; the editor reads it when the page loads again. */

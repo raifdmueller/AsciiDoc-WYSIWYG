@@ -162,6 +162,8 @@ export type PublishOutcome =
   }
   | { kind: "target-changed"; paths: string[]; branch: string }
   | { kind: "draft-changed"; paths: string[] }
+  /** BR-139: commits the remote does not hold changed these drafted documents (M-50). */
+  | { kind: "local-commits"; paths: string[] }
   | { kind: "changed-by-others"; documents: ChangedDocument[]; more: boolean }
   | { kind: "name-taken"; path: string }
   | { kind: "not-a-draft"; path: string }

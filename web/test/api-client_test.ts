@@ -601,6 +601,11 @@ Deno.test("SUC-16, ADR-014: every publish answer maps to its outcome; one that i
         kind: "draft-changed",
         paths: ["a.adoc"],
       }],
+      [409, { code: "LOCAL_COMMITS", paths: ["a.adoc"] }, {
+        kind: "local-commits",
+        paths: ["a.adoc"],
+      }],
+      [409, { code: "LOCAL_COMMITS" }, { kind: "failed" }],
       [409, { code: "CHANGED_BY_OTHERS", documents: [changed], more: true }, {
         kind: "changed-by-others",
         documents: [changed],

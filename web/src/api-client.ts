@@ -408,6 +408,8 @@ function publishError(dto: PublishErrorDto | null): PublishOutcome {
         : { kind: "failed" };
     case "DRAFT_CHANGED":
       return strings(dto.paths) ? { kind: "draft-changed", paths: dto.paths } : { kind: "failed" };
+    case "LOCAL_COMMITS":
+      return strings(dto.paths) ? { kind: "local-commits", paths: dto.paths } : { kind: "failed" };
     case "CHANGED_BY_OTHERS": {
       const documents = Array.isArray(dto.documents) && dto.documents.length <= 10
         ? dto.documents.map(changedDocument)

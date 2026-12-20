@@ -89,7 +89,12 @@ const short = (commit: string) => commit.slice(0, 7);
 /** Outcomes that only fail, each with its message. */
 type Failed = Exclude<
   PublishOutcome["kind"],
-  "published" | "target-changed" | "draft-changed" | "refused" | "changed-by-others"
+  | "published"
+  | "target-changed"
+  | "draft-changed"
+  | "local-commits"
+  | "refused"
+  | "changed-by-others"
 >;
 
 const FAILED: Record<Failed, Notice["message"]> = {
@@ -136,6 +141,10 @@ export function publishNotice(
     }
     case "draft-changed":
       return { notice: { message: "M-37", actions: [] } };
+    case "local-commits": {
+      const values = { upstream: git.upstream ?? "the remote", paths: outcome.paths.join(", ") };
+      return { notice: { message: "M-50", actions: [], values } };
+    }
     case "refused":
       return { notice: refusedNotice(git.branch ?? "", outcome.reason) };
     // The Session hands the changed documents to the merge round (UC-14 3b); its notices follow.
