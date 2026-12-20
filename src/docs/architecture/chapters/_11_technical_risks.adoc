@@ -386,5 +386,5 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 
 |TD-09
 |The Session names no block kind, but it holds the new picture files of a document: pending and stored files, their draft and the rename after NAME_TAKEN. `session.ts` grew to 873 lines and `editor-app.ts` to 855 in R2 part 2 (ATAM A-07 of the R2 part-2 review). With #133 they have 1,148 and 1,110 lines, and the merge round of a publish sits in the editor page (ATAM A-07 of the #133 review).
-|#108: a pending-files collaborator owns adding, storing, renaming and sending new files, before R4 adds existing files to a save. #158 moves the merge round into the Session.
+|Paid down by #108 for the files: `PendingFiles` (`web/src/pending-files.ts`) owns adding, naming, storing, renaming and sending new files; the Session keeps the text, the draft and the read-only state. `session.ts` has 1,300 lines after it. #158 moves the merge round into the Session.
 |===
