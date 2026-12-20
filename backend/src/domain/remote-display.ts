@@ -32,6 +32,9 @@ export function displayRemote(url: string): string {
     return scheme[1].toLowerCase() === "file" ? LOCAL_FOLDER : scheme[2] + (scheme[3] ?? "");
   }
   if (/^file:/i.test(clean) || isLocalPath(clean)) return LOCAL_FOLDER;
+  // A scheme URL the pattern refused, such as a host with `_`, never falls through to `host:path`,
+  // which would keep its query and fragment (security re-check of #136, S-3).
+  if (clean.includes("://")) return UNNAMED_REMOTE;
   const scp = SCP_LIKE.exec(clean);
   return scp ? `${scp[1]}:${scp[2]}` : UNNAMED_REMOTE;
 }
