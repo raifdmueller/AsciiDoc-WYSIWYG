@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:9448484f228f6a934f9a88fe6752168dc3369323ec27655d9124097d4dc57b62",
-  "timestamp": "2026-12-20T09:16:46Z",
+  "checksum": "sha256:e4d80d54faf92786c34a788ce3f441a15320bd2cb3e11d4f82e33eeb21299588",
+  "timestamp": "2026-12-20T10:39:30Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:b21ededf9c476bb216fd8d4dc9951d850b100e292eb5c3599065bbd418702d73",
-  "drawio_hash": "sha256:e411c5086fd3c9680bd010c2ffbf94b9866ddc3304bd698efab89aa0a0aa894d",
+  "model_hash": "sha256:d23725c6116e7729ff31891c536fdc8e1895e3140f2afd94727fd55ee111dd01",
+  "drawio_hash": "sha256:0ad61086a42e7f5422488d035ebae00289ceb934ea1befa11b43c5784f17b02b",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -42,12 +42,6 @@
       "title": "Document Model",
       "description": "Splits the source into blocks with exact line ranges and classifies them, simple list items included (SUC-05, ADR-002, C-10)",
       "technology": "TypeScript",
-      "kind": "component"
-    },
-    "editor.browser-editor.draft-store": {
-      "title": "Draft Store",
-      "description": "Keeps unsaved text, its base text and new files as one draft per project and path, in one IndexedDB transaction, at most 25 MiB per project; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30, BR-79)",
-      "technology": "IndexedDB",
       "kind": "component"
     },
     "editor.browser-editor.editor-view": {
@@ -92,6 +86,12 @@
       "technology": "TypeScript",
       "kind": "component"
     },
+    "editor.browser-editor.unsaved-changes-store": {
+      "title": "Unsaved Changes Store",
+      "description": "Keeps unsaved text, its base text and new files as one draft per project and path, in one IndexedDB transaction, at most 25 MiB per project; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30, BR-79)",
+      "technology": "IndexedDB",
+      "kind": "component"
+    },
     "editor.local-backend": {
       "title": "Local Backend",
       "description": "Serves the editor, lists, loads and saves documents, commits and pushes in Wiki mode (SUC-01 to SUC-04, SUC-06)",
@@ -122,10 +122,22 @@
       "technology": "TypeScript, file system",
       "kind": "component"
     },
+    "editor.local-backend.handover-service": {
+      "title": "Hand-over Service",
+      "description": "Both modes: puts the writer's version of one document on a new branch from the commit it started from, for a developer; never adopts; ends the document's draft in Git mode (SUC-17, D-R3-7, BR-51, BR-52)",
+      "technology": "TypeScript",
+      "kind": "component"
+    },
     "editor.local-backend.http-api": {
       "title": "HTTP API",
       "description": "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)",
       "technology": "Deno.serve",
+      "kind": "component"
+    },
+    "editor.local-backend.save-queue": {
+      "title": "Save Queue",
+      "description": "One per clone: saves, publishes and hand-overs write one at a time, a bounded number wait, more answer BUSY (REQ-031)",
+      "technology": "TypeScript",
       "kind": "component"
     },
     "editor.local-backend.working-copy-adapter": {
@@ -256,9 +268,9 @@
     },
     {
       "from": "editor.browser-editor.session",
-      "to": "editor.browser-editor.draft-store",
+      "to": "editor.browser-editor.unsaved-changes-store",
       "index": 14,
-      "label": "keeps, restores, deletes drafts",
+      "label": "keeps, restores, deletes unsaved changes",
       "kind": "uses"
     },
     {
@@ -367,9 +379,51 @@
       "kind": "uses"
     },
     {
+      "from": "editor.local-backend.http-api",
+      "to": "editor.local-backend.handover-service",
+      "index": 30,
+      "label": "hand over (command)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.handover-service",
+      "to": "editor.local-backend.working-copy-adapter",
+      "index": 31,
+      "label": "fetch, find the parent, commit, push to a new branch (through the HandoverWorkingCopy port)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.handover-service",
+      "to": "editor.local-backend.draft-service",
+      "index": 32,
+      "label": "draft pictures, end the draft (Git mode, HandoverDrafts)",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.document-service",
+      "to": "editor.local-backend.save-queue",
+      "index": 33,
+      "label": "waits its turn",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.draft-service",
+      "to": "editor.local-backend.save-queue",
+      "index": 34,
+      "label": "waits its turn",
+      "kind": "uses"
+    },
+    {
+      "from": "editor.local-backend.handover-service",
+      "to": "editor.local-backend.save-queue",
+      "index": 35,
+      "label": "waits its turn",
+      "kind": "uses"
+    },
+    {
       "from": "developer",
       "to": "git-host",
-      "index": 30,
+      "index": 36,
       "label": "pushes changes, reviews commits",
       "kind": "uses"
     }
@@ -382,7 +436,6 @@
     "editor.browser-editor.api-client": true,
     "editor.browser-editor.canonical-writer": true,
     "editor.browser-editor.document-model": true,
-    "editor.browser-editor.draft-store": true,
     "editor.browser-editor.editor-view": true,
     "editor.browser-editor.inline-reader": true,
     "editor.browser-editor.merge": true,
@@ -390,12 +443,15 @@
     "editor.browser-editor.self-check": true,
     "editor.browser-editor.serializer": true,
     "editor.browser-editor.session": true,
+    "editor.browser-editor.unsaved-changes-store": true,
     "editor.local-backend": true,
     "editor.local-backend.cli": true,
     "editor.local-backend.document-service": true,
     "editor.local-backend.draft-service": true,
     "editor.local-backend.draft-store-adapter": true,
+    "editor.local-backend.handover-service": true,
     "editor.local-backend.http-api": true,
+    "editor.local-backend.save-queue": true,
     "editor.local-backend.working-copy-adapter": true,
     "git-host": true,
     "integrator": true,

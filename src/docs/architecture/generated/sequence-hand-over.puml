@@ -1,0 +1,21 @@
+@startuml hand_over
+title Hand a version over to a developer (UC-15, SUC-17)
+autonumber
+
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+participant "Local Backend" as editor_local_backend
+participant "Git Host" as git_host
+database "Git Working Copy" as working_copy
+actor "Developer" as developer
+
+writer -> editor_browser_editor : Hand over to a developer
+editor_browser_editor -> editor_local_backend : POST /handover (path, baseRevision, content, files)
+editor_local_backend -> git_host : fetch the upstream
+editor_local_backend -> working_copy : find the commit the writer started from, one commit on it
+editor_local_backend -> git_host : push to a new hand-over branch
+editor_local_backend --> editor_browser_editor : 200 branch, commit, parentFound, remote
+editor_browser_editor --> writer : M-45 and the note for a developer
+writer ->> developer : passes the note on
+
+@enduml

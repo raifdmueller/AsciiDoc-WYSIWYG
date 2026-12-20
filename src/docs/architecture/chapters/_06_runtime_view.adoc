@@ -1,7 +1,7 @@
 [[section-runtime-view]]
 = Runtime view
 
-The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/specification-r0.adoc[R0 specification], AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] and the activity diagrams of the R2 specification cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
+The diagrams show happy paths. The activity diagrams AD-01 to AD-04 in the link:../spec/r0/specification-r0.adoc[R0 specification], AD-06 to AD-12 in the link:../spec/r1/specification-r1.adoc[R1 specification] and the activity diagrams of the R2 and link:../spec/r3/specification-r3.adoc[R3] specifications cover every alternative and error path. A structural save runs as the save below; its self-check runs in the browser before step 2 (SUC-07, AD-11).
 
 == Start the backend and open a document
 
@@ -61,3 +61,29 @@ plantuml::generated/sequence-upload-picture.puml[target=bs-upload-picture,format
 * Step 7 runs after the fast-forward, so that a file that arrived with it counts. A file with identical bytes counts as stored only if it is committed and unchanged in the working tree (SUC-11).
 * Step 8: the backend never renames (BR-38). The editor picks a free name, changes the file and its reference in one step and shows M-27 (SM-03); the writer saves again.
 * Steps 12 to 14 run as in the save above: one commit holds the document and all its new files, and nothing is written before the push succeeded (BR-42). Every other refusal of a new file keeps text and files unsaved (UC-01 8b).
+
+== Save a draft in Git mode
+
+plantuml::generated/sequence-save-draft-git-mode.puml[target=bs-save-draft-git-mode,format=svg]
+
+* Step 3: a first draft needs a tracked file whose working-tree bytes and index entry equal `HEAD`; otherwise `409 DOCUMENT_NOT_CLEAN` and M-47 (BR-54). A file whose revision differs from `baseRevision` answers `409 CHANGED_ON_DISK` with the file as it is now (SUC-13).
+* Step 4 writes the entries as `pending` with the SHA-256 of the bytes about to be written, through a temporary file and a rename (VR-27, BR-101); step 6 drops `pending`. A pending entry found later is kept if the file has its bytes and dropped otherwise (BR-55).
+* Nothing is committed or pushed; the index, `HEAD` and the remote never change. A developer sees the draft as an ordinary change in the working tree.
+
+== Publish drafts in Git mode
+
+plantuml::generated/sequence-publish-git-mode.puml[target=bs-publish-git-mode,format=svg]
+
+* Step 3 refuses drafts saved on another branch or upstream (`409 TARGET_CHANGED`, M-48) and drafts whose file changed since the save (`409 DRAFT_CHANGED`, M-37); the commit is built from the bytes read here, once (BR-46, BR-47).
+* Step 5: a document that someone else changed upstream answers `409 CHANGED_BY_OTHERS`; the editor merges each one as a save conflict and saves the result with `mergedWith`, then publishes again (UC-14 3b, BR-113).
+* Step 6 pushes with the flags of BR-131, so no setting of the clone widens the push. A refused push answers `502 REMOTE_REJECTED` with the remote's reason, cleaned of control and format characters (BR-130), and the editor offers to publish to a new branch (UC-14 5a); that push carries a lease on the branch's absence.
+* Step 7 adopts only if `HEAD` is an ancestor of the new commit and the changed paths hold nothing of the developer's; otherwise the published files return to `HEAD` and the status reports `behind` or `diverged` (SM-05, D-R3-11). Before the remote accepted, working tree, index, branch, draft record and remote stay unchanged (BR-48, QS-30).
+
+== Hand a version over to a developer
+
+plantuml::generated/sequence-hand-over.puml[target=bs-hand-over,format=svg]
+
+* Step 1 is offered at an undecided conflict (M-24) or an outdated version (M-07), in both modes, while the status allows a publish (BR-76).
+* Step 4 takes the draft's base commit in Git mode, otherwise the newest of at most 200 commits of the upstream branch whose blob has the writer's `baseRevision`, searched for at most 5 seconds; without a match the branch starts from the tip and `parentFound` is false (D-R3-7).
+* Step 5 pushes to `asciidoc-editor/handover/<date>-<slug>` with a lease on its absence and tries `-2` and `-3` if the name is taken; no existing branch changes (BR-51, QS-31). The working tree and the local branches stay as they are, apart from ending the document's draft in Git mode.
+* Step 6: `remote` is the push URL read raw from the configuration and shown without user name, password or token (T-029).

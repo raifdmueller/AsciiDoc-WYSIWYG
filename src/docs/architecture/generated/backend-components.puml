@@ -12,7 +12,9 @@ Container_Boundary(editor_local_backend, "Local Backend") {
   Component(editor_local_backend_document_service, "Document Service", "TypeScript", "Checks paths and revisions, lists documents, runs the save workflow one at a time, restores on failure, returns the latest version on a conflict (SUC-03, SUC-04, SUC-06)")
   Component(editor_local_backend_draft_service, "Draft Service", "TypeScript", "Git mode: saves a document as a draft in the working tree and never commits; records the draft before it writes and confirms it after; reconciles the record; lists and discards drafts; publishes the chosen drafts as one commit on the current branch (SUC-13, SUC-14, SUC-15, SUC-16, SUC-03-R3, BR-45, BR-54, BR-55, BR-97)")
   Component(editor_local_backend_draft_store_adapter, "Draft Store Adapter", "TypeScript, file system", "Reads and writes the draft record under the Git directory, replaces it whole and never follows a link (VR-27, BR-100, BR-101)")
+  Component(editor_local_backend_handover_service, "Hand-over Service", "TypeScript", "Both modes: puts the writer's version of one document on a new branch from the commit it started from, for a developer; never adopts; ends the document's draft in Git mode (SUC-17, D-R3-7, BR-51, BR-52)")
   Component(editor_local_backend_http_api, "HTTP API", "Deno.serve", "Serves the embedded editor and /api/v1; checks token, Host and Origin first (BR-14)")
+  Component(editor_local_backend_save_queue, "Save Queue", "TypeScript", "One per clone: saves, publishes and hand-overs write one at a time, a bounded number wait, more answer BUSY (REQ-031)")
   Component(editor_local_backend_working_copy_adapter, "Working Copy Adapter", "TypeScript, git CLI", "Anti-corruption layer around files and the git command line: list, read, write, status, fetch, fast-forward, commit, push, restore")
 }
 
@@ -29,4 +31,10 @@ Rel(editor_local_backend_http_api, editor_local_backend_draft_service, "load, sa
 Rel(editor_local_backend_draft_service, editor_local_backend_working_copy_adapter, "head state, read, write the draft, fetch, commit, push, adopt (through the DraftingWorkingCopy and PublishingWorkingCopy ports)")
 Rel(editor_local_backend_draft_service, editor_local_backend_draft_store_adapter, "reads, writes the record (through the DraftStore port)")
 Rel(editor_local_backend_draft_store_adapter, working_copy, "reads, writes the draft record", "file system")
+Rel(editor_local_backend_http_api, editor_local_backend_handover_service, "hand over (command)")
+Rel(editor_local_backend_handover_service, editor_local_backend_working_copy_adapter, "fetch, find the parent, commit, push to a new branch (through the HandoverWorkingCopy port)")
+Rel(editor_local_backend_handover_service, editor_local_backend_draft_service, "draft pictures, end the draft (Git mode, HandoverDrafts)")
+Rel(editor_local_backend_document_service, editor_local_backend_save_queue, "waits its turn")
+Rel(editor_local_backend_draft_service, editor_local_backend_save_queue, "waits its turn")
+Rel(editor_local_backend_handover_service, editor_local_backend_save_queue, "waits its turn")
 @enduml

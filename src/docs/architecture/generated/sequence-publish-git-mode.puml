@@ -1,0 +1,21 @@
+@startuml publish_git_mode
+title Publish drafts in Git mode (UC-14, SUC-16)
+autonumber
+
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+participant "Local Backend" as editor_local_backend
+database "Git Working Copy" as working_copy
+participant "Git Host" as git_host
+
+writer -> editor_browser_editor : Publish: choose drafts, write a message
+editor_browser_editor -> editor_local_backend : POST /publish (paths, message)
+editor_local_backend -> working_copy : target check, read the change set once
+editor_local_backend -> git_host : fetch the upstream
+editor_local_backend -> working_copy : remote change check, one commit on the tip
+editor_local_backend -> git_host : push the commit by id
+editor_local_backend -> working_copy : adopt: move branch, merge index and tree
+editor_local_backend --> editor_browser_editor : 200 commit, branch, adopted
+editor_browser_editor --> writer : M-40, drafts gone from the list
+
+@enduml

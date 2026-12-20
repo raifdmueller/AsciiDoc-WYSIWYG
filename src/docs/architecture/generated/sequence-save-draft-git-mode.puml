@@ -1,0 +1,19 @@
+@startuml save_draft_git_mode
+title Save a draft in Git mode (UC-13, SUC-13)
+autonumber
+
+actor "Writer" as writer
+participant "Browser Editor" as editor_browser_editor
+participant "Local Backend" as editor_local_backend
+database "Git Working Copy" as working_copy
+
+writer -> editor_browser_editor : Save
+editor_browser_editor -> editor_local_backend : PUT /document (baseRevision, content, files)
+editor_local_backend -> working_copy : clean check against HEAD, disk check
+editor_local_backend -> working_copy : record pending entries (draft record)
+editor_local_backend -> working_copy : write pictures and document
+editor_local_backend -> working_copy : confirm the entries
+editor_local_backend --> editor_browser_editor : 200 revision, draft saved
+editor_browser_editor --> writer : M-36, draft dot in the tree
+
+@enduml
