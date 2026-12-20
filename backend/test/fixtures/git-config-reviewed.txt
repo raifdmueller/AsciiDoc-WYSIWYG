@@ -15,6 +15,7 @@ blame.markignoredlines
 blame.markunblamablelines
 blame.showemail
 blame.showroot
+branch.<name>.deletemerged
 branch.<name>.description
 branch.<name>.merge
 branch.<name>.mergeoptions
@@ -41,6 +42,7 @@ core.autocrlf
 core.bare
 core.checkstat
 core.commentchar
+core.commentstring
 core.commitgraph
 core.eol
 core.excludesfile
@@ -110,6 +112,7 @@ gui.diffcontext
 gui.displayuntracked
 gui.encoding
 gui.fastcopyblame
+gui.gcwarning
 gui.matchtrackingbranch
 gui.newbranchtemplate
 gui.pruneduringfetch
@@ -129,6 +132,7 @@ log.diffmerges
 log.excludedecoration
 log.follow
 log.graphcolors
+log.graphindent
 log.initialdecorationset
 log.mailmap
 log.showroot
@@ -137,9 +141,13 @@ maintenance.<task>.enabled
 maintenance.<task>.schedule
 maintenance.auto
 maintenance.commit-graph.auto
+maintenance.geometric-repack.auto
 maintenance.incremental-repack.auto
 maintenance.loose-objects.auto
+maintenance.reflog-expire.auto
+maintenance.rerere-gc.auto
 maintenance.strategy
+maintenance.worktree-prune.auto
 merge.autostash
 merge.conflictstyle
 merge.defaulttoupstream
@@ -160,6 +168,7 @@ pack.usesparse
 pack.window
 pack.windowmemory
 pack.writebitmaphashcache
+pull.autostash
 pull.ff
 pull.octopus
 pull.rebase
@@ -186,6 +195,7 @@ remote.pushdefault
 rerere.enabled
 status.aheadbehind
 status.branch
+status.comparebranches
 status.displaycommentprefix
 status.relativepaths
 status.renamelimit
