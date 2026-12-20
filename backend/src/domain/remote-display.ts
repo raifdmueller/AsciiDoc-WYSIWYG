@@ -37,7 +37,7 @@ export function displayRemote(url: string): string {
 }
 
 /** Git reads a URL without `://` as a local path unless a colon comes before the first slash. */
-function isLocalPath(url: string): boolean {
+export function isLocalPath(url: string): boolean {
   if (/^[A-Za-z]:[\\/]/.test(url) || /^[/\\.~]/.test(url)) return true;
   const colon = url.indexOf(":");
   const slash = url.indexOf("/");

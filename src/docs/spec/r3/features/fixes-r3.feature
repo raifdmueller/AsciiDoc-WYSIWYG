@@ -42,6 +42,12 @@ Feature: Unsaved changes of an older version and a clone behind the remote
     When the integrator starts the backend
     Then the backend exits with code 2 and names "core.editor"
 
+  @BR-135 @T-033
+  Scenario: A remote inside the clone stops the start
+    Given the working copy's remote "origin" has the URL "."
+    When the integrator starts the backend
+    Then the backend exits with code 2 and names "remote.origin.url"
+
   @BR-132 @T-013
   Scenario: The settings of ordinary clones on Windows, macOS and Linux are allowed
     Given the working copy's own configuration holds the settings that "git clone" writes on Windows, macOS and Linux, a local "core.hooksPath" and "branch.main.vscode-merge-base"

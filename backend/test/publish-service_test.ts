@@ -256,7 +256,8 @@ Deno.test("publish.feature: A failing signature changes nothing (backend)", () =
   withSetup(async (s) => {
     await saveBoth(s);
     s.f.git(s.f.clone, "config", "commit.gpgSign", "true");
-    s.f.git(s.f.clone, "config", "gpg.program", "false");
+    // A program only the trusted global configuration may name (BR-132); the clone's is refused.
+    await Deno.writeTextFile(`${s.home}/.gitconfig`, "[gpg]\n\tprogram = false\n");
     const before = await untouched(s);
     const result = await s.service.publish({ message: "W", paths: ["guide.adoc", "intro.adoc"] });
     assertEquals(result, {

@@ -362,6 +362,12 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |low
 |Nothing is lost. After a save the leftover draft equals the loaded text and is deleted unasked when the document opens again (REQ-022); after *Discard* the writer is offered it once more and discards it again.
+
+|R-60
+|Git runs the hooks of a remote that is a local path, because `core.hooksPath` of the backend does not reach the receiving side (security re-check of #136, S-1). BR-135 refuses a remote inside the clone or its Git directory; a local remote elsewhere still runs its own hooks, as a server would.
+|low
+|medium
+|Whoever controls a local remote outside the clone could already run code on that machine. A team that serves a clone from an untrusted source checks its remotes before the start (T-033).
 |===
 
 == Technical debt

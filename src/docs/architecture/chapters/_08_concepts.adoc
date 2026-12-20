@@ -322,9 +322,9 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-032
 |SUC-16, M-48
 
-|Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings.
+|Run every Git call with hooks off and every push with `--no-follow-tags --no-recurse-submodules --no-signed --no-verify` and an empty `push.pushOption`; a test plants hooks and settings. Hooks off reaches only the backend's own Git: for a remote that is a local path, Git starts the receiving side without the setting and runs that repository's hooks. So a remote inside the clone or its Git directory is refused (BR-135), and the configuration is checked again before every call to the remote (BR-132), not only at start.
 |T-033
-|BR-83, BR-131, #44
+|BR-83, BR-131, BR-132, BR-135, #44, #136
 
 |Every branch the editor creates starts with `asciidoc-editor/`; teams can exclude the prefix from their pipelines.
 |T-034
