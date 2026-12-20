@@ -7,6 +7,7 @@ import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, openPage, select } from "./editor-page.ts";
 import { PNG, save, saved, withPictures } from "./pictures-page.ts";
+import { waitForDrafts } from "./browser-drafts.ts";
 
 const DOC = "= Guide\n:imagesdir: images\n\nIntro.\n\n.Our logo\nimage::logo.png[Logo,200]\n";
 
@@ -421,8 +422,10 @@ e2eTest(
       await upload(page, "new.png", PNG);
       await confirmPicture(page, "New");
       // The draft with the file is stored before the tab closes (REQ-021, REQ-112).
-      await page.waitForFunction(() =>
-        Object.values(localStorage).some((v) => v.includes("image::new.png[New]"))
+      await waitForDrafts(
+        page,
+        (drafts) => drafts.some((d) => d.content.includes("image::new.png[New]")),
+        5_000,
       );
       const context = page.context();
       await page.close();
@@ -433,6 +436,38 @@ e2eTest(
       await again.waitForFunction(() =>
         [...document.querySelectorAll("figure.picture img")].length === 2
       );
+      await save(again);
+      assertEquals(lastCommit(f).added, ["docs/images/new.png"]);
+    }),
+);
+
+e2eTest(
+  `fixes-r3.feature: Unsaved changes keep their new pictures (${BROWSER})`,
+  () =>
+    withPictures(DOC, async ({ page, f, b }) => {
+      await upload(page, "new.png", PNG);
+      await confirmPicture(page, "New");
+      await waitForDrafts(
+        page,
+        (drafts) => drafts.some((d) => d.content.includes("image::new.png[New]")),
+        5_000,
+      );
+      const context = page.context();
+      await page.close();
+      // Meanwhile a developer changes another paragraph (BR-53: the draft is merged, BR-79).
+      const file = `${f.clone}/docs/index.adoc`;
+      await Deno.writeTextFile(file, DOC.replace("Intro.", "Intro by a developer."));
+      f.git(f.clone, "commit", "-q", "-am", "developer");
+      f.git(f.clone, "push", "-q");
+      const again = await context.newPage();
+      await openPage(again, b.url);
+      await again.waitForSelector("#message[data-message=M-13]");
+      await again.click("[data-action=restore]");
+      await again.waitForSelector("#message[data-message=M-14]");
+      await again.waitForFunction(() =>
+        [...document.querySelectorAll("figure.picture img")].length === 2
+      );
+      assertEquals(await again.textContent("p.editable >> nth=0"), "Intro by a developer.");
       await save(again);
       assertEquals(lastCommit(f).added, ["docs/images/new.png"]);
     }),

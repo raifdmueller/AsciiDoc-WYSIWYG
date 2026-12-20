@@ -41,7 +41,7 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 |Node |Notes
 
 |Writer's computer
-|One backend process per project directory. Several processes can run side by side on different ports. From R3, in both modes, an operating-system lock on `asciidoc-wysiwyg/serve.lock` under the Git directory keeps a second backend off the same clone; the operating system frees it when the process ends, so a killed backend blocks nothing (BR-84, BR-94, `clone-lock.ts`). A linked worktree has its own Git directory and so its own lock; Git mode keeps its drafts in the clone's working tree and their record under the Git directory (VR-27). The browser's unsaved changes move from local storage to IndexedDB with BR-79 (#83); this view changes with that story.
+|One backend process per project directory. Several processes can run side by side on different ports. From R3, in both modes, an operating-system lock on `asciidoc-wysiwyg/serve.lock` under the Git directory keeps a second backend off the same clone; the operating system frees it when the process ends, so a killed backend blocks nothing (BR-84, BR-94, `clone-lock.ts`). A linked worktree has its own Git directory and so its own lock; Git mode keeps its drafts in the clone's working tree and their record under the Git directory (VR-27). The browser keeps unsaved changes in IndexedDB, in the database `asciidoc-wysiwyg-drafts` of the editor's origin (BR-79, #83).
 
 |Web browser
 |Local storage belongs to the origin `http://127.0.0.1:<port>`. A new port is a new origin, so drafts are only found again when the backend runs on the same port. Without `--port`, the backend therefore uses a stable port per project (REQ-042, R-12).
@@ -65,7 +65,7 @@ Rel(gitcli, remote, "fetch, push", "HTTPS or SSH")
 
 The workflow `.github/workflows/demo.yml` publishes a static build of the editor on GitHub Pages after every push to `main` (#56).
 The demo has no backend: `web/src/demo/main.ts` starts the same editor page with a DocumentStore that keeps a sample project in the browser tab (DocumentStore port, chapter 5).
-A save changes only that copy; a reload starts from the sample again. Drafts use local storage of the Pages origin.
+A save changes only that copy; a reload starts from the sample again. Drafts use IndexedDB of the Pages origin.
 The demo therefore shows editing, saving, drafts and the merge on save, but never Git.
 
 The deployment diagram is hand-written: the Bausteinsicht model has no deployment view yet.

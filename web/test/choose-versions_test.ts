@@ -58,7 +58,11 @@ Deno.test("REQ-118: the chosen versions are merged, unsaved on the latest versio
   assert(session.canOpen);
   const doc = session.openDocument!;
   assertEquals([doc.source, doc.written, doc.revision], [LATEST, merged, revision]);
-  assertEquals(drafts.load("docs", "index.adoc"), { baseRevision: revision, content: merged });
+  assertEquals(drafts.load("docs", "index.adoc"), {
+    baseRevision: revision,
+    content: merged,
+    baseText: LATEST,
+  });
   // The choice is made once.
   assertEquals(await session.chooseVersions(["ours"]), null);
   store.saveOutcome = { ok: true, revision: "sha256:" + "2".repeat(64) };

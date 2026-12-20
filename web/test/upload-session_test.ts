@@ -5,23 +5,21 @@ import type { SequenceItem } from "../src/model/document.ts";
 import { type Outcome, Session, type Upload } from "../src/session.ts";
 import type { MessageId } from "../src/messages.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDraftFiles } from "./memory-draft-files.ts";
 import { MemoryDrafts } from "./memory-drafts.ts";
 import { PNG } from "./png.ts";
 
 const SOURCE = "= Guide\n\nFirst paragraph.\n";
 
 async function opened(
-  options: { source?: string; fileDrafts?: MemoryDraftFiles; textDrafts?: MemoryDrafts } = {},
+  options: { source?: string; drafts?: MemoryDrafts } = {},
 ) {
   const store = new FakeStore();
   store.files.set("docs/guide.adoc", options.source ?? SOURCE);
   const session = new Session(
     store,
     undefined,
-    options.textDrafts ?? new MemoryDrafts(),
+    options.drafts ?? new MemoryDrafts(),
     () => {},
-    options.fileDrafts ?? new MemoryDraftFiles(),
   );
   await session.start("tok", "docs/guide.adoc");
   return { store, session };
@@ -125,9 +123,9 @@ Deno.test("REQ-129: a photo with a location gives hint M-30 and is kept unchange
 });
 
 Deno.test("REQ-112, BR-30: a file draft that cannot be stored is reported with the upload", async () => {
-  const fileDrafts = new MemoryDraftFiles();
+  const fileDrafts = new MemoryDrafts();
   fileDrafts.refusing = true;
-  const { session } = await opened({ fileDrafts });
+  const { session } = await opened({ drafts: fileDrafts });
   const upload = ok(await session.upload({ name: "a.png", bytes: PNG }, new Set()));
   assertEquals(upload.draftLost, true);
 });
@@ -284,8 +282,8 @@ Deno.test("REQ-112, F-05: a draft that cannot be stored after an edit is reporte
 });
 
 Deno.test("REQ-112, REQ-113: a draft after a save keeps only the files no save stored", async () => {
-  const fileDrafts = new MemoryDraftFiles();
-  const { session } = await opened({ fileDrafts });
+  const fileDrafts = new MemoryDrafts();
+  const { session } = await opened({ drafts: fileDrafts });
   const first = ok(await session.upload({ name: "first.png", bytes: PNG }, new Set()));
   insert(session, first.target);
   assert((await session.save())?.ok);
@@ -296,7 +294,7 @@ Deno.test("REQ-112, REQ-113: a draft after a save keeps only the files no save s
 
 Deno.test("REQ-123, BR-30: a draft that cannot be stored after a rename is reported (M-20)", async () => {
   const textDrafts = new MemoryDrafts();
-  const { store, session } = await opened({ textDrafts });
+  const { store, session } = await opened({ drafts: textDrafts });
   const upload = ok(await session.upload({ name: "new.png", bytes: PNG }, new Set()));
   insert(session, upload.target);
   store.saveOutcome = { ok: false, reason: "name-taken", path: "docs/images/new.png" };

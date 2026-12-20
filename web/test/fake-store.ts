@@ -35,6 +35,8 @@ export class FakeStore implements DocumentStore {
   }[] = [];
   images = new Map<string, Uint8Array>();
   saveOutcome: SaveOutcome = { ok: true, revision: "sha256:" + "1".repeat(64) };
+  /** The revision a load answers per path; all zeros where none is set. */
+  revisions = new Map<string, string>();
   /** Resolves when the test lets the running save finish. */
   saveGate: Promise<void> = Promise.resolve();
 
@@ -48,7 +50,8 @@ export class FakeStore implements DocumentStore {
     if (failure) return Promise.resolve({ ok: false, reason: failure });
     const content = this.files.get(path);
     if (content === undefined) return Promise.resolve({ ok: false, reason: "not-found" });
-    const document: StoredDocument = { path, content, revision: "sha256:" + "0".repeat(64) };
+    const revision = this.revisions.get(path) ?? "sha256:" + "0".repeat(64);
+    const document: StoredDocument = { path, content, revision };
     const draft = this.draftMarks.get(path);
     if (draft !== undefined) document.draft = draft;
     return Promise.resolve({ ok: true, document });

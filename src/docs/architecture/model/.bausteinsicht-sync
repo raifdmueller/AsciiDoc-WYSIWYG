@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:d81dc76de9f1f74ba3a6af307dbde0cb966e4d17d43e60ffdca8c80512503557",
-  "timestamp": "2026-12-19T14:03:34Z",
+  "checksum": "sha256:9448484f228f6a934f9a88fe6752168dc3369323ec27655d9124097d4dc57b62",
+  "timestamp": "2026-12-20T09:16:46Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:15f9d0e36ec07dd4432c8475c7e4c76dc5015c84c8fa659cb76b16ee3654ff94",
-  "drawio_hash": "sha256:e28b38055d3ab09e002614527ab758fa1b2ffe4f0d94c6c2a63c7d2530234d44",
+  "model_hash": "sha256:b21ededf9c476bb216fd8d4dc9951d850b100e292eb5c3599065bbd418702d73",
+  "drawio_hash": "sha256:e411c5086fd3c9680bd010c2ffbf94b9866ddc3304bd698efab89aa0a0aa894d",
   "elements": {
     "developer": {
       "title": "Developer",
@@ -46,8 +46,8 @@
     },
     "editor.browser-editor.draft-store": {
       "title": "Draft Store",
-      "description": "Keeps unsaved text and new files as one draft per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30)",
-      "technology": "localStorage, IndexedDB",
+      "description": "Keeps unsaved text, its base text and new files as one draft per project and path, in one IndexedDB transaction, at most 25 MiB per project; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30, BR-79)",
+      "technology": "IndexedDB",
       "kind": "component"
     },
     "editor.browser-editor.editor-view": {

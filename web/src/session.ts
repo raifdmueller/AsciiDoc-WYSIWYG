@@ -21,8 +21,7 @@ import { headerImagesdir } from "../../shared/picture-location.ts";
 import { pictureTarget } from "./new-picture.ts";
 import { PendingFiles, type Renamed } from "./pending-files.ts";
 import { RequestLock } from "./request-lock.ts";
-import type { Draft, DraftStore } from "./draft-store.ts";
-import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
+import { type Draft, type DraftStore, NO_DRAFTS } from "./draft-store.ts";
 import { Drafts } from "./drafts.ts";
 import { type PublishNotice, publishNotice, refusedNotice } from "./publish.ts";
 import { proposedBranchName } from "../../shared/branch-name.ts";
@@ -92,7 +91,14 @@ export type Outcome =
    * `renamed`: image targets the editor changes, because their new file got another name (SM-03).
    * `conflicts`: SM-03 Choosing, the versions to choose from (M-24, REQ-117).
    */
-  | { ok: false; notice: Notice; renamed?: Renamed[]; conflicts?: ConflictView[] };
+  | {
+    ok: false;
+    notice: Notice;
+    renamed?: Renamed[];
+    conflicts?: ConflictView[];
+    /** The text the editor shows meanwhile, if it is not the one it shows already. */
+    blocks?: ViewBlock[];
+  };
 
 /** UC-11, REQ-117: one conflict as the writer sees it, both versions read as in the editor. */
 export interface ConflictView {
@@ -319,13 +325,6 @@ function savedOrigins(shown: FinalSequence, unwritten: ReadonlySet<number>): Map
   return origins;
 }
 
-const NO_DRAFTS: DraftStore = {
-  load: () => null,
-  save: () => false,
-  delete: () => {},
-  drafted: () => new Set(),
-};
-
 export class Session {
   private projectName = "";
   /** SUC-02-R3: the Git state of a Git-mode backend; null in Wiki mode (BR-92). */
@@ -385,13 +384,12 @@ export class Session {
   constructor(
     private readonly store: DocumentStore,
     private readonly reader: Reader = classifier,
-    textDrafts: DraftStore = NO_DRAFTS,
+    /** BR-79: where unsaved changes are kept, with their new files and base text. */
+    draftStore: DraftStore = NO_DRAFTS,
     /** REQ-021: runs the draft write soon after a change, well within one second. */
     private readonly soon: (task: () => void) => void = (task) => setTimeout(task, 300),
-    /** REQ-112: where the new files of a draft are kept. */
-    fileDrafts: DraftFileStore = NO_FILE_DRAFTS,
   ) {
-    this.drafts = new Drafts(textDrafts, fileDrafts);
+    this.drafts = new Drafts(draftStore);
     this.pending = new PendingFiles((path) => store.checkNewFile(path));
   }
 
@@ -1023,25 +1021,58 @@ export class Session {
   }
 
   /**
-   * REQ-022, REQ-023: applies the draft, unless it belongs to another revision. Null: no draft
-   * offered. REQ-112: brings back the draft's new files that are still stored.
+   * REQ-022, REQ-023: applies the draft. A draft of another revision is merged with the loaded
+   * version on its base text, as a save conflict is (BR-53); without a base text it is refused with
+   * M-07 (BR-127). Null: no draft offered. REQ-112: brings back the draft's new files still stored.
    */
   async restoreDraft(): Promise<Outcome | null> {
     const doc = this.current;
     const draft = this.draft;
     if (doc === null || draft === null || this.phase !== "draft-offered") return null;
-    if (draft.baseRevision !== doc.revision) {
-      this.phase = "draft-outdated";
-      return { ok: false, notice: { message: "M-07", actions: ["keep-copy", "discard"] } };
-    }
+    const other = draft.baseRevision !== doc.revision;
+    if (other && draft.baseText === undefined) return this.outdated();
     const files = await this.drafts.filesOf(this.projectName, doc.path, draft);
     // The writer may have decided otherwise while the files were read.
     if (this.current !== doc || this.draft !== draft) return null;
     this.pending.restore(files);
-    this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     this.draft = null;
     this.phase = "editing";
+    if (other) return await this.mergeDraft(doc, draft, draft.baseText!);
+    this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     return { ok: true, blocks: toViewBlocks(draft.content, this.current.blocks) };
+  }
+
+  /** REQ-023, BR-127: the draft belongs to another revision and cannot be merged (M-07). */
+  private outdated(): Outcome {
+    this.phase = "draft-outdated";
+    return { ok: false, notice: { message: "M-07", actions: ["keep-copy", "discard"] } };
+  }
+
+  /**
+   * BR-53, UC-01-R3 1b: the draft, on the revision and text it started from, merged with the loaded
+   * version as a save conflict is (SUC-08 in R2): clean, it is unsaved on the loaded version with
+   * M-14; with conflicts the writer chooses (UC-11) or hands it over (UC-15) and sees their text
+   * meanwhile. A merge that fails offers the draft as outdated (M-07).
+   */
+  private async mergeDraft(loaded: OpenDocument, draft: Draft, baseText: string): Promise<Outcome> {
+    let mine: OpenDocument;
+    try {
+      mine = { ...this.document(loaded.path, draft.baseRevision, draft.content), source: baseText };
+    } catch {
+      mine = loaded;
+    }
+    const latest = { revision: loaded.revision, content: loaded.source };
+    const merged = mine === loaded ? null : await this.mergeWith(mine, draft.content, latest);
+    if (merged === null) {
+      this.pending.clear();
+      this.draft = draft;
+      return this.outdated();
+    }
+    if (!merged.ok && merged.conflicts !== undefined) {
+      this.current = mine;
+      return { ...merged, blocks: toViewBlocks(draft.content, mine.blocks) };
+    }
+    return merged;
   }
 
   /** REQ-024: the writer discards the offered draft and edits the loaded version. */
@@ -1092,7 +1123,12 @@ export class Session {
 
   /** The draft of `doc` as it stands: the written-back text and the new files not stored yet. */
   private unsaved(doc: OpenDocument) {
-    return { baseRevision: doc.revision, content: doc.written, files: this.pending.unsaved };
+    return {
+      baseRevision: doc.revision,
+      content: doc.written,
+      baseText: doc.source, // BR-53, BR-79
+      files: this.pending.unsaved,
+    };
   }
 
   /**
@@ -1161,6 +1197,7 @@ export class Session {
     }
     this.projectName = connection.projectName;
     this.gitConnection = connection.mode === "git" ? connection.git : null;
+    await this.drafts.open(this.projectName);
     return doc === null
       ? { kind: "ask-path", projectName: this.projectName }
       : await this.open(doc);
@@ -1171,7 +1208,9 @@ export class Session {
     this.current = null;
     this.phase = "editing";
     this.draft = null;
-    return this.present(path, await this.store.load(path));
+    const outcome = await this.store.load(path);
+    await this.drafts.open(this.projectName);
+    return this.present(path, outcome);
   }
 
   private present(path: string, outcome: LoadOutcome): ViewState {

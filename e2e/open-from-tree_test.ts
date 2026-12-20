@@ -5,6 +5,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
+import { refuseStoring, seedDraft } from "./browser-drafts.ts";
 
 const FILES: Record<string, string> = {
   "README.adoc": "Read me first.\n",
@@ -128,11 +129,7 @@ e2eTest(
   `open-from-tree.feature: The editor stays when the draft cannot be stored (${BROWSER})`,
   () =>
     withProject(async (page) => {
-      await page.evaluate(() => {
-        Storage.prototype.setItem = () => {
-          throw new DOMException("full", "QuotaExceededError");
-        };
-      });
+      await refuseStoring(page);
       await select(page, ["Read me first.", 14]);
       await page.keyboard.type("x");
       await openGuide(page);
@@ -193,12 +190,13 @@ e2eTest(
   `open-from-tree.feature: Documents with drafts are marked (${BROWSER})`,
   () =>
     withProject(async (page) => {
-      await page.evaluate(() =>
-        localStorage.setItem(
-          'asciidoc-wysiwyg.draft.v1:["docs","docs/guide.adoc"]',
-          JSON.stringify({ baseRevision: "sha256:" + "0".repeat(64), content: "Changed.\n" }),
-        )
-      );
+      await seedDraft(page, "docs/guide.adoc", {
+        baseRevision: "sha256:" + "0".repeat(64),
+        content: "Changed.\n",
+      });
+      // BR-79: the editor reads the drafts of the project when the page loads.
+      await page.reload();
+      await page.waitForSelector("body[data-state=document]");
       await openTree(page);
       await row(page, "docs").click();
       assertEquals(await treeRows(page), [

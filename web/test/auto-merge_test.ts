@@ -44,7 +44,12 @@ Deno.test("auto-merge.feature: Changes in different blocks are merged and shown 
     merged,
     await sha256Revision(latest),
   ]);
-  assertEquals(drafts.load("docs", "index.adoc"), { baseRevision: doc.revision, content: merged });
+  // BR-53: the draft keeps the latest version as its base text.
+  assertEquals(drafts.load("docs", "index.adoc"), {
+    baseRevision: doc.revision,
+    content: merged,
+    baseText: latest,
+  });
   // The writer saves the merged text as any other change.
   store.saveOutcome = { ok: true, revision: "sha256:" + "2".repeat(64) };
   assert((await session.save())!.ok);
@@ -137,7 +142,7 @@ Deno.test("SUC-08: the merge takes the loaded version as base, not a restored dr
   const store = new FakeStore();
   store.files.set("index.adoc", SOURCE);
   const drafts = new MemoryDrafts();
-  drafts.save("docs", "index.adoc", {
+  drafts.seed("docs", "index.adoc", {
     baseRevision: LOADED,
     content: "Alpha from draft.\n\nBeta.\n\nGamma.\n",
   });
