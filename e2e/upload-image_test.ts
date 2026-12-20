@@ -454,9 +454,9 @@ e2eTest(
       );
       const context = page.context();
       await page.close();
-      // Meanwhile a developer changes another paragraph (BR-53: the draft is merged, BR-79).
+      // Meanwhile a developer adds a paragraph away from the new picture (BR-53, BR-79).
       const file = `${f.clone}/docs/index.adoc`;
-      await Deno.writeTextFile(file, DOC.replace("Intro.", "Intro by a developer."));
+      await Deno.writeTextFile(file, DOC + "\nAdded by a developer.\n");
       f.git(f.clone, "commit", "-q", "-am", "developer");
       f.git(f.clone, "push", "-q");
       const again = await context.newPage();
@@ -467,7 +467,7 @@ e2eTest(
       await again.waitForFunction(() =>
         [...document.querySelectorAll("figure.picture img")].length === 2
       );
-      assertEquals(await again.textContent("p.editable >> nth=0"), "Intro by a developer.");
+      assertEquals(await again.textContent("p.editable >> nth=-1"), "Added by a developer.");
       await save(again);
       assertEquals(lastCommit(f).added, ["docs/images/new.png"]);
     }),
