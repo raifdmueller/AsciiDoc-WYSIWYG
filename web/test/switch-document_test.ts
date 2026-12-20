@@ -3,13 +3,13 @@
 import { assert, assertEquals } from "@std/assert";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { textEdits } from "./runs.ts";
 
 const REVISION = "sha256:" + "0".repeat(64);
 
 /** `drafts`: what an earlier visit left in the browser. */
-async function opened(drafts = new MemoryDrafts()) {
+async function opened(drafts = new MemoryUnsavedChanges()) {
   const store = new FakeStore();
   store.files.set("README.adoc", "Read me first.\n");
   store.files.set("docs/guide.adoc", "The guide.\n");
@@ -21,7 +21,7 @@ async function opened(drafts = new MemoryDrafts()) {
 const shownPath = (session: Session) => session.openDocument?.path;
 
 Deno.test("SUC-06, REQ-068: the document list comes with the documents that have drafts", async () => {
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   drafts.seed("docs", "docs/guide.adoc", { baseRevision: REVISION, content: "x" });
   const { session } = await opened(drafts);
   assertEquals(await session.documents(), {
@@ -186,7 +186,7 @@ Deno.test("SM-02: only the last choice during a save is opened", async () => {
 Deno.test("UC-06 5e: Open is disabled while a draft is outdated", async () => {
   const store = new FakeStore();
   store.files.set("README.adoc", "Read me first.\n");
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   drafts.seed("docs", "README.adoc", { baseRevision: "sha256:" + "9".repeat(64), content: "x\n" });
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "README.adoc");
@@ -199,7 +199,7 @@ Deno.test("REQ-021, BR-30: a draft write scheduled before a switch does not touc
   const store = new FakeStore();
   store.files.set("README.adoc", "Read me first.\n");
   store.files.set("docs/guide.adoc", "The guide.\n");
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   const tasks: (() => void)[] = [];
   drafts.seed("docs", "docs/guide.adoc", { baseRevision: REVISION, content: "Old.\n" });
   const session = new Session(store, undefined, drafts, (task) => tasks.push(task));
@@ -217,7 +217,7 @@ Deno.test("REQ-021, Fagan C-04: an edit right after a switch is stored although 
   const store = new FakeStore();
   store.files.set("README.adoc", "Read me first.\n");
   store.files.set("docs/guide.adoc", "The guide.\n");
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   const tasks: (() => void)[] = [];
   const session = new Session(store, undefined, drafts, (task) => tasks.push(task));
   await session.start("tok", "README.adoc");
@@ -257,7 +257,7 @@ Deno.test("UC-06 5e: no switch from a conflict or an outdated draft", async () =
   await session.save();
   assertEquals(await session.switchTo("docs/guide.adoc"), { kind: "stayed" });
   assertEquals(shownPath(session), "README.adoc");
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   drafts.seed("docs", "README.adoc", { baseRevision: "sha256:" + "9".repeat(64), content: "x\n" });
   const outdated = new Session(store, undefined, drafts, () => {});
   await outdated.start("tok", "README.adoc");

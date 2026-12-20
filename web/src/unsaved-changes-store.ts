@@ -1,17 +1,18 @@
 /**
- * A draft is one unit (ATAM A-11 of the R1 review, #52): the document text, its base revision and
- * base text, and its new files are stored, restored and deleted together, in one write of the
- * DraftStore port (REQ-021 to REQ-024, REQ-112, BR-30, BR-79).
+ * The Unsaved Changes Store (chapter 5; ADR-014 *Names*): the writer's unsaved changes of a document
+ * are one unit (ATAM A-11 of the R1 review, #52). Text, base revision, base text and new files are
+ * stored, restored and deleted together, in one write of the UnsavedChangesPort (REQ-021 to
+ * REQ-024, REQ-112, BR-30, BR-79). "Draft" names the Git-mode draft only.
  *
  * The port is asynchronous (IndexedDB, #83); the Session asks synchronously whether a document has
- * a draft. So `open` reads the project's drafts into memory once, and every write that commits
- * updates that copy. Writes run one after another, in call order; a delete takes effect in memory
- * at once, and a write that was running when it came does not bring the draft back.
+ * unsaved changes. So `open` reads the project's unsaved changes into memory once, and every write
+ * that commits updates that copy. Writes run one after another, in call order; a delete takes
+ * effect in memory at once, and a write that was running when it came does not bring them back.
  */
 import type { NewFile } from "./document-store.ts";
-import type { Draft, DraftStore } from "./draft-store.ts";
+import type { UnsavedChanges, UnsavedChangesPort } from "./unsaved-changes-port.ts";
 
-export interface DocumentDraft {
+export interface UnsavedDocument {
   baseRevision: string;
   content: string;
   /** BR-53: the text of `baseRevision`, so the draft can be merged with a newer version. */
@@ -19,15 +20,15 @@ export interface DocumentDraft {
   files: readonly NewFile[];
 }
 
-/** BR-79: at most 25 MiB of drafts per project, texts and files together. */
-export const MAX_PROJECT_DRAFT_BYTES = 25 * 1024 * 1024;
+/** BR-79: at most 25 MiB of unsaved changes per project, texts and files together. */
+export const MAX_PROJECT_UNSAVED_BYTES = 25 * 1024 * 1024;
 
 interface Kept {
-  draft: Draft;
+  draft: UnsavedChanges;
   bytes: number;
 }
 
-export class Drafts {
+export class UnsavedChangesStore {
   private queue: Promise<unknown> = Promise.resolve();
   private running = 0;
   /** The committed drafts of the opened projects, by key [project, path]. */
@@ -38,7 +39,7 @@ export class Drafts {
   /** Deletes per key; a write that commits after a later delete is not remembered. */
   private readonly deletes = new Map<string, number>();
 
-  constructor(private readonly port: DraftStore) {}
+  constructor(private readonly port: UnsavedChangesPort) {}
 
   /** Reads the project's drafts into memory, once per project. */
   open(project: string): Promise<void> {
@@ -56,7 +57,7 @@ export class Drafts {
   }
 
   /** The text part, with the list of its files, at once (REQ-022 offers it before files are read). */
-  peek(project: string, path: string): Draft | null {
+  peek(project: string, path: string): UnsavedChanges | null {
     return this.memory.get(key(project, path))?.draft ?? null;
   }
 
@@ -71,7 +72,7 @@ export class Drafts {
   }
 
   /** The files `draft` lists, as stored; a file that is missing or changed is left out. */
-  async filesOf(project: string, path: string, draft: Draft): Promise<NewFile[]> {
+  async filesOf(project: string, path: string, draft: UnsavedChanges): Promise<NewFile[]> {
     const listed = draft.files ?? [];
     if (listed.length === 0) return [];
     await this.settled();
@@ -86,18 +87,18 @@ export class Drafts {
    * Stores the whole unit; false if it was not stored (BR-30, BR-128: M-20), also when it would
    * take the project's drafts above 25 MiB (BR-79). A refused write keeps the earlier unit.
    */
-  store(project: string, path: string, draft: DocumentDraft): Promise<boolean> {
+  store(project: string, path: string, draft: UnsavedDocument): Promise<boolean> {
     const id = key(project, path);
     this.touched.add(id);
     const deletes = this.deletes.get(id) ?? 0;
-    const text: Draft = { baseRevision: draft.baseRevision, content: draft.content };
+    const text: UnsavedChanges = { baseRevision: draft.baseRevision, content: draft.content };
     if (draft.baseText !== undefined) text.baseText = draft.baseText;
     if (draft.files.length > 0) {
       text.files = draft.files.map((f) => ({ path: f.path, size: f.bytes.length }));
     }
     const bytes = size(text);
     return this.inOrder(async () => {
-      if (this.projectBytes(project, id) + bytes > MAX_PROJECT_DRAFT_BYTES) return false;
+      if (this.projectBytes(project, id) + bytes > MAX_PROJECT_UNSAVED_BYTES) return false;
       if (!await this.port.put(project, path, text, draft.files)) return false;
       if ((this.deletes.get(id) ?? 0) === deletes) this.memory.set(id, { draft: text, bytes });
       return true;
@@ -143,8 +144,8 @@ export class Drafts {
 
 const encoder = new TextEncoder();
 
-/** The stored size of a draft: its texts in UTF-8 and its files. */
-function size(draft: Draft): number {
+/** The stored size of unsaved changes: their texts in UTF-8 and their files. */
+function size(draft: UnsavedChanges): number {
   const files = (draft.files ?? []).reduce((sum, f) => sum + f.size, 0);
   return encoder.encode(draft.content).length + encoder.encode(draft.baseText ?? "").length +
     files;

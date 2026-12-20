@@ -4,7 +4,7 @@ import { assert, assertEquals } from "@std/assert";
 import { type Outcome, Session } from "../src/session.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { para, textEdits } from "./runs.ts";
 
 const SOURCE = "Alpha.\n\nBeta.\n\nGamma.\n";
@@ -21,7 +21,7 @@ async function choosing(source = SOURCE, latest = LATEST, edits: [number, string
 ]) {
   const store = new FakeStore();
   store.files.set("index.adoc", source);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "index.adoc");
   const revision = await sha256Revision(latest);

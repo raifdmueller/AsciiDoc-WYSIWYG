@@ -7,7 +7,7 @@ import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, openPage, select } from "./editor-page.ts";
 import { PNG, save, saved, withPictures } from "./pictures-page.ts";
-import { waitForDrafts } from "./browser-drafts.ts";
+import { waitForUnsavedChanges } from "./browser-unsaved-changes.ts";
 
 const DOC = "= Guide\n:imagesdir: images\n\nIntro.\n\n.Our logo\nimage::logo.png[Logo,200]\n";
 
@@ -422,7 +422,7 @@ e2eTest(
       await upload(page, "new.png", PNG);
       await confirmPicture(page, "New");
       // The draft with the file is stored before the tab closes (REQ-021, REQ-112).
-      await waitForDrafts(
+      await waitForUnsavedChanges(
         page,
         (drafts) => drafts.some((d) => d.content.includes("image::new.png[New]")),
         5_000,
@@ -447,7 +447,7 @@ e2eTest(
     withPictures(DOC, async ({ page, f, b }) => {
       await upload(page, "new.png", PNG);
       await confirmPicture(page, "New");
-      await waitForDrafts(
+      await waitForUnsavedChanges(
         page,
         (drafts) => drafts.some((d) => d.content.includes("image::new.png[New]")),
         5_000,

@@ -4,29 +4,33 @@ import { assert, assertEquals } from "@std/assert";
 import { IDBFactory } from "fake-indexeddb";
 import type { NewFile } from "../src/document-store.ts";
 import {
-  type Draft,
-  type DraftStore,
-  IndexedDbDraftStore,
+  IndexedDbUnsavedChanges,
   LEGACY_PREFIX,
-  MAX_DRAFT_FILE_BYTES,
-  NO_DRAFTS,
-} from "../src/draft-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+  MAX_UNSAVED_FILE_BYTES,
+  NO_UNSAVED_CHANGES,
+  type UnsavedChanges,
+  type UnsavedChangesPort,
+} from "../src/unsaved-changes-port.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 
 const REVISION = "sha256:" + "0".repeat(64);
 const png = (n: number, fill = 1): NewFile => ({
   path: `images/p${n}.png`,
   bytes: new Uint8Array(n).fill(fill),
 });
-const draft = (content: string): Draft => ({ baseRevision: REVISION, content, baseText: "base" });
-const listed = (d: Draft, files: NewFile[]): Draft => ({
+const draft = (content: string): UnsavedChanges => ({
+  baseRevision: REVISION,
+  content,
+  baseText: "base",
+});
+const listed = (d: UnsavedChanges, files: NewFile[]): UnsavedChanges => ({
   ...d,
   files: files.map((f) => ({ path: f.path, size: f.bytes.length })),
 });
 
-const adapters: [string, () => DraftStore][] = [
-  ["IndexedDB", () => new IndexedDbDraftStore(new IDBFactory())],
-  ["memory", () => new MemoryDrafts()],
+const adapters: [string, () => UnsavedChangesPort][] = [
+  ["IndexedDB", () => new IndexedDbUnsavedChanges(new IDBFactory())],
+  ["memory", () => new MemoryUnsavedChanges()],
 ];
 
 for (const [name, make] of adapters) {
@@ -52,7 +56,7 @@ for (const [name, make] of adapters) {
 
   Deno.test(`REQ-112: the ${name} draft store holds 20 MiB of files per document and refuses more`, async () => {
     const store = make();
-    const half = MAX_DRAFT_FILE_BYTES / 2;
+    const half = MAX_UNSAVED_FILE_BYTES / 2;
     assert(await store.put("p", "a.adoc", draft("a"), [png(half), png(half, 2)]));
     assertEquals(await store.put("p", "a.adoc", draft("b"), [png(half), png(half + 1, 2)]), false);
     assertEquals((await store.all("p")).get("a.adoc")?.content, "a");
@@ -61,7 +65,7 @@ for (const [name, make] of adapters) {
 }
 
 Deno.test("REQ-112: the IndexedDB draft store keeps what was put, not later changes", async () => {
-  const store = new IndexedDbDraftStore(new IDBFactory());
+  const store = new IndexedDbUnsavedChanges(new IDBFactory());
   const file = png(4);
   const stored = store.put("p", "a.adoc", draft("a"), [file]);
   // The caller changes its bytes while the write still waits for the database.
@@ -71,7 +75,7 @@ Deno.test("REQ-112: the IndexedDB draft store keeps what was put, not later chan
 });
 
 Deno.test("BR-79, A-11: text and files are one transaction: a file that cannot be stored keeps the text out", async () => {
-  const store = new IndexedDbDraftStore(new IDBFactory());
+  const store = new IndexedDbUnsavedChanges(new IDBFactory());
   assert(await store.put("p", "a.adoc", draft("earlier"), [png(1)]));
   // Bytes the database cannot copy make the files' request fail inside the transaction.
   const broken = { path: "images/x.png", bytes: { length: 1, slice: () => () => {} } };
@@ -89,7 +93,7 @@ Deno.test("BR-128: a database that cannot open stores nothing and says so", asyn
       throw new Error("SecurityError");
     },
   } as unknown as IDBFactory;
-  const store = new IndexedDbDraftStore(broken);
+  const store = new IndexedDbUnsavedChanges(broken);
   assertEquals(await store.put("p", "a.adoc", draft("a"), [png(1)]), false);
   assertEquals(await store.all("p"), new Map());
   assertEquals(await store.loadFiles("p", "a.adoc"), null);
@@ -97,9 +101,9 @@ Deno.test("BR-128: a database that cannot open stores nothing and says so", asyn
 });
 
 Deno.test("BR-128: without IndexedDB nothing is stored", async () => {
-  assertEquals(await NO_DRAFTS.put("p", "a.adoc", draft("a"), []), false);
-  assertEquals(await NO_DRAFTS.all("p"), new Map());
-  assertEquals(await NO_DRAFTS.loadFiles("p", "a.adoc"), null);
+  assertEquals(await NO_UNSAVED_CHANGES.put("p", "a.adoc", draft("a"), []), false);
+  assertEquals(await NO_UNSAVED_CHANGES.all("p"), new Map());
+  assertEquals(await NO_UNSAVED_CHANGES.loadFiles("p", "a.adoc"), null);
 });
 
 Deno.test("BR-128: an aborted write, as on a full disk, ends with false", async () => {
@@ -117,7 +121,7 @@ Deno.test("BR-128: an aborted write, as on a full disk, ends with false", async 
       return req;
     },
   } as unknown as IDBFactory;
-  const store = new IndexedDbDraftStore(factory);
+  const store = new IndexedDbUnsavedChanges(factory);
   assertEquals(await store.put("p", "a.adoc", draft("a"), [png(1)]), false);
 });
 
@@ -140,7 +144,7 @@ async function write(factory: IDBFactory, version: number, records: [string, str
 
 Deno.test("ARCH-01: stored values of the wrong shape read as no draft", async () => {
   const factory = new IDBFactory();
-  const store = new IndexedDbDraftStore(factory);
+  const store = new IndexedDbUnsavedChanges(factory);
   assert(await store.put("p", "ok.adoc", draft("ok"), []));
   const key = (path: string) => JSON.stringify(["p", path]);
   await write(factory, 2, [
@@ -200,7 +204,7 @@ Deno.test("BR-127, #83: drafts R0 to R2 kept in localStorage move into IndexedDB
     '{"baseRevision":"r","content":"t","files":[{}]}',
   );
   storage.items.set("other.app:key", "{}");
-  const store = new IndexedDbDraftStore(factory, storage as unknown as Storage);
+  const store = new IndexedDbUnsavedChanges(factory, storage as unknown as Storage);
   assertEquals(
     await store.all("docs"),
     new Map([["a.adoc", { baseRevision: REVISION, content: "a", files }]]),
@@ -214,7 +218,7 @@ Deno.test("BR-127, #83: drafts R0 to R2 kept in localStorage move into IndexedDB
   assertEquals([...storage.items.keys()], ["other.app:key"]);
   // The move happens once: a later start finds nothing to move.
   storage.items.set(legacyKey("docs", "late.adoc"), JSON.stringify(draft("late")));
-  const later = new IndexedDbDraftStore(factory, storage as unknown as Storage);
+  const later = new IndexedDbUnsavedChanges(factory, storage as unknown as Storage);
   assertEquals([...(await later.all("docs")).keys()], ["a.adoc"]);
 });
 
@@ -222,7 +226,7 @@ Deno.test("ARCH-01: a localStorage that is blocked does not stop the upgrade", a
   const storage = new MapStorage();
   storage.items.set(legacyKey("docs", "a.adoc"), JSON.stringify(draft("a")));
   storage.failing = true;
-  const store = new IndexedDbDraftStore(new IDBFactory(), storage as unknown as Storage);
+  const store = new IndexedDbUnsavedChanges(new IDBFactory(), storage as unknown as Storage);
   assert(await store.put("docs", "b.adoc", draft("b"), []));
   assertEquals([...(await store.all("docs")).keys()], ["b.adoc"]);
 });

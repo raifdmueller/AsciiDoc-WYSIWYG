@@ -5,7 +5,7 @@ import { SAMPLE_PICTURES, SAMPLE_PROJECT } from "../src/demo/sample.ts";
 import { classify } from "../src/model/classifier.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { Session } from "../src/session.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { textEdits } from "./runs.ts";
 import { disagreements } from "./oracle.ts";
 import Asciidoctor from "@asciidoctor/core";
@@ -50,7 +50,7 @@ Deno.test("#56: a save against an older revision is a conflict that carries the 
 
 Deno.test("#56, SUC-08: the Session merges a change of a colleague in the demo", async () => {
   const store = new DemoStore(files);
-  const session = new Session(store, undefined, new MemoryDrafts(), () => {});
+  const session = new Session(store, undefined, new MemoryUnsavedChanges(), () => {});
   await session.start("demo", "index.adoc");
   session.edit(textEdits([[1, "First, edited."]]));
   await store.changeAsColleague("index.adoc");

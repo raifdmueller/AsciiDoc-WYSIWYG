@@ -3,7 +3,7 @@ import { assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
-import { refuseStoring, waitForDrafts } from "./browser-drafts.ts";
+import { refuseStoring, waitForUnsavedChanges } from "./browser-unsaved-changes.ts";
 
 /** Opens `name` with `content`, committed and pushed. */
 function withDoc(
@@ -183,7 +183,7 @@ e2eTest(
       await page.keyboard.press("End");
       await page.keyboard.type(" Mine.");
       // The typed text is stored as a draft; then the draft store is full.
-      await waitForDrafts(page, (drafts) => drafts.length === 1, 5_000);
+      await waitForUnsavedChanges(page, (drafts) => drafts.length === 1, 5_000);
       await refuseStoring(page);
       await page.click("#save");
       await page.waitForSelector("#message[data-message=M-20]");

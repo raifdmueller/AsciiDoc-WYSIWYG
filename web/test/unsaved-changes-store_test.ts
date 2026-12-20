@@ -1,10 +1,10 @@
 // A-11, REQ-112, BR-30, BR-79: a draft is one unit over text, base and new files, kept in one store.
 import { assert, assertEquals } from "@std/assert";
 import type { NewFile } from "../src/document-store.ts";
-import { Drafts, MAX_PROJECT_DRAFT_BYTES } from "../src/drafts.ts";
+import { MAX_PROJECT_UNSAVED_BYTES, UnsavedChangesStore } from "../src/unsaved-changes-store.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { textEdits } from "./runs.ts";
 
 const REVISION = "sha256:" + "0".repeat(64);
@@ -29,8 +29,8 @@ function gate() {
 }
 
 async function unit() {
-  const store = new MemoryDrafts();
-  const drafts = new Drafts(store);
+  const store = new MemoryUnsavedChanges();
+  const drafts = new UnsavedChangesStore(store);
   await drafts.open("p");
   return { store, drafts };
 }
@@ -140,7 +140,7 @@ Deno.test("A-11: reading a draft's files waits for a write still running", async
 });
 
 Deno.test("REQ-112: a restore leaves out files that are missing or changed", async () => {
-  const store = new MemoryDrafts();
+  const store = new MemoryUnsavedChanges();
   const draft = {
     baseRevision: REVISION,
     content: EDITED,
@@ -151,17 +151,17 @@ Deno.test("REQ-112: a restore leaves out files that are missing or changed", asy
     ],
   };
   store.seed("p", "a.adoc", draft, [file("x"), file("z", 4)]);
-  const drafts = new Drafts(store);
+  const drafts = new UnsavedChangesStore(store);
   await drafts.open("p");
   assertEquals(await drafts.filesOf("p", "a.adoc", drafts.peek("p", "a.adoc")!), [file("x")]);
 });
 
 Deno.test("REQ-068: open reads the project's drafts; a draft this tab wrote meanwhile stays", async () => {
-  const store = new MemoryDrafts();
+  const store = new MemoryUnsavedChanges();
   store.seed("p", "a.adoc", { baseRevision: REVISION, content: "older" });
   store.seed("p", "b.adoc", { baseRevision: REVISION, content: "b" });
   store.seed("q", "c.adoc", { baseRevision: REVISION, content: "c" });
-  const drafts = new Drafts(store);
+  const drafts = new UnsavedChangesStore(store);
   const g = gate();
   const all = store.all.bind(store);
   store.all = async (project) => {
@@ -202,9 +202,9 @@ Deno.test("BR-79: the limit counts texts in UTF-8 bytes, base text and pictures 
   // Invariant: a draft is stored exactly when all the project's drafts take at most 25 MiB.
   for (const spare of [-3, -2, -1, 0, 1, 2]) {
     const { drafts } = await unit();
-    const pictures = [file("p", MAX_PROJECT_DRAFT_BYTES / 2)];
+    const pictures = [file("p", MAX_PROJECT_UNSAVED_BYTES / 2)];
     // "ä" takes two bytes in UTF-8: a limit counted in characters would let more through.
-    const rest = MAX_PROJECT_DRAFT_BYTES / 2 - 4 + spare;
+    const rest = MAX_PROJECT_UNSAVED_BYTES / 2 - 4 + spare;
     const content = "ä".repeat(Math.floor(rest / 2)) + "a".repeat(rest % 2);
     const ok = await drafts.store("p", "a.adoc", {
       baseRevision: REVISION,
@@ -216,7 +216,7 @@ Deno.test("BR-79: the limit counts texts in UTF-8 bytes, base text and pictures 
   }
 });
 
-async function opened(store = new MemoryDrafts()) {
+async function opened(store = new MemoryUnsavedChanges()) {
   const documents = new FakeStore();
   documents.files.set("guide.adoc", SOURCE);
   documents.files.set("other.adoc", "Other.\n");
@@ -227,7 +227,7 @@ async function opened(store = new MemoryDrafts()) {
 }
 
 /** Another tab, or the same tab after a reload. */
-async function reloaded(store: MemoryDrafts) {
+async function reloaded(store: MemoryUnsavedChanges) {
   const documents = new FakeStore();
   documents.files.set("guide.adoc", SOURCE);
   const later = new Session(documents, undefined, store, () => {});
@@ -264,7 +264,7 @@ Deno.test("REQ-112, BR-30: a switch waits until the file draft is stored", async
 });
 
 Deno.test("REQ-112, BR-30: a switch waits for a file write also when the text needs no draft", async () => {
-  const store = new MemoryDrafts();
+  const store = new MemoryUnsavedChanges();
   const documents = new FakeStore();
   documents.files.set("guide.adoc", SOURCE);
   documents.files.set("other.adoc", "Other.\n");
@@ -282,7 +282,7 @@ Deno.test("REQ-112, BR-30: a switch waits for a file write also when the text ne
 });
 
 Deno.test("REQ-112, BR-30: a draft that cannot be stored keeps the writer with M-20", async () => {
-  const store = new MemoryDrafts();
+  const store = new MemoryUnsavedChanges();
   store.refusing = true;
   const { documents, session } = await opened(store);
   assertEquals(await session.addFile(file("x")), false);
@@ -314,7 +314,7 @@ Deno.test("REQ-024, REQ-112: discarding an offered draft deletes its files too",
 });
 
 Deno.test("REQ-112: a draft whose text equals the document but keeps files is still offered", async () => {
-  const store = new MemoryDrafts();
+  const store = new MemoryUnsavedChanges();
   store.seed("docs", "guide.adoc", {
     baseRevision: REVISION,
     content: SOURCE,
@@ -325,7 +325,7 @@ Deno.test("REQ-112: a draft whose text equals the document but keeps files is st
 });
 
 Deno.test("REQ-068, BR-79: a start without a document still marks the documents with drafts", async () => {
-  const store = new MemoryDrafts();
+  const store = new MemoryUnsavedChanges();
   store.seed("docs", "guide.adoc", { baseRevision: REVISION, content: EDITED });
   const documents = new FakeStore();
   documents.files.set("guide.adoc", SOURCE);
