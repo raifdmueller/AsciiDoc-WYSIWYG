@@ -423,7 +423,7 @@ Deno.test("BR-46: a picture changed outside the editor is not published", () =>
     assertEquals(await untouched(s), before);
   }));
 
-Deno.test("BR-49: a remote history that no longer contains the base counts as changed", () =>
+Deno.test("BR-139: a remote history rewritten after the save counts as local commits", () =>
   withSetup(async (s) => {
     await saveBoth(s);
     // Same tree, other commit: the base is no ancestor of the tip although no blob differs.
@@ -442,6 +442,19 @@ Deno.test("BR-49: a remote history that no longer contains the base counts as ch
       "x",
     );
     s.f.git(other, "push", "--quiet", "--force", "origin", "HEAD:main");
+    // The remote no longer holds the commits that brought the draft's base: a developer decides.
+    const result = await s.service.publish({ message: "W", paths: ["guide.adoc"] });
+    assertEquals(result.ok ? "ok" : result.error, "LOCAL_COMMITS");
+  }));
+
+Deno.test("BR-49: a remote history that shares no commit with the base counts as changed", () =>
+  withSetup(async (s) => {
+    await saveBoth(s);
+    const other = `${s.f.dir}/rewriter`;
+    s.f.git(s.f.dir, "clone", "--quiet", s.f.remote, other);
+    s.f.git(other, "checkout", "-q", "--orphan", "fresh");
+    s.f.git(other, "-c", "user.name=D", "-c", "user.email=d@x", "commit", "-q", "-m", "fresh");
+    s.f.git(other, "push", "--quiet", "--force", "origin", "fresh:main");
     const result = await s.service.publish({ message: "W", paths: ["guide.adoc"] });
     assertEquals(result.ok ? "ok" : result.error, "CHANGED_BY_OTHERS");
   }));

@@ -244,7 +244,7 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 |[[BR-139]]BR-139
 |Local commits first
 |If commits that the remote does not hold changed a chosen document between the merge base and the base commit of its draft, then the backend shall refuse the whole publish with `409 LOCAL_COMMITS` and the paths of these documents, before it checks for changes of others.
-|UC-14 3d; #182 (Fagan F-04 of the R3 epic review; product owner chose to refuse), because a merge round would remove the developer's change and a publish would send it under the writer's name
+|UC-14 3d; #182 (Fagan F-04 of the R3 epic review; product owner chose to refuse), because a merge round would remove the developer's change and a publish would send it under the writer's name. A remote history rewritten after the save looks the same and is refused too: a developer decides
 
 |[[BR-50]]BR-50
 |A refused push goes to a new branch
