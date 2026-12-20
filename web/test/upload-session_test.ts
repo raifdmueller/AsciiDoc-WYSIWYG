@@ -7,35 +7,8 @@ import type { MessageId } from "../src/messages.ts";
 import { FakeStore } from "./fake-store.ts";
 import { MemoryDraftFiles } from "./memory-draft-files.ts";
 import { MemoryDrafts } from "./memory-drafts.ts";
+import { PNG } from "./png.ts";
 
-const PNG = new Uint8Array([
-  0x89,
-  0x50,
-  0x4e,
-  0x47,
-  0x0d,
-  0x0a,
-  0x1a,
-  0x0a,
-  0,
-  0,
-  0,
-  13,
-  ...[..."IHDR"].map((c) => c.charCodeAt(0)),
-  0,
-  0,
-  0,
-  10,
-  0,
-  0,
-  0,
-  10,
-  8,
-  6,
-  0,
-  0,
-  0,
-]);
 const SOURCE = "= Guide\n\nFirst paragraph.\n";
 
 async function opened(
