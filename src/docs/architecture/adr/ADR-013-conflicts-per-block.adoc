@@ -1,0 +1,70 @@
+= ADR-013: A conflict is a range of whole blocks, a whole box or a whole table; the merge is turn-based
+
+[horizontal]
+Status:: Accepted (product owner, 2026-12-20); proposed the same day, after the model was built in R2 (#78) and used at a publish in R3 (#133)
+Date:: 2026-12-20
+Evidence:: Issue #109 (R2 part-2 epic review, ATAM A-09, A-13); SUC-08 in R2, BR-41, D-R2-13; BR-113 to BR-115 (R3); `web/src/model/merge.ts`
+Amends:: ADR-009 (merge in the editor, block by block), which predates conflicts
+Risks:: R-15 (a wrong merge), R-56 (R6 adapter), QG-2 (no lost work)
+
+== Context
+
+ADR-009 decided that the editor merges, block by block, and fails when both sides change the same block.
+R2 turned that failure into a choice: the editor shows each conflict's two versions and the writer picks one per conflict (BR-41).
+R3 uses the same choice when a publish meets drafts the remote has changed (BR-113 to BR-115).
+
+What a conflict covers is decided in code and in SUC-08 in R2, but no decision record says why, or where the model stops.
+The writer is not technical: a choice must show two versions that each read as finished text, and the chosen result must still be valid AsciiDoc.
+Boxes (C-11) and tables (C-12) span many lines; picking the inner half of a box from one side and its fence from the other breaks the box.
+
+Candidates for the unit of a conflict:
+
+* *A:* Git's line hunks, as `git merge` marks them.
+* *B:* A maximal range of whole base blocks that both sides touch or meet, widened to the outermost box around it; a table is one block.
+* *C:* Finer units: the innermost block inside a box, a single table cell.
+
+== Pugh matrix
+
+The baseline is A; `+1` better, `0` same, `-1` worse.
+
+[cols="4,1,1,1"]
+|===
+|Criterion |A: line hunks |B: whole blocks, box, table |C: inner block, cell
+
+|Each version of a conflict reads as finished text for the writer (UC-11)
+|0 |+1 |+1
+
+|Every choice gives valid AsciiDoc: no split fence, no half table row
+|0 |+1 |-1
+
+|Both sides' edits survive when they touch different parts of one box or table
+|0 |-1 |+1
+
+|Few conflicts for a typical edit: one per paragraph, box or table
+|0 |+1 |0
+
+|A new block kind needs only its range, no merge code of its own
+|0 |+1 |-1
+
+|*Sum*
+|*0* |*+3* |*0*
+|===
+
+== Decision
+
+A conflict is a range of whole blocks (B).
+
+* *Range.* A conflict starts where differences of both sides touch the same base block, or meet without an unchanged base line between them. It grows to whole blocks and takes in every difference and every other conflict it touches. A conflict that touches a fence or a block inside a box covers the whole box, from its opening to its closing fence; for nested boxes, the outermost one. A table is one block, so edits of different rows by both sides are one conflict (D-R2-13).
+* *Choice and check.* The writer picks one side per conflict. The editor applies the chosen side inside each conflict and both sides' differences elsewhere, then reads the result back: it must read as the base blocks with each changed range read as the side it comes from. Otherwise the merge fails and the writer keeps a copy (M-07). On a save the writer sees the result and saves it (ADR-009, BR-41). At a publish the editor saves the merged draft as a draft with `mergedWith` (BR-113), and nothing reaches the remote until the writer publishes again (BR-114).
+* *Limits.* More than 50 conflicts (`MAX_CONFLICTS`, REQ-119), a version larger than 2 MiB (`MERGE_MAX_BYTES`, REQ-086), or more than 1,000 differing lines (`MERGE_MAX_DIFFERENCES`) fail the merge.
+* *Turn-based.* A merge combines three texts: the version the writer started from, the writer's version and the latest version. It runs once per save, and at a publish once per document, in rounds (BR-115). It never replays commits one by one and never merges while two people type.
+* *Block kinds.* A block kind that spans several lines with markers that belong together must give the merge its range: a box is a fence pair (`kind: "fence"`, `side: open | close`), a table is one block. A new kind with such markers (conditional blocks, embedded diagrams) is read as a fence pair or as one block, or the merge may split it. The read-back check then fails the merge, so the writer loses no text, but gets M-07 more often than needed.
+
+== Consequences
+
+* Good: the writer chooses between versions that each read as finished text, and no choice breaks a box or a table.
+* Good: a merge never reaches the remote unseen: a save shows it first, a publish keeps it as a draft until the writer publishes again.
+* Good: the merge has no code per block kind; a kind only declares its range, and the read-back check catches a kind that declares it wrongly.
+* Bad: two writers who edit different rows of one table, or different paragraphs in one box, get a conflict where Git would merge. The writer keeps one version and has to repeat the other side's edit, or hands the version over to a developer (UC-15).
+* Bad: the limits are fixed numbers; a large document with many scattered edits fails the merge rather than offering 51 choices.
+* Bad: the model does not carry real-time collaboration or a rebase over several commits. Both would need a different decision, not a larger limit.

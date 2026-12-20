@@ -107,6 +107,9 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: ${{ env.DENO_VERSION }}
+      # asciidoc-linter finds markup Asciidoctor renders without a warning (AGENTS.md).
+      - uses: astral-sh/setup-uv@v6
+      - run: deno task docs:lint
       - uses: ./.github/actions/docs
         with:
           out: build/docs

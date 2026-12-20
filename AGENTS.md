@@ -197,9 +197,10 @@ When an epic's stories are done, run the review on your own, without asking. Do 
 the pull request, or before calling an open one ready. A new release's specification gets the same
 review before its stories are created.
 
-1. Start three reviewers in parallel. Each uses a different model than the author and a fresh
-   context. Each works read-only and gets the code and the specification, never the author's
-   assessment:
+1. Start three reviewers in parallel, once the local browser runs have finished: the security
+   reviewer's backends compete for the same machine and make timing-bound tests fail. Each uses a
+   different model than the author and a fresh context. Each works read-only and gets the code and
+   the specification, never the author's assessment:
    - **Code:** Fagan inspection against the specification (BR, SUC, SM, features). Covers data-loss
      paths, concurrency, error handling, and tests that would pass despite a bug.
    - **Security:** OWASP Top 10, with attacks actually run against a local backend on `127.0.0.1`
@@ -251,8 +252,10 @@ Tools for the documentation (pinned in `deno.json`; why each is used or not:
 - The C4 diagrams in `src/docs/architecture/generated/` come from the Bausteinsicht model. After a
   model change, regenerate them as chapter 5 says (`deno task architecture:install` once). CI runs
   `deno task architecture:check` and fails when a committed diagram differs from the export
-- asciidoc-linter is not used: every finding it reported here was false. Asciidoctor's own log
-  (`deno task docs`) is the guard
+- Run `deno task docs:lint` after changing documentation; CI runs it too. asciidoc-linter (commit
+  pinned in `scripts/lint-docs.ts`, needs `uv`) finds markup that Asciidoctor renders without a
+  warning, such as an `image:` macro inside backticks, which becomes a broken picture. Report a
+  false finding upstream with a minimal reproduction; don't hide it with a rule exception
 
 ## Documentation Verification
 

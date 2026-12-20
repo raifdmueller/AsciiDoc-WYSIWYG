@@ -35,7 +35,7 @@ Each new class is checked before C-08; a block that fails its conditions falls t
 |A paragraph whose first line starts with `NOTE: `, `TIP: `, `IMPORTANT: `, `CAUTION: ` or `WARNING: `. The text after the label is read as in C-09; the label is a managed piece (BR-31).
 |===
 
-An inline image (`image:target[attributes]`) is an inline atom as in R1, with its description and target parsed by VR-21 (BR-39).
+An inline image (`+image:target[attributes]+`) is an inline atom as in R1, with its description and target parsed by VR-21 (BR-39).
 
 .Pattern of R2 (regular expression, applied per normalised line)
 ----

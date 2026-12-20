@@ -73,3 +73,24 @@ to eight lines that Asciidoctor renders without a warning. The reproductions are
 
 The Bausteinsicht check fails on each of three kinds of drift, tried on a copy: a changed element
 title (four diagrams differ), a file the model no longer exports, and a hand edit in `generated/`.
+
+## Re-test on 2026-12-20: asciidoc-linter finds two real defects
+
+The four reproductions are fixed upstream (asciidoc-linter #83, commit `c15b4f5`). Over the 76
+AsciiDoc files of `src/docs` the linter now reports 3 findings for 2 places, and both are real:
+
+| File and line | Source | What Asciidoctor renders |
+|---|---|---|
+| `spec/r2/_03-system-use-cases.adoc:38` | `` (`image:target[attributes]`) `` | `<code><img src="target" alt="attributes"></code>`: a broken picture |
+| `spec/r2/_07-supplementary.adoc:192` | `` `image:` and `image::` parses … `` | the rest of the table cell becomes the `src` of a broken picture |
+
+Backticks only switch to monospace; macros still apply inside them. Asciidoctor's log stays silent,
+because a missing image file is no warning. Both places now use a passthrough
+(`` `+image:target[attributes]+` ``).
+
+| Tool | Version | Result over `src/docs` (76 files) | Decision |
+|---|---|---|---|
+| asciidoc-linter | commit `c15b4f5` | 3 findings, 3 real (2 places); 0 after the fix | `deno task docs:lint` in CI, next to Asciidoctor's log |
+
+The check fails on the old text of `_03-system-use-cases.adoc` (exit code 1) and passes on the
+corrected one. It takes about 4 seconds once `uv` has built the pinned commit.

@@ -8,8 +8,8 @@
 
 [NOTE]
 ====
-Status:: Draft for R0, the walking skeleton. All decisions are *proposed* until reviewed.
-Sources:: link:../prd.adoc[PRD], link:../spec/r0/specification-r0.adoc[Specification R0], link:spikes/S-1-source-preserving-asciidoc.adoc[Spike S-1], link:spikes/S-2-editor-engine.adoc[Spike S-2]
+Status:: Describes the editor as built on `main`, R0 to R2 and R3 as far as its stories are merged. Each decision in chapter 9 carries its own status.
+Sources:: link:../prd.adoc[PRD], the specifications link:../spec/r0/specification-r0.adoc[R0], link:../spec/r1/specification-r1.adoc[R1], link:../spec/r2/specification-r2.adoc[R2] and link:../spec/r3/specification-r3.adoc[R3]; each decision in chapter 9 names the spike behind it
 Template:: https://arc42.org[arc42], diagrams in C4 notation
 ====
 

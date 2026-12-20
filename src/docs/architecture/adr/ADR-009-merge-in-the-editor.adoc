@@ -5,6 +5,7 @@ Status:: Accepted (product owner, 2026-12-16); amended after the R1 specificatio
 Date:: 2026-12-16
 Evidence:: Issue #18 (ATAM review 2026-12-16, RK5), spike S-6 (Reader with source ranges), specification R1 (SUC-08). The merge itself has no spike yet: its property test over corpus pairs is the first task of the merge story (review A-04).
 Risks:: R-14 (arc42 chapter 11), quality goal QG-2 (no lost work)
+Amended by:: link:ADR-013-conflicts-per-block.adoc[ADR-013] (what a conflict covers since R2, and the limits of the turn-based merge)
 
 == Context
 
