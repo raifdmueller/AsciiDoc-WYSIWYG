@@ -1,0 +1,134 @@
+= Test charter R3: Drafts, publishing and hand-over in Git mode
+:toc: left
+:icons: font
+:experimental:
+
+[NOTE]
+====
+Mitigates:: Risk R-01 (real browsers, input methods and assistive technology are not covered by automated tests), arc42 chapter 11, for the dialogs R3 adds.
+Covers:: UC-12 to UC-15, SUC-13 to SUC-17; BR-44, BR-46, BR-48, BR-50, BR-51, BR-52, BR-60, BR-72.
+Extends:: `charter-r2-rich-structure.adoc`. Editing inside a document works as there; this charter is about what happens around a save.
+Automated already:: Every step below runs as a Playwright test in Chromium, Firefox and WebKit against the built backend. A person checks that the words make sense to a writer who has never used Git, and that a keyboard and a screen reader reach every dialog.
+Due:: Before R3 ends (#136).
+====
+
+== Mission: find out whether a writer who knows nothing about Git can save, publish and hand over in Git mode
+
+Explore the editor for 45 minutes per session. Read each message aloud, or let the screen reader read it, and ask: would the writer know what to do next?
+A session fails when text is lost, a file of the developer changes, a branch on the remote is replaced, or a message leaves the writer without a next step.
+
+Git mode serves a clone in which a developer works too. The writer's saves stay in that clone as drafts; only *Publish* sends them to the remote.
+The steps below play both parts: you are the writer in the browser and the developer in a terminal.
+
+== Setup takes five minutes
+
+The demo on GitHub Pages has no Git, so this charter needs the real backend.
+On Windows, run it in WSL as link:windows-guide.adoc[the test guide for Windows] describes, and open the address in Edge.
+
+[source,shell]
+----
+git clone https://github.com/raifdmueller/AsciiDoc-WYSIWYG.git && cd AsciiDoc-WYSIWYG
+deno task build:web
+git init -q --bare /tmp/remote.git && git clone -q /tmp/remote.git /tmp/docs
+cd /tmp/docs
+printf '= Guide\n\nThe first paragraph.\n\nThe second paragraph.\n' > guide.adoc
+printf '= Intro\n\nWelcome.\n' > intro.adoc
+git add . && git commit -qm start && git push -qu origin HEAD
+cd - && git clone -q /tmp/remote.git /tmp/dev
+deno task serve --project /tmp/docs --doc guide.adoc --mode git
+----
+
+Open the printed `http://127.0.0.1:…` address. `/tmp/docs` is the clone the editor serves; `/tmp/dev` is a second developer's clone.
+To start again, stop the backend with kbd:[Ctrl+C] and delete the three folders.
+
+== Each session walks through the same eleven steps
+
+[cols="1,4,4"]
+|===
+|# |Do |Expect
+
+|1
+|Change "first" to "opening" in the first paragraph and press *Save*.
+|M-36 says "Draft saved. Publish when you are ready." The toolbar shows *Publish (1)*. In the terminal, `git -C /tmp/docs status --short` shows ` M guide.adoc`, and `git -C /tmp/remote.git log --oneline` still shows one commit: nothing left the clone (BR-46).
+
+|2
+|Developer: `cd /tmp/docs && printf 'todo\n' > notes.txt && git add notes.txt`. Writer: reload the page.
+|The opening paragraph is still there. Saved drafts live in the clone, not in the browser.
+
+|3
+|Choose *Publish (1)*. Read the dialog, keep the prefilled message and press *Publish*. Use only the keyboard: kbd:[Tab] to move, kbd:[Enter] to press, kbd:[Esc] to close.
+|The dialog names the branch ("Publish to main"), lists `guide.adoc` with a checkbox and a message. M-40 says "Published to main as …". `git -C /tmp/remote.git show --stat main` lists only `guide.adoc`; `git -C /tmp/docs status --short` still shows `A  notes.txt` (BR-46).
+
+|4
+|Open the tree with *Open*, open `intro.adoc`, change "Welcome" and save. Open the tree again and choose *Drafts*. Choose *Discard draft* for `intro.adoc` and confirm.
+|The list shows `intro.adoc` as "Draft saved". M-39 asks before anything is lost and names the branch. After *Discard*, the list says "You have no drafts." and the file has its old text.
+
+|5
+|Change the second paragraph of `guide.adoc` and save. Developer: `printf 'Added.\n' >> /tmp/docs/guide.adoc`. Writer: reload.
+|M-37 says the file changed outside the editor and will not be published; the publish dialog lists it without a tick (BR-60). Choose *Discard draft* in the message and confirm: the draft ends, and the file keeps the developer's line "Added.". Remove that line with `git -C /tmp/docs checkout guide.adoc`.
+
+|6
+|Type a word without saving and choose *Publish*.
+|M-38 asks to save the changes as a draft first; *Save and continue* opens the publish dialog with the document listed. Close it with kbd:[Esc]; the draft stays.
+
+|7
+|Developer: protect main on the remote with the hook below. Writer: choose *Publish* and *Publish*.
+|M-41 quotes the remote's reason "main is protected" and offers *Publish to a new branch*. Nothing changed on the remote (BR-48).
+
+|8
+|Choose *Publish to a new branch* and keep the proposed name.
+|The name starts with `asciidoc-editor/`. A note for the developer opens in a read-only box with *Copy*; it names the branch, the documents and the commit, and no password or token (BR-52, BR-72). `git -C /tmp/remote.git branch` shows the new branch; `main` did not move (BR-50). Remove the hook afterwards with `rm /tmp/remote.git/hooks/pre-receive`.
+
+|9
+|Developer: `cd /tmp/dev && git pull -q`, change "second" in `guide.adoc` to "middle", commit and `git push -q`. Writer: change "second" to "next", save, and publish.
+|The editor shows both versions of the paragraph and M-24 asks which one to keep. Choose *Hand over to a developer*.
+
+|10
+|Read the note and press *Copy*.
+|M-45 says the version is on a branch for a developer. The note names the branch `asciidoc-editor/handover/…` and `guide.adoc`. `git -C /tmp/remote.git log --oneline -2 <branch>` shows your commit on the commit your draft started from (BR-51); `main` still has the developer's "middle". The draft is gone from *Drafts*.
+
+|11
+|Stop the backend and start it again without `--mode git`. Open the page.
+|Wiki mode shows no *Publish* button and the word "draft" appears nowhere (BR-44).
+|===
+
+The hook for step 7 refuses pushes to `main` only, so the new branch in step 8 goes through:
+
+[source,shell]
+----
+cat > /tmp/remote.git/hooks/pre-receive <<'EOF'
+#!/bin/sh
+while read old new ref; do
+  [ "$ref" = refs/heads/main ] && { echo "main is protected"; exit 1; }
+done
+exit 0
+EOF
+chmod +x /tmp/remote.git/hooks/pre-receive
+----
+
+== Two sessions cover the risky combinations
+
+[cols="2,2,2,1,1,3"]
+|===
+|Session |Platform and browser |Keyboard and reader |Tester |Date |Result
+
+|S1
+|Windows with WSL, Edge
+|Keyboard only, Narrator for steps 3, 8 and 10
+|
+|
+|open
+
+|S2
+|macOS, Safari
+|Keyboard only, VoiceOver for steps 3, 8 and 10
+|
+|
+|open
+|===
+
+Result is `pass`, or `fail` with the step number and a link to the issue.
+
+== Other findings
+
+None yet.

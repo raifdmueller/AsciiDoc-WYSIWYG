@@ -13,7 +13,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |IME composition (Chinese, Japanese), mobile browsers and screen readers were not tested in spike S-2. The transaction guard may reject composition steps.
 |medium
 |high
-|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004). R1 adds link:../test/charter-r1-structure.adoc[test charter R1] for splits, formatting, links, lists, the folder tree and the merge.
+|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004). R1 adds link:../test/charter-r1-structure.adoc[test charter R1] for splits, formatting, links, lists, the folder tree and the merge. R3 adds link:../test/charter-r3-git-mode.adoc[test charter R3] for the dialogs of Git mode with a keyboard and a screen reader.
 
 |R-02
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
