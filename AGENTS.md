@@ -251,8 +251,10 @@ Tools for the documentation (pinned in `deno.json`; why each is used or not:
 - The C4 diagrams in `src/docs/architecture/generated/` come from the Bausteinsicht model. After a
   model change, regenerate them as chapter 5 says (`deno task architecture:install` once). CI runs
   `deno task architecture:check` and fails when a committed diagram differs from the export
-- asciidoc-linter is not used: every finding it reported here was false. Asciidoctor's own log
-  (`deno task docs`) is the guard
+- Run `deno task docs:lint` after changing documentation; CI runs it too. asciidoc-linter (commit
+  pinned in `scripts/lint-docs.ts`, needs `uv`) finds markup that Asciidoctor renders without a
+  warning, such as an `image:` macro inside backticks, which becomes a broken picture. Report a
+  false finding upstream with a minimal reproduction; don't hide it with a rule exception
 
 ## Documentation Verification
 
