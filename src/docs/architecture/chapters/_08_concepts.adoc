@@ -314,9 +314,9 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-030
 |VR-25, VR-26, BR-50, SUC-16, SUC-17
 
-|A document becomes a draft only from a clean, tracked file that is no link and carries no assume-unchanged or skip-worktree mark; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation writes the draft record and, after a backend stopped between push and adoption, returns a published file that only the upstream holds to `HEAD` (BR-120); a pending entry whose write never happened puts back the entry it replaced (BR-96).
+|A document becomes a draft only from a clean, tracked file that is no link and carries no assume-unchanged or skip-worktree mark; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation writes the draft record and, after a backend stopped between push and adoption, returns a published file that only the upstream holds to `HEAD` (BR-120); a pending entry whose write never happened puts back the entry it replaced (BR-96); a publish refuses a document that an unpushed local commit changed since its draft, so the merge round never drops the developer's change (BR-139).
 |T-031
-|BR-54, BR-55, SUC-13, SUC-16, D-R3-11
+|BR-54, BR-55, BR-139, SUC-13, SUC-16, D-R3-11
 
 |Record branch and upstream with each entry; refuse a publish whose entries were saved on another branch (`TARGET_CHANGED`).
 |T-032
