@@ -39,7 +39,7 @@ async function typeMore(page: Page) {
   await page.keyboard.press("End");
   await page.keyboard.type(" More.");
   // REQ-021: the draft is written at most one second after the last change.
-  await waitForUnsavedChanges(page, (drafts) => drafts.length === 1);
+  await waitForUnsavedChanges(page, [" More."]);
 }
 
 async function reload(page: Page) {
@@ -84,7 +84,7 @@ e2eTest(
       assert(await page.isHidden("#actions"));
       assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "true");
       // The delete is an IndexedDB transaction; a reload before it commits may keep the draft (R-59).
-      await waitForUnsavedChanges(page, (drafts) => drafts.length === 0);
+      await waitForUnsavedChanges(page, []);
       await reload(page);
       assert(await page.isHidden("#message"));
       assertEquals(await storedUnsavedChanges(page), {});

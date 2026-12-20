@@ -424,7 +424,7 @@ e2eTest(
       // The draft with the file is stored before the tab closes (REQ-021, REQ-112).
       await waitForUnsavedChanges(
         page,
-        (drafts) => drafts.some((d) => d.content.includes("image::new.png[New]")),
+        ["image::new.png[New]"],
         5_000,
       );
       const context = page.context();
@@ -449,7 +449,7 @@ e2eTest(
       await confirmPicture(page, "New");
       await waitForUnsavedChanges(
         page,
-        (drafts) => drafts.some((d) => d.content.includes("image::new.png[New]")),
+        ["image::new.png[New]"],
         5_000,
       );
       const context = page.context();
