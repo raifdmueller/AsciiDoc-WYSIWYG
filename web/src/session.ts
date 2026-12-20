@@ -9,7 +9,6 @@ import type {
   DraftMark,
   DraftsOutcome,
   GitConnection,
-  HandoverOutcome,
   InvalidFile,
   ListedDraft,
   LoadOutcome,
@@ -18,10 +17,10 @@ import type {
   SaveOutcome,
   StoredVersion,
 } from "./document-store.ts";
-import { comparisonKey, newFileName, numbered } from "../../shared/new-file-path.ts";
-import { newPictureFolder, pictureTarget } from "./new-picture.ts";
-import { headerImagesdir, locatePicture } from "../../shared/picture-location.ts";
-import { checkUpload, hasLocation } from "./picture-upload.ts";
+import { headerImagesdir } from "../../shared/picture-location.ts";
+import { pictureTarget } from "./new-picture.ts";
+import { PendingFiles, type Renamed } from "./pending-files.ts";
+import { RequestLock } from "./request-lock.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
@@ -122,10 +121,7 @@ export type HandoverView =
   | { ok: false; notice: Notice };
 
 /** SM-03, BR-38: a target that names a renamed new file, and its new form. */
-export interface Renamed {
-  target: string;
-  to: string;
-}
+export type { Renamed };
 
 /** UC-09 7 and 8: a new picture, named and kept, or why it was refused. */
 export type Upload =
@@ -143,9 +139,6 @@ export type Upload =
     draftLost?: true;
   }
   | { ok: false; message: MessageId };
-
-/** REQ-110: the names an upload tries, the first one and then `-2` … `-10`. */
-const NAME_TRIES = 10;
 
 /** SUC-11: the message for a new file the backend refused. */
 const INVALID_FILE: Record<InvalidFile, MessageId> = {
@@ -366,15 +359,12 @@ export class Session {
     return this.gitConnection;
   }
   private current: OpenDocument | null = null;
-  private saving = false;
+  /** #172: the lock of a running save, merge, hand-over or switch; set only through `run`. */
+  private readonly lock = new RequestLock(() => this.onLockChange());
   /** BR-75: a publish runs. */
   private publishing = false;
   /** UC-14 5a: the last publish the remote refused, until it goes to a new branch or is cancelled. */
   private refusal: Refusal | null = null;
-  /** SM-02: the running save, which a switch waits for. */
-  private running: Promise<unknown> | null = null;
-  /** SM-02 Switching: the chosen document is loading. */
-  private switching = false;
   /** SM-02: the latest document chosen during a save; earlier choices are forgotten. */
   private choice: string | null = null;
   private phase: Phase = "editing";
@@ -386,11 +376,11 @@ export class Session {
   /** A draft is one unit: text, base revision and new files (A-11). */
   private readonly drafts: Drafts;
   /** REQ-113: the new files of the open document, kept until another document opens. */
-  private pendingFiles: NewFile[] = [];
-  /** REQ-113: the paths of pending files a save stored; they are not sent again. */
-  private storedFiles = new Set<string>();
+  private readonly pending: PendingFiles;
   /** REQ-112, F-05: called when a draft written after an edit was not stored (M-20). */
   onDraftLost: () => void = () => {};
+  /** #172: called when a request takes or frees the lock, so the page updates read-only. */
+  onLockChange: () => void = () => {};
 
   constructor(
     private readonly store: DocumentStore,
@@ -402,11 +392,12 @@ export class Session {
     fileDrafts: DraftFileStore = NO_FILE_DRAFTS,
   ) {
     this.drafts = new Drafts(textDrafts, fileDrafts);
+    this.pending = new PendingFiles((path) => store.checkNewFile(path));
   }
 
   /** REQ-113: the new files of the open document. */
   get files(): readonly NewFile[] {
-    return this.pendingFiles;
+    return this.pending.all;
   }
 
   get openDocument(): OpenDocument | null {
@@ -420,12 +411,12 @@ export class Session {
 
   /** SM-01: text is read-only while saving (REQ-015), in a conflict, or until a draft is decided (REQ-022). */
   get isReadOnly(): boolean {
-    return this.saving || this.switching || this.phase !== "editing";
+    return this.lock.saving || this.lock.switching || this.phase !== "editing";
   }
 
   /** SM-02, SM-03, UC-06 5e: Open is disabled in Conflict, DraftOutdated, Choosing and Switching. */
   get canOpen(): boolean {
-    return this.current !== null && !this.switching && this.phase !== "conflict" &&
+    return this.current !== null && !this.lock.switching && this.phase !== "conflict" &&
       this.phase !== "draft-outdated" && this.phase !== "choosing";
   }
 
@@ -649,16 +640,11 @@ export class Session {
     const ours = doc.written;
     const base = changed.base.content;
     // REQ-074: read-only while merging, so nothing typed now is lost when the merged text replaces it.
-    this.saving = true;
-    let outcome: Awaited<ReturnType<typeof merge>> | null;
-    try {
-      outcome = await merge(
+    const outcome = await this.lock.run("merging", () =>
+      merge(
         { base, ours, theirs: latest.content, revision: latest.revision },
         this.reader,
-      ).catch(() => null);
-    } finally {
-      this.saving = false;
-    }
+      ).catch(() => null));
     if (outcome !== null && !outcome.ok && outcome.reason === "conflicts") {
       const views = this.conflictViews(ours, latest.content, outcome.conflicts);
       if (views === null) return { ok: false, notice: this.offered(NOT_MERGED) };
@@ -682,24 +668,18 @@ export class Session {
     merged: string,
     mergedWith: string,
   ): Promise<Outcome> {
-    const files = this.filesToSend(doc);
-    this.saving = true;
-    let settled = () => {};
-    this.running = new Promise<void>((resolve) => settled = resolve);
-    let outcome: SaveOutcome;
-    try {
-      outcome = await this.store.save(doc.path, doc.revision, merged, files, mergedWith);
-    } finally {
-      this.saving = false;
-      settled();
-    }
+    const files = this.pending.toSend(doc);
+    const outcome = await this.lock.run(
+      "saving",
+      () => this.store.save(doc.path, doc.revision, merged, files, mergedWith),
+    );
     if (!outcome.ok) {
       const notice = outcome.reason === "conflict"
         ? this.offered(NOT_MERGED)
         : SAVE_FAILURE[outcome.reason].notice;
       return { ok: false, notice };
     }
-    for (const f of files) this.storedFiles.add(f.path);
+    this.pending.markStored(files);
     this.current = this.document(doc.path, outcome.revision, merged);
     this.drafts.delete(this.projectName, doc.path);
     this.draftMark = "saved";
@@ -712,8 +692,8 @@ export class Session {
 
   /** BR-105: the open document can be replaced without losing anything. */
   private get canReload(): boolean {
-    return !this.isDirty && !this.saving && !this.switching && this.phase === "editing" &&
-      this.unsavedFiles.length === 0;
+    return !this.isDirty && !this.lock.saving && !this.lock.switching && this.phase === "editing" &&
+      this.pending.unsaved.length === 0;
   }
 
   /**
@@ -723,10 +703,12 @@ export class Session {
    */
   async switchTo(path: string): Promise<SwitchOutcome> {
     if (this.current === null) return { kind: "stayed" };
-    if (this.saving) {
+    if (this.lock.saving) {
       this.choice = path;
-      await this.running;
-      if (this.choice !== path || this.saving || this.switching) return { kind: "stayed" };
+      await this.lock.running;
+      if (this.choice !== path || this.lock.saving || this.lock.switching) {
+        return { kind: "stayed" };
+      }
       this.choice = null;
       // A failed save leaves the text unsaved; a conflict also disables Open (canOpen).
       if (this.isDirty) return { kind: "stayed" };
@@ -734,18 +716,17 @@ export class Session {
     if (!this.canOpen) return { kind: "stayed" };
     const doc = this.current;
     // SM-02 Switching: read-only from here, so no edit falls between the draft and the switch.
-    this.switching = true;
-    let outcome: LoadOutcome;
-    try {
+    const outcome = await this.lock.run("switching", async (): Promise<LoadOutcome | null> => {
       if (this.isDirty && this.draft === null) {
         const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
-        if (!stored) return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
+        if (!stored) return null;
       }
       // BR-30, REQ-112: every draft write, files included, ends before another document opens.
       await this.drafts.settled();
-      outcome = await this.store.load(path);
-    } finally {
-      this.switching = false;
+      return await this.store.load(path);
+    });
+    if (outcome === null) {
+      return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
     }
     if (!outcome.ok) {
       return { kind: "stayed", notice: { message: LOAD_MESSAGE[outcome.reason], actions: [] } };
@@ -792,26 +773,20 @@ export class Session {
     if (!readsBackWhole(this.reader, doc.base, doc.blocks, doc.writer, doc.plan)) {
       return { ok: false, notice: { message: "M-22", actions: ["keep-copy"] } };
     }
-    this.saving = true;
     const sent = doc.written;
-    // A switch waits for the save; it resumes only after this method has taken the outcome over.
-    let settled = () => {};
-    this.running = new Promise<void>((resolve) => settled = resolve);
-    let outcome: SaveOutcome;
     let merged: Outcome | null = null;
     // REQ-113: the new files the document refers to and no save stored yet.
-    const files = this.filesToSend(doc);
+    const files = this.pending.toSend(doc);
     const mergedWith = doc.publishedIn;
-    try {
-      outcome = await this.store.save(doc.path, doc.revision, sent, files, mergedWith);
+    // A switch waits for the save; it resumes only after this method has taken the outcome over.
+    const outcome = await this.lock.run("saving", async () => {
+      const answer = await this.store.save(doc.path, doc.revision, sent, files, mergedWith);
       // SM-02 Merging: still read-only and "Saving…" (REQ-074).
-      if (!outcome.ok && outcome.reason === "conflict" && outcome.latest !== undefined) {
-        merged = await this.mergeWith(doc, sent, outcome.latest);
+      if (!answer.ok && answer.reason === "conflict" && answer.latest !== undefined) {
+        merged = await this.mergeWith(doc, sent, answer.latest);
       }
-    } finally {
-      this.saving = false;
-      settled();
-    }
+      return answer;
+    });
     if (merged !== null) return merged;
     // BR-134: a refused commit (the upstream lost it, say) is not sent again.
     if (!outcome.ok && outcome.reason === "failed") delete doc.publishedIn;
@@ -827,7 +802,7 @@ export class Session {
       }
       return { ok: false, notice: this.offered(failure.notice) };
     }
-    for (const f of files) this.storedFiles.add(f.path);
+    this.pending.markStored(files);
     // REQ-016: the saved source becomes the loaded one, with its revision as the new base. BR-28:
     // the editor keeps its blocks and their keys.
     const unwritten = unwrittenFences(doc.plan, doc.sequence);
@@ -993,23 +968,17 @@ export class Session {
       return { ok: false, notice: { message: "M-09", actions: [] } };
     }
     // BR-126: while another request runs, the message keeps the copy and the choices.
-    if (this.saving || this.switching || this.publishing) {
+    if (this.lock.saving || this.lock.switching || this.publishing) {
       return { ok: false, notice: { message: "M-09", actions: this.afterFailedHandOver() } };
     }
     const choosing = this.choosing;
     // The text the choice is about: read-only since the conflict, so the one the editor shows.
     const content = doc.written;
-    const files = this.filesToSend(doc);
-    this.saving = true;
-    let settled = () => {};
-    this.running = new Promise<void>((resolve) => settled = resolve);
-    let outcome: HandoverOutcome;
-    try {
-      outcome = await this.store.handover(doc.path, doc.revision, content, files);
-    } finally {
-      this.saving = false;
-      settled();
-    }
+    const files = this.pending.toSend(doc);
+    const outcome = await this.lock.run(
+      "saving",
+      () => this.store.handover(doc.path, doc.revision, content, files),
+    );
     this.choosing = null;
     if (outcome.kind !== "handed-over") {
       const atPublish = choosing?.publish !== undefined;
@@ -1049,10 +1018,7 @@ export class Session {
   > {
     const latest = await this.loadLatest();
     // Until the latest version shows, the pictures stay with the text the writer may copy.
-    if (latest?.ok) {
-      this.pendingFiles = [];
-      this.storedFiles = new Set();
-    }
+    if (latest?.ok) this.pending.clear();
     return latest;
   }
 
@@ -1071,8 +1037,7 @@ export class Session {
     const files = await this.drafts.filesOf(this.projectName, doc.path, draft);
     // The writer may have decided otherwise while the files were read.
     if (this.current !== doc || this.draft !== draft) return null;
-    this.pendingFiles = files;
-    this.storedFiles = new Set();
+    this.pending.restore(files);
     this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     this.draft = null;
     this.phase = "editing";
@@ -1121,41 +1086,18 @@ export class Session {
   async addFile(file: NewFile): Promise<boolean> {
     const doc = this.current;
     if (doc === null || this.isReadOnly) return false;
-    this.pendingFiles = [...this.pendingFiles.filter((f) => f.path !== file.path), file];
+    this.pending.add(file);
     return await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
   }
 
   /** The draft of `doc` as it stands: the written-back text and the new files not stored yet. */
   private unsaved(doc: OpenDocument) {
-    return { baseRevision: doc.revision, content: doc.written, files: this.unsavedFiles };
-  }
-
-  /** REQ-113: the pending files no save stored. */
-  private get unsavedFiles(): NewFile[] {
-    return this.pendingFiles.filter((f) => !this.storedFiles.has(f.path));
+    return { baseRevision: doc.revision, content: doc.written, files: this.pending.unsaved };
   }
 
   /**
-   * REQ-113: the unsaved files an image of `doc` names; a file added and removed again is not
-   * sent. A target names a pending file if the search of VR-23 finds it among them.
-   */
-  private filesToSend(doc: OpenDocument): NewFile[] {
-    const unsaved = this.unsavedFiles;
-    if (unsaved.length === 0) return [];
-    const paths = new Set(unsaved.map((f) => f.path));
-    const imagesdir = headerImagesdir(doc.written);
-    const named = new Set<string>();
-    for (const target of imageTargets(doc.shown)) {
-      const at = locatePicture(target, doc.path, imagesdir, paths);
-      if (at.kind === "file" && paths.has(at.path)) named.add(at.path);
-    }
-    return unsaved.filter((f) => named.has(f.path));
-  }
-
-  /**
-   * UC-09 7 and 8, REQ-109 to REQ-111, REQ-129: checks a picked file, names it by VR-18 in the
-   * folder of VR-23, asks the backend whether the name is free (SUC-12) and keeps it with the
-   * draft. `images`: the project's image files (SUC-10). The editor then inserts `target`.
+   * UC-09 7 and 8: the picked file, checked and named (`PendingFiles.name`), joins the draft.
+   * `images`: the project's image files (SUC-10). The editor then inserts `target`.
    */
   async upload(
     picked: { name: string; bytes: Uint8Array },
@@ -1163,25 +1105,12 @@ export class Session {
   ): Promise<Upload> {
     const doc = this.current;
     if (doc === null || this.isReadOnly) return { ok: false, message: "M-19" };
-    const check = checkUpload(picked.name, picked.bytes, this.unsavedFiles);
-    if (!check.ok) return check;
-    const targets = imageTargets(doc.shown);
-    const imagesdir = headerImagesdir(doc.written);
-    const folder = newPictureFolder(doc.path, imagesdir, targets, images);
-    const name = newFileName(picked.name, check.type);
-    const named = await this.freePath(folder, name, 1, images);
+    const named = await this.pending.name(picked, doc, images);
     // The writer may have switched documents or started a save meanwhile.
     if (this.current !== doc || this.isReadOnly) return { ok: false, message: "M-19" };
     if (!named.ok) return named;
-    const target = pictureTarget(named.path, doc.path, imagesdir, targets, images);
     const kept = await this.addFile({ path: named.path, bytes: picked.bytes });
-    const upload: Upload = {
-      ok: true,
-      path: named.path,
-      target,
-      renamed: named.path.split("/").pop() !== name,
-    };
-    if (hasLocation(check.type, picked.bytes)) upload.hint = "M-30";
+    const upload: Upload = { ...named };
     if (!kept) upload.draftLost = true;
     return upload;
   }
@@ -1200,29 +1129,6 @@ export class Session {
   }
 
   /**
-   * REQ-110, BR-38: the first free path in `folder` for `name`, numbered from `first` (1: the
-   * name itself), skipping names of `images` and of pending files by the comparison key (VR-24).
-   */
-  private async freePath(
-    folder: string,
-    name: string,
-    first: number,
-    images: ReadonlySet<string>,
-  ): Promise<{ ok: true; path: string } | { ok: false; message: MessageId }> {
-    const known = new Set([...images, ...this.pendingFiles.map((f) => f.path)].map(comparisonKey));
-    for (let n = first; n < first + NAME_TRIES; n++) {
-      const file = n === 1 ? name : numbered(name, n);
-      const path = folder === "" ? file : `${folder}/${file}`;
-      if (known.has(comparisonKey(path))) continue;
-      const answer = await this.store.checkNewFile(path);
-      if (answer === "free") return { ok: true, path };
-      if (answer === "lfs") return { ok: false, message: "M-28" };
-      if (answer !== "taken") return { ok: false, message: "M-31" };
-    }
-    return { ok: false, message: "M-31" };
-  }
-
-  /**
    * SM-03 Saving -> Dirty on `409 NAME_TAKEN`: the pending file gets the next free number, its
    * targets the new name, and the writer M-27 with that name (BR-38: the backend never renames).
    * File and targets change in one step (#100): if the text refuses the new targets, neither
@@ -1230,35 +1136,18 @@ export class Session {
    */
   private async renameTaken(doc: OpenDocument, path: string): Promise<Outcome> {
     const failed: Outcome = { ok: false, notice: { message: "M-09", actions: [] } };
-    const file = this.pendingFiles.find((f) => f.path === path);
-    if (file === undefined) return failed;
-    const slash = path.lastIndexOf("/");
-    const folder = path.slice(0, Math.max(slash, 0));
-    const name = path.slice(slash + 1);
-    // `new-2.png` taken: go on with `new-3.png`, not `new-2-2.png`.
-    const numberedName = name.match(/^(.+)-(\d{1,3})(\.[a-z]+)$/);
-    const [base, first] = numberedName === null
-      ? [name, 2]
-      : [`${numberedName[1]}${numberedName[3]}`, Number(numberedName[2]) + 1];
-    const free = await this.freePath(folder, base, first, new Set([path]));
-    if (!free.ok) return { ok: false, notice: { message: free.message, actions: [] } };
+    const renaming = await this.pending.renaming(path, doc);
+    if (!renaming.ok) return { ok: false, notice: { message: renaming.message, actions: [] } };
     if (this.current !== doc) return failed;
-    const paths = new Set(this.unsavedFiles.map((f) => f.path));
-    const imagesdir = headerImagesdir(doc.written);
-    const newName = free.path.slice(slash + 1);
-    const renamed = imageTargets(doc.shown).flatMap((target) => {
-      const at = locatePicture(target, doc.path, imagesdir, paths);
-      if (at.kind !== "file" || at.path !== path) return [];
-      return [{ target, to: target.slice(0, target.lastIndexOf("/") + 1) + newName }];
-    });
+    const { renamed } = renaming;
     const to = new Map(renamed.map((r) => [r.target, r.to]));
     if (!this.edit(withImageTargets(doc.shown, to)).accepted || this.current !== doc) return failed;
-    this.pendingFiles = this.pendingFiles.map((f) => f === file ? { ...f, path: free.path } : f);
+    this.pending.rename(path, renaming.path);
     // REQ-123: a draft that is not stored leaves the text only in the editor: M-20 instead of M-27.
     const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
     return {
       ok: false,
-      notice: stored ? { message: "M-27", actions: [], name: newName } : DRAFT_LOST,
+      notice: stored ? { message: "M-27", actions: [], name: renaming.name } : DRAFT_LOST,
       renamed: [...new Map(renamed.map((r) => [r.target, r])).values()],
     };
   }
@@ -1287,10 +1176,7 @@ export class Session {
 
   private present(path: string, outcome: LoadOutcome): ViewState {
     // REQ-113: new files belong to their document; another document starts without any.
-    if (this.current?.path !== path) {
-      this.pendingFiles = [];
-      this.storedFiles = new Set();
-    }
+    if (this.current?.path !== path) this.pending.clear();
     this.current = null;
     this.phase = "editing";
     this.draft = null;
