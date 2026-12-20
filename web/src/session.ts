@@ -1205,6 +1205,7 @@ export class Session {
     }
     this.projectName = connection.projectName;
     this.gitConnection = connection.mode === "git" ? connection.git : null;
+    // BR-79: the project's drafts, read once; the tree and every open ask them synchronously.
     await this.drafts.open(this.projectName);
     return doc === null
       ? { kind: "ask-path", projectName: this.projectName }
@@ -1216,9 +1217,7 @@ export class Session {
     this.current = null;
     this.phase = "editing";
     this.draft = null;
-    const outcome = await this.store.load(path);
-    await this.drafts.open(this.projectName);
-    return this.present(path, outcome);
+    return this.present(path, await this.store.load(path));
   }
 
   private present(path: string, outcome: LoadOutcome): ViewState {

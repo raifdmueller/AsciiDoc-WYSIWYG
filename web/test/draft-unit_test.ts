@@ -323,3 +323,15 @@ Deno.test("REQ-112: a draft whose text equals the document but keeps files is st
   const { view } = await reloaded(store);
   assertEquals(view.kind === "document" && view.notice?.message, "M-13");
 });
+
+Deno.test("REQ-068, BR-79: a start without a document still marks the documents with drafts", async () => {
+  const store = new MemoryDrafts();
+  store.seed("docs", "guide.adoc", { baseRevision: REVISION, content: EDITED });
+  const documents = new FakeStore();
+  documents.files.set("guide.adoc", SOURCE);
+  const session = new Session(documents, undefined, store, () => {});
+  assertEquals((await session.start("tok", null)).kind, "ask-path");
+  const list = await session.documents();
+  assert(list.ok);
+  assertEquals(list.drafts, new Set(["guide.adoc"]));
+});
