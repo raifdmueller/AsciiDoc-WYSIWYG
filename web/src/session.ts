@@ -9,7 +9,6 @@ import type {
   DraftMark,
   DraftsOutcome,
   GitConnection,
-  HandoverOutcome,
   InvalidFile,
   ListedDraft,
   LoadOutcome,
@@ -21,6 +20,7 @@ import type {
 import { headerImagesdir } from "../../shared/picture-location.ts";
 import { pictureTarget } from "./new-picture.ts";
 import { PendingFiles, type Renamed } from "./pending-files.ts";
+import { RequestLock } from "./request-lock.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 import { type DraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
 import { Drafts } from "./drafts.ts";
@@ -359,15 +359,12 @@ export class Session {
     return this.gitConnection;
   }
   private current: OpenDocument | null = null;
-  private saving = false;
+  /** #172: the lock of a running save, merge, hand-over or switch; set only through `run`. */
+  private readonly lock = new RequestLock(() => this.onLockChange());
   /** BR-75: a publish runs. */
   private publishing = false;
   /** UC-14 5a: the last publish the remote refused, until it goes to a new branch or is cancelled. */
   private refusal: Refusal | null = null;
-  /** SM-02: the running save, which a switch waits for. */
-  private running: Promise<unknown> | null = null;
-  /** SM-02 Switching: the chosen document is loading. */
-  private switching = false;
   /** SM-02: the latest document chosen during a save; earlier choices are forgotten. */
   private choice: string | null = null;
   private phase: Phase = "editing";
@@ -382,6 +379,8 @@ export class Session {
   private readonly pending: PendingFiles;
   /** REQ-112, F-05: called when a draft written after an edit was not stored (M-20). */
   onDraftLost: () => void = () => {};
+  /** #172: called when a request takes or frees the lock, so the page updates read-only. */
+  onLockChange: () => void = () => {};
 
   constructor(
     private readonly store: DocumentStore,
@@ -412,12 +411,12 @@ export class Session {
 
   /** SM-01: text is read-only while saving (REQ-015), in a conflict, or until a draft is decided (REQ-022). */
   get isReadOnly(): boolean {
-    return this.saving || this.switching || this.phase !== "editing";
+    return this.lock.saving || this.lock.switching || this.phase !== "editing";
   }
 
   /** SM-02, SM-03, UC-06 5e: Open is disabled in Conflict, DraftOutdated, Choosing and Switching. */
   get canOpen(): boolean {
-    return this.current !== null && !this.switching && this.phase !== "conflict" &&
+    return this.current !== null && !this.lock.switching && this.phase !== "conflict" &&
       this.phase !== "draft-outdated" && this.phase !== "choosing";
   }
 
@@ -641,16 +640,11 @@ export class Session {
     const ours = doc.written;
     const base = changed.base.content;
     // REQ-074: read-only while merging, so nothing typed now is lost when the merged text replaces it.
-    this.saving = true;
-    let outcome: Awaited<ReturnType<typeof merge>> | null;
-    try {
-      outcome = await merge(
+    const outcome = await this.lock.run("merging", () =>
+      merge(
         { base, ours, theirs: latest.content, revision: latest.revision },
         this.reader,
-      ).catch(() => null);
-    } finally {
-      this.saving = false;
-    }
+      ).catch(() => null));
     if (outcome !== null && !outcome.ok && outcome.reason === "conflicts") {
       const views = this.conflictViews(ours, latest.content, outcome.conflicts);
       if (views === null) return { ok: false, notice: this.offered(NOT_MERGED) };
@@ -675,16 +669,10 @@ export class Session {
     mergedWith: string,
   ): Promise<Outcome> {
     const files = this.pending.toSend(doc);
-    this.saving = true;
-    let settled = () => {};
-    this.running = new Promise<void>((resolve) => settled = resolve);
-    let outcome: SaveOutcome;
-    try {
-      outcome = await this.store.save(doc.path, doc.revision, merged, files, mergedWith);
-    } finally {
-      this.saving = false;
-      settled();
-    }
+    const outcome = await this.lock.run(
+      "saving",
+      () => this.store.save(doc.path, doc.revision, merged, files, mergedWith),
+    );
     if (!outcome.ok) {
       const notice = outcome.reason === "conflict"
         ? this.offered(NOT_MERGED)
@@ -704,7 +692,7 @@ export class Session {
 
   /** BR-105: the open document can be replaced without losing anything. */
   private get canReload(): boolean {
-    return !this.isDirty && !this.saving && !this.switching && this.phase === "editing" &&
+    return !this.isDirty && !this.lock.saving && !this.lock.switching && this.phase === "editing" &&
       this.pending.unsaved.length === 0;
   }
 
@@ -715,10 +703,12 @@ export class Session {
    */
   async switchTo(path: string): Promise<SwitchOutcome> {
     if (this.current === null) return { kind: "stayed" };
-    if (this.saving) {
+    if (this.lock.saving) {
       this.choice = path;
-      await this.running;
-      if (this.choice !== path || this.saving || this.switching) return { kind: "stayed" };
+      await this.lock.running;
+      if (this.choice !== path || this.lock.saving || this.lock.switching) {
+        return { kind: "stayed" };
+      }
       this.choice = null;
       // A failed save leaves the text unsaved; a conflict also disables Open (canOpen).
       if (this.isDirty) return { kind: "stayed" };
@@ -726,18 +716,17 @@ export class Session {
     if (!this.canOpen) return { kind: "stayed" };
     const doc = this.current;
     // SM-02 Switching: read-only from here, so no edit falls between the draft and the switch.
-    this.switching = true;
-    let outcome: LoadOutcome;
-    try {
+    const outcome = await this.lock.run("switching", async (): Promise<LoadOutcome | null> => {
       if (this.isDirty && this.draft === null) {
         const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
-        if (!stored) return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
+        if (!stored) return null;
       }
       // BR-30, REQ-112: every draft write, files included, ends before another document opens.
       await this.drafts.settled();
-      outcome = await this.store.load(path);
-    } finally {
-      this.switching = false;
+      return await this.store.load(path);
+    });
+    if (outcome === null) {
+      return { kind: "stayed", notice: { message: "M-20", actions: ["keep-copy"] } };
     }
     if (!outcome.ok) {
       return { kind: "stayed", notice: { message: LOAD_MESSAGE[outcome.reason], actions: [] } };
@@ -784,26 +773,20 @@ export class Session {
     if (!readsBackWhole(this.reader, doc.base, doc.blocks, doc.writer, doc.plan)) {
       return { ok: false, notice: { message: "M-22", actions: ["keep-copy"] } };
     }
-    this.saving = true;
     const sent = doc.written;
-    // A switch waits for the save; it resumes only after this method has taken the outcome over.
-    let settled = () => {};
-    this.running = new Promise<void>((resolve) => settled = resolve);
-    let outcome: SaveOutcome;
     let merged: Outcome | null = null;
     // REQ-113: the new files the document refers to and no save stored yet.
     const files = this.pending.toSend(doc);
     const mergedWith = doc.publishedIn;
-    try {
-      outcome = await this.store.save(doc.path, doc.revision, sent, files, mergedWith);
+    // A switch waits for the save; it resumes only after this method has taken the outcome over.
+    const outcome = await this.lock.run("saving", async () => {
+      const answer = await this.store.save(doc.path, doc.revision, sent, files, mergedWith);
       // SM-02 Merging: still read-only and "Saving…" (REQ-074).
-      if (!outcome.ok && outcome.reason === "conflict" && outcome.latest !== undefined) {
-        merged = await this.mergeWith(doc, sent, outcome.latest);
+      if (!answer.ok && answer.reason === "conflict" && answer.latest !== undefined) {
+        merged = await this.mergeWith(doc, sent, answer.latest);
       }
-    } finally {
-      this.saving = false;
-      settled();
-    }
+      return answer;
+    });
     if (merged !== null) return merged;
     // BR-134: a refused commit (the upstream lost it, say) is not sent again.
     if (!outcome.ok && outcome.reason === "failed") delete doc.publishedIn;
@@ -985,23 +968,17 @@ export class Session {
       return { ok: false, notice: { message: "M-09", actions: [] } };
     }
     // BR-126: while another request runs, the message keeps the copy and the choices.
-    if (this.saving || this.switching || this.publishing) {
+    if (this.lock.saving || this.lock.switching || this.publishing) {
       return { ok: false, notice: { message: "M-09", actions: this.afterFailedHandOver() } };
     }
     const choosing = this.choosing;
     // The text the choice is about: read-only since the conflict, so the one the editor shows.
     const content = doc.written;
     const files = this.pending.toSend(doc);
-    this.saving = true;
-    let settled = () => {};
-    this.running = new Promise<void>((resolve) => settled = resolve);
-    let outcome: HandoverOutcome;
-    try {
-      outcome = await this.store.handover(doc.path, doc.revision, content, files);
-    } finally {
-      this.saving = false;
-      settled();
-    }
+    const outcome = await this.lock.run(
+      "saving",
+      () => this.store.handover(doc.path, doc.revision, content, files),
+    );
     this.choosing = null;
     if (outcome.kind !== "handed-over") {
       const atPublish = choosing?.publish !== undefined;

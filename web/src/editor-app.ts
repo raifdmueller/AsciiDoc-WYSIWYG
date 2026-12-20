@@ -317,9 +317,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   async function openDocument(path: string, from: "tree" | number) {
     tree.close();
     if (path === session.openDocument?.path) return;
-    const pending = session.switchTo(path);
-    refreshEditable(); // SM-02 Switching: the current document is read-only while the chosen one loads
-    const outcome = await pending;
+    // SM-02 Switching: the current document is read-only while the chosen one loads (onLockChange).
+    const outcome = await session.switchTo(path);
     if (outcome.kind === "opened") {
       if (from !== "tree") position = from;
       return render(outcome.state, from === "tree" ? "push" : "replace");
@@ -566,6 +565,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
 
   // REQ-112, F-05: a draft that could not be stored after an edit is reported at once.
   session.onDraftLost = () => notify({ message: "M-20", actions: ["keep-copy"] });
+  // #172: a request that takes or frees the lock makes the text read-only or editable again.
+  session.onLockChange = () => refreshEditable();
   link.dialog.addEventListener("close", () => editor?.focus());
 
   // REQ-018: the writer keeps the written-back source as a file.
@@ -636,10 +637,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
    */
   async function handOverNow() {
     for (const button of el.actions.querySelectorAll("button")) button.disabled = true;
-    // The Session turns read-only as the request starts, so the text is read-only from here on.
-    const pending = session.handOver();
-    refreshEditable();
-    const view = await pending;
+    // The Session turns read-only as the request starts (onLockChange).
+    const view = await session.handOver();
     // A publish's merge round ends here; the writer publishes again when ready.
     if (mergeRound !== null) endRound();
     refreshEditable();
@@ -965,11 +964,11 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     notify(undefined);
     // The text is read-only while saving, which takes the focus away; the writer gets it back.
     const focused = editor?.hasFocus() ?? false;
+    // The text turns read-only as the save starts (onLockChange).
     const pending = session.save();
     el.status.textContent = "Saving…";
     el.save.disabled = true;
     el.copy.hidden = true;
-    refreshEditable();
     const view = await pending;
     if (view === null) return false;
     if (view.ok) {
