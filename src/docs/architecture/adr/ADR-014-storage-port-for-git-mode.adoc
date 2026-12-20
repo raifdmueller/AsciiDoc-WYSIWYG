@@ -1,7 +1,7 @@
 = ADR-014: Git mode reuses the save path; drafts are files with a record, publish is a change set with a target
 
 [horizontal]
-Status:: Accepted, 2026-12-18, on the condition the product owner set with the R3 specification: spike S-3 confirmed that an R6 adapter can give the publish and hand-over answers on GitHub, GitLab and Forgejo (link:../spikes/S-3-git-host-apis.adoc[S-3]). Proposed with the R3 specification, 2026-12-18.
+Status:: Accepted (product owner, 2026-12-20, after #132 to #135 were built); amended by #133 (`mergedWith`), #163 (`BranchingWorkingCopy`) and #135 (hand-over, shared save queue). Accepted on condition, 2026-12-18: spike S-3 confirmed that an R6 adapter can give the publish and hand-over answers on GitHub, GitLab and Forgejo (link:../spikes/S-3-git-host-apis.adoc[S-3]). Proposed with the R3 specification, 2026-12-18.
 Date:: 2026-12-18
 Evidence:: Spikes S-11 and S-3; product owner decisions OQ-R3-1 to OQ-R3-3; issue #16 (ATAM RK3, RK8, theme T2 of the R0 review); R3 specification review (ATAM A-07, A-10, A-11)
 Amends:: ADR-006 (Git through the CLI), ADR-012 (prepare, push, adopt; its "draft reference" for R3 is superseded)
