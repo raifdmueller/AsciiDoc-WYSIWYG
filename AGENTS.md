@@ -197,9 +197,10 @@ When an epic's stories are done, run the review on your own, without asking. Do 
 the pull request, or before calling an open one ready. A new release's specification gets the same
 review before its stories are created.
 
-1. Start three reviewers in parallel. Each uses a different model than the author and a fresh
-   context. Each works read-only and gets the code and the specification, never the author's
-   assessment:
+1. Start three reviewers in parallel, once the local browser runs have finished: the security
+   reviewer's backends compete for the same machine and make timing-bound tests fail. Each uses a
+   different model than the author and a fresh context. Each works read-only and gets the code and
+   the specification, never the author's assessment:
    - **Code:** Fagan inspection against the specification (BR, SUC, SM, features). Covers data-loss
      paths, concurrency, error handling, and tests that would pass despite a bug.
    - **Security:** OWASP Top 10, with attacks actually run against a local backend on `127.0.0.1`
