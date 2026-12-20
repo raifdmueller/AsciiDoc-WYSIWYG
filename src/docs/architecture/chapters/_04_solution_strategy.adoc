@@ -24,7 +24,7 @@
 |ADR-004
 
 |QG-2 No lost work
-|The backend saves as one all-or-nothing workflow: check revision, fetch, build the commit off the working tree, push it, and adopt it into the working copy only after the remote accepted it (ADR-012). The browser keeps the writer's text until a save succeeds, stores it as a draft in local storage within one second of each change, and offers a download as last resort.
+|The backend saves as one all-or-nothing workflow: check revision, fetch, build the commit off the working tree, push it, and adopt it into the working copy only after the remote accepted it (ADR-012). The browser keeps the writer's text until a save succeeds, stores it as a draft in the browser (IndexedDB since #83, with the text it started from) within one second of each change, and offers a download as last resort.
 |SUC-04, BR-08, REQ-018, REQ-021
 
 |QG-3 Usable without Git

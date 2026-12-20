@@ -52,10 +52,6 @@ const TEST_DIRS = ["../backend/", "../web/", "../e2e/"].map((d) => new URL(d, im
 /** Scenarios that wait for a later story, with that story's issue. */
 const PENDING: Record<string, string> = {
   // R3 (epic #137): each scenario waits for the story that builds it.
-  "fixes-r3.feature: Unsaved changes of an older version are merged": "#83",
-  "fixes-r3.feature: Unsaved changes keep their new pictures": "#83",
-  "fixes-r3.feature: Unsaved changes kept before R3 are refused as before": "#83",
-  "fixes-r3.feature: A browser that refuses to store unsaved changes says so": "#83",
 };
 
 /** Scenarios that a later release replaces, with the scenario that replaces them. */

@@ -1,39 +1,73 @@
 /**
  * A draft is one unit (ATAM A-11 of the R1 review, #52): the document text, its base revision and
- * its new files are stored, restored and deleted together, over the DraftStore (text) and the
- * DraftFileStore (files) ports (REQ-021 to REQ-024, REQ-112, BR-30).
+ * base text, and its new files are stored, restored and deleted together, in one write of the
+ * DraftStore port (REQ-021 to REQ-024, REQ-112, BR-30, BR-79).
  *
- * The text draft lists its files by path and size. Files are written before the text that lists
- * them and deleted after it, so a text draft never names files that were not stored. Without
- * files, and with no write running, the text is stored and deleted at once, as before R2.
+ * The port is asynchronous (IndexedDB, #83); the Session asks synchronously whether a document has
+ * a draft. So `open` reads the project's drafts into memory once, and every write that commits
+ * updates that copy. Writes run one after another, in call order; a delete takes effect in memory
+ * at once, and a write that was running when it came does not bring the draft back.
  */
 import type { NewFile } from "./document-store.ts";
-import type { DraftFileStore } from "./draft-file-store.ts";
 import type { Draft, DraftStore } from "./draft-store.ts";
 
 export interface DocumentDraft {
   baseRevision: string;
   content: string;
+  /** BR-53: the text of `baseRevision`, so the draft can be merged with a newer version. */
+  baseText?: string;
   files: readonly NewFile[];
 }
 
+/** BR-79: at most 25 MiB of drafts per project, texts and files together. */
+export const MAX_PROJECT_DRAFT_BYTES = 25 * 1024 * 1024;
+
+interface Kept {
+  draft: Draft;
+  bytes: number;
+}
+
 export class Drafts {
-  /** Writes that touch the file store run one after another, in call order. */
   private queue: Promise<unknown> = Promise.resolve();
   private running = 0;
-  /** Drafts stored with files by this tab, whose file draft a later text-only draft replaces. */
-  private readonly withFiles = new Set<string>();
+  /** The committed drafts of the opened projects, by key [project, path]. */
+  private readonly memory = new Map<string, Kept>();
+  private readonly opened = new Map<string, Promise<void>>();
+  /** Keys written or deleted by this tab: what `open` reads later does not replace them. */
+  private readonly touched = new Set<string>();
+  /** Deletes per key; a write that commits after a later delete is not remembered. */
+  private readonly deletes = new Map<string, number>();
 
-  constructor(private readonly text: DraftStore, private readonly files: DraftFileStore) {}
+  constructor(private readonly port: DraftStore) {}
+
+  /** Reads the project's drafts into memory, once per project. */
+  open(project: string): Promise<void> {
+    let opening = this.opened.get(project);
+    if (opening === undefined) {
+      opening = this.port.all(project).then((all) => {
+        for (const [path, draft] of all) {
+          const id = key(project, path);
+          if (!this.touched.has(id)) this.memory.set(id, { draft, bytes: size(draft) });
+        }
+      }, () => {});
+      this.opened.set(project, opening);
+    }
+    return opening;
+  }
 
   /** The text part, with the list of its files, at once (REQ-022 offers it before files are read). */
   peek(project: string, path: string): Draft | null {
-    return this.text.load(project, path);
+    return this.memory.get(key(project, path))?.draft ?? null;
   }
 
   /** REQ-068. */
   drafted(project: string): Set<string> {
-    return this.text.drafted(project);
+    const paths = new Set<string>();
+    for (const id of this.memory.keys()) {
+      const [p, path] = JSON.parse(id);
+      if (p === project) paths.add(path);
+    }
+    return paths;
   }
 
   /** The files `draft` lists, as stored; a file that is missing or changed is left out. */
@@ -41,44 +75,42 @@ export class Drafts {
     const listed = draft.files ?? [];
     if (listed.length === 0) return [];
     await this.settled();
-    const stored = await this.files.get(project, path) ?? [];
+    const stored = await this.port.loadFiles(project, path) ?? [];
     return listed.flatMap((entry) => {
       const file = stored.find((f) => f.path === entry.path && f.bytes.length === entry.size);
       return file === undefined ? [] : [file];
     });
   }
 
-  /** Stores the whole unit; false if any part was not stored (BR-30: M-20). */
+  /**
+   * Stores the whole unit; false if it was not stored (BR-30, BR-128: M-20), also when it would
+   * take the project's drafts above 25 MiB (BR-79). A refused write keeps the earlier unit.
+   */
   store(project: string, path: string, draft: DocumentDraft): Promise<boolean> {
-    const text: Draft = { baseRevision: draft.baseRevision, content: draft.content };
     const id = key(project, path);
-    if (draft.files.length === 0) {
-      const replaced = this.withFiles.delete(id);
-      const stored = this.inOrder(() => this.text.save(project, path, text));
-      // Fagan F-04: the earlier draft's files go only once the text that replaces it is stored;
-      // a refused text leaves the earlier draft whole.
-      if (replaced) {
-        this.enqueue(async () => {
-          if (await stored) await this.files.delete(project, path);
-          else this.withFiles.add(id);
-        });
-      }
-      return stored;
+    this.touched.add(id);
+    const deletes = this.deletes.get(id) ?? 0;
+    const text: Draft = { baseRevision: draft.baseRevision, content: draft.content };
+    if (draft.baseText !== undefined) text.baseText = draft.baseText;
+    if (draft.files.length > 0) {
+      text.files = draft.files.map((f) => ({ path: f.path, size: f.bytes.length }));
     }
-    text.files = draft.files.map((f) => ({ path: f.path, size: f.bytes.length }));
-    // Marked now, not after the write: a text-only draft queued behind it must delete these files.
-    this.withFiles.add(id);
-    return this.enqueue(async () => {
-      if (!await this.files.put(project, path, draft.files)) return false;
-      return this.text.save(project, path, text);
+    const bytes = size(text);
+    return this.inOrder(async () => {
+      if (this.projectBytes(project, id) + bytes > MAX_PROJECT_DRAFT_BYTES) return false;
+      if (!await this.port.put(project, path, text, draft.files)) return false;
+      if ((this.deletes.get(id) ?? 0) === deletes) this.memory.set(id, { draft: text, bytes });
+      return true;
     });
   }
 
-  /** REQ-024, REQ-112: deletes the text at once (or after running writes), then the files. */
+  /** REQ-024, REQ-112: the draft is gone for this tab at once, and from the store after running writes. */
   delete(project: string, path: string): void {
-    this.withFiles.delete(key(project, path));
-    void this.inOrder(() => this.text.delete(project, path));
-    this.enqueue(() => this.files.delete(project, path));
+    const id = key(project, path);
+    this.touched.add(id);
+    this.deletes.set(id, (this.deletes.get(id) ?? 0) + 1);
+    this.memory.delete(id);
+    void this.inOrder(() => this.port.delete(project, path));
   }
 
   /** Resolves when every write started so far has ended; a switch waits for it (BR-30). */
@@ -86,18 +118,36 @@ export class Drafts {
     while (this.running > 0) await this.queue;
   }
 
-  /** Runs `task` now if nothing is running, else after the running writes. */
-  private inOrder<T>(task: () => T): Promise<T> {
-    if (this.running === 0) return Promise.resolve(task());
-    return this.enqueue(task);
+  /** The bytes the project's other drafts take. */
+  private projectBytes(project: string, except: string): number {
+    let sum = 0;
+    for (const [id, kept] of this.memory) {
+      if (id !== except && JSON.parse(id)[0] === project) sum += kept.bytes;
+    }
+    return sum;
   }
 
-  private enqueue<T>(task: () => T | Promise<T>): Promise<T> {
+  /**
+   * Starts `task` now if no write is running, else after the running writes. Started now, its
+   * first step runs before this returns: a store that answers at once is written at once (REQ-021).
+   */
+  private inOrder<T>(task: () => Promise<T>): Promise<T> {
+    const idle = this.running === 0;
     this.running++;
-    const result = this.queue.then(task).finally(() => this.running--);
+    const started = idle ? (async () => await task())() : this.queue.then(task);
+    const result = started.finally(() => this.running--);
     this.queue = result.catch(() => {});
     return result;
   }
+}
+
+const encoder = new TextEncoder();
+
+/** The stored size of a draft: its texts in UTF-8 and its files. */
+function size(draft: Draft): number {
+  const files = (draft.files ?? []).reduce((sum, f) => sum + f.size, 0);
+  return encoder.encode(draft.content).length + encoder.encode(draft.baseText ?? "").length +
+    files;
 }
 
 function key(project: string, path: string): string {

@@ -6,7 +6,6 @@ import { sha256Revision } from "../src/model/merge.ts";
 import { M46 } from "../src/developer-note.ts";
 import { FakeStore } from "./fake-store.ts";
 import { MemoryDrafts } from "./memory-drafts.ts";
-import { MemoryDraftFiles } from "./memory-draft-files.ts";
 import type { SequenceItem } from "../src/model/document.ts";
 import { textEdits } from "./runs.ts";
 
@@ -179,7 +178,6 @@ Deno.test("UC-15, SUC-11: new pictures no save stored go with the hand-over", as
     undefined,
     new MemoryDrafts(),
     () => {},
-    new MemoryDraftFiles(),
   );
   await session.start("tok", "index.adoc");
   const upload = await session.upload({ name: "new.png", bytes: PNG }, new Set());
@@ -209,7 +207,6 @@ Deno.test("BR-126: when the latest version cannot load after the note, the new p
     undefined,
     new MemoryDrafts(),
     () => {},
-    new MemoryDraftFiles(),
   );
   await session.start("tok", "index.adoc");
   const upload = await session.upload({ name: "new.png", bytes: PNG }, new Set());

@@ -1,8 +1,7 @@
 /** The editor page: wires Session, Editor View and the page controls to a DocumentStore (arc42 chapter 5). */
 import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { IndexedDbDraftFileStore, NO_FILE_DRAFTS } from "./draft-file-store.ts";
-import { LocalStorageDraftStore } from "./draft-store.ts";
+import { IndexedDbDraftStore, NO_DRAFTS } from "./draft-store.ts";
 import type {
   ChangedDocument,
   DocumentStore,
@@ -88,10 +87,8 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   const session = new Session(
     store,
     undefined,
-    new LocalStorageDraftStore(localStorage),
-    undefined,
-    // REQ-112: a browser without IndexedDB keeps no file drafts; storing one then shows M-20.
-    globalThis.indexedDB ? new IndexedDbDraftFileStore(globalThis.indexedDB) : NO_FILE_DRAFTS,
+    // BR-79, BR-128: a browser without IndexedDB keeps no drafts; storing one then shows M-20.
+    globalThis.indexedDB ? new IndexedDbDraftStore(globalThis.indexedDB, localStorage) : NO_DRAFTS,
   );
   const el = {
     project: document.getElementById("project")!,
@@ -592,12 +589,15 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         const outcome = await session.restoreDraft();
         if (outcome === null) return;
         if (outcome.ok) {
-          notify(undefined);
+          notify(outcome.notice); // BR-53: M-14 after a merge
           mountBlocks(outcome.blocks);
           showDirty(session.isDirty);
         } else {
           notify(outcome.notice);
+          // BR-53: with conflicts the writer sees their text and chooses (UC-11).
+          if (outcome.blocks !== undefined) mountBlocks(outcome.blocks);
           refreshEditable(); // UC-06 5e: Open stays disabled while the draft is outdated.
+          if (outcome.conflicts !== undefined) chooseVersions(outcome.conflicts, outcome.notice);
         }
         return;
       }

@@ -68,8 +68,8 @@
               "description": "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port"
             },
             "draft-store": {
-              "kind": "component", "title": "Draft Store", "technology": "localStorage, IndexedDB",
-              "description": "Keeps unsaved text and new files as one draft per project, path and base revision; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30)"
+              "kind": "component", "title": "Draft Store", "technology": "IndexedDB",
+              "description": "Keeps unsaved text, its base text and new files as one draft per project and path, in one IndexedDB transaction, at most 25 MiB per project; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30, BR-79)"
             },
             "document-model": {
               "kind": "component", "title": "Document Model", "technology": "TypeScript",

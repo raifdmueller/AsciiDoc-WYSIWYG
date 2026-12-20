@@ -4,6 +4,7 @@ import { type BrowserType, chromium, firefox, type Page, webkit } from "playwrig
 import { createFixture, type Fixture } from "../backend/test/git-fixture.ts";
 import { startBackend } from "./backend-process.ts";
 import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
+import { seedDraft, storedDrafts, waitForDrafts } from "./browser-drafts.ts";
 
 const INDEX = "First paragraph.\n\n++++\ncode\n++++\n\nSecond paragraph.\n";
 
@@ -34,7 +35,7 @@ async function typeMore(page: Page) {
   await page.keyboard.press("End");
   await page.keyboard.type(" More.");
   // REQ-021: the draft is written at most one second after the last change.
-  await page.waitForFunction(() => localStorage.length === 1, null, { timeout: 1_000 });
+  await waitForDrafts(page, (drafts) => drafts.length === 1);
 }
 
 async function reload(page: Page) {
@@ -78,9 +79,11 @@ e2eTest(
       await page.click("[data-action=discard]");
       assert(await page.isHidden("#actions"));
       assertEquals(await page.getAttribute(".ProseMirror", "contenteditable"), "true");
+      // The delete is an IndexedDB transaction; a reload before it commits may keep the draft (R-59).
+      await waitForDrafts(page, (drafts) => drafts.length === 0);
       await reload(page);
       assert(await page.isHidden("#message"));
-      assertEquals(await page.evaluate(() => localStorage.length), 0);
+      assertEquals(await storedDrafts(page), {});
     }),
 );
 
@@ -88,12 +91,9 @@ e2eTest(
   `edit-paragraph.feature: A draft for an outdated version is not applied (${BROWSER})`,
   () =>
     withIndex(async (page) => {
-      await page.evaluate(() => {
-        const project = document.getElementById("project")!.textContent;
-        localStorage.setItem(
-          `asciidoc-wysiwyg.draft.v1:${JSON.stringify([project, "index.adoc"])}`,
-          JSON.stringify({ baseRevision: "sha256:" + "9".repeat(64), content: "Old words.\n" }),
-        );
+      await seedDraft(page, "index.adoc", {
+        baseRevision: "sha256:" + "9".repeat(64),
+        content: "Old words.\n",
       });
       await reload(page);
       await assertDraftOffered(page);
