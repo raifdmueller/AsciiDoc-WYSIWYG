@@ -368,6 +368,24 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |low
 |medium
 |Whoever controls a local remote outside the clone could already run code on that machine. A team that serves a clone from an untrusted source checks its remotes before the start (T-033).
+
+|R-61
+|The draft record is all or nothing: a record that fails VR-27 as a whole (another version, more than 1 MiB or 1,000 entries) counts as no drafts, and the next save replaces it. The draft files stay modified, so every first save of them answers DOCUMENT_NOT_CLEAN, which a writer cannot fix without Git (R3 epic review, ATAM A-02).
+|low
+|high
+|Only a future version or a hand edit writes such a record today. #187 adds a reader for the next version and keeps an unreadable record aside.
+
+|R-62
+|Every Git-mode request reconciles the whole record: it reads and hashes every draft file and asks Git twice. No quality scenario bounds the time or the memory; at the limits (1,000 entries of up to 10 MiB) it could hold gigabytes (R3 epic review, ATAM A-07, OWASP S-12).
+|low
+|medium
+|A writer has a few drafts at a time. #190 asks the product owner for Response Measures and adds a benchmark.
+
+|R-63
+|A local commit that a developer did not push and that touches a drafted document makes every publish of that document answer CHANGED_BY_OTHERS; the merge round then removes the developer's change from the draft (R3 epic review, Fagan F-04).
+|low
+|medium
+|Git mode starts with local commits (SM-05 `diverged`), but the writer and the developer share the clone. #182 holds the decision; until then the developer pushes before the writer publishes.
 |===
 
 == Technical debt
