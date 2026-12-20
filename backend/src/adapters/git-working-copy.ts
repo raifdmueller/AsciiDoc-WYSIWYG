@@ -845,6 +845,14 @@ export class GitWorkingCopy
     throw failure("merge-base", r);
   }
 
+  async mergeBase(a: string, b: string): Promise<string | null> {
+    const r = await this.git.run(await this.root(), ["merge-base", a, b]);
+    if (r.code === 0) return r.stdout.trim();
+    if (r.code === 1) return null;
+    if (!(await this.isCommit(a)) || !(await this.isCommit(b))) return null;
+    throw failure("merge-base", r);
+  }
+
   private async isCommit(id: string): Promise<boolean> {
     const r = await this.git.run(await this.root(), ["cat-file", "-e", `${id}^{commit}`]);
     return r.code === 0;

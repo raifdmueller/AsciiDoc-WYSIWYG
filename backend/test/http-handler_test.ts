@@ -1134,6 +1134,7 @@ Deno.test("SUC-16: POST /api/v1/publish passes the body and maps every answer", 
       branch: "release",
     }],
     [{ ok: false, error: "DRAFT_CHANGED", paths: ["a.adoc"] }, 409, { paths: ["a.adoc"] }],
+    [{ ok: false, error: "LOCAL_COMMITS", paths: ["a.adoc"] }, 409, { paths: ["a.adoc"] }],
     [{ ok: false, error: "CHANGED_BY_OTHERS", documents: [], more: true }, 409, {
       documents: [],
       more: true,

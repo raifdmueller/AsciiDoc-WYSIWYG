@@ -159,6 +159,21 @@ Feature: Publish drafts
     Then the draft of "guide.adoc" holds the published text and the typing
     And the next publish sends only the typing
 
+  @BR-139 @UC-14-3d
+  Scenario: Unpushed local commits on a drafted document stop the publish
+    Given a developer committed a change to "guide.adoc" and did not push it
+    And the writer saved a draft of "guide.adoc" on top of it
+    When the writer publishes "guide.adoc"
+    Then the editor shows M-50 naming "guide.adoc"
+    And nothing is pushed and the draft stays
+
+  @BR-49 @SM-05
+  Scenario: A local commit on another file needs no merge
+    Given a developer committed a change to "intro.adoc" and did not push it
+    And the writer saved a draft of "guide.adoc"
+    When the writer publishes "guide.adoc"
+    Then the remote holds the writer's "guide.adoc" and the old "intro.adoc"
+
   @BR-47 @SM-05
   Scenario: Local commits of the developer never go out with a publish
     Given the clone's branch has a commit that is not on "origin/main"

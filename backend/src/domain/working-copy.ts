@@ -296,6 +296,8 @@ export interface PublishingWorkingCopy extends DraftingWorkingCopy, BranchingWor
   fetchUpstream(target: PublishTarget): Promise<FetchedTip>;
   /** `merge-base --is-ancestor`; false if the clone lacks either commit. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
+  /** BR-139: the best common ancestor of two commits; null without one or for a missing commit. */
+  mergeBase(a: string, b: string): Promise<string | null>;
   /** SUC-16 step 5: the blob of `path` in `commit` if it is an exact entry of mode `100644` or `100755`. */
   blobAt(commit: string, path: string): Promise<string | null>;
   /**

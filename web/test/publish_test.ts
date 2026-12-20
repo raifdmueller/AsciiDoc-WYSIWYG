@@ -149,6 +149,21 @@ Deno.test("BR-89, M-48: TARGET_CHANGED names the saved branch, the current one a
   );
 });
 
+Deno.test("publish.feature: Unpushed local commits on a drafted document stop the publish (notice)", () => {
+  // BR-139, UC-14 3d, M-50 (#182).
+  const view = publishNotice(
+    { kind: "local-commits", paths: ["guide.adoc", "intro.adoc"] },
+    [doc("guide.adoc"), doc("intro.adoc")],
+    GIT,
+  );
+  assertEquals(view.notice.message, "M-50");
+  assertEquals(
+    gitText("M-50", view.notice.values),
+    "Your clone has commits that are not on origin/main and change guide.adoc, intro.adoc. " +
+      "Ask a developer to push them first; your drafts stay here.",
+  );
+});
+
 Deno.test("UC-14 5a, BR-71, M-41: a refused push shows the reason and offers a new branch", () => {
   const view = publishNotice({ kind: "refused", reason: "protected branch" }, [doc("g")], GIT);
   assertEquals(view.notice, {

@@ -186,7 +186,8 @@ paths:
         "409":
           description: >
             NO_BRANCH (detached HEAD, no upstream, or the remote is the clone), TARGET_CHANGED (drafts of
-            another branch or upstream; paths, branch), DRAFT_CHANGED (paths), CHANGED_BY_OTHERS (documents,
+            another branch or upstream; paths, branch), DRAFT_CHANGED (paths), LOCAL_COMMITS (commits the remote
+            does not hold changed these documents; paths), CHANGED_BY_OTHERS (documents,
             more), NAME_TAKEN (path), BRANCH_TAKEN (the new branch exists), WORKING_COPY_NOT_READY
             (attributes, signing).
           content:
@@ -628,7 +629,7 @@ components:
         code: { type: string }
         message: { type: string }
         path: { type: string, description: NAME_TAKEN and NOT_A_DRAFT. }
-        paths: { type: array, items: { type: string }, description: TARGET_CHANGED and DRAFT_CHANGED. }
+        paths: { type: array, items: { type: string }, description: "TARGET_CHANGED, DRAFT_CHANGED and LOCAL_COMMITS." }
         branch: { type: string, description: "TARGET_CHANGED: the current branch." }
         documents:
           type: array
@@ -764,6 +765,7 @@ components:
             - PICTURE_IN_USE
             - NO_BRANCH
             - TARGET_CHANGED
+            - LOCAL_COMMITS
             - NOT_A_DRAFT
             - BRANCH_TAKEN
             - UNSUPPORTED_MEDIA_TYPE

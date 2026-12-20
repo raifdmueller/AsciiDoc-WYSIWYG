@@ -415,18 +415,30 @@ export class DraftService implements HandoverDrafts {
     return again.kind === "fetched" && await wc.isAncestor(commit, again.tip);
   }
 
-  /** Step 5, BR-49: the chosen documents the remote changed since their base commit, else null. */
+  /**
+   * Step 5, BR-49, BR-139: `LOCAL_COMMITS` if commits the remote does not hold changed a chosen
+   * document; else the documents the remote changed since their base commit; else null.
+   */
   private async remoteChanges(
     chosen: readonly DocumentEntry[],
     tip: string,
   ): Promise<PublishFailure | null> {
     const wc = this.workingCopy;
     const changed: DocumentEntry[] = [];
+    const local: string[] = [];
     for (const entry of chosen) {
-      const same = await wc.isAncestor(entry.baseCommit, tip) &&
-        await wc.blobAt(entry.baseCommit, entry.path) === await wc.blobAt(tip, entry.path);
-      if (!same) changed.push(entry);
+      const since = await this.sharedBase(entry.baseCommit, tip);
+      if (since === null) {
+        changed.push(entry);
+        continue;
+      }
+      const atBase = await wc.blobAt(entry.baseCommit, entry.path);
+      // BR-139: commits the remote does not hold changed the document the draft started from.
+      if (since !== entry.baseCommit && atBase !== await wc.blobAt(since, entry.path)) {
+        local.push(entry.path);
+      } else if (atBase !== await wc.blobAt(tip, entry.path)) changed.push(entry);
     }
+    if (local.length > 0) return { ok: false, error: "LOCAL_COMMITS", paths: local };
     if (changed.length === 0) return null;
     const documents: ChangedDocument[] = [];
     for (const entry of changed.slice(0, MAX_CHANGED_DOCUMENTS)) {
@@ -438,6 +450,15 @@ export class DraftService implements HandoverDrafts {
       documents,
       more: changed.length > MAX_CHANGED_DOCUMENTS,
     };
+  }
+
+  /**
+   * BR-49, BR-139: the commit from which to look for changes of others: the base commit if the tip
+   * holds it, else the merge base of both; null if they share none.
+   */
+  private async sharedBase(base: string, tip: string): Promise<string | null> {
+    const wc = this.workingCopy;
+    return await wc.isAncestor(base, tip) ? base : await wc.mergeBase(base, tip);
   }
 
   private async changedDocument(entry: DocumentEntry, tip: string): Promise<ChangedDocument> {
