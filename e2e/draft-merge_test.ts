@@ -3,7 +3,12 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
-import { refuseStoring, seedLegacyDraft, storedDrafts, waitForDrafts } from "./browser-drafts.ts";
+import {
+  refuseStoring,
+  seedLegacyUnsavedChanges,
+  storedUnsavedChanges,
+  waitForUnsavedChanges,
+} from "./browser-unsaved-changes.ts";
 import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
 
 /** Opens index.adoc with `content`, committed and pushed. */
@@ -39,7 +44,8 @@ e2eTest(
   () =>
     withIndex("Alpha.\n\nBeta.\n", async (page, f, url) => {
       await typeAtEnd(page, 1, " mine");
-      await waitForDrafts(page, (drafts) => drafts.some((d) => d.content.includes("Beta. mine")));
+      await waitForUnsavedChanges(page, (drafts) =>
+        drafts.some((d) => d.content.includes("Beta. mine")));
       const context = page.context();
       await page.close();
       // A developer changes another paragraph and pushes it while the writer is away.
@@ -55,7 +61,8 @@ e2eTest(
       assertEquals(await again.textContent("#status"), "Unsaved changes");
       assertEquals(await again.getAttribute(".ProseMirror", "contenteditable"), "true");
       // BR-53: the draft now starts from the loaded version.
-      const [draft] = await waitForDrafts(again, (d) => d[0]?.baseText === "Alpha dev.\n\nBeta.\n");
+      const [draft] = await waitForUnsavedChanges(again, (d) =>
+        d[0]?.baseText === "Alpha dev.\n\nBeta.\n");
       assertEquals(draft.content, "Alpha dev.\n\nBeta. mine\n");
     }),
 );
@@ -65,7 +72,8 @@ e2eTest(
   () =>
     withIndex("Alpha.\n\nBeta.\n", async (page, f, url) => {
       await typeAtEnd(page, 0, " mine");
-      await waitForDrafts(page, (drafts) => drafts.some((d) => d.content.includes("Alpha. mine")));
+      await waitForUnsavedChanges(page, (drafts) =>
+        drafts.some((d) => d.content.includes("Alpha. mine")));
       const context = page.context();
       await page.close();
       await Deno.writeTextFile(`${f.clone}/index.adoc`, "Alpha dev.\n\nBeta.\n");
@@ -89,14 +97,14 @@ e2eTest(
   `fixes-r3.feature: Unsaved changes kept before R3 are refused as before (${BROWSER})`,
   () =>
     withIndex("Alpha.\n\nBeta.\n", async (page) => {
-      await seedLegacyDraft(page, "index.adoc", {
+      await seedLegacyUnsavedChanges(page, "index.adoc", {
         baseRevision: "sha256:" + "9".repeat(64),
         content: "Alpha.\n\nOld words.\n",
       });
       await page.reload();
       await page.waitForSelector("#message[data-message=M-13]");
       // The draft moved into IndexedDB, without a base text, and left localStorage.
-      const drafts = Object.values(await storedDrafts(page));
+      const drafts = Object.values(await storedUnsavedChanges(page));
       assertEquals(drafts.map((d) => [d.content, d.baseText]), [[
         "Alpha.\n\nOld words.\n",
         undefined,
@@ -127,7 +135,12 @@ e2eTest(
     const big = "Alpha.\n\n....\n" + line.repeat(3 * 1024 * 1024 / 100) + "....\n";
     return withIndex(big, async (page) => {
       await typeAtEnd(page, 0, " mine");
-      await waitForDrafts(page, (drafts) => drafts.length === 1, 10_000);
+      // The last keystroke must be stored, not only the first: a reload drops a write still queued.
+      await waitForUnsavedChanges(
+        page,
+        (drafts) => drafts.length === 1 && drafts[0].content.startsWith("Alpha. mine\n"),
+        10_000,
+      );
       assert(await page.isHidden("#message"));
       await page.reload();
       await page.waitForSelector("#message[data-message=M-13]", { timeout: 30_000 });

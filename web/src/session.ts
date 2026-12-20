@@ -21,8 +21,12 @@ import { headerImagesdir } from "../../shared/picture-location.ts";
 import { pictureTarget } from "./new-picture.ts";
 import { PendingFiles, type Renamed } from "./pending-files.ts";
 import { RequestLock } from "./request-lock.ts";
-import { type Draft, type DraftStore, NO_DRAFTS } from "./draft-store.ts";
-import { Drafts } from "./drafts.ts";
+import {
+  NO_UNSAVED_CHANGES,
+  type UnsavedChanges,
+  type UnsavedChangesPort,
+} from "./unsaved-changes-port.ts";
+import { UnsavedChangesStore } from "./unsaved-changes-store.ts";
 import { type PublishNotice, publishNotice, refusedNotice } from "./publish.ts";
 import { proposedBranchName } from "../../shared/branch-name.ts";
 import { handoverNote, refusedPublishNote } from "./developer-note.ts";
@@ -237,7 +241,7 @@ export type DocumentList =
   | { ok: true; paths: string[]; drafts: Set<string>; gitDrafts: Set<string>; message?: MessageId }
   | { ok: false; message: MessageId };
 
-/** UC-13 step 5: the *Drafts* list (BR-59), with *Unused pictures* apart (BR-87), or a message. */
+/** UC-13 step 5: the *UnsavedChangesStore* list (BR-59), with *Unused pictures* apart (BR-87), or a message. */
 export type DraftListView =
   | { ok: true; documents: ListedDraft[]; unusedPictures: ListedDraft[] }
   | { ok: false; message: MessageId | GitMessageId };
@@ -369,11 +373,11 @@ export class Session {
   private phase: Phase = "editing";
   /** SM-03 Choosing: the conflicts the writer chooses between; set exactly in phase "choosing". */
   private choosing: Choosing | null = null;
-  private draft: Draft | null = null;
+  private offeredChanges: UnsavedChanges | null = null;
   /** The document a draft write is scheduled for, or null. */
   private draftScheduledFor: string | null = null;
   /** A draft is one unit: text, base revision and new files (A-11). */
-  private readonly drafts: Drafts;
+  private readonly unsavedChanges: UnsavedChangesStore;
   /** REQ-113: the new files of the open document, kept until another document opens. */
   private readonly pending: PendingFiles;
   /** REQ-112, F-05: called when a draft written after an edit was not stored (M-20). */
@@ -385,11 +389,11 @@ export class Session {
     private readonly store: DocumentStore,
     private readonly reader: Reader = classifier,
     /** BR-79: where unsaved changes are kept, with their new files and base text. */
-    draftStore: DraftStore = NO_DRAFTS,
+    unsavedChangesPort: UnsavedChangesPort = NO_UNSAVED_CHANGES,
     /** REQ-021: runs the draft write soon after a change, well within one second. */
     private readonly soon: (task: () => void) => void = (task) => setTimeout(task, 300),
   ) {
-    this.drafts = new Drafts(draftStore);
+    this.unsavedChanges = new UnsavedChangesStore(unsavedChangesPort);
     this.pending = new PendingFiles((path) => store.checkNewFile(path));
   }
 
@@ -426,7 +430,7 @@ export class Session {
     const list: DocumentList = {
       ok: true,
       paths: outcome.paths,
-      drafts: this.drafts.drafted(this.projectName),
+      drafts: this.unsavedChanges.drafted(this.projectName),
       gitDrafts: await this.gitDraftPaths(),
     };
     if (outcome.truncated) list.message = "M-18"; // REQ-071
@@ -679,7 +683,7 @@ export class Session {
     }
     this.pending.markStored(files);
     this.current = this.document(doc.path, outcome.revision, merged);
-    this.drafts.delete(this.projectName, doc.path);
+    this.unsavedChanges.delete(this.projectName, doc.path);
     this.draftMark = "saved";
     return {
       ok: true,
@@ -715,12 +719,16 @@ export class Session {
     const doc = this.current;
     // SM-02 Switching: read-only from here, so no edit falls between the draft and the switch.
     const outcome = await this.lock.run("switching", async (): Promise<LoadOutcome | null> => {
-      if (this.isDirty && this.draft === null) {
-        const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+      if (this.isDirty && this.offeredChanges === null) {
+        const stored = await this.unsavedChanges.store(
+          this.projectName,
+          doc.path,
+          this.unsaved(doc),
+        );
         if (!stored) return null;
       }
       // BR-30, REQ-112: every draft write, files included, ends before another document opens.
-      await this.drafts.settled();
+      await this.unsavedChanges.settled();
       return await this.store.load(path);
     });
     if (outcome === null) {
@@ -805,7 +813,7 @@ export class Session {
     // the editor keeps its blocks and their keys.
     const unwritten = unwrittenFences(doc.plan, doc.sequence);
     this.current = this.document(doc.path, outcome.revision, sent, doc.shown, unwritten);
-    this.drafts.delete(this.projectName, doc.path); // REQ-024
+    this.unsavedChanges.delete(this.projectName, doc.path); // REQ-024
     const blocks = toViewBlocks(sent, this.current.blocks);
     // BR-61: a Git-mode save that wrote a draft says so (M-36).
     this.draftMark = outcome.draft === "saved" ? "saved" : this.draftMark;
@@ -863,10 +871,14 @@ export class Session {
     this.current = current;
     const blocks = toViewBlocks(merged, current.blocks);
     if (!this.isDirty) {
-      this.drafts.delete(this.projectName, doc.path);
+      this.unsavedChanges.delete(this.projectName, doc.path);
       return { ok: true, blocks, notice: { message: "M-14", actions: [] } };
     }
-    const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(current));
+    const stored = await this.unsavedChanges.store(
+      this.projectName,
+      doc.path,
+      this.unsaved(current),
+    );
     return { ok: true, blocks, notice: stored ? { message: "M-14", actions: [] } : DRAFT_LOST };
   }
 
@@ -1027,21 +1039,21 @@ export class Session {
    */
   async restoreDraft(): Promise<Outcome | null> {
     const doc = this.current;
-    const draft = this.draft;
+    const draft = this.offeredChanges;
     if (doc === null || draft === null || this.phase !== "draft-offered") return null;
     const other = draft.baseRevision !== doc.revision;
     if (other && draft.baseText === undefined) return this.outdated();
     if (other) {
       // No second decision on the draft meanwhile (restore, discard). REQ-074: read-only and no
       // switch while merging, so the merged text replaces nothing typed.
-      this.draft = null;
+      this.offeredChanges = null;
       return await this.lock.run("merging", () => this.mergeDraft(doc, draft, draft.baseText!));
     }
-    const files = await this.drafts.filesOf(this.projectName, doc.path, draft);
+    const files = await this.unsavedChanges.filesOf(this.projectName, doc.path, draft);
     // The writer may have decided otherwise while the files were read.
-    if (this.current !== doc || this.draft !== draft) return null;
+    if (this.current !== doc || this.offeredChanges !== draft) return null;
     this.pending.restore(files);
-    this.draft = null;
+    this.offeredChanges = null;
     this.phase = "editing";
     this.current = { ...this.document(doc.path, doc.revision, draft.content), source: doc.source };
     return { ok: true, blocks: toViewBlocks(draft.content, this.current.blocks) };
@@ -1059,7 +1071,11 @@ export class Session {
    * M-14; with conflicts the writer chooses (UC-11) or hands it over (UC-15) and sees their text
    * meanwhile. A merge that fails offers the draft as outdated (M-07).
    */
-  private async mergeDraft(loaded: OpenDocument, draft: Draft, baseText: string): Promise<Outcome> {
+  private async mergeDraft(
+    loaded: OpenDocument,
+    draft: UnsavedChanges,
+    baseText: string,
+  ): Promise<Outcome> {
     let mine: OpenDocument | null = null;
     try {
       mine = { ...this.document(loaded.path, draft.baseRevision, draft.content), source: baseText };
@@ -1067,11 +1083,11 @@ export class Session {
       // A draft the reader cannot read is offered as outdated.
     }
     const latest = { revision: loaded.revision, content: loaded.source };
-    this.pending.restore(await this.drafts.filesOf(this.projectName, loaded.path, draft));
+    this.pending.restore(await this.unsavedChanges.filesOf(this.projectName, loaded.path, draft));
     const merged = mine === null ? null : await this.mergeWith(mine, draft.content, latest);
     if (merged === null) {
       this.pending.clear();
-      this.draft = draft;
+      this.offeredChanges = draft;
       return this.outdated();
     }
     if (merged.ok) {
@@ -1085,9 +1101,9 @@ export class Session {
 
   /** REQ-024: the writer discards the offered draft and edits the loaded version. */
   discardDraft(): void {
-    if (this.current === null || this.draft === null) return;
-    this.drafts.delete(this.projectName, this.current.path);
-    this.draft = null;
+    if (this.current === null || this.offeredChanges === null) return;
+    this.unsavedChanges.delete(this.projectName, this.current.path);
+    this.offeredChanges = null;
     this.phase = "editing";
   }
 
@@ -1107,14 +1123,16 @@ export class Session {
         notice: { message: LOAD_MESSAGE[outcome.reason], actions: ["keep-copy", "load-latest"] },
       };
     }
-    this.drafts.delete(this.projectName, doc.path);
+    this.unsavedChanges.delete(this.projectName, doc.path);
     return { ok: true, state: this.present(doc.path, outcome) };
   }
 
   /** REQ-018: the written-back source, or the offered draft, named like the document. */
   copy(): DocumentCopy | null {
     if (this.current === null) return null;
-    const content = this.draft !== null ? this.draft.content : this.current.written;
+    const content = this.offeredChanges !== null
+      ? this.offeredChanges.content
+      : this.current.written;
     return { fileName: this.current.path.split("/").pop()!, content };
   }
 
@@ -1126,7 +1144,7 @@ export class Session {
     const doc = this.current;
     if (doc === null || this.isReadOnly) return false;
     this.pending.add(file);
-    return await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+    return await this.unsavedChanges.store(this.projectName, doc.path, this.unsaved(doc));
   }
 
   /** The draft of `doc` as it stands: the written-back text and the new files not stored yet. */
@@ -1188,7 +1206,7 @@ export class Session {
     if (!this.edit(withImageTargets(doc.shown, to)).accepted || this.current !== doc) return failed;
     this.pending.rename(path, renaming.path);
     // REQ-123: a draft that is not stored leaves the text only in the editor: M-20 instead of M-27.
-    const stored = await this.drafts.store(this.projectName, doc.path, this.unsaved(doc));
+    const stored = await this.unsavedChanges.store(this.projectName, doc.path, this.unsaved(doc));
     return {
       ok: false,
       notice: stored ? { message: "M-27", actions: [], name: renaming.name } : DRAFT_LOST,
@@ -1206,7 +1224,7 @@ export class Session {
     this.projectName = connection.projectName;
     this.gitConnection = connection.mode === "git" ? connection.git : null;
     // BR-79: the project's drafts, read once; the tree and every open ask them synchronously.
-    await this.drafts.open(this.projectName);
+    await this.unsavedChanges.open(this.projectName);
     return doc === null
       ? { kind: "ask-path", projectName: this.projectName }
       : await this.open(doc);
@@ -1216,7 +1234,7 @@ export class Session {
   async open(path: string): Promise<ViewState> {
     this.current = null;
     this.phase = "editing";
-    this.draft = null;
+    this.offeredChanges = null;
     return this.present(path, await this.store.load(path));
   }
 
@@ -1225,7 +1243,7 @@ export class Session {
     if (this.current?.path !== path) this.pending.clear();
     this.current = null;
     this.phase = "editing";
-    this.draft = null;
+    this.offeredChanges = null;
     if (!outcome.ok) {
       const message = LOAD_MESSAGE[outcome.reason];
       if (message === "M-03") return { kind: "message", message };
@@ -1242,11 +1260,11 @@ export class Session {
       blocks: view,
     };
     if (showsOnlyTitle(view)) state.hint = "M-04";
-    const draft = this.drafts.peek(this.projectName, path);
+    const draft = this.unsavedChanges.peek(this.projectName, path);
     if (draft !== null && draft.content === content && (draft.files ?? []).length === 0) {
-      this.drafts.delete(this.projectName, path);
+      this.unsavedChanges.delete(this.projectName, path);
     } else if (draft !== null) {
-      this.draft = draft;
+      this.offeredChanges = draft;
       this.phase = "draft-offered";
       state.notice = { message: "M-13", actions: ["restore", "discard"] };
     }
@@ -1311,13 +1329,15 @@ export class Session {
       const doc = this.current;
       // An offered draft waits for the writer's decision; a failed save keeps the newest text.
       // After a switch the draft was stored at once; the next document is not this one (BR-30).
-      if (doc === null || this.draft !== null || doc.path !== path) return;
+      if (doc === null || this.offeredChanges !== null || doc.path !== path) return;
       if (this.isDirty) {
         // REQ-112, REQ-123, F-05: a draft that was not stored is reported at once (M-20).
-        void this.drafts.store(this.projectName, doc.path, this.unsaved(doc)).then((stored) => {
-          if (!stored && this.current === doc) this.onDraftLost();
-        });
-      } else this.drafts.delete(this.projectName, doc.path);
+        void this.unsavedChanges.store(this.projectName, doc.path, this.unsaved(doc)).then(
+          (stored) => {
+            if (!stored && this.current === doc) this.onDraftLost();
+          },
+        );
+      } else this.unsavedChanges.delete(this.projectName, doc.path);
     });
   }
 }

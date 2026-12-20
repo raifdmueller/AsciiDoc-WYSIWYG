@@ -60,6 +60,8 @@ export interface Setup {
   base: string;
   /** What the adapter and the service logged. */
   lines: string[];
+  /** HOME of the backend's git: its `.gitconfig` is the trusted global configuration (BR-132). */
+  home: string;
   /** HEAD, the index tree and the remote branch: what a draft save never changes (BR-47). */
   gitHeads(): string;
   record(): Promise<Record<string, unknown>[]>;
@@ -90,6 +92,7 @@ export async function withSetup(
     const service = new DraftService(wc, new FileDraftStore(recordPath), (l) => lines.push(l));
     await fn({
       lines,
+      home,
       f,
       wc,
       service,

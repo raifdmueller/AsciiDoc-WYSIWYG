@@ -13,7 +13,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |IME composition (Chinese, Japanese), mobile browsers and screen readers were not tested in spike S-2. The transaction guard may reject composition steps.
 |medium
 |high
-|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004). R1 adds link:../test/charter-r1-structure.adoc[test charter R1] for splits, formatting, links, lists, the folder tree and the merge.
+|IME composition is tested automatically in Chromium (#6). Real input methods and screen readers follow the manual link:../test/charter-r0-editing.adoc[test charter R0] before R0 ends (ADR-004). R1 adds link:../test/charter-r1-structure.adoc[test charter R1] for splits, formatting, links, lists, the folder tree and the merge. R3 adds link:../test/charter-r3-git-mode.adoc[test charter R3] for the dialogs of Git mode with a keyboard and a screen reader.
 
 |R-02
 |The classifier marks a paragraph editable that Asciidoctor reads differently, for constructs the corpus lacks. *Materialised* in the review on 2026-12-15: roman-numeral lists (`i) first`), a delimiter with trailing whitespace and `///` lines are misread.
@@ -358,10 +358,16 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The new editor arrives with a new backend, and every backend start makes a new access token, so the R2 tab's next save fails and the writer opens the new editor link. The R3 editor closes its database on `versionchange`, so a later upgrade is not blocked this way.
 
 |R-59
-|Since #83 deleting a draft is an IndexedDB transaction, no longer a synchronous localStorage call. If the tab closes or reloads right after a save or *Discard*, before the transaction commits, the draft stays (seen in CI for a reload within milliseconds).
+|Since #83 deleting a draft is an IndexedDB transaction, no longer a synchronous localStorage call. If the tab closes or reloads right after a save or *Discard*, before the transaction commits, the draft stays (seen in CI for a reload within milliseconds). The same holds for writes: a reload right after typing can restore the text without the last keystrokes (seen in Firefox for a 3 MiB document, #136).
 |low
 |low
 |Nothing is lost. After a save the leftover draft equals the loaded text and is deleted unasked when the document opens again (REQ-022); after *Discard* the writer is offered it once more and discards it again.
+
+|R-60
+|Git runs the hooks of a remote that is a local path, because `core.hooksPath` of the backend does not reach the receiving side (security re-check of #136, S-1). BR-135 refuses a remote inside the clone or its Git directory; a local remote elsewhere still runs its own hooks, as a server would.
+|low
+|medium
+|Whoever controls a local remote outside the clone could already run code on that machine. A team that serves a clone from an untrusted source checks its remotes before the start (T-033).
 |===
 
 == Technical debt

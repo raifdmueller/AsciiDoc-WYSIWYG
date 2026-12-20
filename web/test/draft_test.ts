@@ -1,9 +1,9 @@
 // UC-01 2e and 8a, REQ-019, REQ-021 to REQ-024: drafts and conflicts in the Session (in-memory fakes).
 import { assert, assertEquals } from "@std/assert";
-import type { Draft } from "../src/draft-store.ts";
+import type { UnsavedChanges } from "../src/unsaved-changes-port.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { para, textEdits } from "./runs.ts";
 
 const SOURCE = "= Guide\n\nFirst paragraph.\n";
@@ -23,10 +23,10 @@ class Clock {
   }
 }
 
-async function opened(draft?: Draft) {
+async function opened(draft?: UnsavedChanges) {
   const store = new FakeStore();
   store.files.set("guide.adoc", SOURCE);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   if (draft) drafts.seed("docs", "guide.adoc", draft);
   const clock = new Clock();
   const session = new Session(store, undefined, drafts, clock.schedule);

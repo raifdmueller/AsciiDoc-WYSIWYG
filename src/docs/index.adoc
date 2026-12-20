@@ -59,6 +59,7 @@ link:architecture/spikes/S-11-git-mode-drafts-and-publish.adoc[S-11]
 * Test charters:
 link:test/charter-r0-editing.adoc[R0],
 link:test/charter-r1-structure.adoc[R1],
-link:test/charter-r2-rich-structure.adoc[R2]
+link:test/charter-r2-rich-structure.adoc[R2],
+link:test/charter-r3-git-mode.adoc[R3]
 * link:test/usability-r1.adoc[Usability test R1]
 * Review reports: in the menu under *Reviews*

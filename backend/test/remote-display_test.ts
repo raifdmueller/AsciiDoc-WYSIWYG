@@ -71,6 +71,10 @@ Deno.test("T-029, invariant: no user name, password or token survives, whatever 
     "ext::sh -c 'curl http://alice:s3cret@h/x'",
     "https://h/a@alice:s3cret",
     "h:team/alice:s3cret@x",
+    // Security re-check of #136, S-3: a host Git accepts but the URL pattern does not.
+    "https://git_srv.corp/o/r.git?private_token=TOKEN123",
+    "https://b%C3%BCcher.example/r.git#abc",
+    "https://bücher.example/r.git?t=TOKEN123",
   ];
   for (const url of urls) {
     const shown = displayRemote(url);
@@ -87,4 +91,9 @@ Deno.test("T-029: a URL without a host names no part of itself", () => {
 
 Deno.test("BR-121: control and format characters never reach the note", () => {
   assertEquals(displayRemote("https://host/a\u202eb\u0007c"), "host/abc");
+});
+
+Deno.test("T-029: a URL with a scheme that the pattern does not match names no part of itself", () => {
+  assertEquals(displayRemote("https://git_srv.corp/o/r.git?private_token=X"), "a remote");
+  assertEquals(displayRemote("https://bücher.example/r.git"), "a remote");
 });

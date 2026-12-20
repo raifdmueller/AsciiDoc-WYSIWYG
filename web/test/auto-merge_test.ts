@@ -5,7 +5,7 @@ import { Session } from "../src/session.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { classifier } from "../src/model/classifier.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { para, textEdits } from "./runs.ts";
 
 const SOURCE = "Alpha.\n\nBeta.\n\nGamma.\n";
@@ -14,7 +14,7 @@ const LOADED = "sha256:" + "0".repeat(64);
 async function opened(latest: string | null, revision?: string) {
   const store = new FakeStore();
   store.files.set("index.adoc", SOURCE);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "index.adoc");
   store.saveOutcome = latest === null ? { ok: false, reason: "conflict" } : {
@@ -141,7 +141,7 @@ Deno.test("auto-merge.feature: Large documents are not merged (REQ-086)", async 
 Deno.test("SUC-08: the merge takes the loaded version as base, not a restored draft", async () => {
   const store = new FakeStore();
   store.files.set("index.adoc", SOURCE);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   drafts.seed("docs", "index.adoc", {
     baseRevision: LOADED,
     content: "Alpha from draft.\n\nBeta.\n\nGamma.\n",
@@ -170,7 +170,7 @@ Deno.test("SUC-08, Fagan C-10: a merge that throws ends as a conflict, never stu
     },
     contextAt: classifier.contextAt,
   };
-  const session = new Session(store, reader, new MemoryDrafts(), () => {});
+  const session = new Session(store, reader, new MemoryUnsavedChanges(), () => {});
   await session.start("tok", "index.adoc");
   const latest = "Alpha.\n\nBeta.\n\nBoom.\n";
   store.saveOutcome = {

@@ -67,8 +67,8 @@
               "kind": "component", "title": "Session", "technology": "TypeScript",
               "description": "Application core: editor states (SM-01, SM-02), open, switch documents, save, draft restore; maps outcomes to messages; owns the DocumentStore port"
             },
-            "draft-store": {
-              "kind": "component", "title": "Draft Store", "technology": "IndexedDB",
+            "unsaved-changes-store": {
+              "kind": "component", "title": "Unsaved Changes Store", "technology": "IndexedDB",
               "description": "Keeps unsaved text, its base text and new files as one draft per project and path, in one IndexedDB transaction, at most 25 MiB per project; reports whether it stored a draft (REQ-021 to REQ-024, REQ-112, BR-30, BR-79)"
             },
             "document-model": {
@@ -136,6 +136,14 @@
             "draft-store-adapter": {
               "kind": "component", "title": "Draft Store Adapter", "technology": "TypeScript, file system",
               "description": "Reads and writes the draft record under the Git directory, replaces it whole and never follows a link (VR-27, BR-100, BR-101)"
+            },
+            "handover-service": {
+              "kind": "component", "title": "Hand-over Service", "technology": "TypeScript",
+              "description": "Both modes: puts the writer's version of one document on a new branch from the commit it started from, for a developer; never adopts; ends the document's draft in Git mode (SUC-17, D-R3-7, BR-51, BR-52)"
+            },
+            "save-queue": {
+              "kind": "component", "title": "Save Queue", "technology": "TypeScript",
+              "description": "One per clone: saves, publishes and hand-overs write one at a time, a bounded number wait, more answer BUSY (REQ-031)"
             }
           }
         }
@@ -175,7 +183,7 @@
     { "from": "editor.browser-editor.serializer",     "to": "editor.browser-editor.section-ids",      "label": "keeps heading IDs", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.self-check",       "label": "checks the written document", "kind": "uses" },
     { "from": "editor.browser-editor.self-check",     "to": "editor.browser-editor.document-model",   "label": "reads the document again", "kind": "uses" },
-    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.draft-store",    "label": "keeps, restores, deletes drafts", "kind": "uses" },
+    { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.unsaved-changes-store", "label": "keeps, restores, deletes unsaved changes", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.merge",          "label": "merges on a conflict", "kind": "uses" },
     { "from": "editor.browser-editor.merge",          "to": "editor.browser-editor.document-model", "label": "reads all four versions", "kind": "uses" },
     { "from": "editor.browser-editor.session",        "to": "editor.browser-editor.api-client",     "label": "list, load, save, pictures (DocumentStore port)", "kind": "uses" },
@@ -192,6 +200,12 @@
     { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.working-copy-adapter", "label": "head state, read, write the draft, fetch, commit, push, adopt (through the DraftingWorkingCopy and PublishingWorkingCopy ports)", "kind": "uses" },
     { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.draft-store-adapter", "label": "reads, writes the record (through the DraftStore port)", "kind": "uses" },
     { "from": "editor.local-backend.draft-store-adapter", "to": "working-copy", "label": "reads, writes the draft record", "technology": "file system", "kind": "uses" },
+    { "from": "editor.local-backend.http-api",      "to": "editor.local-backend.handover-service", "label": "hand over (command)", "kind": "uses" },
+    { "from": "editor.local-backend.handover-service", "to": "editor.local-backend.working-copy-adapter", "label": "fetch, find the parent, commit, push to a new branch (through the HandoverWorkingCopy port)", "kind": "uses" },
+    { "from": "editor.local-backend.handover-service", "to": "editor.local-backend.draft-service", "label": "draft pictures, end the draft (Git mode, HandoverDrafts)", "kind": "uses" },
+    { "from": "editor.local-backend.document-service", "to": "editor.local-backend.save-queue", "label": "waits its turn", "kind": "uses" },
+    { "from": "editor.local-backend.draft-service", "to": "editor.local-backend.save-queue", "label": "waits its turn", "kind": "uses" },
+    { "from": "editor.local-backend.handover-service", "to": "editor.local-backend.save-queue", "label": "waits its turn", "kind": "uses" },
     { "from": "developer",  "to": "git-host", "label": "pushes changes, reviews commits", "kind": "uses" }
   ],
 
@@ -327,6 +341,52 @@
         { "index": 13, "from": "editor.local-backend", "to": "git-host",              "label": "push the commit by id",                "type": "sync" },
         { "index": 14, "from": "editor.local-backend", "to": "working-copy",          "label": "adopt: move branch, write files",      "type": "sync" },
         { "index": 15, "from": "editor.local-backend", "to": "editor.browser-editor", "label": "200 revision",                         "type": "return" }
+      ]
+    },
+    {
+      "key": "save-draft-git-mode",
+      "title": "Save a draft in Git mode (UC-13, SUC-13)",
+      "description": "Happy path of a first draft; a file that is not clean ends with M-47, one changed on disk with M-37",
+      "steps": [
+        { "index": 1, "from": "writer",                "to": "editor.browser-editor", "label": "Save",                                 "type": "sync" },
+        { "index": 2, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "PUT /document (baseRevision, content, files)", "type": "sync" },
+        { "index": 3, "from": "editor.local-backend",  "to": "working-copy",          "label": "clean check against HEAD, disk check",  "type": "sync" },
+        { "index": 4, "from": "editor.local-backend",  "to": "working-copy",          "label": "record pending entries (draft record)", "type": "sync" },
+        { "index": 5, "from": "editor.local-backend",  "to": "working-copy",          "label": "write pictures and document",          "type": "sync" },
+        { "index": 6, "from": "editor.local-backend",  "to": "working-copy",          "label": "confirm the entries",                  "type": "sync" },
+        { "index": 7, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 revision, draft saved",            "type": "return" },
+        { "index": 8, "from": "editor.browser-editor", "to": "writer",                "label": "M-36, draft dot in the tree",          "type": "return" }
+      ]
+    },
+    {
+      "key": "publish-git-mode",
+      "title": "Publish drafts in Git mode (UC-14, SUC-16)",
+      "description": "Happy path to the upstream; a refused push offers a new branch (UC-14 5a), changes of others are merged first (UC-14 3b)",
+      "steps": [
+        { "index": 1, "from": "writer",                "to": "editor.browser-editor", "label": "Publish: choose drafts, write a message", "type": "sync" },
+        { "index": 2, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "POST /publish (paths, message)",       "type": "sync" },
+        { "index": 3, "from": "editor.local-backend",  "to": "working-copy",          "label": "target check, read the change set once", "type": "sync" },
+        { "index": 4, "from": "editor.local-backend",  "to": "git-host",              "label": "fetch the upstream",                   "type": "sync" },
+        { "index": 5, "from": "editor.local-backend",  "to": "working-copy",          "label": "remote change check, one commit on the tip", "type": "sync" },
+        { "index": 6, "from": "editor.local-backend",  "to": "git-host",              "label": "push the commit by id",                "type": "sync" },
+        { "index": 7, "from": "editor.local-backend",  "to": "working-copy",          "label": "adopt: move branch, merge index and tree", "type": "sync" },
+        { "index": 8, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 commit, branch, adopted",          "type": "return" },
+        { "index": 9, "from": "editor.browser-editor", "to": "writer",                "label": "M-40, drafts gone from the list",      "type": "return" }
+      ]
+    },
+    {
+      "key": "hand-over",
+      "title": "Hand a version over to a developer (UC-15, SUC-17)",
+      "description": "From an undecided conflict in either mode; a failed hand-over keeps the text (BR-91)",
+      "steps": [
+        { "index": 1, "from": "writer",                "to": "editor.browser-editor", "label": "Hand over to a developer",             "type": "sync" },
+        { "index": 2, "from": "editor.browser-editor", "to": "editor.local-backend",  "label": "POST /handover (path, baseRevision, content, files)", "type": "sync" },
+        { "index": 3, "from": "editor.local-backend",  "to": "git-host",              "label": "fetch the upstream",                   "type": "sync" },
+        { "index": 4, "from": "editor.local-backend",  "to": "working-copy",          "label": "find the commit the writer started from, one commit on it", "type": "sync" },
+        { "index": 5, "from": "editor.local-backend",  "to": "git-host",              "label": "push to a new hand-over branch",       "type": "sync" },
+        { "index": 6, "from": "editor.local-backend",  "to": "editor.browser-editor", "label": "200 branch, commit, parentFound, remote", "type": "return" },
+        { "index": 7, "from": "editor.browser-editor", "to": "writer",                "label": "M-45 and the note for a developer",    "type": "return" },
+        { "index": 8, "from": "writer",                "to": "developer",             "label": "passes the note on",                   "type": "async" }
       ]
     }
   ]

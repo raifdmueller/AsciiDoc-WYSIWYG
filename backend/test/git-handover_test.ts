@@ -127,14 +127,15 @@ Deno.test("SUC-17 3b: with attributes the file is compared as a checkout writes 
 Deno.test("SUC-17 3b, T-027: a filter driver of the path never runs; the file is compared as stored", async () => {
   await withClone(async (f, wc) => {
     const marker = `${f.dir}/smudged`;
-    f.git(f.clone, "config", "filter.mark.smudge", `touch '${marker}'; cat`);
-    f.git(f.clone, "config", "filter.mark.clean", "cat");
     commit(f, ".gitattributes", "*.adoc filter=mark\n");
     const first = commit(f, "index.adoc", "Alpha.\n");
     commit(f, "index.adoc", "Alpha dev.\n");
-    await Deno.remove(marker).catch(() => {});
+    // The fetch checks the configuration first (BR-132); the driver comes after it.
+    const head = await tip(wc);
+    f.git(f.clone, "config", "filter.mark.smudge", `touch '${marker}'; cat`);
+    f.git(f.clone, "config", "filter.mark.clean", "cat");
     const found = await wc.commitWithRevision(
-      await tip(wc),
+      head,
       "index.adoc",
       await rev("Alpha.\n"),
       LIMIT,

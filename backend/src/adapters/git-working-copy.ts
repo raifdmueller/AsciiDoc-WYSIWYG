@@ -31,6 +31,8 @@ import { logged } from "../domain/publish.ts";
 import { MAX_DOCUMENT_BYTES, revisionOf } from "../domain/document-service.ts";
 import type { GitCli, GitResult } from "./git-cli.ts";
 import { allowedLocalSetting } from "./git-config-allow-list.ts";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { isLocalPath } from "../domain/remote-display.ts";
 import { writeFully } from "./write-fully.ts";
 import type { Mode } from "../../../shared/mode.ts";
 
@@ -129,14 +131,52 @@ export class GitWorkingCopy
    * global configuration is trusted.
    */
   private async unsafeLocalSetting(root: string): Promise<string | null> {
-    const r = await this.git.run(root, ["config", "--list", "--show-scope", "--name-only", "-z"]);
+    const r = await this.git.run(root, ["config", "--list", "--show-scope", "-z"]);
     if (r.code !== 0) throw failure("config", r);
+    const own: [string, string][] = [];
     const fields = r.stdout.split("\0");
     for (let i = 0; i + 1 < fields.length; i += 2) {
-      const [scope, name] = [fields[i], fields[i + 1].toLowerCase()];
-      if ((scope === "local" || scope === "worktree") && !allowedLocalSetting(name)) return name;
+      const scope = fields[i];
+      const newline = fields[i + 1].indexOf("\n");
+      const name = (newline < 0 ? fields[i + 1] : fields[i + 1].slice(0, newline)).toLowerCase();
+      if (scope !== "local" && scope !== "worktree") continue;
+      if (!allowedLocalSetting(name)) return name;
+      own.push([name, newline < 0 ? "" : fields[i + 1].slice(newline + 1)]);
+    }
+    return await this.remoteInsideClone(root, own);
+  }
+
+  /**
+   * BR-135, T-033: the first `remote.<name>.url` or `pushurl` that is a local path leading into the
+   * working copy or its Git directory. Git runs the hooks of a local remote without the backend's
+   * `core.hooksPath`; for a remote inside the clone, those are the clone's own.
+   */
+  private async remoteInsideClone(
+    root: string,
+    settings: [string, string][],
+  ): Promise<string | null> {
+    const remotes = settings.filter(([name]) => /^remote\..+\.(url|pushurl)$/.test(name));
+    if (remotes.length === 0) return null;
+    const dirs = [root];
+    for (const flag of ["--absolute-git-dir", "--git-common-dir"]) {
+      const r = await this.git.run(root, ["rev-parse", flag]);
+      if (r.code !== 0) throw failure("rev-parse", r);
+      dirs.push(
+        await realPathOrNull(resolve(root, r.stdout.trim())) ?? resolve(root, r.stdout.trim()),
+      );
+    }
+    for (const [name, url] of remotes) {
+      const path = localRemotePath(url);
+      if (path !== null && leadsInto(await realPathOfPath(resolve(root, path)), dirs)) return name;
     }
     return null;
+  }
+
+  /** BR-132, BR-135: the configuration is checked again before every call to the remote. */
+  private async checkedRemote(branchRef?: string): Promise<{ remote: string; ref: string }> {
+    const unsafe = await this.unsafeLocalSetting(await this.root());
+    if (unsafe !== null) throw new WorkingCopyFailure(`unsafe configuration: ${unsafe}`);
+    return await this.upstream(branchRef);
   }
 
   async listDocuments(): Promise<Uint8Array[]> {
@@ -324,7 +364,7 @@ export class GitWorkingCopy
 
   /** Fetches the remote of `branchRef`'s upstream, or of the checked-out branch's. */
   private async fetchRemote(branchRef?: string): Promise<FetchResult> {
-    const { remote } = await this.upstream(branchRef);
+    const { remote } = await this.checkedRemote(branchRef);
     const r = await this.git.run(
       await this.root(),
       [...this.stallLimit(), "fetch", "--quiet", "--", remote],
@@ -581,7 +621,7 @@ export class GitWorkingCopy
   }
 
   async push(commit: string, target: PushTarget): Promise<PushResult> {
-    const { remote, ref } = await this.upstream(
+    const { remote, ref } = await this.checkedRemote(
       target.kind === "upstream" ? target.branch : target.from,
     );
     const refspec = target.kind === "upstream"
@@ -756,7 +796,7 @@ export class GitWorkingCopy
   }
 
   async remoteBranchTip(branch: string, from?: string): Promise<RemoteBranchTip> {
-    const { remote } = await this.upstream(from);
+    const { remote } = await this.checkedRemote(from);
     const ref = `refs/heads/${branch}`;
     const r = await this.git.run(
       await this.root(),
@@ -1236,6 +1276,24 @@ async function regularOrAbsent(root: string, path: string): Promise<boolean> {
     if (i === parts.length ? !info.isFile : !info.isDirectory) return false;
   }
   return true;
+}
+
+/** BR-135: the path of a remote URL that Git reads as a local folder, or null for a network URL. */
+function localRemotePath(url: string): string | null {
+  if (/^file:\/\//i.test(url)) return url.slice("file://".length);
+  return /:\/\//.test(url) || !isLocalPath(url) ? null : url;
+}
+
+/** The real path of `p`: its longest existing ancestor resolved through links, the rest appended. */
+async function realPathOfPath(p: string): Promise<string> {
+  const real = await realPathOrNull(p);
+  if (real !== null) return real;
+  const parent = dirname(p);
+  return parent === p ? p : join(await realPathOfPath(parent), basename(p));
+}
+
+function leadsInto(path: string, dirs: string[]): boolean {
+  return dirs.some((dir) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep));
 }
 
 async function realPathOrNull(p: string): Promise<string | null> {

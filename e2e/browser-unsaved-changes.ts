@@ -2,7 +2,7 @@
 // keeps it: the IndexedDB database "asciidoc-wysiwyg-drafts" with the stores "texts" and "files".
 import type { Page } from "playwright-core";
 
-export interface StoredDraft {
+export interface StoredUnsavedChanges {
   baseRevision: string;
   content: string;
   baseText?: string;
@@ -10,14 +10,16 @@ export interface StoredDraft {
 }
 
 /** The stored drafts by key `[project, path]` as JSON; none before the editor made its database. */
-export async function storedDrafts(page: Page): Promise<Record<string, StoredDraft>> {
+export async function storedUnsavedChanges(
+  page: Page,
+): Promise<Record<string, StoredUnsavedChanges>> {
   return await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("asciidoc-wysiwyg-drafts");
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    const drafts: Record<string, StoredDraft> = {};
+    const drafts: Record<string, StoredUnsavedChanges> = {};
     if (db.objectStoreNames.contains("texts")) {
       await new Promise<void>((resolve) => {
         const req = db.transaction("texts").objectStore("texts").openCursor();
@@ -36,14 +38,14 @@ export async function storedDrafts(page: Page): Promise<Record<string, StoredDra
 }
 
 /** Waits until the stored drafts satisfy `ready` (REQ-021: within a second of the last change). */
-export async function waitForDrafts(
+export async function waitForUnsavedChanges(
   page: Page,
-  ready: (drafts: StoredDraft[]) => boolean,
+  ready: (drafts: StoredUnsavedChanges[]) => boolean,
   timeout = 1_000,
-): Promise<StoredDraft[]> {
+): Promise<StoredUnsavedChanges[]> {
   const end = Date.now() + timeout;
   for (;;) {
-    const drafts = Object.values(await storedDrafts(page));
+    const drafts = Object.values(await storedUnsavedChanges(page));
     if (ready(drafts)) return drafts;
     if (Date.now() > end) throw new Error(`drafts not as expected: ${JSON.stringify(drafts)}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -51,7 +53,11 @@ export async function waitForDrafts(
 }
 
 /** Stores a draft as an earlier visit left it; the editor reads it when the page loads again. */
-export async function seedDraft(page: Page, path: string, draft: StoredDraft): Promise<void> {
+export async function seedUnsavedChanges(
+  page: Page,
+  path: string,
+  draft: StoredUnsavedChanges,
+): Promise<void> {
   await page.evaluate(async ({ path, draft }) => {
     const project = document.getElementById("project")!.textContent;
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -73,7 +79,11 @@ export async function seedDraft(page: Page, path: string, draft: StoredDraft): P
  * A browser that kept a draft the R0 to R2 way, in localStorage, and meets R3 the first time: the
  * database goes (the open editor lets it), the draft goes into localStorage. Reload next.
  */
-export async function seedLegacyDraft(page: Page, path: string, draft: StoredDraft) {
+export async function seedLegacyUnsavedChanges(
+  page: Page,
+  path: string,
+  draft: StoredUnsavedChanges,
+) {
   await page.evaluate(async ({ path, draft }) => {
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.deleteDatabase("asciidoc-wysiwyg-drafts");

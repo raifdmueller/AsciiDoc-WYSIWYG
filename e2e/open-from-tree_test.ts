@@ -5,7 +5,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, openPage, select, withEditorPage } from "./editor-page.ts";
-import { refuseStoring, seedDraft } from "./browser-drafts.ts";
+import { refuseStoring, seedUnsavedChanges } from "./browser-unsaved-changes.ts";
 
 const FILES: Record<string, string> = {
   "README.adoc": "Read me first.\n",
@@ -190,7 +190,7 @@ e2eTest(
   `open-from-tree.feature: Documents with drafts are marked (${BROWSER})`,
   () =>
     withProject(async (page) => {
-      await seedDraft(page, "docs/guide.adoc", {
+      await seedUnsavedChanges(page, "docs/guide.adoc", {
         baseRevision: "sha256:" + "0".repeat(64),
         content: "Changed.\n",
       });

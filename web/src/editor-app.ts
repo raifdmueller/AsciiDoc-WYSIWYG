@@ -1,7 +1,7 @@
 /** The editor page: wires Session, Editor View and the page controls to a DocumentStore (arc42 chapter 5). */
 import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { IndexedDbDraftStore, NO_DRAFTS } from "./draft-store.ts";
+import { IndexedDbUnsavedChanges, NO_UNSAVED_CHANGES } from "./unsaved-changes-port.ts";
 import type {
   ChangedDocument,
   DocumentStore,
@@ -88,7 +88,9 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     store,
     undefined,
     // BR-79, BR-128: a browser without IndexedDB keeps no drafts; storing one then shows M-20.
-    globalThis.indexedDB ? new IndexedDbDraftStore(globalThis.indexedDB, localStorage) : NO_DRAFTS,
+    globalThis.indexedDB
+      ? new IndexedDbUnsavedChanges(globalThis.indexedDB, localStorage)
+      : NO_UNSAVED_CHANGES,
   );
   const el = {
     project: document.getElementById("project")!,
@@ -274,7 +276,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   /** BR-52, BR-77: the note for a developer, after a hand-over or a publish to a new branch. */
   const noteDialog = new NoteDialog();
   let editor: EditorView | null = null;
-  /** BR-59: the *Drafts* dialog; it exists only in Git mode. */
+  /** BR-59: the *UnsavedChangesStore* dialog; it exists only in Git mode. */
   let draftsDialog: DraftsDialog | null = null;
   /** BR-56: *Publish* shows the number of drafts; Wiki mode has no *Publish*. */
   let refreshPublish: () => Promise<void> = () => Promise.resolve();
@@ -711,7 +713,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   render(await session.start(launch.token, launch.doc));
   showGitControls(session.git);
 
-  /** BR-58: the label *Draft* next to the name of a saved Git-mode draft; Wiki mode has no label. */
+  /** BR-58: the label *UnsavedChanges* next to the name of a saved Git-mode draft; Wiki mode has no label. */
   function showDraftLabel() {
     const label = document.getElementById("draft-label");
     if (label !== null && label.hidden === session.isSavedDraft) {
@@ -720,7 +722,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
   }
 
   /**
-   * UC-12: *Publish*, *Drafts* and the Git notes exist only in Git mode, so a Wiki-mode page stays
+   * UC-12: *Publish*, *UnsavedChangesStore* and the Git notes exist only in Git mode, so a Wiki-mode page stays
    * as in R2 (BR-56, BR-92). *Save* is never touched by the status (BR-93), only by a running
    * publish (BR-75).
    */
@@ -728,7 +730,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
     if (git === null) return;
     const connected: GitConnection = git;
     document.body.dataset.mode = "git";
-    // BR-59: the *Drafts* list, from the toolbar and from the Open dialog.
+    // BR-59: the *UnsavedChangesStore* list, from the toolbar and from the Open dialog.
     const dialog = new DraftsDialog({
       list: () => session.draftList(),
       discard: (entry) => session.discardEntry(entry),
@@ -981,7 +983,7 @@ export async function startEditor(store: DocumentStore, launch: Launch): Promise
         mountBlocks(view.blocks);
         scrollTo(0, scroll);
       }
-      // BR-61: a Git-mode draft save shows M-36 and "Draft saved".
+      // BR-61: a Git-mode draft save shows M-36 and "UnsavedChanges saved".
       const draftSaved = view.notice?.message === "M-36";
       if (view.notice !== undefined && !draftSaved) {
         // SM-02 Merging -> Dirty (or Clean): the merged text with M-14 (REQ-072).

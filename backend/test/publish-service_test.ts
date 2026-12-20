@@ -256,7 +256,8 @@ Deno.test("publish.feature: A failing signature changes nothing (backend)", () =
   withSetup(async (s) => {
     await saveBoth(s);
     s.f.git(s.f.clone, "config", "commit.gpgSign", "true");
-    s.f.git(s.f.clone, "config", "gpg.program", "false");
+    // A program only the trusted global configuration may name (BR-132); the clone's is refused.
+    await Deno.writeTextFile(`${s.home}/.gitconfig`, "[gpg]\n\tprogram = false\n");
     const before = await untouched(s);
     const result = await s.service.publish({ message: "W", paths: ["guide.adoc", "intro.adoc"] });
     assertEquals(result, {
@@ -658,6 +659,8 @@ Deno.test("BR-97, QS-30: a backend killed between push and adoption leaves no dr
       // The remote and the clone's tracking branch have the commit; the clone was not adopted.
       assertEquals(s.f.git(s.f.clone, "rev-parse", "HEAD"), head);
       assertEquals(await listed(s), ["intro.adoc"]);
+      // QS-30: the next status reports the clone behind its upstream, never diverged.
+      assertEquals((await s.wc.gitState()).workingCopy, "behind");
     },
     (wc) => {
       const push = wc.push.bind(wc);

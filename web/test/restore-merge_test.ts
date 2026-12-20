@@ -1,11 +1,11 @@
 // UC-01-R3 1b, BR-53, BR-79, BR-127: unsaved changes of another revision are merged on restore
 // (Session, in-memory fakes). The browser part is e2e/draft-merge_test.ts.
 import { assert, assertEquals } from "@std/assert";
-import type { Draft } from "../src/draft-store.ts";
+import type { UnsavedChanges } from "../src/unsaved-changes-port.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { Session } from "../src/session.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import { PNG } from "./png.ts";
 import { para } from "./runs.ts";
 
@@ -14,11 +14,11 @@ const LOADED = "Alpha dev.\n\nBeta.\n\nGamma.\n";
 const OLDER = await sha256Revision(BASE);
 const LOADED_REVISION = await sha256Revision(LOADED);
 
-async function offered(draft: Draft, files = [] as { path: string; bytes: Uint8Array }[]) {
+async function offered(draft: UnsavedChanges, files = [] as { path: string; bytes: Uint8Array }[]) {
   const store = new FakeStore();
   store.files.set("index.adoc", LOADED);
   store.revisions.set("index.adoc", LOADED_REVISION);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   drafts.seed("docs", "index.adoc", draft, files);
   const session = new Session(store, undefined, drafts, () => {});
   const view = await session.start("tok", "index.adoc");
@@ -26,7 +26,11 @@ async function offered(draft: Draft, files = [] as { path: string; bytes: Uint8A
   return { store, drafts, session };
 }
 
-const mine = (content: string): Draft => ({ baseRevision: OLDER, content, baseText: BASE });
+const mine = (content: string): UnsavedChanges => ({
+  baseRevision: OLDER,
+  content,
+  baseText: BASE,
+});
 
 Deno.test("fixes-r3.feature: Unsaved changes of an older version are merged (Session)", async () => {
   const { drafts, session } = await offered(mine("Alpha.\n\nBeta mine.\n\nGamma.\n"));
@@ -115,7 +119,7 @@ Deno.test("BR-53, REQ-073: unsaved changes that cannot be merged are offered as 
   const store = new FakeStore();
   // A loaded version whose revision is not its text's fails the merge, as at a save (SUC-08).
   store.files.set("index.adoc", LOADED);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   drafts.seed("docs", "index.adoc", draft, [picture]);
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "index.adoc");

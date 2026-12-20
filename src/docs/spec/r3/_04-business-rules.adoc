@@ -504,6 +504,11 @@ The reviewed draft of this specification still had a requirements list, REQ-140 
 
 |[[BR-132]]BR-132
 |Only known settings
-|If the working copy's own Git configuration (scopes local and worktree) holds a key that VR-28 does not allow, then the backend shall refuse to start, or refuse the save, and name the key.
-|T-013, T-033; replaces the deny-list of REQ-047; #44
+|If the working copy's own Git configuration (scopes local and worktree) holds a key that VR-28 does not allow, then the backend shall refuse to start, or refuse the save or the call to the remote, and name the key.
+|T-013, T-033; replaces the deny-list of REQ-047; #44; checked again before every call to the remote since the security re-check of #136
+
+|[[BR-135]]BR-135
+|No remote inside the clone
+|If a `url` or `pushurl` of a remote in the working copy's own Git configuration is a local path that leads into the working copy or its Git directory, then the backend shall refuse to start, or refuse the call to the remote, and name the key.
+|T-033; extends BR-83, because Git runs the hooks of a local remote without the backend's `core.hooksPath`; security re-check of #136
 |===

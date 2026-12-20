@@ -3,7 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright-core";
 import type { Fixture } from "../backend/test/git-fixture.ts";
 import { BROWSER, e2eTest, openPage, withEditorPage } from "./editor-page.ts";
-import { waitForDrafts } from "./browser-drafts.ts";
+import { waitForUnsavedChanges } from "./browser-unsaved-changes.ts";
 
 const GUIDE = "= Guide\n\nFirst paragraph.\n";
 
@@ -179,10 +179,10 @@ e2eTest(
   () =>
     withGuide(async (page) => {
       await typeAtEnd(page, " Saved.");
-      await waitForDrafts(page, (drafts) => drafts.length === 1);
+      await waitForUnsavedChanges(page, (drafts) => drafts.length === 1);
       await page.click("#save");
       await page.waitForFunction(() => document.getElementById("status")!.textContent === "Saved");
-      await waitForDrafts(page, (drafts) => drafts.length === 0);
+      await waitForUnsavedChanges(page, (drafts) => drafts.length === 0);
       await page.reload();
       await page.waitForSelector("body[data-state=document]");
       assert(await page.isHidden("#message"));

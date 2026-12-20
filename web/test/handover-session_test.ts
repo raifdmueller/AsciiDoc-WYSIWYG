@@ -5,7 +5,7 @@ import { Session } from "../src/session.ts";
 import { sha256Revision } from "../src/model/merge.ts";
 import { M46 } from "../src/developer-note.ts";
 import { FakeStore } from "./fake-store.ts";
-import { MemoryDrafts } from "./memory-drafts.ts";
+import { MemoryUnsavedChanges } from "./memory-unsaved-changes.ts";
 import type { SequenceItem } from "../src/model/document.ts";
 import { textEdits } from "./runs.ts";
 
@@ -24,7 +24,7 @@ async function conflicted(connection?: ReturnType<typeof GIT>) {
   const store = new FakeStore();
   if (connection !== undefined) store.connection = connection;
   store.files.set("index.adoc", SOURCE);
-  const drafts = new MemoryDrafts();
+  const drafts = new MemoryUnsavedChanges();
   const session = new Session(store, undefined, drafts, () => {});
   await session.start("tok", "index.adoc");
   const base = session.openDocument!.revision;
@@ -176,7 +176,7 @@ Deno.test("UC-15, SUC-11: new pictures no save stored go with the hand-over", as
   const session = new Session(
     store,
     undefined,
-    new MemoryDrafts(),
+    new MemoryUnsavedChanges(),
     () => {},
   );
   await session.start("tok", "index.adoc");
@@ -205,7 +205,7 @@ Deno.test("BR-126: when the latest version cannot load after the note, the new p
   const session = new Session(
     store,
     undefined,
-    new MemoryDrafts(),
+    new MemoryUnsavedChanges(),
     () => {},
   );
   await session.start("tok", "index.adoc");
@@ -262,7 +262,7 @@ Deno.test("BR-78: after a hand-over from M-07 at a publish the text stays read-o
   store.connection = GIT("possible");
   store.files.set("index.adoc", MINE);
   store.draftMarks.set("index.adoc", "saved");
-  const session = new Session(store, undefined, new MemoryDrafts(), () => {});
+  const session = new Session(store, undefined, new MemoryUnsavedChanges(), () => {});
   await session.start("tok", "index.adoc");
   // SUC-16 step 5: the latest version is too large to merge; the draft stays editable with M-07.
   const merged = await session.mergeForPublish({

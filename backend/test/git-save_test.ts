@@ -19,6 +19,8 @@ interface Setup {
   base: string;
   remoteHead(): string;
   log: string[];
+  /** HOME of the backend's git: its `.gitconfig` is the trusted global configuration (BR-132). */
+  home: string;
 }
 
 /** A clone with guide.adoc committed and pushed; git runs with an empty HOME, like a fresh machine. */
@@ -53,6 +55,7 @@ async function withSetup(
       base: await revisionOf(enc(GUIDE)),
       remoteHead: () => f.git(f.remote, "rev-parse", "main"),
       log,
+      home,
     });
   } finally {
     await git.dispose();
@@ -226,7 +229,8 @@ Deno.test("SPEC-10: a hanging remote counts as unreachable after the timeout", a
     const ssh = `${s.f.dir}/hanging-ssh`;
     await Deno.writeTextFile(ssh, "#!/bin/sh\nsleep 30\n");
     await Deno.chmod(ssh, 0o755);
-    s.f.git(s.f.clone, "config", "core.sshCommand", ssh);
+    // Only the trusted global configuration may name a program (BR-132); the clone's is refused.
+    await Deno.writeTextFile(`${s.home}/.gitconfig`, `[core]\n\tsshCommand = ${ssh}\n`);
     s.f.git(
       s.f.clone,
       "remote",
