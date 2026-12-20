@@ -343,7 +343,7 @@ Measures marked _proposed_ are not agreed yet (PRD, success criteria).
 
 The acceptance story #136 checked each R3 scenario against the tests that measure its response measure, on 2026-12-20.
 The backend tests run against a real `git` with a local bare remote; the browser tests start the built backend.
-All 110 backend tests of the six files below passed; the browser tests ran with the story's browser runs.
+The five backend test files below and `remote-display_test.ts` passed (110 tests and steps); the browser tests passed in the story's runs in Chromium, Firefox and WebKit.
 
 [cols="1,4,3"]
 |===
@@ -358,7 +358,7 @@ All 110 backend tests of the six files below passed; the browser tests ran with 
 |0 lost or half-published drafts. The kill is simulated by an exception after the push, not by ending the process; since #136 the test also asserts that the next status reports `behind`
 
 |QS-31
-|`handover-service_test.ts` "UC-15, BR-51, BR-122", "SUC-17 step 7: a taken name is tried as -2 and -3", "UC-15 2a: an unreachable remote leaves everything as it was" and "BR-52, T-029: the remote is named without credentials"; `publish-new-branch_test.ts` "BR-50: an existing branch answers BRANCH_TAKEN and stays as it was"; `e2e/hand-over_test.ts` "The note names everything a developer needs and no credentials"
+|`handover-service_test.ts` "UC-15, BR-51, BR-122", "SUC-17 step 7: a taken name is tried as -2 and -3", "UC-15 2a: an unreachable remote leaves everything as it was" and "BR-52, T-029: the remote is named without credentials"; `publish-new-branch_test.ts` "BR-50, SUC-16 step 8: an existing branch answers BRANCH_TAKEN and stays as it was"; `e2e/hand-over_test.ts` "The note names everything a developer needs and no credentials"
 |0 overwritten branches, 0 credentials in notes and logs
 |===
 

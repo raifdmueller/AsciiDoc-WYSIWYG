@@ -121,7 +121,7 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |Browser storage holds about 5 MB per origin. Large drafts or several drafts do not fit, and drafts of an older revision cannot be merged (S-03, A-05).
 |medium
 |medium
-|BR-30 and M-20 keep the writer on a document whose draft could not be stored (built in #34; `DraftStore.save` reports a refused write, and a browser test fills the storage); outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
+|BR-30 and M-20 keep the writer on a document whose draft could not be stored (built in #34; `UnsavedChangesPort.put` reports a refused write (`DraftStore.save` before #136), and a browser test fills the storage); outdated drafts stay refused (OQ-R1-3) until R3 moves drafts into Git.
 
 |R-20
 |The classifier's block ranges can cut a structure that Asciidoctor reads as one. Found in #29 by the corpus oracle: a list item with a continuation `+` and block attributes ended at the attributes, and its delimited block became a block of its own. A paragraph inserted between them moved into the list item.
@@ -346,13 +346,13 @@ Risks that come from AsciiDoc itself, and the goals they put out of reach, are c
 |The editor port carries only `handover(path, baseRevision, content, files)` and its outcome; an R6 store answers it with its host's API, as spike S-3 found for the publish (ADR-014).
 
 |R-57
-|Since #83 a tab reads the project's drafts from IndexedDB once, when it connects (`Drafts.open`). A second tab of the same project does not see the drafts the first one writes until it is reloaded: its folder tree lacks their marks (REQ-068), and opening such a document offers no draft. Two tabs that edit the same document write over each other's draft, as before #83.
+|Since #83 a tab reads the project's drafts from IndexedDB once, when it connects (`UnsavedChangesStore.open`). A second tab of the same project does not see the drafts the first one writes until it is reloaded: its folder tree lacks their marks (REQ-068), and opening such a document offers no draft. Two tabs that edit the same document write over each other's draft, as before #83.
 |medium
 |low
 |Nothing is lost while the writing tab stays open: it holds the text and saves it. The next load of any tab reads every draft. A broadcast between tabs would close the gap; no story asks for it yet.
 
 |R-58
-|The move of the R0 to R2 drafts from localStorage into IndexedDB runs once, inside the database upgrade (`IndexedDbDraftStore`). A tab still running the R2 editor afterwards writes its next text drafts into localStorage, which nothing reads any more; if it had opened the database for a picture, it blocks the upgrade until it closes, and the new tab shows M-20 meanwhile.
+|The move of the R0 to R2 drafts from localStorage into IndexedDB runs once, inside the database upgrade (`IndexedDbUnsavedChanges`). A tab still running the R2 editor afterwards writes its next text drafts into localStorage, which nothing reads any more; if it had opened the database for a picture, it blocks the upgrade until it closes, and the new tab shows M-20 meanwhile.
 |low
 |low
 |The new editor arrives with a new backend, and every backend start makes a new access token, so the R2 tab's next save fails and the writer opens the new editor link. The R3 editor closes its database on `versionchange`, so a later upgrade is not blocked this way.

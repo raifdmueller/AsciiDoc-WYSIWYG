@@ -314,7 +314,7 @@ R1 adds two data paths, the document list and the `latest` version in a conflict
 |T-030
 |VR-25, VR-26, BR-50, SUC-16, SUC-17
 
-|A document becomes a draft only from a clean, tracked file; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation never writes a file.
+|A document becomes a draft only from a clean, tracked file; a publish reads each chosen file once and commits only those bytes; adoption checks every changed path before the compare-and-swap and returns published files to `HEAD` when it refuses; reconciliation never writes a document or a picture, only the draft record.
 |T-031
 |BR-54, BR-55, SUC-13, SUC-16, D-R3-11
 
